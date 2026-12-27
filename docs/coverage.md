@@ -16,7 +16,7 @@ The [header audit](header-coverage.md) accounts for all 133 files under `Include
 | --- | --- | --- |
 | Runtime | Single thread-affine session, context registry, [per-context renderers](rendering.md#using-multiple-renderers), renderer-specific texture and geometry release, version, builder and debugger | Advanced installation hooks |
 | Documents | Native paths, streams, UTF-8 bytes, RML strings, blank documents, source URL, title, stack order, focus, modality, scrolling flags, tab traversal, stylesheet reload, scripts and detached element ownership | Advanced document factory operations and header construction |
-| Stylesheets | [Native RCSS loading, media queries, cascades, selector matches, keyframes, named decorators, sprites and effect specifications](stylesheets.md) | Custom decorator, filter and font effect instancers |
+| Stylesheets | [Native RCSS loading, media queries, cascades, selector matches, keyframes, named decorators, sprites and effect specifications](stylesheets.md), [custom property definitions, shorthands and managed RCSS parsers](styles.md#registering-custom-properties-and-parsers) | Custom decorator, filter and font effect instancers, multiple parsers per property |
 | Context | Dimensions, scale, theme, cursor, scheduling, [scrolling](scrolling.md), hit tests, hover and focus history, document lookup and unload, keyboard, text, mouse, wheel, touch and [IME composition](text-input.md) | Synthetic root and custom context instancers |
 | DOM | Traversal, selectors, direct tag and class searches, pseudo-class snapshots, [typed attributes](attributes.md), inner RML, text, [style snapshots, property IDs, reusable parsed values and unit resolution](styles.md), [native animations](animation.md), forms, select options, text selection, progress, tabs, [detached option and tab transfers](control-inventory.md), [element inspection](element-inspection.md), [layout boxes, offsets and projection](layout.md), scroll offsets, focus, click, cloning, insertion, replacement and removal | Remaining control members and full computed values |
 | Events | Registration and dispatch, capture and bubbling, attributed handlers, context and element subscriptions, synchronous propagation control and typed scalar, vector and color parameters | Remaining variant types and custom event instancers |
@@ -24,7 +24,22 @@ The [header audit](header-coverage.md) accounts for all 133 files under `Include
 | Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard, cursor and input method handlers | Broader stream operations outside loading |
 | Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration | Complete the [renderer matrix](rendering.md), including remaining MonoGame effects and wider host/device coverage |
 | Fonts | FreeType, paths, arrays, spans, memory and streams, custom engine with metrics, shaping, effects and geometry | Verify all effect, glyph fallback, invalidation and complex script cases. HarfBuzz is not part of the default build. |
-| Plugins | Independently packaged SVG, Lottie and Lua, debugger control and [managed plugins](plugins.md) | Live native plugin objects, custom element instancers, decorators, CSS parsers and effect instancers, broader script lifecycle and debugger inspection |
+| Plugins | Independently packaged SVG, Lottie and Lua, debugger control and [managed plugins](plugins.md) | Live native plugin objects, custom element instancers, decorators and effect instancers, broader script lifecycle and debugger inspection |
+
+## Remaining implementation milestones
+
+These are implementation gates, not percentage estimates. Keep the detailed inventories as the source of truth for individual declarations.
+
+- [x] Typed nested structures and collections, change tracking, and two-way scalar edits through native data addresses.
+- [x] Core packaged .NET 11 Native AOT smoke with generated and handwritten row metadata; reusable host AOT verification command.
+- [x] Session RCSS registration for longhands, shorthands and managed scalar property parsers.
+- [ ] Automatic attributed nested schemas and context-wide custom data types. Preserve typed accessors, two-way edits, AOT trimming metadata, notifications, and removal/replacement behavior.
+- [ ] Custom element, event and context instancers. Define native allocation/ownership, registered-name lifecycle and managed hook semantics; test registration, creation, event dispatch, deletion, and session recreation.
+- [ ] Custom decorators, filters and font effects. Expose safe native specification registration and effect instance lifetimes; exercise actual renderer output and shutdown, including failing callbacks.
+- [ ] Remaining computed styling and mutable property specifications. Verify parser chains, property IDs, custom values and shorthand expansion against upstream semantics.
+- [ ] Remaining native XML, scripting, geometry, utility and lifetime operations. Preserve stream/handle ownership and distinguish engine-owned internals from a useful managed equivalent.
+- [ ] Complete MonoGame advanced effects and remaining renderer-specific gaps. Establish pixel tests and physical-device qualification separately from build coverage.
+- [ ] Cross-platform behavioral qualification for all supported RIDs and both TFMs, including package consumers, Native AOT, and explicit handling of skipped device tests. Audit overloads independently of declaration-name coverage.
 
 ## Verification standard
 

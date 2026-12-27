@@ -1,0 +1,151 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class CustomStyleTests
+{
+    [Fact]
+    public void RegistersLonghandsWithNativeParsersAndMetadata()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.HasPropertyParser("length"));
+        Assert.False(ui.HasPropertyParser("not-a-parser"));
+        var id = ui.RegisterStyleProperty("brush-radius", "8px", "length",
+            inherited: true, forcesLayout: true, relativeTarget: RmlRelativeTarget.FontSize);
+        Assert.Equal(id, ui.GetPropertyId("brush-radius"));
+        var definition = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(id));
+        Assert.Equal("brush-radius", definition.Name);
+        Assert.Equal(new RmlNumericValue(8, RmlUnit.Px), definition.DefaultValue.NumericValue);
+        Assert.True(definition.IsInherited);
+        Assert.True(definition.IsLayoutForced);
+        Assert.Equal(RmlRelativeTarget.FontSize, definition.RelativeTarget);
+        Assert.Contains(id, ui.GetRegisteredInheritedProperties());
+        Assert.Contains(id, ui.GetRegisteredPropertiesForcingLayout());
+
+        using var context = ui.CreateContext("custom-style", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#outer { brush-radius: 12px; }</style></head>
+            <body><div id="outer"><div id="child"/></div></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal(new RmlNumericValue(12, RmlUnit.Px), document["outer"].GetStyleProperty(id)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(12, RmlUnit.Px), document["child"].GetStyleProperty(id)?.NumericValue);
+        Assert.True(ui.TryParseProperty(id, "16px", out var property));
+        using (property) document["child"].SetStyle(property);
+        context.Update();
+        Assert.Equal(new RmlNumericValue(16, RmlUnit.Px), document["child"].GetLocalStyleProperty(id)?.NumericValue);
+        Assert.False(ui.TryParseProperty(id, "no", out _));
+    }
+
+    [Fact]
+    public void CustomShorthandExpandsToRegisteredProperties()
+    {
+        using var ui = RmlUi.Create();
+        var top = ui.RegisterStyleProperty("brush-top", "0px", "length");
+        var right = ui.RegisterStyleProperty("brush-right", "0px", "length");
+        var bottom = ui.RegisterStyleProperty("brush-bottom", "0px", "length");
+        var left = ui.RegisterStyleProperty("brush-left", "0px", "length");
+        var id = ui.RegisterStyleShorthand("brush-space", ["brush-top", "brush-right", "brush-bottom", "brush-left"], RmlShorthandType.Box);
+        Assert.Equal(id, ui.GetShorthandId("brush-space"));
+        Assert.Equal(new[] { top, right, bottom, left }, ui.GetShorthandUnderlyingProperties(id));
+        Assert.True(ui.TryParsePropertyDeclaration("brush-space", "2px 6px", out var properties));
+        Assert.Equal(4, properties.Count);
+        Assert.Equal(new RmlNumericValue(2, RmlUnit.Px), properties.Single(p => p.Name == "brush-top").NumericValue);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), properties.Single(p => p.Name == "brush-left").NumericValue);
+        Assert.Equal(new RmlNumericValue(2, RmlUnit.Px), properties.Single(p => p.Name == "brush-bottom").NumericValue);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), properties.Single(p => p.Name == "brush-right").NumericValue);
+        var nested = ui.RegisterStyleShorthand("all-brush-space", ["brush-space"], RmlShorthandType.RecursiveRepeat);
+        Assert.Equal(new[] { top, right, bottom, left }, ui.GetShorthandUnderlyingProperties(nested));
+    }
+
+    [Fact]
+    public void InvalidRegistrationsDoNotReservePropertyOrShorthandNames()
+    {
+        using var ui = RmlUi.Create();
+        Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("width", "0px", "length"));
+        Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("brush-radius", "no", "length"));
+        Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("brush-radius", "0px", "unknown"));
+        Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("brush-radius"));
+        var id = ui.RegisterStyleProperty("brush-radius", "0px", "length");
+        Assert.NotEqual(RmlPropertyId.Invalid, id);
+        Assert.Throws<RmlException>(() => ui.RegisterStyleShorthand("brush", ["unknown"], RmlShorthandType.Replicate));
+        Assert.Equal(RmlShorthandId.Invalid, ui.GetShorthandId("brush"));
+        Assert.Throws<ArgumentException>(() => ui.RegisterStyleShorthand("brush", ["brush-radius"], RmlShorthandType.Box));
+        var shorthand = ui.RegisterStyleShorthand("brush", ["brush-radius"], RmlShorthandType.Replicate);
+        Assert.NotEqual(RmlShorthandId.Invalid, shorthand);
+        Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("brush", "0px", "length"));
+    }
+
+    [Fact]
+    public void ManagedParserReceivesParametersAndReturnsNativeTypedValues()
+    {
+        using var ui = RmlUi.Create();
+        int calls = 0;
+        ui.RegisterStyleParser("brush-parser", (value, parameters) =>
+        {
+            calls++;
+            return parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null;
+        });
+        Assert.True(ui.HasPropertyParser("brush-parser"));
+        var id = ui.RegisterStyleProperty("brush-value", "tiny", "brush-parser", "tiny=3, large=7");
+        Assert.Equal(1, calls);
+        Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), ui.GetPropertyDefinition(id)?.DefaultValue.NumericValue);
+        Assert.True(ui.TryParseProperty(id, "large", out var property));
+        using (property) Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), property.Value.NumericValue);
+        Assert.False(ui.TryParseProperty(id, "other", out _));
+        using var context = ui.CreateContext("managed-parser", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><head><style>#brush { brush-value: large; }</style></head><body><div id='brush'/></body></rml>").Show();
+        context.Update();
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), document["brush"].GetStyleProperty(id)?.NumericValue);
+
+        ui.RegisterStyleParser("string-parser", (value, _) => RmlParserValue.FromString(value));
+        var textId = ui.RegisterStyleProperty("custom-label", "abc", "string-parser");
+        Assert.True(ui.TryParseProperty(textId, "räksmörgås", out var text));
+        using (text) Assert.Equal("räksmörgås", text.Value.Value);
+        ui.RegisterStyleParser("colour-parser", (_, _) => RmlParserValue.FromColor(new(5, 6, 7, 8)));
+        var colorId = ui.RegisterStyleProperty("custom-colour", "test", "colour-parser");
+        Assert.Equal(new RmlColor(5, 6, 7, 8), ui.GetPropertyDefinition(colorId)?.DefaultValue.Value);
+        ui.RegisterStyleParser("keyword-parser", (value, args) =>
+            args.TryGetValue(value, out var keyword) ? RmlParserValue.FromKeyword(keyword) : null);
+        var keywordId = ui.RegisterStyleProperty("custom-keyword", "on", "keyword-parser", "off=0,on=1");
+        Assert.Equal(1, ui.GetPropertyDefinition(keywordId)?.DefaultValue.Value);
+    }
+
+    [Fact]
+    public void ManagedParserErrorsAndDuplicateNamesDoNotPoisonRegistry()
+    {
+        using (var ui = RmlUi.Create())
+        {
+            var error = new InvalidOperationException("parser error");
+            ui.RegisterStyleParser("custom-parser", (value, _) => value == "bad" ? throw error : RmlParserValue.FromString(value));
+            Assert.Throws<RmlException>(() => ui.RegisterStyleParser("custom-parser", (_, _) => null));
+            Assert.Throws<RmlException>(() => ui.RegisterStyleParser("number", (_, _) => null));
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => ui.RegisterStyleProperty("custom-data", "bad", "custom-parser")));
+            Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("custom-data"));
+            var id = ui.RegisterStyleProperty("custom-data", "good", "custom-parser");
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => ui.TryParseProperty(id, "bad", out _)));
+            Assert.True(ui.TryParseProperty(id, "recovered", out var property));
+            using (property) Assert.Equal("recovered", property.Value.Value);
+        }
+        using var next = RmlUi.Create();
+        Assert.False(next.HasPropertyParser("custom-parser"));
+        next.RegisterStyleParser("custom-parser", (_, _) => RmlParserValue.FromNumber(5));
+        Assert.True(next.HasPropertyParser("custom-parser"));
+    }
+
+    [Fact]
+    public void CustomPropertyIdsAreBoundedAndResetWithTheSession()
+    {
+        using (var ui = RmlUi.Create())
+        {
+            int registered = ui.GetRegisteredProperties().Count;
+            for (int i = registered; i < 127; i++)
+                ui.RegisterStyleProperty($"custom-{i}", "0px", "length");
+            Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("overflow-custom", "0px", "length"));
+            Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("overflow-custom"));
+        }
+        using var next = RmlUi.Create();
+        Assert.Equal(RmlPropertyId.Invalid, next.GetPropertyId("custom-99"));
+        Assert.NotEqual(RmlPropertyId.Invalid, next.RegisterStyleProperty("new-custom", "0px", "length"));
+    }
+}

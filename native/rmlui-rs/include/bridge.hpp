@@ -73,6 +73,7 @@ class Engine {
     std::unordered_map<Rml::Element*, int64_t> ids;
     ElementTree tree;
     ParsedProperties parsed_properties;
+    std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     StyleSheets sheets;
     std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
@@ -198,6 +199,7 @@ public:
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
         managed_plugins.clear();
+        style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
         models.clear();
     }
     void register_plugin(int64_t token, int events) {
@@ -691,6 +693,74 @@ public:
     }
     void build_node_index(int64_t owned) { sheets.compiled.at(owned)->BuildNodeIndex(); }
     void release_style_sheet(int64_t owned) { sheets.compiled.erase(owned); }
+    void register_style_parser(rust::Str name, int64_t token, size_t callback) {
+        const auto key = str(name);
+        if (Specification::GetParser(key)) throw std::invalid_argument("Property parser already registered: " + key);
+        auto entry = style_parsers.emplace(key, std::make_unique<ManagedRcssParser>(token, reinterpret_cast<ParseRcss>(callback)));
+        if (!entry.second) throw std::invalid_argument("Property parser already registered: " + key);
+        try {
+            if (!Specification::RegisterParser(key, entry.first->second.get()))
+                throw std::runtime_error("RmlUi rejected the property parser.");
+        } catch (...) {
+            style_parsers.erase(entry.first);
+            throw;
+        }
+    }
+    bool has_property_parser(rust::Str name) { return Specification::GetParser(str(name)) != nullptr; }
+    int64_t register_style_property(rust::Str name, rust::Str value, rust::Str parser, rust::Str parameters,
+                                    bool inherited, bool layout, int32_t relative) {
+        const auto key = str(name);
+        const auto parser_name = str(parser);
+        if (key == "invalid" || Specification::GetPropertyId(key) != Rml::PropertyId::Invalid ||
+            Specification::GetShorthandId(key) != Rml::ShorthandId::Invalid)
+            throw std::invalid_argument("Style property name is already registered: " + key);
+        if (!Specification::GetParser(parser_name))
+            throw std::invalid_argument("Unknown property parser: " + parser_name);
+        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative target.");
+        if (Specification::GetPropertyName(Rml::PropertyId(int(Rml::PropertyId::MaxNumIds) - 1)) != "invalid")
+            throw std::runtime_error("No custom property identifiers remain.");
+        // Check the default on a temporary definition before allocating a session-wide ID.
+        Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, str(value), inherited, layout);
+        probe.AddParser(parser_name, str(parameters));
+        if (probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
+            throw std::invalid_argument("The property parser rejected its default value.");
+        auto custom = style_parsers.find(parser_name);
+        if (custom != style_parsers.end()) custom->second->replay_default(*probe.GetDefaultValue());
+        try {
+            auto& definition = Specification::RegisterProperty(key, str(value), inherited, layout);
+            definition.AddParser(parser_name, str(parameters)).SetRelativeTarget(Rml::RelativeTarget(relative));
+            if (custom != style_parsers.end()) custom->second->clear_replay();
+            return int64_t(definition.GetId());
+        } catch (...) {
+            if (custom != style_parsers.end()) custom->second->clear_replay();
+            throw;
+        }
+    }
+    int64_t register_style_shorthand(rust::Str name, rust::Str properties, int32_t type) {
+        const auto key = str(name);
+        if (key == "invalid" || Specification::GetPropertyId(key) != Rml::PropertyId::Invalid ||
+            Specification::GetShorthandId(key) != Rml::ShorthandId::Invalid)
+            throw std::invalid_argument("Style shorthand name is already registered: " + key);
+        if (type < 0 || type >= int(Rml::ShorthandType::Flex))
+            throw std::invalid_argument("Invalid custom shorthand type.");
+        if (Specification::GetShorthandName(Rml::ShorthandId(int(Rml::ShorthandId::MaxNumIds) - 1)) != "invalid")
+            throw std::runtime_error("No custom shorthand identifiers remain.");
+        Rml::StringList items;
+        Rml::StringUtilities::ExpandString(items, str(properties));
+        if (items.empty() || (type == int(Rml::ShorthandType::Box) && items.size() != 4))
+            throw std::invalid_argument("Invalid custom shorthand member count.");
+        const bool recursive = type == int(Rml::ShorthandType::RecursiveRepeat) ||
+                               type == int(Rml::ShorthandType::RecursiveCommaSeparated);
+        for (auto item : items) {
+            if (!item.empty() && (item.back() == '?' || item.back() == '#')) item.pop_back();
+            if (!Specification::GetProperty(item) && !(recursive && Specification::GetShorthand(item)))
+                throw std::invalid_argument("Unknown or incompatible shorthand member: " + item);
+        }
+        const auto id = Specification::RegisterShorthand(key, str(properties), Rml::ShorthandType(type));
+        if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the custom shorthand.");
+        return int64_t(id);
+    }
     int64_t registered_properties(int group, int shorthand, PropertyIds& result) {
         switch (group) {
         case 0: return copy_ids(Specification::GetRegisteredProperties(), result);

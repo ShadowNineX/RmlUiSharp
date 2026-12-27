@@ -64,7 +64,7 @@ The following public accessors and setters are therefore partial at most through
 
 ## PropertyParser.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyParser.h). `ParseValue` is a gap for custom native parser implementations and their `ParameterMap`. `RmlUi.TryParseProperty` and declaration parsing use registered native parsers, but do not register or implement one.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyParser.h). `ParseValue` is partial through [managed RCSS parsers](styles.md#registering-custom-properties-and-parsers). The callback receives a UTF-8 string and native parameter-map snapshot and returns a supported numeric, string, keyword or RGBA8 value. Opaque native values and subclass-specific state are not exposed.
 
 ## RenderInterfaceCompatibility.h
 

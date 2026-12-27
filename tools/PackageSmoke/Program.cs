@@ -8,6 +8,14 @@ var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 builder.WithSvg().WithLottie().WithLua();
 #endif
 using var ui = builder.Build();
+ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
+    parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);
+var customStyle = ui.RegisterStyleProperty("smoke-length", "small", "smoke-parser", "small=8,large=16");
+if (!ui.TryParseProperty(customStyle, "large", out var customValue))
+    throw new InvalidOperationException("The packaged RCSS parser failed.");
+using (customValue)
+    if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>

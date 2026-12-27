@@ -355,6 +355,29 @@ mod ffi {
             delay: f32,
             key: bool,
         ) -> Result<bool>;
+        fn register_style_parser(
+            self: Pin<&mut Engine>,
+            name: &str,
+            token: i64,
+            callback: usize,
+        ) -> Result<()>;
+        fn has_property_parser(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn register_style_property(
+            self: Pin<&mut Engine>,
+            name: &str,
+            value: &str,
+            parser: &str,
+            parameters: &str,
+            inherited: bool,
+            layout: bool,
+            relative: i32,
+        ) -> Result<i64>;
+        fn register_style_shorthand(
+            self: Pin<&mut Engine>,
+            name: &str,
+            properties: &str,
+            type_: i32,
+        ) -> Result<i64>;
         fn property_id(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn shorthand_id(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn property_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
@@ -1395,6 +1418,20 @@ unsafe extern "C" fn rml_animate_parsed_property(
     })
 }
 
+export!(register_style_parser(name: str, token: i64, callback: usize));
+export!(has_property_parser(name: str));
+export!(
+    register_style_property(
+        name: str,
+        value: str,
+        parser: str,
+        parameters: str,
+        inherited: bool,
+        layout: bool,
+        relative: i32,
+    )
+);
+export!(register_style_shorthand(name: str, properties: str, type_: i32));
 export!(property_id(name: str));
 export!(shorthand_id(name: str));
 export!(property_name(id: i32));
@@ -1742,6 +1779,21 @@ mod tests {
         assert_eq!(unsafe { model_tree_add(1, 1, 2, name) }, -1);
         assert_eq!(unsafe { model_tree_bind(1, 1, 2, name) }, -1);
         assert_eq!(unsafe { model_tree_cancel(1) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn custom_style_exports_reject_missing_session() {
+        let name = c"custom".as_ptr();
+        let value = c"0px".as_ptr();
+        let parser = c"length".as_ptr();
+        assert_eq!(unsafe { register_style_parser(name, 1, 0) }, -1);
+        assert_eq!(unsafe { has_property_parser(parser) }, -1);
+        assert_eq!(
+            unsafe { register_style_property(name, value, parser, c"".as_ptr(), 0, 0, 0) },
+            -1
+        );
+        assert_eq!(unsafe { register_style_shorthand(name, name, 1) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
     }
 

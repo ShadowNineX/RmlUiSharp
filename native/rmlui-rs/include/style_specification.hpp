@@ -6,6 +6,8 @@
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <array>
 #include <limits>
+#include <optional>
+#include "services.hpp"
 #include <unordered_map>
 
 namespace sharp {
@@ -30,6 +32,57 @@ inline int64_t copy_ids(const Rml::PropertyIdSet& ids, PropertyIds& result) {
     for (auto id : ids) result.at(index++) = uint8_t(id);
     return int64_t(index);
 }
+
+struct RcssParameter { const char* name; int32_t value; };
+struct RcssResult { int32_t unit; float number; int32_t keyword; uint32_t rgba; };
+using ParseRcss = int (*)(int64_t, const uint8_t*, size_t, const RcssParameter*, size_t, void*,
+                         Callbacks::WriteBytes, RcssResult*);
+
+class ManagedRcssParser final : public Rml::PropertyParser {
+    int64_t token;
+    ParseRcss callback;
+    // RegisterProperty validates a temporary default first. Replay that exact result when
+    // AddParser initializes the actual native definition, without invoking user code twice.
+    mutable std::optional<std::pair<Rml::Variant, Rml::Unit>> replay;
+public:
+    ManagedRcssParser(int64_t token, ParseRcss callback) : token(token), callback(callback) {
+        if (!callback) throw std::invalid_argument("A custom property parser requires a callback.");
+    }
+    void replay_default(const Rml::Property& property) { replay.emplace(property.value, property.unit); }
+    void clear_replay() { replay.reset(); }
+    bool ParseValue(Rml::Property& property, const Rml::String& value, const Rml::ParameterMap& parameters) const override {
+        if (replay) {
+            property.value = replay->first;
+            property.unit = replay->second;
+            replay.reset();
+            return true;
+        }
+        std::vector<RcssParameter> args;
+        args.reserve(parameters.size());
+        for (const auto& pair : parameters) args.push_back({pair.first.c_str(), pair.second});
+        Rml::String text;
+        RcssResult result{};
+        if (!callback(token, reinterpret_cast<const uint8_t*>(value.data()), value.size(), args.data(), args.size(),
+                      &text, append_bytes, &result)) return false;
+        const auto unit = Rml::Unit(result.unit);
+        switch (unit) {
+        case Rml::Unit::STRING: property.value = std::move(text); break;
+        case Rml::Unit::KEYWORD: property.value = result.keyword; break;
+        case Rml::Unit::COLOUR:
+            property.value = Rml::Colourb(Rml::byte(result.rgba), Rml::byte(result.rgba >> 8),
+                                          Rml::byte(result.rgba >> 16), Rml::byte(result.rgba >> 24));
+            break;
+        default:
+            if (!std::isfinite(result.number) || result.unit <= 0 ||
+                (result.unit & ~int(Rml::Unit::NUMERIC)) != 0 ||
+                (result.unit & (result.unit - 1)) != 0) return false;
+            property.value = result.number;
+            break;
+        }
+        property.unit = unit;
+        return true;
+    }
+};
 
 // Property definitions and parser-owned values are valid only within one RmlUi session.
 class ParsedProperties {

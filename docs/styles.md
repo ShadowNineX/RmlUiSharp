@@ -54,3 +54,28 @@ if (ui.TryParseProperty(RmlPropertyId.Width, "48px", out var parsed))
 ```
 
 `GetLocalStyleProperty` also accepts an ID. Parsed values work with `Animate` and `AddAnimationKey`. An explicit animation start must use the same property ID as the target. An element or animation keeps its own copy, so you can dispose the parsed value immediately after applying it. Parsing an invalid ID or value returns false and no parsed property.
+
+
+## Registering custom properties and parsers
+
+Register longhands and shorthands before loading a stylesheet or document that refers to them. Unlike CSS variables beginning with `--`, a registered property has a native definition, parsed default, inheritance flag and numeric unit semantics. Use built-in parsers such as `length`, `number`, `keyword` and `colour`, or supply a managed parser.
+
+```csharp
+ui.RegisterStyleParser("brush-size", (value, parameters) =>
+    parameters.TryGetValue(value, out int size)
+        ? RmlParserValue.FromNumber(size, RmlUnit.Px)
+        : null);
+
+RmlPropertyId radius = ui.RegisterStyleProperty("brush-radius", "small",
+    "brush-size", "small=4,large=16", inherited: true);
+RmlShorthandId brush = ui.RegisterStyleShorthand("brush",
+    ["brush-radius"], RmlShorthandType.Replicate);
+
+element.SetStyle("brush", "large");
+context.Update();
+Console.WriteLine(element.GetStyleProperty(radius)?.NumericValue.Number); // 16
+```
+
+- A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
+- Property IDs and parser registrations are scoped to one RmlUi session, with finite native ID capacity. Duplicate property or shorthand names, unknown parsers, invalid defaults and invalid shorthand references are rejected before reserving an ID. The session owns parser delegates and native adapters until shutdown.
+- Custom RCSS properties are style data, not a new layout or draw implementation by themselves. Register one parser per property for now. Multiple-parser chains, arbitrary effect specifications, and opaque native property-value types remain open.
