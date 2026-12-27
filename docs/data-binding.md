@@ -1,6 +1,6 @@
 # Data binding
 
-Start with a class derived from `RmlObservableObject`. Mark the values you want to expose with `[RmlBind]` and call `SetProperty(ref field, value)` in their setters. Bind the model before loading your document. Set properties normally and keep calling `context.Update()` in your frame loop.
+Use a partial class with `[RmlModel]` and mark each property you want to expose with `[RmlBind]`. The compiler generates the setters. Change properties normally and keep calling `context.Update()` in your frame loop. No per-property refresh calls are needed.
 
 ## Bind a C# view model
 
@@ -10,39 +10,74 @@ using RmlUiSharp;
 using var ui = RmlUi.Create();
 using var context = ui.CreateContext("main", 800, 600);
 var player = new Player();
-using var model = context.CreateDataModel(player);
-
-using var document = context.LoadDocumentFromMemory("""
+using var view = context.LoadViewFromMemory("""
     <rml><body data-model="player">
       <input id="name" type="text" data-value="name"/>
       <p>{{name}} — Score {{score}}</p>
     </body></rml>
-    """).Show();
+    """, player).Show();
 context.Update();
 
 player.Score += 10;
 context.Update();
 
 [RmlModel("player")]
-public sealed class Player : RmlObservableObject
+public sealed partial class Player
 {
     [RmlBind("name")]
-    public string PlayerName { get; set => SetProperty(ref field, value); } = "Miles";
+    public partial string PlayerName { get; set; } = "Miles";
 
     [RmlBind]
-    public int Score { get; set => SetProperty(ref field, value); }
+    public partial int Score { get; set; }
 }
 ```
+
+Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream, player, "menu.rml")` for a stream, or `context.LoadViewFromMemory(utf8, player)` for bytes. These call the same [document loaders](getting-started.md) as the fluent API. A view exposes `Document` and `ViewModel`. It owns the document, event subscriptions and RML data model. The C# object stays yours. Dispose the view before reusing the model name in the same context. To share one model across several documents, call `CreateDataModel` once and load each document independently.
+
+## Property conventions
 
 - Only public instance properties marked with `[RmlBind]` are exposed. A name such as `DisplayName` becomes `display_name`. Pass an explicit alias to override it.
 - `context.CreateDataModel("menu", player)` supplies the model name directly. This also works without `[RmlModel]`.
 - Supported property types are `string`, `bool`, `int`, `float` and `double`. A null string reads as empty. Numbers must be finite. Fractional or out-of-range values cannot be written to an integer.
 - A public setter enables two-way binding. Editing the input calls `PlayerName`'s setter. A getter-only property, an init-only property or a property with a private setter is read-only. Property exceptions propagate to the calling managed operation.
-- `SetProperty` compares the old and new values and uses the caller's property name for change notifications. It returns true when the value changes. If a change also affects a computed property, call `OnPropertyChanged(nameof(Heading))` for that property.
+- Use a partial class, including any containing classes. With no explicit base, the generator supplies `RmlObservableObject`. It also supports classes already derived from that base. A handwritten auto-property with no `partial` keyword remains untouched.
 - The same mechanism works on classes implementing `INotifyPropertyChanged`. Raise the event with the C# property name. Null or empty names refresh all marked properties. RmlUiSharp maps names to RML aliases and delivers the pending changes before the next update.
 - Registration inspects the public properties of the declared generic type once and creates typed delegates. Pass the concrete type when attributes live on a derived class. No assembly scanning or dynamic code generation is required. Keep accessors free of calls back into RmlUi, since they run inside a native callback.
 
-Use [attributed event handlers](event-attributes.md) for controller methods such as a save button click.
+A view automatically connects [attributed event handlers](event-attributes.md). Loading a document independently lets you bind a separate controller instead.
+
+## Computed properties and custom setters
+
+If one change also affects a computed property, use a custom setter for that input. `SetProperty` returns true on change and raises the notification using the caller's property name. The compiler-generated `field` holds the value.
+
+```csharp
+[RmlModel("cart")]
+public sealed class Cart : RmlObservableObject
+{
+    [RmlBind]
+    public int Quantity
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+                OnPropertyChanged(nameof(Total));
+        }
+    }
+
+    [RmlBind] public int Total => Quantity * 5;
+}
+```
+
+## Source generator
+
+The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs/`. No analyzer reference or manual registration is needed for a normal NuGet consumer. Use C# 14 or newer, the defaults for .NET 10 and 11. The generator runs only on marked partial properties. It emits ordinary C# with typed setters and no runtime Roslyn dependency.
+
+| Diagnostic | How to resolve it |
+| --- | --- |
+| RML001 | Use a public instance partial property with a public getter and a setter in a partial class. |
+| RML002 | Use a supported scalar type. |
+| RML003 | Derive from `RmlObservableObject`, omit the base class or supply your own change-notifying property implementation. |
 
 ## Advanced control
 

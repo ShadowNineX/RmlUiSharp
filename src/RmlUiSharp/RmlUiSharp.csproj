@@ -11,6 +11,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp.Generators/RmlUiSharp.Generators.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
+    <None Include="../RmlUiSharp.Generators/bin/$(Configuration)/netstandard2.0/RmlUiSharp.Generators.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
     <RmlNative Include="rmlui_rs;rmlui_engine;rmlui_debugger" />
     <InternalsVisibleTo Include="RmlUiSharp.Svg;RmlUiSharp.Lottie;RmlUiSharp.Lua;RmlUiSharp.Lua51;RmlUiSharp.Lua52;RmlUiSharp.Lua53;RmlUiSharp.Lua55;RmlUiSharp.LuaJit;RmlUiSharp.OpenGL;RmlUiSharp.Direct3D11;RmlUiSharp.SdlGpu;RmlUiSharp.Vulkan;RmlUiSharp.Direct3D12" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />

@@ -1,0 +1,106 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+
+namespace RmlUiSharp;
+
+/// <summary>A document bound to a C# view model and its attributed event handlers.</summary>
+/// <typeparam name="T">The type declaring the model's bound properties and handlers.</typeparam>
+/// <remarks>Dispose on the UI thread to close the document and unregister its model. The caller owns the C# object.</remarks>
+public sealed class RmlView<T> : IDisposable where T : class
+{
+    private readonly RmlDataModel _model;
+    private readonly IDisposable _events;
+
+    internal RmlView(T source, RmlDataModel model, RmlDocument document, IDisposable events)
+        => (ViewModel, _model, Document, _events) = (source, model, document, events);
+
+    /// <summary>Gets the instance supplying properties and receiving events.</summary>
+    public T ViewModel { get; }
+
+    /// <summary>Gets the underlying document for DOM queries and advanced operations.</summary>
+    public RmlDocument Document { get; }
+
+    /// <summary>Shows this view and returns it for chaining.</summary>
+    public RmlView<T> Show(bool modal = false)
+    {
+        Document.Show(modal);
+        return this;
+    }
+
+    /// <summary>Hides the view without losing its state or event subscriptions.</summary>
+    public RmlView<T> Hide()
+    {
+        Document.Hide();
+        return this;
+    }
+
+    /// <summary>Removes the event handlers, closes the document and releases the RML model name.</summary>
+    public void Dispose()
+    {
+        if (_model.IsDisposed) return;
+        Document.Context.Guard();
+        try { _events.Dispose(); }
+        finally
+        {
+            try { Document.Dispose(); }
+            finally { _model.Dispose(); }
+        }
+    }
+}
+
+public sealed partial class RmlContext
+{
+    private const DynamicallyAccessedMemberTypes ViewMembers =
+        DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicMethods;
+
+    /// <summary>Loads a bound view from a path using the configured RmlUi file interface.</summary>
+    /// <remarks>The returned view owns the RML model name until disposal. Use <see cref="RmlView{T}.Show"/> to display it.</remarks>
+    public RmlView<T> LoadView<[DynamicallyAccessedMembers(ViewMembers)] T>(string path, T viewModel) where T : class =>
+        LoadViewCore(path, viewModel, null, static (context, file, _) => context.LoadDocument(file));
+
+    /// <summary>Loads a bound view from the absolute path of an RML file.</summary>
+    public RmlView<T> LoadView<[DynamicallyAccessedMembers(ViewMembers)] T>(FileInfo file, T viewModel) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return LoadView(file.FullName, viewModel);
+    }
+
+    /// <summary>Loads a bound view from the current stream position and leaves the stream open.</summary>
+    public RmlView<T> LoadView<[DynamicallyAccessedMembers(ViewMembers)] T>(Stream stream, T viewModel, string? sourceUrl = null) where T : class =>
+        LoadViewCore(stream, viewModel, sourceUrl, static (context, input, url) => context.LoadDocument(input, url));
+
+    /// <summary>Parses an RML string and binds the supplied view model and its event handlers.</summary>
+    public RmlView<T> LoadViewFromMemory<[DynamicallyAccessedMembers(ViewMembers)] T>(
+        [StringSyntax(StringSyntaxAttribute.Xml)] string markup, T viewModel, string sourceUrl = MemorySource) where T : class =>
+        LoadViewCore(markup, viewModel, sourceUrl, static (context, text, url) => context.LoadDocumentFromMemory(text, url!));
+
+    /// <summary>Loads a bound view directly from a span of UTF-8 encoded RML. The span is not retained.</summary>
+    public RmlView<T> LoadViewFromMemory<[DynamicallyAccessedMembers(ViewMembers)] T>(
+        ReadOnlySpan<byte> markup, T viewModel, string sourceUrl = MemorySource) where T : class =>
+        LoadViewCore(markup, viewModel, sourceUrl, static (context, bytes, url) => context.LoadDocumentFromMemory(bytes, url!));
+
+    /// <summary>Loads a bound view from a slice of UTF-8 encoded RML.</summary>
+    [OverloadResolutionPriority(-1)]
+    public RmlView<T> LoadViewFromMemory<[DynamicallyAccessedMembers(ViewMembers)] T>(
+        ReadOnlyMemory<byte> markup, T viewModel, string sourceUrl = MemorySource) where T : class =>
+        LoadViewFromMemory(markup.Span, viewModel, sourceUrl);
+
+    private RmlView<T> LoadViewCore<TSource, [DynamicallyAccessedMembers(ViewMembers)] T>(
+        TSource source, T viewModel, string? url, Func<RmlContext, TSource, string?, RmlDocument> load)
+        where TSource : allows ref struct where T : class
+    {
+        var model = CreateDataModel(viewModel);
+        RmlDocument? document = null;
+        try
+        {
+            document = load(this, source, url);
+            return new(viewModel, model, document, document.BindEvents(viewModel));
+        }
+        catch
+        {
+            try { document?.Dispose(); }
+            finally { model.Dispose(); }
+            throw;
+        }
+    }
+}

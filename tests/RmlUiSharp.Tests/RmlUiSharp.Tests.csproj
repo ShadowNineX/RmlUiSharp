@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RmlUiSharp/RmlUiSharp.csproj" />
+    <ProjectReference Include="../../src/RmlUiSharp.Generators/RmlUiSharp.Generators.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />
   </ItemGroup>

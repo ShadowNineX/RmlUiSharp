@@ -1,6 +1,6 @@
 # Attributed event handlers
 
-Use `RmlOn` to connect public controller methods to elements already present in a document. Bind after loading the document and retain the returned subscription for as long as the handlers are needed.
+`context.LoadView("menu.rml", model)` automatically connects `[RmlOn]` methods on the model. For a separate controller, use `RmlOn` to connect public controller methods to elements already present in a document. Bind after loading the document and retain the returned subscription for as long as the handlers are needed.
 
 ```csharp
 using RmlUiSharp;

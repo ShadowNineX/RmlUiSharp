@@ -53,36 +53,43 @@ renderer.Canvas.Clear(SKColors.Transparent);
 context.Update().Render();
 ```
 
-## Bind C# properties and events
+## Work with a C# view model
 
-Use `RmlObservableObject` and `SetProperty` to refresh the UI when a value changes. The next frame picks up the change automatically. The [data binding guide](docs/data-binding.md) covers two-way form controls and change notifications. [Event attributes](docs/event-attributes.md) use the same event delivery as `Subscribe`.
+Install the core package and declare a partial class. The included Roslyn generator implements the marked partial properties and their change notifications. `LoadView` registers the model, loads your RML and connects its event handlers. Disposing the view releases all three.
 
 ```csharp
 using RmlUiSharp;
 
 using var ui = RmlUi.Create();
 using var context = ui.CreateContext("main", 800, 600);
-var menu = new Menu();
-using var model = context.CreateDataModel(menu);
-using var document = context.LoadDocumentFromMemory("""
-    <rml><body data-model="menu">
-      <button id="ready">Ready</button><p>{{status}}</p>
-    </body></rml>
-    """).Show();
-using var handlers = document.BindEvents(menu);
-document["ready"].Click();
+using var view = context.LoadView("menu.rml", new Menu()).Show();
 context.Update();
+view.Document["ready"].Click();
+context.Update();
+Console.WriteLine(view.ViewModel.Status); // Ready
 
 [RmlModel("menu")]
-public sealed class Menu : RmlObservableObject
+public sealed partial class Menu
 {
-    [RmlBind]
-    public string Status { get; private set => SetProperty(ref field, value); } = "Waiting";
+    [RmlBind] public partial string Status { get; private set; } = "Waiting";
 
     [RmlOn("click", "#ready")]
     public void Ready() => Status = "Ready";
 }
 ```
+
+Save this as `menu.rml` in the working directory.
+
+```xml
+<rml>
+  <body data-model="menu">
+    <button id="ready">Ready</button>
+    <p>{{status}}</p>
+  </body>
+</rml>
+```
+
+See [data binding](docs/data-binding.md) for two-way input, streams and computed values, and [event attributes](docs/event-attributes.md) for selector matching. The fluent API remains available for dynamic documents.
 
 ## Choose packages
 
@@ -107,7 +114,7 @@ Install only the renderer and extensions you use. Each optional package referenc
 - [Loading files, memory and streams](docs/getting-started.md) covers relative URLs, virtual files, lifetime and exceptions.
 - [Fonts](docs/fonts.md) covers font files, byte spans, embedded resources and a custom C# font engine.
 - [Rendering](docs/rendering.md) compares backend capabilities and describes the custom renderer contract.
-- [DOM, events and input](docs/dom-and-events.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
+- [DOM, events and input](docs/dom-and-events.md), [hit testing](docs/hit-testing.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
 - [Building, tests and packaging](docs/building.md) explains the native build and clean-consumer checks.
 
 ## Third-party software

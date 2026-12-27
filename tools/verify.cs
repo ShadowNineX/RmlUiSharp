@@ -65,6 +65,11 @@ void Smoke(string packages)
     foreach (var (package, names) in packageModules)
     {
         using var zip = ZipFile.OpenRead(Path.Combine(packages, $"{package}.{version}.nupkg"));
+        if (package == "RmlUiSharp" && zip.GetEntry("analyzers/dotnet/cs/RmlUiSharp.Generators.dll") is null)
+            throw new InvalidOperationException("The core package is missing its binding generator.");
+        if (zip.Entries.Any(e => e.FullName.StartsWith("lib/") &&
+            (e.Name.StartsWith("Microsoft.CodeAnalysis.") || e.Name == "RmlUiSharp.Generators.dll")))
+            throw new InvalidOperationException($"{package} ships a compiler component as a runtime dependency.");
         foreach (var rid in stagedRids)
         {
             var suffix = rid!.StartsWith("win-") ? ".dll" : rid.StartsWith("linux-") ? ".so" : rid.StartsWith("osx-") ? ".dylib" : throw new InvalidOperationException($"Unexpected RID {rid}.");
@@ -123,6 +128,12 @@ void Smoke(string packages)
     {
         var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : "-core"));
         Directory.CreateDirectory(consumer);
+        // Exercise the matching C# compiler, including the oldest supported SDK.
+        var sdk = tfm == "net10.0" ? "10.0.100" : "11.0.100";
+        File.WriteAllText(Path.Combine(consumer, "global.json"), $$"""
+            { "sdk": { "version": "{{sdk}}", "rollForward": "latestFeature" } }
+            """);
+        Run("dotnet", consumer, "--version");
         foreach (var name in new[] { "PackageSmoke.csproj", "Program.cs" })
             File.Copy(Path.Combine(root, "tools", "PackageSmoke", name), Path.Combine(consumer, name));
         var properties = new[] { $"-p:TargetFramework={tfm}", $"-p:SmokeExtensions={extensions.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}" };

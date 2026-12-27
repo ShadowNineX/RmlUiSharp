@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/RmlUiSharp.Generators/RmlUiSharp.Generators.csproj" />
     <Project Path="src/RmlUiSharp.Lua51/RmlUiSharp.Lua51.csproj" />
     <Project Path="src/RmlUiSharp.Lua52/RmlUiSharp.Lua52.csproj" />
     <Project Path="src/RmlUiSharp.Lua53/RmlUiSharp.Lua53.csproj" />
@@ -21,6 +22,7 @@
     <Project Path="samples/MonoGameDemo/MonoGameDemo.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/RmlUiSharp.Generators.Tests/RmlUiSharp.Generators.Tests.csproj" />
     <Project Path="tests/RmlUiSharp.Lua51.Tests/RmlUiSharp.Lua51.Tests.csproj" />
     <Project Path="tests/RmlUiSharp.Lua52.Tests/RmlUiSharp.Lua52.Tests.csproj" />
     <Project Path="tests/RmlUiSharp.Lua53.Tests/RmlUiSharp.Lua53.Tests.csproj" />

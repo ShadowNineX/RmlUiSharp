@@ -1,0 +1,7 @@
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|------
+RML001 | RmlUiSharp | Error | Invalid partial property
+RML002 | RmlUiSharp | Error | Unsupported generated property type
+RML003 | RmlUiSharp | Error | Incompatible base class

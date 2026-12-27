@@ -8,6 +8,16 @@ builder.WithSvg().WithLottie().WithLua();
 #endif
 using var ui = builder.Build();
 using var context = ui.CreateContext("package-smoke", 128, 128);
+using (var view = context.LoadViewFromMemory("""
+    <rml><body data-model="menu"><button id="ready"/><p id="status">{{status}}</p></body></rml>
+    """, new Menu()).Show())
+{
+    context.Update();
+    if (view.Document["status"].TextContent != "Waiting") throw new InvalidOperationException("The generated property lost its initializer.");
+    view.Document["ready"].Click();
+    context.Update();
+    if (view.Document["status"].TextContent != "Ready") throw new InvalidOperationException("The generated setter did not refresh the view.");
+}
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
     {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[
@@ -33,6 +43,13 @@ if (document.Title != "after") throw new InvalidOperationException("Lua event di
 if (renderer.GeneratedTextures < 2) throw new InvalidOperationException("SVG and Lottie did not both produce textures.");
 #endif
 Console.WriteLine($"Package smoke passed: RmlUi {ui.Version}, {renderer.Draws} draw calls.");
+
+[RmlModel("menu")]
+sealed partial class Menu
+{
+    [RmlBind] public partial string Status { get; private set; } = "Waiting";
+    [RmlOn("click", "#ready")] public void Ready() => Status = "Ready";
+}
 
 sealed class SmokeRenderer : IRmlRenderer
 {
