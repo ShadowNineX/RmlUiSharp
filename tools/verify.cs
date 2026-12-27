@@ -45,13 +45,13 @@ void Run(string program, string workingDirectory, params string[] arguments)
     if (process.ExitCode != 0) throw new InvalidOperationException($"{program} failed with exit code {process.ExitCode}.");
 }
 
-void Stage()
+void Stage(string? stageRoot = null)
 {
     var rid = RuntimeInformation.RuntimeIdentifier;
     var nativeDir = Path.Combine(root, "native", "rmlui-rs");
     var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
     var target = string.IsNullOrEmpty(cargoTarget) ? Path.Combine(nativeDir, "target") : Path.GetFullPath(cargoTarget, nativeDir);
-    var destination = Path.Combine(root, "artifacts", "runtimes", rid, "native");
+    var destination = Path.Combine(stageRoot ?? Path.Combine(root, "artifacts", "runtimes"), rid, "native");
     Directory.CreateDirectory(destination);
     foreach (var name in RuntimeFiles(rid, packageModules.Values.SelectMany(names => names)))
     {
@@ -60,10 +60,13 @@ void Stage()
     }
 }
 
-void Smoke(string packages)
+void Smoke(string packages, string? stageRoot = null)
 {
     packages = Path.GetFullPath(packages);
-    var stageRoot = Path.Combine(root, "artifacts", "runtimes");
+    // Verification packages have their own staging root; an explicit stage/smoke workflow
+    // still uses artifacts/runtimes for multi-platform aggregation.
+    var siblingStage = Path.Combine(Path.GetDirectoryName(packages) ?? root, "runtimes");
+    stageRoot ??= Directory.Exists(siblingStage) ? siblingStage : Path.Combine(root, "artifacts", "runtimes");
     var stagedRids = Directory.GetDirectories(stageRoot).Select(path => Path.GetFileName(path)).ToArray();
     if (stagedRids.Length == 0) throw new InvalidOperationException("No staged runtime assets to validate.");
     foreach (var (package, names) in packageModules)
@@ -163,11 +166,14 @@ switch (command)
         Run("cargo", root, "test", "--release", "--locked", "--manifest-path", "native/rmlui-rs/Cargo.toml");
         Run("dotnet", root, "build", "RmlUiSharp.slnx", "-c", "Release");
         Run("dotnet", root, "test", "--solution", "RmlUiSharp.slnx", "-c", "Release", "--no-build");
-        Stage();
-        var packages = Path.Combine(root, "artifacts", "verify", Guid.NewGuid().ToString("N"), "packages");
+        var verification = Path.Combine(root, "artifacts", "verify", Guid.NewGuid().ToString("N"));
+        var stageRoot = Path.Combine(verification, "runtimes");
+        var packages = Path.Combine(verification, "packages");
+        Stage(stageRoot);
         Directory.CreateDirectory(packages);
-        Run("dotnet", root, "pack", "RmlUiSharp.slnx", "-c", "Release", "--no-build", "-p:RmlUiPrebuilt=true", "-o", packages);
-        Smoke(packages);
+        Run("dotnet", root, "pack", "RmlUiSharp.slnx", "-c", "Release", "--no-build",
+            "-p:RmlUiPrebuilt=true", $"-p:RmlStage={stageRoot}", "-o", packages);
+        Smoke(packages, stageRoot);
         break;
     default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>|aot-smoke <package-directory>]");
 }

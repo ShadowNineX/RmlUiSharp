@@ -11,7 +11,7 @@
   </ItemGroup>
   <Target Name="IncludeStagedDirect3D11OnNonWindows" BeforeTargets="_GetPackageFiles" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
     <ItemGroup>
-      <_Direct3D11Asset Include="../../artifacts/runtimes/win-*/native/rmlui_d3d11.dll" />
+      <_Direct3D11Asset Include="$(RmlStage)/win-*/native/rmlui_d3d11.dll" />
       <_Direct3D11Asset Update="@(_Direct3D11Asset)">
         <TargetRid>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))))</TargetRid>
       </_Direct3D11Asset>

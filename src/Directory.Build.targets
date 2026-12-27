@@ -4,7 +4,7 @@
     <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' == ''">$(MSBuildThisFileDirectory)../native/rmlui-rs/target</RmlCargoTarget>
     <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</RmlCargoTarget>
     <RmlRid>$(NETCoreSdkRuntimeIdentifier)</RmlRid>
-    <RmlStage>$(MSBuildThisFileDirectory)../artifacts/runtimes</RmlStage>
+    <RmlStage Condition="'$(RmlStage)' == ''">$(MSBuildThisFileDirectory)../artifacts/runtimes</RmlStage>
     <RmlBin>$(RmlCargoTarget)/release</RmlBin>
     <RmlBin Condition="'$(RmlUiPrebuilt)' == 'true'">$(RmlStage)/$(RmlRid)/native</RmlBin>
     <RmlPrefix Condition="!$([MSBuild]::IsOSPlatform('Windows'))">lib</RmlPrefix>
