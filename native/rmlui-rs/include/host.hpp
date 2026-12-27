@@ -100,6 +100,8 @@ struct EffectCallbacks {
 
 struct Callbacks {
     uint64_t abi_version;
+    uint64_t use_text_input;
+    void (*text_input)(const char*, int64_t, int);
     int (*event)(uint64_t, const EventData*);
     int (*event_parameters)(uintptr_t, void*, decltype(&EventParameter::insert));
     int (*data_event)(int64_t, const EventData*, const EventParameter*, size_t);

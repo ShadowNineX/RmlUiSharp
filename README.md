@@ -114,7 +114,7 @@ Install only the renderer and extensions you use. Each optional package referenc
 - [Loading files, memory and streams](docs/getting-started.md) covers relative URLs, virtual files, lifetime and exceptions.
 - [Fonts](docs/fonts.md) covers font files, byte spans, embedded resources and a custom C# font engine.
 - [Rendering](docs/rendering.md) compares backend capabilities and describes the custom renderer contract.
-- [DOM, events and input](docs/dom-and-events.md), [hit testing](docs/hit-testing.md), [scrolling and focus](docs/scrolling.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
+- [DOM, events and input](docs/dom-and-events.md), [text input and IME](docs/text-input.md), [element inspection](docs/element-inspection.md), [layout](docs/layout.md), [hit testing](docs/hit-testing.md), [scrolling and focus](docs/scrolling.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
 - [Building, tests and packaging](docs/building.md) explains the native build and clean-consumer checks.
 
 ## Third-party software

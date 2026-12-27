@@ -18,7 +18,7 @@ var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "
 var inventories = new[]
 {
     (Path: Path.Combine(root, "docs", "api-inventory.md"), Headers: new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" }),
-    (Path: Path.Combine(root, "docs", "interface-inventory.md"), Headers: new[] { "SystemInterface.h", "FontEngineInterface.h", "RenderInterface.h", "FileInterface.h", "Event.h", "EventListener.h" })
+    (Path: Path.Combine(root, "docs", "interface-inventory.md"), Headers: new[] { "SystemInterface.h", "FontEngineInterface.h", "RenderInterface.h", "FileInterface.h", "Event.h", "EventListener.h", "TextInputContext.h", "TextInputHandler.h" })
 };
 if (!Directory.Exists(headerDirectory) || inventories.Any(item => !File.Exists(item.Path)))
 {

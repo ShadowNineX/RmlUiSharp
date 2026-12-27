@@ -38,7 +38,8 @@ public enum RmlScrollFlag
 /// <summary>A loaded RML document owned by a context.</summary>
 public sealed partial class RmlDocument : IDisposable
 {
-    internal RmlContext Context { get; }
+    /// <summary>Gets the context that owns this document.</summary>
+    public RmlContext Context { get; }
     /// <summary>Gets the document root element.</summary>
     public RmlElement Root { get; }
     /// <summary>Gets whether this document or its context has been disposed.</summary>

@@ -36,7 +36,7 @@ public sealed partial class RmlElement
     /// <summary>Gets the next sibling within this document.</summary>
     public RmlElement? NextSibling => Relative(2);
     /// <summary>Gets the number of DOM children.</summary>
-    public int ChildCount => checked((int)Ui.Check(Native.ChildCount(Id)));
+    public int ChildCount => GetChildCount();
     /// <summary>Gets the child at a zero-based index, or null if out of range.</summary>
     public RmlElement? GetChild(int index) => Relative(3, index);
     /// <summary>Finds this element or its closest ancestor matching a selector within the document.</summary>
@@ -72,7 +72,7 @@ public sealed partial class RmlElement
     /// <summary>Gets the element value.</summary>
     public string Value => Ui.Read(Native.Value(Id));
     /// <summary>Gets whether the element is visible.</summary>
-    public bool IsVisible => Ui.Check(Native.Visible(Id)) != 0;
+    public bool IsVisible => GetVisibility(includeAncestors: true);
     /// <summary>Gets the layout bounds in pixels.</summary>
     public RmlBounds Bounds
     {
@@ -181,7 +181,11 @@ public sealed partial class RmlElement
     public RmlElement RemoveStyle(string name) => Changed(Native.RemoveProperty(Id, RmlUi.Name(name)));
     /// <summary>Gives keyboard focus to this element.</summary>
     /// <returns>This element.</returns>
-    public RmlElement Focus() => Changed(Native.Focus(Id));
+    public RmlElement Focus()
+    {
+        TryFocus();
+        return this;
+    }
     /// <summary>Removes keyboard focus from this element.</summary>
     /// <returns>This element.</returns>
     public RmlElement Blur() => Changed(Native.Blur(Id));

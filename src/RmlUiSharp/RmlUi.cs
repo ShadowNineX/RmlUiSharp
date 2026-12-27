@@ -17,6 +17,7 @@ public sealed class RmlUiBuilder
     private IRmlFontEngine? _fonts;
     private Func<string, Stream?>? _openFile;
     private IRmlSystemInterface? _system;
+    private IRmlTextInputHandler? _textInput;
     private readonly Dictionary<string, Func<int>> _plugins = [];
 
     internal RmlUiBuilder Register(string name, Func<int> install)
@@ -72,9 +73,17 @@ public sealed class RmlUiBuilder
         return this;
     }
 
+    /// <summary>Observes the lifetime of editable text areas for host-driven input method composition.</summary>
+    public RmlUiBuilder WithTextInputHandler(IRmlTextInputHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        _textInput = handler;
+        return this;
+    }
+
     /// <summary>Creates a session on the calling thread.</summary>
     /// <returns>The new session.</returns>
-    public RmlUi Build() => new(_renderer, _fonts, _plugins, _nativeRenderer, _openFile, _system);
+    public RmlUi Build() => new(_renderer, _fonts, _plugins, _nativeRenderer, _openFile, _system, _textInput);
 }
 
 /// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>
@@ -82,12 +91,15 @@ public sealed partial class RmlUi : IDisposable
 {
     [ThreadStatic] private static RmlUi? s_current;
     internal static RmlUi Current => s_current!;
-    internal RmlNativeRenderer? NativeRenderer { get; }
-    internal IRmlRenderer? Renderer { get; }
-    internal IRmlFontEngine? FontEngine { get; }
+    /// <summary>Gets the configured native renderer adapter, or null if no adapter was supplied.</summary>
+    public RmlNativeRenderer? NativeRenderer { get; }
+    /// <summary>Gets the configured managed renderer, or null if none was supplied.</summary>
+    public IRmlRenderer? Renderer { get; }
+    /// <summary>Gets the managed font engine, or null when using bundled FreeType.</summary>
+    public IRmlFontEngine? FontEngine { get; }
     internal static Stream? OpenTexture(string path)
     {
-        if (s_current?.OpenFile is { } open)
+        if (s_current?.FileInterface is { } open)
             return open(path);
         try { return File.OpenRead(path); }
         catch (IOException) { return null; }
@@ -95,8 +107,10 @@ public sealed partial class RmlUi : IDisposable
     }
 
     internal StreamRegistry Streams { get; } = new();
-    internal Func<string, Stream?>? OpenFile { get; }
-    internal IRmlSystemInterface? SystemInterface { get; }
+    /// <summary>Gets the configured stream opener, or null for the native filesystem.</summary>
+    public Func<string, Stream?>? FileInterface { get; }
+    /// <summary>Gets the configured host services, or null for RmlUi defaults.</summary>
+    public IRmlSystemInterface? SystemInterface { get; }
 
     private readonly HashSet<string> _plugins = [];
     private readonly List<SafeHandle> _pluginHandles = [];
@@ -151,13 +165,15 @@ public sealed partial class RmlUi : IDisposable
     private bool _disposed;
 
     internal RmlUi(IRmlRenderer? renderer, IRmlFontEngine? fonts, Dictionary<string, Func<int>>? plugins = null,
-        RmlNativeRenderer? nativeRenderer = null, Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null)
+        RmlNativeRenderer? nativeRenderer = null, Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null,
+        IRmlTextInputHandler? textInputHandler = null)
     {
         if (s_current is not null)
             throw new InvalidOperationException("This thread already owns an RmlUi session.");
         Renderer = renderer;
-        OpenFile = openFile;
+        FileInterface = openFile;
         SystemInterface = system;
+        TextInputHandler = textInputHandler;
         NativeRenderer = nativeRenderer;
         FontEngine = fonts;
         s_current = this;
@@ -206,13 +222,16 @@ public sealed partial class RmlUi : IDisposable
     /// <param name="name">Unique context name.</param>
     /// <param name="width">Initial width in pixels.</param>
     /// <param name="height">Initial height in pixels.</param>
+    /// <param name="textInputHandler">Overrides the session's text input handler for this context.</param>
     /// <returns>The new context.</returns>
-    public RmlContext CreateContext(string name, int width, int height)
+    public RmlContext CreateContext(string name, int width, int height, IRmlTextInputHandler? textInputHandler = null)
     {
         Guard();
         RmlContext.ValidateSize(width, height);
-        Check(Native.Create(Name(name), width, height));
-        return TrackContext(name);
+        Check(Native.Create(Name(name), width, height, textInputHandler is not null));
+        var context = TrackContext(name);
+        context.TextInputHandler = textInputHandler ?? TextInputHandler;
+        return context;
     }
 
     /// <summary>Loads a font face from a native file path.</summary>
@@ -467,6 +486,7 @@ public sealed partial class RmlUi : IDisposable
             s_current = null;
             _events.Clear();
             _handlers.Clear();
+            _inputs.Clear();
             try
             {
                 foreach (var context in _contexts.Values) context.DetachProperties();

@@ -168,9 +168,84 @@ mod ffi {
             name: &str,
             token: i64,
         ) -> Result<()>;
+        fn input_set_selection(self: Pin<&mut Engine>, id: i64, start: i32, end: i32)
+        -> Result<()>;
+        fn input_set_cursor(self: Pin<&mut Engine>, id: i64, position: i32) -> Result<()>;
+        fn input_set_text(
+            self: Pin<&mut Engine>,
+            id: i64,
+            text: &str,
+            start: i32,
+            end: i32,
+        ) -> Result<()>;
+        fn input_set_composition(
+            self: Pin<&mut Engine>,
+            id: i64,
+            start: i32,
+            end: i32,
+        ) -> Result<()>;
+        fn input_commit_composition(self: Pin<&mut Engine>, id: i64, text: &str) -> Result<()>;
+        fn class_names(self: Pin<&mut Engine>, id: i64) -> Result<String>;
+        fn set_class_names(self: Pin<&mut Engine>, id: i64, names: &str) -> Result<()>;
+        fn element_address(
+            self: Pin<&mut Engine>,
+            id: i64,
+            include_pseudo_classes: bool,
+            include_parents: bool,
+        ) -> Result<String>;
+        fn element_contains(self: Pin<&mut Engine>, id: i64, other: i64) -> Result<bool>;
+        fn focus_leaf(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn offset_parent(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn closest_scrollable_container(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn element_visible(
+            self: Pin<&mut Engine>,
+            id: i64,
+            include_ancestors: bool,
+        ) -> Result<bool>;
+        fn focus_visible(self: Pin<&mut Engine>, id: i64, focus_visible: bool) -> Result<bool>;
+        fn attribute_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn all_child_count(self: Pin<&mut Engine>, id: i64, include_non_dom: bool) -> Result<i64>;
+        fn is_replaced(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn point_within(self: Pin<&mut Engine>, id: i64, x: f32, y: f32) -> Result<bool>;
+        fn local_property(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<String>;
+        fn dispatcher_summary(self: Pin<&mut Engine>, id: i64) -> Result<String>;
+        fn set_element_id(self: Pin<&mut Engine>, id: i64, value: &str) -> Result<()>;
+        fn first_child(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn last_child(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn has_child_nodes(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn element_has_context(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn element_has_document(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
+        fn element_layout(self: Pin<&mut Engine>, id: i64, output: &mut [f32; 15]) -> Result<()>;
+        fn intrinsic_dimensions(
+            self: Pin<&mut Engine>,
+            id: i64,
+            dimensions: &mut [f32; 2],
+            ratio: &mut f32,
+        ) -> Result<bool>;
+        fn project_point(self: Pin<&mut Engine>, id: i64, point: &mut [f32; 2]) -> Result<bool>;
         fn release_fonts(self: Pin<&mut Engine>) -> Result<()>;
-        fn create(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
+        fn create(
+            self: Pin<&mut Engine>,
+            name: &str,
+            width: i32,
+            height: i32,
+            custom_input: bool,
+        ) -> Result<()>;
+        fn input_bounds(
+            self: Pin<&mut Engine>,
+            id: i64,
+            x: &mut f32,
+            y: &mut f32,
+            width: &mut f32,
+            height: &mut f32,
+        ) -> Result<bool>;
+        fn input_selection(
+            self: Pin<&mut Engine>,
+            id: i64,
+            start: &mut i32,
+            end: &mut i32,
+        ) -> Result<()>;
         fn remove(self: Pin<&mut Engine>, name: &str) -> Result<()>;
         fn model_create(self: Pin<&mut Engine>, context_name: &str, name: &str) -> Result<i64>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
@@ -241,7 +316,6 @@ mod ffi {
             delay: &mut f64,
         ) -> Result<()>;
         fn relative(self: Pin<&mut Engine>, id: i64, relation: i32, index: i32) -> Result<i64>;
-        fn child_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn closest(self: Pin<&mut Engine>, id: i64, selector: &str) -> Result<i64>;
         fn matches(self: Pin<&mut Engine>, id: i64, selector: &str) -> Result<bool>;
         fn pseudo(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<bool>;
@@ -282,6 +356,8 @@ mod ffi {
             modifiers: i32,
         ) -> Result<bool>;
         fn text_input(self: Pin<&mut Engine>, name: &str, text: &str) -> Result<bool>;
+        fn text_input_character(self: Pin<&mut Engine>, name: &str, scalar: i32) -> Result<bool>;
+        fn text_input_ascii(self: Pin<&mut Engine>, name: &str, ascii: u8) -> Result<bool>;
         fn load(
             self: Pin<&mut Engine>,
             name: &str,
@@ -311,7 +387,6 @@ mod ffi {
         fn set_text(self: Pin<&mut Engine>, id: i64, text: &str) -> Result<()>;
         fn value(self: Pin<&mut Engine>, id: i64) -> Result<String>;
         fn set_value(self: Pin<&mut Engine>, id: i64, value: &str) -> Result<()>;
-        fn visible(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn has_class(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<bool>;
         fn set_class(self: Pin<&mut Engine>, id: i64, name: &str, enabled: bool) -> Result<()>;
         fn has_attribute(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<bool>;
@@ -321,7 +396,6 @@ mod ffi {
         fn property(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<String>;
         fn set_property(self: Pin<&mut Engine>, id: i64, name: &str, value: &str) -> Result<()>;
         fn remove_property(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
-        fn focus(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn blur(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn click(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn listen(
@@ -509,6 +583,66 @@ unsafe extern "C" fn rml_bounds(
     })
 }
 
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_input_bounds(
+    id: i64,
+    x: &mut f32,
+    y: &mut f32,
+    w: &mut f32,
+    h: &mut f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .input_bounds(id, x, y, w, h)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_input_selection(id: i64, start: &mut i32, end: &mut i32) -> i64 {
+    with_engine(|engine| {
+        engine
+            .input_selection(id, start, end)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_layout(id: i64, output: &mut [f32; 15]) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_layout(id, output)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_intrinsic_dimensions(
+    id: i64,
+    dimensions: &mut [f32; 2],
+    ratio: &mut f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .intrinsic_dimensions(id, dimensions, ratio)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_project_point(id: i64, point: &mut [f32; 2]) -> i64 {
+    with_engine(|engine| {
+        engine
+            .project_point(id, point)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
 trait ReturnCode {
     fn into_code(self) -> ResultCode;
 }
@@ -607,9 +741,35 @@ export!(unfocus_document(name: str, id: i64));
 export!(dispatch_parameters(id: i64, kind: str, source: usize));
 export!(model_bind_event(id: i64, name: str, token: i64));
 export!(model_register_transform(id: i64, name: str, token: i64));
+export!(input_set_selection(id: i64, start: i32, end: i32));
+export!(input_set_cursor(id: i64, position: i32));
+export!(input_set_text(id: i64, text: str, start: i32, end: i32));
+export!(input_set_composition(id: i64, start: i32, end: i32));
+export!(input_commit_composition(id: i64, text: str));
+export!(class_names(id: i64));
+export!(set_class_names(id: i64, names: str));
+export!(element_address(id: i64, include_pseudo_classes: bool, include_parents: bool));
+export!(element_contains(id: i64, other: i64));
+export!(focus_leaf(id: i64));
+export!(offset_parent(id: i64));
+export!(closest_scrollable_container(id: i64));
+export!(element_visible(id: i64, include_ancestors: bool));
+export!(focus_visible(id: i64, focus_visible: bool));
+export!(attribute_count(id: i64));
+export!(all_child_count(id: i64, include_non_dom: bool));
+export!(is_replaced(id: i64));
+export!(point_within(id: i64, x: f32, y: f32));
+export!(local_property(id: i64, name: str));
+export!(dispatcher_summary(id: i64));
+export!(set_element_id(id: i64, value: str));
+export!(first_child(id: i64));
+export!(last_child(id: i64));
+export!(has_child_nodes(id: i64));
+export!(element_has_context(id: i64));
+export!(element_has_document(id: i64));
 export!(version());
 export!(release_fonts());
-export!(create(name: str, width: i32, height: i32));
+export!(create(name: str, width: i32, height: i32, custom_input: bool));
 export!(remove(name: str));
 export!(model_create(context_name: str, name: str));
 export!(model_remove(id: i64));
@@ -634,7 +794,6 @@ export!(element_at_point(name: str, x: f32, y: f32, ignore: i64, root: i64));
 export!(element_document(name: str, id: i64));
 export!(request_update(name: str, delay: f64));
 export!(relative(id: i64, relation: i32, index: i32));
-export!(child_count(id: i64));
 export!(closest(id: i64, selector: str));
 export!(matches(id: i64, selector: str));
 export!(pseudo(id: i64, name: str));
@@ -650,6 +809,8 @@ export!(wheel(name: str, x: f32, y: f32, modifiers: i32));
 export!(mouse_leave(name: str));
 export!(key(name: str, key: i32, down: bool, modifiers: i32));
 export!(text_input(name: str, text: str));
+export!(text_input_character(name: str, scalar: i32));
+export!(text_input_ascii(name: str, ascii: u8));
 export!(load(name: str, source: str, path: str, file: bool));
 export!(show(id: i64, modal: i32, focus: i32, scroll: i32));
 export!(hide(id: i64));
@@ -666,7 +827,6 @@ export!(set_markup(id: i64, value: str));
 export!(set_text(id: i64, text: str));
 export!(value(id: i64));
 export!(set_value(id: i64, value: str));
-export!(visible(id: i64));
 export!(has_class(id: i64, name: str));
 export!(set_class(id: i64, name: str, enabled: bool));
 export!(has_attribute(id: i64, name: str));
@@ -676,7 +836,6 @@ export!(remove_attribute(id: i64, name: str));
 export!(property(id: i64, name: str));
 export!(set_property(id: i64, name: str, value: str));
 export!(remove_property(id: i64, name: str));
-export!(focus(id: i64));
 export!(blur(id: i64));
 export!(click(id: i64));
 export!(listen(id: i64, owner: str, kind: str, token: u64, capture: bool));

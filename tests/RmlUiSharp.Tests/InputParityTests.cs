@@ -1,8 +1,28 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
 public sealed class InputParityTests
 {
+    [Fact]
+    public void TextInputDispatchesAsciiScalarsAndStringsWithoutSplittingSurrogatePairs()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("text-overloads", 100, 100);
+        var delivered = new List<string>();
+        using var listener = context.Subscribe("textinput", e => delivered.Add(Assert.IsType<string>(e.Parameters["text"])));
+        context.TextInput((byte)'A');
+        Assert.False(context.TextInput((byte)255));
+        context.TextInput('é');
+        context.TextInput(new Rune(0x1F98A));
+        context.TextInput("日本語");
+        Assert.Equal(["A", "é", "🦊", "日本語"], delivered);
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput('\uD800'));
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput((byte)0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput(default(Rune)));
+    }
+
     [Fact]
     public void KeyValuesCoverTheUpstreamRangeAndCustomBoundary()
     {

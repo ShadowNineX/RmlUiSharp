@@ -38,8 +38,6 @@ internal static unsafe partial class Native
     internal static partial long ContextInfo(string name, out int width, out int height, out float scale, out double delay);
     [LibraryImport(Library, EntryPoint = "rml_relative")]
     internal static partial long Relative(long id, int relation, int index);
-    [LibraryImport(Library, EntryPoint = "rml_child_count")]
-    internal static partial long ChildCount(long id);
     [LibraryImport(Library, EntryPoint = "rml_closest", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long Closest(long id, string selector);
     [LibraryImport(Library, EntryPoint = "rml_matches", StringMarshalling = StringMarshalling.Utf8)]
@@ -81,7 +79,7 @@ internal static unsafe partial class Native
     internal static partial long ReleaseFonts();
 
     [LibraryImport(Library, EntryPoint = "rml_create", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial long Create(string name, int width, int height);
+    internal static partial long Create(string name, int width, int height, [MarshalAs(UnmanagedType.U1)] bool customInput);
 
     [LibraryImport(Library, EntryPoint = "rml_remove", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long Remove(string name);
@@ -167,9 +165,6 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_set_value", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long SetValue(long id, string value);
 
-    [LibraryImport(Library, EntryPoint = "rml_visible")]
-    internal static partial long Visible(long id);
-
     [LibraryImport(Library, EntryPoint = "rml_has_class", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long HasClass(long id, string name);
 
@@ -196,9 +191,6 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_remove_property", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RemoveProperty(long id, string name);
-
-    [LibraryImport(Library, EntryPoint = "rml_focus")]
-    internal static partial long Focus(long id);
 
     [LibraryImport(Library, EntryPoint = "rml_blur")]
     internal static partial long Blur(long id);

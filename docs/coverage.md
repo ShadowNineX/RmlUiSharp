@@ -2,17 +2,17 @@
 
 The goal is to cover the public behavior of [RmlUi 6.3](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi) in C#. This is an implementation inventory. Full parity and per-function test coverage are still in progress.
 
-The [public API inventory](api-inventory.md) covers five core headers. The [interface and event inventory](interface-inventory.md) covers six more. Both map upstream function names to the managed API. CI checks for missing names against the headers used by the native build. Behavioral tests are tracked separately.
+The [public API inventory](api-inventory.md) covers five core headers. The [interface and event inventory](interface-inventory.md) covers eight more. Both map upstream function names to the managed API. CI checks for missing names against the headers used by the native build. Behavioral tests are tracked separately.
 
 | Area | Available | Remaining work |
 | --- | --- | --- |
 | Runtime | Single thread-affine session, context registry, texture and geometry cache release, version, builder and debugger | Per-context renderer overrides and advanced installation hooks |
 | Documents | Native paths, streams, UTF-8 bytes, RML strings, blank documents, source URL, title, stack order, focus, modality, scrolling flags, tab traversal, stylesheet reload, scripts and detached element ownership | Stylesheet containers, advanced document factory operations |
-| Context | Dimensions, scale, theme, cursor, scheduling, [scrolling](scrolling.md), hit tests, hover and focus history, document lookup and unload, keyboard, text, mouse, wheel and touch input | Synthetic root, IME composition and custom context instancers |
-| DOM | Traversal, selectors, classes, pseudo classes, attributes, inner RML, text, styles, forms, select options, text selection, progress, tabs, bounds, scroll offsets, focus, click, cloning, insertion, replacement and removal | Remaining control members, typed properties, computed values and animation methods |
+| Context | Dimensions, scale, theme, cursor, scheduling, [scrolling](scrolling.md), hit tests, hover and focus history, document lookup and unload, keyboard, text, mouse, wheel, touch and [IME composition](text-input.md) | Synthetic root and custom context instancers |
+| DOM | Traversal, selectors, classes, pseudo classes, attributes, inner RML, text, styles, forms, select options, text selection, progress, tabs, [element inspection](element-inspection.md), [layout snapshots and projection](layout.md), scroll offsets, focus, click, cloning, insertion, replacement and removal | Remaining control members, typed properties, computed values and animation methods |
 | Events | Registration and dispatch, capture and bubbling, attributed handlers, context and element subscriptions, synchronous propagation control and typed scalar and vector parameters | Remaining variant types and custom event instancers |
 | Data binding | Two-way scalars, arrays of scalars, observable collections, attributed properties, Roslyn-generated setters, bound views, change notifications, commands, context transforms, lookup, enumeration and removal of C# models | Nested arrays, structures, arbitrary function bindings and custom type registration |
-| Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard and cursor | IME and text input context interfaces, broader stream operations outside loading |
+| Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard, cursor and input method handlers | Broader stream operations outside loading |
 | Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration | Complete the [renderer matrix](rendering.md), including host-controlled Vulkan and Direct3D 12 effects |
 | Fonts | FreeType, paths, arrays, spans, memory and streams, custom engine with metrics, shaping, effects and geometry | Verify all effect, glyph fallback, invalidation and complex script cases. HarfBuzz is not part of the default build. |
 | Plugins | Independently packaged SVG, Lottie and Lua, debugger control | Custom plugin and element factories, decorators, CSS parsers and instancers, broader script lifecycle and debugger inspection |

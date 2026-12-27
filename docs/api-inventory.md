@@ -16,8 +16,9 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | --- | --- |
 | `Initialise`, `Shutdown`, `GetVersion` | Available through `RmlUi.Create` or builder, `Dispose`, `Version`. One process-wide thread-affine session. |
 | `SetSystemInterface`, `SetRenderInterface`, `SetFileInterface`, `SetFontEngineInterface` | Partial through builder configuration. Managed callbacks and native renderer adapters have their own contracts and are installed at session creation. |
-| `GetSystemInterface`, `GetRenderInterface`, `GetFileInterface`, `GetFontEngineInterface`, `SetTextInputHandler`, `GetTextInputHandler` | Gap. Existing host objects remain owned by the caller, but native interface access and the text input handler are not exposed. |
-| `CreateContext`, `RemoveContext`, `GetContext`, `GetNumContexts` | Partial through `CreateContext`, `RemoveContext`, `GetContext`, `ContextCount`. Per-context render and text input overrides are absent. An invalid index throws in C# and returns null in C++. |
+| `GetSystemInterface`, `GetRenderInterface`, `GetFileInterface`, `GetFontEngineInterface` | Partial through `SystemInterface`, `Renderer`, `NativeRenderer`, `FileInterface` and `FontEngine`. The managed host instances are exposed. A null value means no managed instance was supplied. |
+| `SetTextInputHandler`, `GetTextInputHandler` | Available at session creation through `WithTextInputHandler` and the `TextInputHandler` property. |
+| `CreateContext`, `RemoveContext`, `GetContext`, `GetNumContexts` | Partial through `CreateContext`, `RemoveContext`, `GetContext`, `ContextCount`. Text input handlers can be overridden per context. Per-context renderer overrides remain open. An invalid index throws in C# and returns null in C++. |
 | `LoadFontFace` | Partial through `LoadFont` path, bytes and stream overloads. Managed validation and ownership differ. |
 | `RegisterPlugin`, `UnregisterPlugin` | Gap for arbitrary native plugins. Named optional packages expose selected plugins. |
 | `RegisterEventType` | Available through `RegisterEventType`. |
@@ -35,9 +36,10 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint`, `GetRootElement` | Partial as `HoverElement`, `FocusElement`, `GetElementAtPoint`. The synthetic context root is not exposed and is returned as null. |
 | `PullDocumentToFront`, `PushDocumentToBack` | Partial through `RmlDocument.PullToFront` and `PushToBack`. |
 | `UnfocusDocument`, `AddEventListener`, `RemoveEventListener` | Available through `UnfocusDocument`, `Subscribe`, `Intercept` and subscription disposal on the context. |
-| `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. Text input currently takes a string. |
+| `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. `TextInput` accepts strings, Unicode scalars, non-surrogate characters and ASCII bytes. |
 | `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
-| `GetRenderManager`, `GetTextInputHandler`, `SetInstancer` | Gap. |
+| `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
+| `GetRenderManager`, `SetInstancer` | Gap. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
@@ -47,7 +49,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetContext`, `ProcessHeader`, `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Gap as public document APIs. |
+| `GetContext` | Available as `Context`. |
+| `ProcessHeader`, `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Gap as public document APIs. |
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
 | `CreateElement`, `CreateTextNode`, `FindNextTabElement` | Partial through same-named methods. Elements use tracked detached ownership and document checks. |
 | `LoadInlineScript`, `LoadExternalScript` | Partial through same-named methods when a compatible scripting plugin is enabled. |
@@ -60,28 +63,35 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | --- | --- |
 | `Clone`, `AppendChild`, `InsertBefore`, `ReplaceChild`, `RemoveChild` | Partial through same-named managed methods. Insertions require detached roots from the same document, removed roots are retained until reinserted or released, and cloning a document is rejected. |
 | `SetClass`, `IsClassSet` | Available as `SetClass`, `HasClass`. |
-| `SetClassNames`, `GetClassNames`, `GetStyleSheet`, `GetAddress` | Gap. |
-| `SetOffset`, `GetRelativeOffset`, `GetAbsoluteOffset`, `SetClipArea`, `GetClipArea`, `SetScrollableOverflowRectangle`, `SetBox`, `AddBox`, `GetBox`, `GetRenderBox`, `GetNumBoxes`, `GetBaseline`, `GetIntrinsicDimensions`, `IsReplaced`, `IsPointWithinElement`, `GetZIndex`, `GetFontFaceHandle` | Gap. `Bounds` provides only absolute left, top, offset width and height, and context hit testing is not a substitute for the element-level point method. |
-| `IsVisible` | Partial as `IsVisible`, which includes ancestors rather than exposing the native option. |
+| `SetClassNames`, `GetClassNames`, `GetAddress` | Available as `SetClassNames`, `ClassNames` and `GetAddress`. |
+| `GetStyleSheet` | Gap. |
+| `SetOffset`, `GetRelativeOffset`, `GetAbsoluteOffset`, `SetClipArea`, `GetClipArea`, `SetScrollableOverflowRectangle`, `SetBox`, `AddBox`, `GetBox`, `GetRenderBox`, `GetNumBoxes`, `GetFontFaceHandle` | Gap. |
+| `GetBaseline`, `GetZIndex`, `GetContainingBlock`, `GetLineHeight` | Available through the [Layout snapshot](layout.md). |
+| `GetIntrinsicDimensions`, `IsReplaced`, `IsPointWithinElement`, `Project` | Available through `TryGetIntrinsicDimensions`, `IsReplaced`, `IsPointWithin` and `TryProject`. |
+| `IsVisible` | Available through `GetVisibility(includeAncestors)` and the ancestor-aware `IsVisible` property. |
 | `SetProperty`, `RemoveProperty`, `GetProperty` | Partial as `SetStyle`, `RemoveStyle`, `GetStyle` with string names and values. Typed properties and property IDs are not exposed. |
-| `GetLocalProperty`, `GetLocalStyleProperties`, `ResolveLength`, `ResolveNumericValue`, `GetContainingBlock`, `GetPosition`, `GetFloat`, `GetDisplay`, `GetLineHeight`, `Project`, `Animate`, `AddAnimationKey`, `IterateLocalProperties` | Gap. |
+| `GetLocalProperty` | Partial through `GetLocalStyle` by name with string results. |
+| `GetLocalStyleProperties`, `ResolveLength`, `ResolveNumericValue`, `GetPosition`, `GetFloat`, `GetDisplay`, `Animate`, `AddAnimationKey`, `IterateLocalProperties` | Gap. |
 | `SetPseudoClass`, `IsPseudoClassSet` | Available as `SetPseudoClass`, `HasPseudoClass`. |
 | `ArePseudoClassesSet`, `GetActivePseudoClasses` | Gap. |
 | `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` | Partial through string-valued managed methods. Native typed variants and default-value overloads are not exposed. |
-| `SetAttributes`, `GetAttributes`, `GetNumAttributes`, `GetFocusLeafNode`, `GetContext`, `GetRenderManager` | Gap as public element APIs. |
-| `GetTagName`, `GetId`, `SetId` | Partial as `TagName`, `ElementId` and `SetAttribute("id", ...)`. |
+| `GetNumAttributes`, `GetFocusLeafNode`, `GetContext`, `GetOwnerDocument` | Available through `AttributeCount`, `FocusLeaf`, `Context` and `OwnerDocument`. |
+| `SetAttributes`, `GetAttributes`, `GetRenderManager` | Gap as public element APIs. |
+| `GetTagName`, `GetId`, `SetId` | Available as `TagName`, `ElementId` and `SetElementId`. |
 | `GetAbsoluteLeft`, `GetAbsoluteTop`, `GetOffsetWidth`, `GetOffsetHeight` | Partial through components of `Bounds`. |
-| `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight`, `GetStyle`, `GetOwnerDocument` | Gap as public APIs. |
+| `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight` | Available through `Layout.Client`, `Layout.Offset`, `Layout.ScrollSize` and `OffsetParent` within the document. |
+| `GetStyle` | Gap for native element style objects. |
 | `GetScrollLeft`, `GetScrollTop`, `SetScrollLeft`, `SetScrollTop` | Partial as `ScrollOffset` and `SetScroll`, which set both offsets. |
-| `GetParentNode`, `Closest`, `GetNextSibling`, `GetPreviousSibling`, `GetChild`, `GetNumChildren` | Partial as `Parent`, `Closest`, sibling properties, `GetChild`, `ChildCount`. Non-DOM counting option is not exposed. |
-| `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Partial through `GetChild` and `ChildCount`, with managed index handling. |
+| `GetParentNode`, `Closest`, `GetNextSibling`, `GetPreviousSibling`, `GetChild`, `GetNumChildren` | Partial as `Parent`, `Closest`, sibling properties, `GetChild`, `ChildCount` and `GetChildCount(true)` for internal children. Traversal stays within the owning document. |
+| `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Available as `FirstChild`, `LastChild` and `HasChildNodes`. |
 | `GetInnerRML`, `SetInnerRML` | Available as `InnerRml`, `SetInnerRml`. `SetText` and `TextContent` are managed conveniences with distinct plain-text behavior. |
-| `Focus`, `Blur`, `Click` | Partial through same-named methods. `Focus` does not expose `focus_visible` or the native result. |
+| `Focus`, `Blur`, `Click` | Available through the fluent methods and `TryFocus(focusVisible)` to inspect the result. |
 | `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, `Intercept`, subscription disposal and `DispatchEvent`. Includes capture, synchronous propagation control and scalar and vector parameters. Engine-owned variants remain native. |
 | `ScrollIntoView`, `ScrollTo` | Available through [ScrollIntoView and ScrollTo](scrolling.md) with native alignment, behavior and parentage. |
 | `GetElementById`, `QuerySelector`, `QuerySelectorAll`, `Matches` | Available as `GetById`, `Query`, `QueryAll`, `Matches`. |
 | `GetElementsByTagName`, `GetElementsByClassName` | Partial through selector queries, with selector syntax and semantics rather than direct native methods. |
-| `Contains`, `GetEventDispatcher`, `GetEventDispatcherSummary`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetClosestScrollableContainer`, `GetTransformState`, `GetDataModel`, `SetInstancer`, `ProcessDefaultAction`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
+| `Contains`, `GetEventDispatcherSummary`, `GetClosestScrollableContainer` | Available as `Contains`, `DispatcherSummary` and `ClosestScrollableContainer` within the document. |
+| `GetEventDispatcher`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetTransformState`, `GetDataModel`, `SetInstancer`, `ProcessDefaultAction`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
 
 ## DataModelHandle.h
 

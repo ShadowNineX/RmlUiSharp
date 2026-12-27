@@ -66,3 +66,20 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | --- | --- |
 | `ProcessEvent` | Partial through context, document and element subscription or interception delegates. `Subscribe` delivers deferred snapshots, while `Intercept` runs synchronously and returns a propagation decision. |
 | `OnAttach`, `OnDetach` | Gap as managed listener lifecycle callbacks. Subscription disposal removes the managed registration but does not expose native attach or detach hooks. |
+
+## TextInputHandler.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextInputHandler.h) and [input method guide](text-input.md).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `OnActivate`, `OnDeactivate`, `OnDestroy` | Available through `IRmlTextInputHandler` globally and per context. The same managed editor survives blur and refocus until destruction. Handlers run synchronously, with native calls permitted once the callback has returned. |
+
+## TextInputContext.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextInputContext.h) and [RmlTextInputContext](../src/RmlUiSharp/RmlTextInput.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetBoundingBox`, `GetSelectionRange` | Available as `BoundingBox` and `SelectionRange`. Failed projection yields null. |
+| `SetSelectionRange`, `SetCursorPosition`, `SetText`, `SetCompositionRange`, `CommitComposition` | Available under the same names with character offsets, lifetime checks and managed argument validation. |

@@ -15,6 +15,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     private readonly ulong _abiVersion = 1;
+    private readonly ulong _useTextInput;
+    private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
     private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
     private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _eventParameters = &EventParameters;
     private delegate* unmanaged[Cdecl]<long, EventData*, EventParameter*, nuint, int> _dataEvent = &DataEvent;
@@ -57,12 +59,21 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     internal Callbacks(RmlUi ui)
     {
+        _useTextInput = ui.TextInputHandler is null ? 0UL : 1UL;
         if (ui.NativeRenderer is not null) _createRenderer = &CreateRenderer;
-        if (ui.OpenFile is not null) _openFile = &OpenFile;
+        if (ui.FileInterface is not null) _openFile = &OpenFile;
         if (ui.SystemInterface is not null) _elapsedTime = &ElapsedTime;
     }
 
     private static IRmlSystemInterface Services => Host.SystemInterface!;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void TextInput(byte* owner, long id, int action)
+    {
+        using var scope = Host.EnterCallback();
+        try { Host.NotifyTextInput(Utf8(owner), id, action); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int ListSize(long token)
@@ -138,7 +149,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private static nuint OpenFile(byte* path)
     {
         using var scope = Host.EnterCallback();
-        try { return Host.OpenFile!(Utf8(path)) is { } file ? Host.Streams.Open(file, owned: true) : 0; }
+        try { return Host.FileInterface!(Utf8(path)) is { } file ? Host.Streams.Open(file, owned: true) : 0; }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 

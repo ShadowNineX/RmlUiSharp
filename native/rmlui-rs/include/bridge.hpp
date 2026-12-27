@@ -4,9 +4,11 @@
 #include "services.hpp"
 #include "data_model.hpp"
 #include "tree.hpp"
+#include "text_input.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
+#include <array>
 #include <memory>
 #include <stdexcept>
 
@@ -40,6 +42,7 @@ class Engine {
     Fonts fonts;
     Files files{cb};
     System system{cb};
+    TextInputs inputs{cb};
     // Keep memory fonts alive until after the font engine has shut down.
     std::vector<std::vector<uint8_t>> font_data;
     std::unordered_map<uint64_t, std::unique_ptr<Listener>> listeners;
@@ -105,6 +108,20 @@ class Engine {
         return *el.GetOwnerDocument();
     }
 
+    int64_t related(Rml::Element& el, Rml::Element* result) {
+        // Never expose the context root or a node belonging to another document.
+        return result && result->GetOwnerDocument() == el.GetOwnerDocument() ? remember(result) : 0;
+    }
+
+    static Rml::Element* checked_offset_parent(Rml::Element& el) {
+        // A reparented element can retain an old layout pointer until the next update.
+        auto* offset = el.GetOffsetParent();
+        if (!offset) return nullptr;
+        for (auto* parent = el.GetParentNode(); parent; parent = parent->GetParentNode())
+            if (parent == offset) return parent;
+        throw std::runtime_error("Update the context before inspecting layout after moving an element.");
+    }
+
     Rml::ElementFormControl& control(int64_t id) {
         auto* result = dynamic_cast<Rml::ElementFormControl*>(&node(id));
         if (!result)
@@ -137,6 +154,7 @@ public:
             Rml::SetSystemInterface(&system);
         if (custom_fonts)
             Rml::SetFontEngineInterface(&fonts);
+        inputs.install();
         if (!Rml::Initialise())
             throw std::runtime_error("RmlUi failed to initialize.");
     }
@@ -238,9 +256,35 @@ public:
             throw std::runtime_error("Could not load font face: " + (family.empty() && path.empty() ? std::string("memory") : str(family.empty() ? path : family)));
     }
 
-    void create(rust::Str name, int width, int height) {
-        if (!Rml::CreateContext(str(name), {width, height}))
-            throw std::runtime_error("Could not create context: " + str(name));
+    void create(rust::Str name, int width, int height, bool custom_input) {
+        inputs.create(str(name), {width, height}, custom_input);
+    }
+    bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
+        Rml::Rectanglef box;
+        if (!inputs.get(id).GetBoundingBox(box)) return false;
+        x = box.Left();
+        y = box.Top();
+        width = box.Width();
+        height = box.Height();
+        return true;
+    }
+    void input_selection(int64_t id, int& start, int& end) {
+        inputs.get(id).GetSelectionRange(start, end);
+    }
+    void input_set_selection(int64_t id, int start, int end) {
+        inputs.get(id).SetSelectionRange(start, end);
+    }
+    void input_set_cursor(int64_t id, int position) {
+        inputs.get(id).SetCursorPosition(position);
+    }
+    void input_set_text(int64_t id, rust::Str text, int start, int end) {
+        inputs.get(id).SetText(str(text), start, end);
+    }
+    void input_set_composition(int64_t id, int start, int end) {
+        inputs.get(id).SetCompositionRange(start, end);
+    }
+    void input_commit_composition(int64_t id, rust::Str text) {
+        inputs.get(id).CommitComposition(str(text));
     }
     void remove(rust::Str name) {
         if (debugger_active && debugger_host == str(name)) {
@@ -253,6 +297,7 @@ public:
             else ++it;
         }
         collect();
+        inputs.remove(str(name));
     }
     int64_t model_create(rust::Str context_name, rust::Str name) {
         auto& ctx = context(context_name);
@@ -381,13 +426,68 @@ public:
         case 3: result = index >= 0 && index < el.GetNumChildren() ? el.GetChild(index) : nullptr; break;
         default: throw std::runtime_error("Invalid element relation.");
         }
-        // Never expose the context root or a node belonging to another document.
-        return result && result->GetOwnerDocument() == el.GetOwnerDocument() ? remember(result) : 0;
+        return related(el, result);
     }
-    int64_t child_count(int64_t id) { return node(id).GetNumChildren(); }
     int64_t closest(int64_t id, rust::Str selector) {
         auto& el = node(id); auto* result = el.Closest(str(selector));
-        return result && result->GetOwnerDocument() == el.GetOwnerDocument() ? remember(result) : 0;
+        return related(el, result);
+    }
+    rust::String class_names(int64_t id) { return node(id).GetClassNames(); }
+    void set_class_names(int64_t id, rust::Str names) { node(id).SetClassNames(str(names)); }
+    rust::String element_address(int64_t id, bool pseudo_classes, bool parents) {
+        return node(id).GetAddress(pseudo_classes, parents);
+    }
+    bool element_contains(int64_t id, int64_t other) { return node(id).Contains(&node(other)); }
+    int64_t focus_leaf(int64_t id) {
+        auto& el = node(id);
+        return related(el, el.GetFocusLeafNode());
+    }
+    int64_t offset_parent(int64_t id) {
+        auto& el = node(id);
+        return related(el, checked_offset_parent(el));
+    }
+    int64_t closest_scrollable_container(int64_t id) {
+        auto& el = node(id);
+        return related(el, el.GetClosestScrollableContainer());
+    }
+    bool element_visible(int64_t id, bool include_ancestors) { return node(id).IsVisible(include_ancestors); }
+    bool focus_visible(int64_t id, bool visible) { return node(id).Focus(visible); }
+    int64_t attribute_count(int64_t id) { return node(id).GetNumAttributes(); }
+    int64_t all_child_count(int64_t id, bool include_non_dom) { return node(id).GetNumChildren(include_non_dom); }
+    bool is_replaced(int64_t id) { return node(id).IsReplaced(); }
+    bool point_within(int64_t id, float x, float y) { return node(id).IsPointWithinElement({x, y}); }
+    rust::String local_property(int64_t id, rust::Str name) {
+        const auto* prop = node(id).GetLocalProperty(str(name));
+        return prop ? prop->ToString() : Rml::String();
+    }
+    rust::String dispatcher_summary(int64_t id) { return node(id).GetEventDispatcherSummary(); }
+    void set_element_id(int64_t id, rust::Str value) { node(id).SetId(str(value)); }
+    int64_t first_child(int64_t id) { return remember(node(id).GetFirstChild()); }
+    int64_t last_child(int64_t id) { return remember(node(id).GetLastChild()); }
+    bool has_child_nodes(int64_t id) { return node(id).HasChildNodes(); }
+    bool element_has_context(int64_t id) { return node(id).GetContext() != nullptr; }
+    bool element_has_document(int64_t id) { return node(id).GetOwnerDocument() != nullptr; }
+
+    void element_layout(int64_t id, std::array<float, 15>& output) {
+        auto& el = node(id);
+        checked_offset_parent(el);
+        const auto block = el.GetContainingBlock();
+        output = {el.GetClientLeft(), el.GetClientTop(), el.GetClientWidth(), el.GetClientHeight(),
+                  el.GetOffsetLeft(), el.GetOffsetTop(), el.GetOffsetWidth(), el.GetOffsetHeight(),
+                  el.GetScrollWidth(), el.GetScrollHeight(), block.x, block.y, el.GetBaseline(), el.GetZIndex(), el.GetLineHeight()};
+    }
+    bool intrinsic_dimensions(int64_t id, std::array<float, 2>& out, float& ratio) {
+        Rml::Vector2f dimensions(0.f);
+        ratio = 0;
+        const bool available = node(id).GetIntrinsicDimensions(dimensions, ratio);
+        out = {dimensions.x, dimensions.y};
+        return available;
+    }
+    bool project_point(int64_t id, std::array<float, 2>& point) {
+        Rml::Vector2f pos(point[0], point[1]);
+        if (!node(id).Project(pos)) return false;
+        point = {pos.x, pos.y};
+        return true;
     }
     bool matches(int64_t id, rust::Str selector) { return node(id).Matches(str(selector)); }
     bool pseudo(int64_t id, rust::Str name) { return node(id).IsPseudoClassSet(str(name)); }
@@ -422,6 +522,12 @@ public:
         return down ? ctx.ProcessKeyDown(code, modifiers) : ctx.ProcessKeyUp(code, modifiers);
     }
     bool text_input(rust::Str name, rust::Str text) { return context(name).ProcessTextInput(str(text)); }
+    bool text_input_character(rust::Str name, int32_t scalar) {
+        return context(name).ProcessTextInput(static_cast<Rml::Character>(scalar));
+    }
+    bool text_input_ascii(rust::Str name, uint8_t ascii) {
+        return context(name).ProcessTextInput(static_cast<char>(ascii));
+    }
 
     int64_t load(rust::Str name, rust::Str source, rust::Str path, bool file) {
         auto& ctx = context(name);
@@ -591,7 +697,6 @@ public:
     }
     rust::String value(int64_t id) { return control(id).GetValue(); }
     void set_value(int64_t id, rust::Str value) { control(id).SetValue(str(value)); }
-    bool visible(int64_t id) { return node(id).IsVisible(true); }
     bool has_class(int64_t id, rust::Str name) { return node(id).IsClassSet(str(name)); }
     void set_class(int64_t id, rust::Str name, bool enabled) { node(id).SetClass(str(name), enabled); }
     bool has_attribute(int64_t id, rust::Str name) { return node(id).HasAttribute(str(name)); }
@@ -616,7 +721,6 @@ public:
         width = el.GetOffsetWidth();
         height = el.GetOffsetHeight();
     }
-    void focus(int64_t id) { node(id).Focus(); }
     void blur(int64_t id) { node(id).Blur(); }
     void click(int64_t id) { node(id).Click(); }
     bool dispatch_parameters(int64_t id, rust::Str type, size_t source) {

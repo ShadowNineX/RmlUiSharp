@@ -21,6 +21,31 @@ public sealed class DefaultInterfaceTests
     }
 
     [Fact]
+    public void SessionReportsOnlyTheServicesSuppliedByItsBuilder()
+    {
+        using (var defaults = RmlUi.Create())
+        {
+            Assert.Null(defaults.SystemInterface);
+            Assert.Null(defaults.FileInterface);
+            Assert.Null(defaults.FontEngine);
+            Assert.Null(defaults.Renderer);
+            Assert.Null(defaults.NativeRenderer);
+            Assert.Null(defaults.TextInputHandler);
+        }
+        var system = new DefaultSystem();
+        var font = new DefaultFont();
+        var renderer = new DefaultRenderer();
+        Func<string, Stream?> files = _ => null;
+        using var ui = RmlUi.CreateBuilder().WithFileInterface(files).WithRenderer(renderer)
+            .WithFontEngine(font).WithSystemInterface(system).Build();
+        Assert.Same(system, ui.SystemInterface);
+        Assert.Same(files, ui.FileInterface);
+        Assert.Same(font, ui.FontEngine);
+        Assert.Same(renderer, ui.Renderer);
+        Assert.Null(ui.NativeRenderer);
+    }
+
+    [Fact]
     public void DefaultRendererReportsUnsupportedResourcesAndAcceptsNoOpStateChanges()
     {
         IRmlRenderer renderer = new DefaultRenderer();

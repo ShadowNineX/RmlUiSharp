@@ -1,3 +1,4 @@
+using System.Text;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -271,6 +272,23 @@ public sealed partial class RmlContext : IDisposable
     /// <param name="text">Text to insert, not a key name.</param>
     /// <returns>Whether the event propagated.</returns>
     public bool TextInput(string text) => Process(Native.TextInput(InputTarget, RmlUi.Text(text)));
+
+    /// <summary>Reports a single committed Unicode scalar, including supplementary characters.</summary>
+    public bool TextInput(Rune character)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(character.Value, nameof(character));
+        return Process(Native.TextInputCharacter(InputTarget, character.Value));
+    }
+
+    /// <summary>Reports a single non-surrogate character. Use a rune or string for a surrogate pair.</summary>
+    public bool TextInput(char character) => TextInput(new Rune(character));
+
+    /// <summary>Reports one byte using RmlUi's ASCII overload. Values above 127 return false.</summary>
+    public bool TextInput(byte ascii)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(ascii);
+        return Process(Native.TextInputAscii(InputTarget, ascii));
+    }
 
     /// <summary>Removes this context and invalidates its documents and elements.</summary>
     public void Dispose()
