@@ -1,0 +1,459 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Reports an error returned by the native RmlUi library.</summary>
+/// <param name="message">Native error message.</param>
+public sealed class RmlException(string message) : Exception(message);
+
+/// <summary>Configures renderer and font callbacks before creating an RmlUi session.</summary>
+public sealed class RmlUiBuilder
+{
+    private IRmlRenderer? _renderer;
+    private RmlNativeRenderer? _nativeRenderer;
+    private IRmlFontEngine? _fonts;
+    private Func<string, Stream?>? _openFile;
+    private IRmlSystemInterface? _system;
+    private readonly Dictionary<string, Func<int>> _plugins = [];
+
+    internal RmlUiBuilder Register(string name, Func<int> install)
+    {
+        _plugins.TryAdd(name, install);
+        return this;
+    }
+
+    /// <summary>Uses <paramref name="renderer"/> for synchronous drawing callbacks.</summary>
+    /// <param name="renderer">The renderer whose lifetime must cover the session.</param>
+    /// <returns>This builder.</returns>
+    public RmlUiBuilder WithRenderer(IRmlRenderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        _renderer = renderer;
+        _nativeRenderer = null;
+        return this;
+    }
+
+    /// <summary>Uses a native backend for the lifetime of the session.</summary>
+    public RmlUiBuilder WithRenderer(RmlNativeRenderer renderer)
+    {
+        ArgumentNullException.ThrowIfNull(renderer);
+        _nativeRenderer = renderer;
+        _renderer = null;
+        return this;
+    }
+
+    /// <summary>Uses <paramref name="engine"/> for font callbacks.</summary>
+    /// <param name="engine">The font engine whose lifetime must cover the session.</param>
+    /// <returns>This builder.</returns>
+    public RmlUiBuilder WithFontEngine(IRmlFontEngine engine)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        _fonts = engine;
+        return this;
+    }
+
+    /// <summary>Uses the supplied opener for files requested by RmlUi, including documents, styles and fonts.</summary>
+    /// <param name="openFile">Returns a fresh readable stream or null for a missing asset. The bridge disposes the stream.</param>
+    public RmlUiBuilder WithFileInterface(Func<string, Stream?> openFile)
+    {
+        ArgumentNullException.ThrowIfNull(openFile);
+        _openFile = openFile;
+        return this;
+    }
+
+    /// <summary>Configures host services such as logging, translation and clipboard access.</summary>
+    public RmlUiBuilder WithSystemInterface(IRmlSystemInterface system)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        _system = system;
+        return this;
+    }
+
+    /// <summary>Creates a session on the calling thread.</summary>
+    /// <returns>The new session.</returns>
+    public RmlUi Build() => new(_renderer, _fonts, _plugins, _nativeRenderer, _openFile, _system);
+}
+
+/// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>
+public sealed partial class RmlUi : IDisposable
+{
+    [ThreadStatic] private static RmlUi? s_current;
+    internal static RmlUi Current => s_current!;
+    internal RmlNativeRenderer? NativeRenderer { get; }
+    internal IRmlRenderer? Renderer { get; }
+    internal IRmlFontEngine? FontEngine { get; }
+    internal static Stream? OpenTexture(string path)
+    {
+        if (s_current?.OpenFile is { } open)
+            return open(path);
+        try { return File.OpenRead(path); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+    }
+
+    internal StreamRegistry Streams { get; } = new();
+    internal Func<string, Stream?>? OpenFile { get; }
+    internal IRmlSystemInterface? SystemInterface { get; }
+
+    private readonly HashSet<string> _plugins = [];
+    private readonly List<SafeHandle> _pluginHandles = [];
+
+    internal bool HasPlugin(string name)
+    {
+        Guard();
+        return _plugins.Contains(name);
+    }
+
+    internal nint RetainPluginHandle(SafeHandle state)
+    {
+        Guard();
+        ObjectDisposedException.ThrowIf(state.IsClosed, state);
+        if (state.IsInvalid) throw new ArgumentException("Expected a valid interpreter handle.", nameof(state));
+        _pluginHandles.Add(state);
+        var retained = false;
+        try
+        {
+            state.DangerousAddRef(ref retained);
+            return state.DangerousGetHandle();
+        }
+        catch
+        {
+            _pluginHandles.RemoveAt(_pluginHandles.Count - 1);
+            if (retained) state.DangerousRelease();
+            throw;
+        }
+    }
+
+    private void ReleaseServices()
+    {
+        try
+        {
+            foreach (var state in _pluginHandles)
+                state.DangerousRelease();
+            _pluginHandles.Clear();
+        }
+        finally
+        {
+            try { NativeRenderer?.Detach(this); }
+            finally { Streams.Dispose(); }
+        }
+    }
+
+    private readonly Dictionary<ulong, Action<RmlEvent>> _handlers = [];
+    private readonly Queue<(ulong Token, RmlEvent Event)> _events = [];
+    private ulong _nextToken;
+    private ExceptionDispatchInfo? _callbackError;
+    private int _callbackDepth;
+    private bool _dispatching;
+    private bool _disposed;
+
+    internal RmlUi(IRmlRenderer? renderer, IRmlFontEngine? fonts, Dictionary<string, Func<int>>? plugins = null,
+        RmlNativeRenderer? nativeRenderer = null, Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null)
+    {
+        if (s_current is not null)
+            throw new InvalidOperationException("This thread already owns an RmlUi session.");
+        Renderer = renderer;
+        OpenFile = openFile;
+        SystemInterface = system;
+        NativeRenderer = nativeRenderer;
+        FontEngine = fonts;
+        s_current = this;
+        bool started = false;
+        try
+        {
+            var status = Native.Start(new Callbacks(this), (nuint)Unsafe.SizeOf<Callbacks>(), fonts is not null);
+            started = status >= 0;
+            Check(status);
+            if (plugins is not null)
+                foreach (var (name, install) in plugins)
+                {
+                    if (Check(install()) != 1)
+                        throw new RmlException($"Could not initialize the {name} plugin.");
+                    _plugins.Add(name);
+                }
+        }
+        catch
+        {
+            if (started)
+                Native.Stop();
+            s_current = null;
+            ReleaseServices();
+            throw;
+        }
+    }
+
+    /// <summary>Creates a builder for optional renderer and font callbacks.</summary>
+    /// <returns>A new builder.</returns>
+    public static RmlUiBuilder CreateBuilder() => new();
+    /// <summary>Creates a session without renderer or font callbacks.</summary>
+    /// <returns>The new session.</returns>
+    public static RmlUi Create() => new(null, null);
+
+    /// <summary>Gets the native RmlUi version string.</summary>
+    public string Version
+    {
+        get
+        {
+            Guard();
+            return Read(Native.Version());
+        }
+    }
+
+    /// <summary>Creates a named context owned by this session.</summary>
+    /// <param name="name">Unique context name.</param>
+    /// <param name="width">Initial width in pixels.</param>
+    /// <param name="height">Initial height in pixels.</param>
+    /// <returns>The new context.</returns>
+    public RmlContext CreateContext(string name, int width, int height)
+    {
+        Guard();
+        RmlContext.ValidateSize(width, height);
+        Check(Native.Create(Name(name), width, height));
+        return TrackContext(name);
+    }
+
+    /// <summary>Loads a font face from a native file path.</summary>
+    /// <param name="path">Font file path.</param>
+    /// <param name="family">Family override, or <see langword="null"/> for the font's family.</param>
+    /// <param name="style">Style registered for the face.</param>
+    /// <param name="weight">Weight registered for the face.</param>
+    /// <param name="fallback">Whether to add the face to fallback lookup.</param>
+    /// <param name="faceIndex">Face index in a font collection.</param>
+    /// <returns>This session.</returns>
+    public RmlUi LoadFont(string path, string? family = null, RmlFontStyle style = RmlFontStyle.Normal,
+        RmlFontWeight weight = RmlFontWeight.Auto, bool fallback = false, int faceIndex = 0)
+    {
+        ValidateFont(family, style, weight, faceIndex);
+        return RegisterFont(Name(path), [], family, style, weight, fallback, faceIndex);
+    }
+
+    /// <summary>Loads a font from a file, using its absolute path.</summary>
+    /// <param name="file">File containing the face.</param>
+    /// <param name="family">Optional family override. Omit to use the font's metadata.</param>
+    /// <param name="style">Style to register with an explicit family.</param>
+    /// <param name="weight">Weight to select or register.</param>
+    /// <param name="fallback">Whether to use this face for missing glyphs.</param>
+    /// <param name="faceIndex">Zero-based face index within a collection.</param>
+    /// <returns>This session.</returns>
+    public RmlUi LoadFont(FileInfo file, string? family = null, RmlFontStyle style = RmlFontStyle.Normal,
+        RmlFontWeight weight = RmlFontWeight.Auto, bool fallback = false, int faceIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return LoadFont(file.FullName, family, style, weight, fallback, faceIndex);
+    }
+
+    /// <summary>Loads a font from an array, span, or slice. The session keeps a native copy.</summary>
+    /// <param name="data">Complete font file bytes. The buffer may be reused as soon as the call returns.</param>
+    /// <param name="family">Optional family override. Omit to use the font's metadata.</param>
+    /// <param name="style">Style to register with an explicit family.</param>
+    /// <param name="weight">Weight to select or register.</param>
+    /// <param name="fallback">Whether to use this face for missing glyphs.</param>
+    /// <param name="faceIndex">Zero-based face index within a collection.</param>
+    /// <returns>This session.</returns>
+    public RmlUi LoadFont(ReadOnlySpan<byte> data, string? family = null, RmlFontStyle style = RmlFontStyle.Normal,
+        RmlFontWeight weight = RmlFontWeight.Auto, bool fallback = false, int faceIndex = 0)
+    {
+        ValidateFont(family, style, weight, faceIndex);
+        if (data.IsEmpty)
+            throw new ArgumentException("Font data is empty.", nameof(data));
+        return RegisterFont("", data, family, style, weight, fallback, faceIndex);
+    }
+
+    /// <summary>Loads font bytes from managed memory, including slices of pooled buffers.</summary>
+    /// <inheritdoc cref="LoadFont(ReadOnlySpan{byte}, string, RmlFontStyle, RmlFontWeight, bool, int)" path="/member/param|/member/returns"/>
+    [OverloadResolutionPriority(-1)] // Prefer the span overload for arrays and collection expressions.
+    public RmlUi LoadFont(ReadOnlyMemory<byte> data, string? family = null, RmlFontStyle style = RmlFontStyle.Normal,
+        RmlFontWeight weight = RmlFontWeight.Auto, bool fallback = false, int faceIndex = 0) =>
+        LoadFont(data.Span, family, style, weight, fallback, faceIndex);
+
+    /// <summary>Reads a font from the stream's current position through the end and leaves the stream open.</summary>
+    /// <param name="stream">A readable stream. Seeking and length information are optional.</param>
+    /// <param name="family">Optional family override. Omit to use the font's metadata.</param>
+    /// <param name="style">Style to register with an explicit family.</param>
+    /// <param name="weight">Weight to select or register.</param>
+    /// <param name="fallback">Whether to use this face for missing glyphs.</param>
+    /// <param name="faceIndex">Zero-based face index within a collection.</param>
+    /// <returns>This session. The source stream can be disposed immediately.</returns>
+    public RmlUi LoadFont(Stream stream, string? family = null, RmlFontStyle style = RmlFontStyle.Normal,
+        RmlFontWeight weight = RmlFontWeight.Auto, bool fallback = false, int faceIndex = 0)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ValidateFont(family, style, weight, faceIndex);
+        nuint handle;
+        using (EnterCallback())
+            handle = Streams.Open(stream, owned: false);
+        try
+        {
+            using (EnterCallback())
+                if (Streams.Length(handle) == 0)
+                    throw new ArgumentException("The stream contains no remaining font data.", nameof(stream));
+            Check(Native.LoadFontStream(handle, family ?? "", (int)style, (int)weight, fallback, faceIndex));
+            return this;
+        }
+        finally { Streams.Close(handle); }
+    }
+
+    private void ValidateFont(string? family, RmlFontStyle style, RmlFontWeight weight, int faceIndex)
+    {
+        Guard();
+        ArgumentOutOfRangeException.ThrowIfNegative(faceIndex);
+        if ((uint)weight > 1000)
+            throw new ArgumentOutOfRangeException(nameof(weight));
+        if (!Enum.IsDefined(style))
+            throw new ArgumentOutOfRangeException(nameof(style));
+        if (family is not null)
+            Name(family);
+        else if (style != RmlFontStyle.Normal)
+            throw new ArgumentException("Specify a family when overriding the font style.", nameof(family));
+    }
+
+    private unsafe RmlUi RegisterFont(string path, ReadOnlySpan<byte> data, string? family, RmlFontStyle style,
+        RmlFontWeight weight, bool fallback, int faceIndex)
+    {
+        fixed (byte* bytes = data)
+            Check(Native.LoadFont(path, bytes, (nuint)data.Length, family ?? "", (int)style, (int)weight, fallback, faceIndex));
+        return this;
+    }
+
+    /// <summary>Releases native font caches while retaining registered faces.</summary>
+    /// <returns>This session.</returns>
+    public RmlUi ReleaseFontResources()
+    {
+        Guard();
+        Check(Native.ReleaseFonts());
+        return this;
+    }
+
+    internal static string Name(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, param);
+        return Text(value, param);
+    }
+
+    internal static string Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
+    {
+        ArgumentNullException.ThrowIfNull(value, param);
+        if (value.Contains('\0'))
+            throw new ArgumentException("Embedded NUL characters are not supported.", param);
+        return value;
+    }
+
+    internal void Guard()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (s_current != this)
+            throw new InvalidOperationException("RmlUi must be accessed on its creating thread.");
+        if (_callbackDepth != 0)
+            throw new InvalidOperationException("Do not re-enter RmlUi from a native callback.");
+    }
+
+    internal readonly ref struct CallbackScope(RmlUi ui)
+    {
+        public void Dispose() => ui._callbackDepth--;
+    }
+
+    internal CallbackScope EnterCallback()
+    {
+        _callbackDepth++;
+        return new(this);
+    }
+
+    internal void Capture(Exception error) => _callbackError ??= ExceptionDispatchInfo.Capture(error);
+
+    internal long Check(long result)
+    {
+        var error = _callbackError;
+        _callbackError = null;
+        error?.Throw();
+        return result < 0 ? throw new RmlException(Native.ReadOutput()) : result;
+    }
+
+    internal void DiscardDocument(long id)
+    {
+        Native.Close(id);
+        _callbackError = null;
+    }
+
+    internal string Read(long result)
+    {
+        Check(result);
+        return Native.ReadOutput();
+    }
+
+    internal IDisposable Listen(long id, string type, Action<RmlEvent> handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        var token = checked(++_nextToken);
+        Check(Native.Listen(id, Name(type), token));
+        _handlers.Add(token, handler);
+        return new Subscription(this, token);
+    }
+
+    private sealed class Subscription(RmlUi ui, ulong token) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ui._disposed)
+                return;
+            ui.Guard();
+            if (ui._handlers.ContainsKey(token))
+                ui.Check(Native.Unlisten(token));
+        }
+    }
+
+    internal void Detach(ulong token) => _handlers.Remove(token);
+    internal void Enqueue(ulong token, RmlEvent e) => _events.Enqueue((token, e));
+
+    /// <summary>Runs queued event handlers after native dispatch has ended.</summary>
+    /// <remarks>Handlers run synchronously on the creating thread and may edit the DOM.</remarks>
+    public void DispatchEvents()
+    {
+        Guard();
+        if (_dispatching)
+            return;
+        _dispatching = true;
+        try
+        {
+            while (_events.TryDequeue(out var pending))
+                if (_handlers.TryGetValue(pending.Token, out var handler))
+                    handler(pending.Event);
+        }
+        finally
+        {
+            _dispatching = false;
+        }
+    }
+
+    /// <summary>Stops native RmlUi and invalidates contexts, documents, and elements.</summary>
+    /// <remarks>Dispose must run on the creating thread and callbacks must not be active.</remarks>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        Guard();
+        try
+        {
+            Check(Native.Stop());
+        }
+        finally
+        {
+            _disposed = true;
+            s_current = null;
+            _events.Clear();
+            _handlers.Clear();
+            _contexts.Clear();
+            ReleaseServices();
+        }
+    }
+
+    internal bool IsDisposed => _disposed;
+}
+
+/// <summary>Deferred event data delivered to a managed event handler.</summary>
+/// <param name="Type">The event type.</param>
+/// <param name="TargetId">The target element identifier.</param>
+/// <param name="Value">The event value.</param>
+public readonly record struct RmlEvent(string Type, string TargetId, string Value);

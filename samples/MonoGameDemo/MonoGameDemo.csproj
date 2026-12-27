@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/RmlUiSharp.MonoGame/RmlUiSharp.MonoGame.csproj" />
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+  </ItemGroup>
+  <Target Name="CopyDemoFont" AfterTargets="Build" Condition="'$(IsCrossTargetingBuild)' != 'true'">
+    <PropertyGroup>
+      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' == ''">../../native/rmlui-rs/target</NativeTarget>
+      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
+    </PropertyGroup>
+    <ItemGroup><DemoFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/LatoLatin-Regular.ttf" /></ItemGroup>
+    <Error Condition="'@(DemoFont)' == ''" Text="Build the native RmlUiSharp project first to make the upstream demo font available." />
+    <Copy SourceFiles="@(DemoFont)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

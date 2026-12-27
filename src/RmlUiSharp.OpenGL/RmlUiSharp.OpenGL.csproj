@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>OpenGL 2 and OpenGL 3 native renderers for RmlUiSharp.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <RmlNative Include="rmlui_opengl" />
+    <None Include="../../licenses/RmlUi.txt" Pack="true" PackagePath="licenses/" />
+    <None Update="Khronos-LICENSE.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

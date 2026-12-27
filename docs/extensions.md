@@ -1,0 +1,39 @@
+# Optional SVG, Lottie and Lua support
+
+Choose a package for each feature. The core library has no dependency on the plugins. Each package ships its own native module and shares the same engine as the core. Reference matching versions, then enable the features on the builder before creating a context.
+
+| NuGet package | Builder call | Native dependency |
+| --- | --- | --- |
+| `RmlUiSharp.Svg` | `WithSvg()` | LunaSVG 3.5.0 with PlutoVG |
+| `RmlUiSharp.Lottie` | `WithLottie()` | rlottie `ea06d2f29ba01b8d06c00a838d107f5e484ae59b` |
+| `RmlUiSharp.Lua` | `WithLua()` | Lua 5.4.9 or a [different interpreter package](lua.md) |
+
+```csharp
+using RmlUiSharp;
+
+using var ui = RmlUi.CreateBuilder()
+    .WithRenderer(renderer)
+    .WithSvg()
+    .WithLottie()
+    .Build();
+
+using var context = ui.CreateContext("hud", 640, 480);
+using var document = context.LoadDocumentFromMemory("""
+    <rml>
+      <head><title>HUD</title></head>
+      <body>
+        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+          <rect x="0" y="0" width="32" height="32" fill="#ff0000"/>
+        </svg>
+        <lottie src="spinner.json" style="display:block;width:32px;height:32px"/>
+      </body>
+    </rml>
+    """, "assets/hud.rml").Show();
+context.Update().Render();
+```
+
+Provide `assets/spinner.json` or resolve it through the file interface. Both elements need a renderer supporting generated textures. Update and render the context while the animation is playing. Repeated builder calls register a plugin only once.
+
+**Lua executes code in your process.** Enable `WithLua()` only for documents and scripts you trust. The built-in Lua environment opens standard libraries and provides access to the host system. Referencing the package alone does not enable scripting. With the plugin enabled, inline event code such as `onclick="document.title = 'updated'"` executes during native event dispatch. This differs from a managed `Subscribe` callback delivered after dispatch.
+
+For contributors, the default Cargo feature set produces separate libraries for all plugins so each can be packaged independently. A minimal native source build uses `cargo build --locked --release --no-default-features --manifest-path native/rmlui-rs/Cargo.toml`. Add `--features svg,lottie` to build just those two plugins alongside core. The full solution expects all modules. See [building](building.md) and [third-party notices](../licenses/optional/).

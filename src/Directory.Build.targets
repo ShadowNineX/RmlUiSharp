@@ -1,0 +1,38 @@
+<Project>
+  <!-- Consumed only when building this repository. NuGet ships native assets, never these targets. -->
+  <PropertyGroup>
+    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' == ''">$(MSBuildThisFileDirectory)../native/rmlui-rs/target</RmlCargoTarget>
+    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</RmlCargoTarget>
+    <RmlRid>$(NETCoreSdkRuntimeIdentifier)</RmlRid>
+    <RmlStage>$(MSBuildThisFileDirectory)../artifacts/runtimes</RmlStage>
+    <RmlBin>$(RmlCargoTarget)/release</RmlBin>
+    <RmlBin Condition="'$(RmlUiPrebuilt)' == 'true'">$(RmlStage)/$(RmlRid)/native</RmlBin>
+    <RmlPrefix Condition="!$([MSBuild]::IsOSPlatform('Windows'))">lib</RmlPrefix>
+    <RmlSuffix Condition="$([MSBuild]::IsOSPlatform('Windows'))">.dll</RmlSuffix>
+    <RmlSuffix Condition="$([MSBuild]::IsOSPlatform('Linux'))">.so</RmlSuffix>
+    <RmlSuffix Condition="$([MSBuild]::IsOSPlatform('OSX'))">.dylib</RmlSuffix>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="@(RmlNative->'$(RmlBin)/$(RmlPrefix)%(Identity)$(RmlSuffix)')"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/$(RmlRid)/native/" />
+    <None Include="$(MSBuildThisFileDirectory)../README.md" Pack="true" PackagePath="/"
+          Condition="'$(MSBuildProjectName)' != 'RmlUiSharp' and '$(IsPackable)' != 'false'" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'RmlUiSharp' and '$(IsPackable)' != 'false'">
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <Target Name="IncludeStagedRmlRuntimes" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_RmlNativeNames>|@(RmlNative->'%(Identity)', '|')|@(RmlNative->'lib%(Identity)', '|')|</_RmlNativeNames>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RmlStaged Include="$(RmlStage)/*/native/*" Exclude="$(RmlStage)/$(RmlRid)/native/*" />
+      <_RmlStaged Update="@(_RmlStaged)">
+        <RmlTargetRid>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))))</RmlTargetRid>
+      </_RmlStaged>
+      <None Include="@(_RmlStaged)" Condition="$(_RmlNativeNames.Contains('|%(_RmlStaged.Filename)|'))"
+            Pack="true" PackagePath="runtimes/%(_RmlStaged.RmlTargetRid)/native/%(_RmlStaged.Filename)%(_RmlStaged.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

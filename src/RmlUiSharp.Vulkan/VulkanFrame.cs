@@ -1,0 +1,187 @@
+using System.Buffers;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Vortice.Vulkan;
+using static RmlUiSharp.Vulkan.VulkanRenderer;
+
+namespace RmlUiSharp.Vulkan;
+
+/// <summary>One set of Vulkan resources for a host frame in flight. Reuse or dispose only after its fence signals.</summary>
+public sealed unsafe partial class VulkanFrame : IDisposable
+{
+    private readonly VulkanRenderer _owner;
+    private VkDeviceApi Api => _owner.Api;
+    private readonly ArrayBufferWriter<byte> _data = new();
+    private readonly List<Batch> _draws = [];
+    private readonly Dictionary<nuint, Image> _images = [];
+    private readonly Dictionary<nuint, VulkanImageData> _needed = [];
+    private readonly Dictionary<nuint, VkDescriptorSet> _descriptors = [];
+    private readonly List<(Image Image, uint Offset)> _uploads = [];
+    private VkBuffer _buffer;
+    private VkDeviceMemory _memory;
+    private ulong _capacity;
+    private VkDescriptorPool _pool;
+    private VkDescriptorSet _uniform;
+    private VkCommandBuffer _command;
+    private VkExtent2D _size;
+    private Matrix4x4 _projection;
+    private bool _disposed;
+
+    private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture, VkRect2D Clip);
+
+    internal VulkanFrame(VulkanRenderer owner) => _owner = owner;
+
+    /// <summary>Capture UI draws and record texture transfers outside the host render pass.</summary>
+    /// <param name="commandBuffer">Recording primary graphics command buffer.</param>
+    /// <param name="width">Framebuffer width in pixels.</param>
+    /// <param name="height">Framebuffer height in pixels.</param>
+    /// <param name="render">Call Render on the context or contexts using this renderer.</param>
+    /// <remarks>Wait for this slot's previous submission to complete first. Discard the slot if the new commands are abandoned.</remarks>
+    public void Prepare(VkCommandBuffer commandBuffer, int width, int height, Action render)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(render);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (commandBuffer.IsNull) throw new ArgumentException("Expected a recording command buffer.", nameof(commandBuffer));
+        if (_owner.Active is not null) throw new InvalidOperationException("Another frame is being captured.");
+
+        _command = default;
+        _size = new((uint)width, (uint)height);
+        // Positive-height Vulkan viewport maps NDC -1 to the top of the framebuffer.
+        _projection = new(2f / width, 0, 0, 0, 0, 2f / height, 0, 0, 0, 0, 0, 0, -1, -1, 0, 1);
+        _draws.Clear();
+        _data.ResetWrittenCount();
+        _needed.Clear();
+        _uploads.Clear();
+        _descriptors.Clear();
+        Api.vkDestroyDescriptorPool(_pool);
+        _pool = default;
+        foreach (var (handle, image) in _images)
+            if (!_owner.Images.ContainsKey(handle))
+            {
+                _images.Remove(handle);
+                image.Dispose();
+            }
+
+        _owner.Active = this;
+        try { render(); }
+        finally { _owner.Active = null; }
+
+        if (_draws.Count > 0)
+        {
+            try
+            {
+                foreach (var (handle, data) in _needed)
+                {
+                    if (_images.ContainsKey(handle)) continue;
+                    var offset = Append(data.Pixels.Span);
+                    var image = new Image(_owner, data.Width, data.Height);
+                    _images.Add(handle, image);
+                    _uploads.Add((image, offset));
+                }
+                WriteBuffer();
+                WriteDescriptors();
+                foreach (var (image, offset) in _uploads)
+                    image.RecordUpload(commandBuffer, _buffer, offset);
+            }
+            catch
+            {
+                // A failed recording cannot be submitted. Rebuild the image cache on retry.
+                foreach (var image in _images.Values) image.Dispose();
+                _images.Clear();
+                throw;
+            }
+        }
+        _command = commandBuffer;
+    }
+
+    private uint Append(ReadOnlySpan<byte> bytes)
+    {
+        var offset = (uint)_data.WrittenCount;
+        _data.Write(bytes);
+        return offset;
+    }
+
+    internal void Capture(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+        Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform)
+    {
+        if (indices.IsEmpty) return;
+        if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
+        foreach (var i in indices)
+            if ((uint)i >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+
+        var region = new VkRect2D(0, 0, _size.width, _size.height);
+        if (clip is { } c)
+        {
+            var left = Math.Max(0, c.X);
+            var top = Math.Max(0, c.Y);
+            var right = Math.Min((long)c.X + c.Width, _size.width);
+            var bottom = Math.Min((long)c.Y + c.Height, _size.height);
+            if (right <= left || bottom <= top) return;
+            region = new(left, top, (uint)(right - left), (uint)(bottom - top));
+        }
+        if (texture != 0)
+        {
+            if (!_owner.Images.TryGetValue(texture, out var image))
+                throw new ArgumentException("Unknown texture handle.", nameof(texture));
+            _needed[texture] = image;
+        }
+
+        var vertex = Append(MemoryMarshal.AsBytes(vertices));
+        var index = Append(MemoryMarshal.AsBytes(indices));
+        var padding = (-_data.WrittenCount) & (_owner.Alignment - 1);
+        _data.GetSpan(padding)[..padding].Clear();
+        _data.Advance(padding);
+        var uniform = (uint)_data.WrittenCount;
+        var block = _data.GetSpan(80)[..80];
+        var matrix = transform * _projection;
+        MemoryMarshal.Write(block, in matrix);
+        MemoryMarshal.Write(block[64..], in translation);
+        block[72..].Clear();
+        _data.Advance(80);
+        _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, region));
+    }
+
+    /// <summary>Record UI draws inside the host's compatible render pass on the command buffer passed to Prepare.</summary>
+    /// <remarks>The UI changes graphics state. Rebind the host pipeline, descriptors, scissor and viewport for subsequent drawing.</remarks>
+    public void RecordDraws()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_command.IsNull) throw new InvalidOperationException("Prepare the frame before recording draws.");
+        if (_draws.Count == 0) return;
+        var viewport = new VkViewport(0, 0, _size.width, _size.height, 0, 1);
+        Api.vkCmdSetViewport(_command, 0, 1, &viewport);
+        var buffer = _buffer;
+        VkDescriptorSet* sets = stackalloc VkDescriptorSet[2];
+        sets[0] = _uniform;
+        foreach (var batch in _draws)
+        {
+            bool textured = batch.Texture != 0;
+            Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, textured ? _owner.Textured : _owner.Solid);
+            if (textured) sets[1] = _descriptors[batch.Texture];
+            uint offset = batch.Uniform;
+            Api.vkCmdBindDescriptorSets(_command, VkPipelineBindPoint.Graphics, _owner.Layout, 0,
+                textured ? 2u : 1u, sets, 1, &offset);
+            var clip = batch.Clip;
+            Api.vkCmdSetScissor(_command, 0, 1, &clip);
+            ulong vertices = batch.Vertices;
+            Api.vkCmdBindVertexBuffers(_command, 0, 1, &buffer, &vertices);
+            Api.vkCmdBindIndexBuffer(_command, buffer, batch.Indices, VkIndexType.Uint32);
+            Api.vkCmdDrawIndexed(_command, batch.Count, 1, 0, 0, 0);
+        }
+    }
+
+    /// <summary>Release slot resources after GPU completion or after discarding all its unsubmitted commands.</summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        if (_owner.Active == this) throw new InvalidOperationException("Cannot dispose during capture.");
+        _disposed = true;
+        Api.vkDestroyDescriptorPool(_pool);
+        foreach (var image in _images.Values) image.Dispose();
+        Api.vkDestroyBuffer(_buffer);
+        Api.vkFreeMemory(_memory);
+        _owner.Retire();
+    }
+}

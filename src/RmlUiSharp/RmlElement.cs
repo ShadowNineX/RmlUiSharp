@@ -1,0 +1,213 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>A borrowed reference. Removing the element or closing its document invalidates it.</summary>
+[DebuggerDisplay("RmlElement #{_id}")]
+public sealed partial class RmlElement
+{
+    private readonly RmlDocument _document;
+    private readonly long _id;
+    private RmlUi Ui => _document.Context.Ui;
+
+    internal RmlElement(RmlDocument document, long id) => (_document, _id) = (document, id);
+
+    internal long Id
+    {
+        get
+        {
+            _document.Guard();
+            return _id;
+        }
+    }
+
+    private RmlElement? Relative(int relation, int index = 0)
+    {
+        var id = Ui.Check(Native.Relative(Id, relation, index));
+        return id == 0 ? null : new(_document, id);
+    }
+
+    /// <summary>Gets the parent within this document, or null at the document root.</summary>
+    public RmlElement? Parent => Relative(0);
+    /// <summary>Gets the previous sibling within this document.</summary>
+    public RmlElement? PreviousSibling => Relative(1);
+    /// <summary>Gets the next sibling within this document.</summary>
+    public RmlElement? NextSibling => Relative(2);
+    /// <summary>Gets the number of DOM children.</summary>
+    public int ChildCount => checked((int)Ui.Check(Native.ChildCount(Id)));
+    /// <summary>Gets the child at a zero-based index, or null if out of range.</summary>
+    public RmlElement? GetChild(int index) => Relative(3, index);
+    /// <summary>Finds this element or its closest ancestor matching a selector within the document.</summary>
+    public RmlElement? Closest(string selector)
+    {
+        var id = Ui.Check(Native.Closest(Id, RmlUi.Name(selector)));
+        return id == 0 ? null : new(_document, id);
+    }
+    /// <summary>Checks whether this element matches a selector.</summary>
+    public bool Matches(string selector) => Ui.Check(Native.Matches(Id, RmlUi.Name(selector))) != 0;
+    /// <summary>Checks whether the named pseudo-class is active.</summary>
+    public bool HasPseudoClass(string name) => Ui.Check(Native.Pseudo(Id, RmlUi.Name(name))) != 0;
+    /// <summary>Activates or deactivates the named pseudo-class.</summary>
+    public RmlElement SetPseudoClass(string name, bool enabled = true) => Changed(Native.SetPseudo(Id, RmlUi.Name(name), enabled));
+    /// <summary>Gets the current horizontal and vertical scroll offsets in pixels.</summary>
+    public (float Left, float Top) ScrollOffset
+    {
+        get { Ui.Check(Native.Scroll(Id, out var left, out var top)); return (left, top); }
+    }
+    /// <summary>Sets the horizontal and vertical scroll offsets in pixels.</summary>
+    public RmlElement SetScroll(float left, float top)
+    {
+        if (!float.IsFinite(left) || !float.IsFinite(top)) throw new ArgumentOutOfRangeException(nameof(left));
+        return Changed(Native.SetScroll(Id, left, top));
+    }
+
+    /// <summary>Gets the element ID attribute.</summary>
+    public string ElementId => Ui.Read(Native.ElementId(Id));
+    /// <summary>Gets the element tag name.</summary>
+    public string TagName => Ui.Read(Native.Tag(Id));
+    /// <summary>Gets the element's child markup.</summary>
+    public string InnerRml => Ui.Read(Native.Markup(Id));
+    /// <summary>Gets the element value.</summary>
+    public string Value => Ui.Read(Native.Value(Id));
+    /// <summary>Gets whether the element is visible.</summary>
+    public bool IsVisible => Ui.Check(Native.Visible(Id)) != 0;
+    /// <summary>Gets the layout bounds in pixels.</summary>
+    public RmlBounds Bounds
+    {
+        get
+        {
+            Ui.Check(Native.Bounds(Id, out var x, out var y, out var width, out var height));
+            return new(x, y, width, height);
+        }
+    }
+
+    /// <summary>Finds a descendant by ID.</summary>
+    /// <param name="id">Element ID.</param>
+    /// <returns>The element, or <see langword="null"/>.</returns>
+    public RmlElement? GetById(string id) => Find(id, true);
+    /// <summary>Finds the first descendant matching a selector.</summary>
+    /// <param name="selector">RML selector.</param>
+    /// <returns>The element, or <see langword="null"/>.</returns>
+    public RmlElement? Query(string selector) => Find(selector, false);
+
+    private RmlElement? Find(string query, bool byId)
+    {
+        var match = Ui.Check(Native.Query(Id, RmlUi.Name(query), byId));
+        return match == 0 ? null : new(_document, match);
+    }
+
+    /// <summary>Finds all descendants matching a selector.</summary>
+    /// <param name="selector">RML selector.</param>
+    /// <returns>A snapshot of matching elements.</returns>
+    public unsafe IReadOnlyList<RmlElement> QueryAll(string selector)
+    {
+        var count = checked((int)Ui.Check(Native.QueryAll(Id, RmlUi.Name(selector), out var matches)));
+        var elements = new RmlElement[count];
+        for (var i = 0; i < count; i++)
+            elements[i] = new(_document, matches[i]);
+        return elements;
+    }
+
+    /// <summary>Appends a new child element.</summary>
+    /// <param name="tag">Tag name for the child.</param>
+    /// <returns>The appended child.</returns>
+    public RmlElement Append(string tag) => new(_document, Ui.Check(Native.Append(Id, RmlUi.Name(tag))));
+
+    /// <summary>Tests whether the element has a class.</summary>
+    /// <param name="name">Class name.</param>
+    /// <returns>Whether the class is present.</returns>
+    public bool HasClass(string name) => Ui.Check(Native.HasClass(Id, RmlUi.Name(name))) != 0;
+    /// <summary>Tests whether the element has an attribute.</summary>
+    /// <param name="name">Attribute name.</param>
+    /// <returns>Whether the attribute is present.</returns>
+    public bool HasAttribute(string name) => Ui.Check(Native.HasAttribute(Id, RmlUi.Name(name))) != 0;
+    /// <summary>Gets an attribute value.</summary>
+    /// <param name="name">Attribute name.</param>
+    /// <returns>The value, or <see langword="null"/> when absent.</returns>
+    public string? GetAttribute(string name) => HasAttribute(name) ? Ui.Read(Native.Attribute(Id, name)) : null;
+    /// <summary>Gets a CSS property value.</summary>
+    /// <param name="name">Property name.</param>
+    /// <returns>The property value.</returns>
+    public string GetStyle(string name) => Ui.Read(Native.Property(Id, RmlUi.Name(name)));
+
+    private RmlElement Changed(long result)
+    {
+        Ui.Check(result);
+        return this;
+    }
+
+    /// <summary>Replaces children with plain text without parsing markup.</summary>
+    /// <param name="text">Text content.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetText(string text) => Changed(Native.SetText(Id, RmlUi.Text(text)));
+    /// <summary>Replaces children with parsed markup.</summary>
+    /// <param name="markup">RML markup.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetInnerRml([StringSyntax(StringSyntaxAttribute.Xml)] string markup) =>
+        Changed(Native.SetMarkup(Id, RmlUi.Text(markup)));
+
+    /// <summary>Sets the element value.</summary>
+    /// <param name="value">New value.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetValue(string value) => Changed(Native.SetValue(Id, RmlUi.Text(value)));
+    /// <summary>Adds or removes a class.</summary>
+    /// <param name="name">Class name.</param>
+    /// <param name="enabled">When <see langword="true"/>, add the class. When <see langword="false"/>, remove it.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetClass(string name, bool enabled = true) => Changed(Native.SetClass(Id, RmlUi.Name(name), enabled));
+    /// <summary>Sets an attribute.</summary>
+    /// <param name="name">Attribute name.</param>
+    /// <param name="value">Attribute value.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetAttribute(string name, string value) =>
+        Changed(Native.SetAttribute(Id, RmlUi.Name(name), RmlUi.Text(value)));
+
+    /// <summary>Removes an attribute.</summary>
+    /// <param name="name">Attribute name.</param>
+    /// <returns>This element.</returns>
+    public RmlElement RemoveAttribute(string name) => Changed(Native.RemoveAttribute(Id, RmlUi.Name(name)));
+    /// <summary>Sets a CSS property.</summary>
+    /// <param name="name">Property name.</param>
+    /// <param name="value">Property value.</param>
+    /// <returns>This element.</returns>
+    public RmlElement SetStyle(string name, string value) =>
+        Changed(Native.SetProperty(Id, RmlUi.Name(name), RmlUi.Text(value)));
+
+    /// <summary>Removes a CSS property.</summary>
+    /// <param name="name">Property name.</param>
+    /// <returns>This element.</returns>
+    public RmlElement RemoveStyle(string name) => Changed(Native.RemoveProperty(Id, RmlUi.Name(name)));
+    /// <summary>Gives keyboard focus to this element.</summary>
+    /// <returns>This element.</returns>
+    public RmlElement Focus() => Changed(Native.Focus(Id));
+    /// <summary>Removes keyboard focus from this element.</summary>
+    /// <returns>This element.</returns>
+    public RmlElement Blur() => Changed(Native.Blur(Id));
+
+    /// <summary>Dispatches a click and drains resulting deferred events.</summary>
+    /// <returns>This element.</returns>
+    public RmlElement Click()
+    {
+        Ui.Check(Native.Click(Id));
+        Ui.DispatchEvents();
+        return this;
+    }
+
+    /// <summary>Registers a handler until this element is detached.</summary>
+    /// <param name="eventType">Event type.</param>
+    /// <param name="handler">Handler invoked after native dispatch.</param>
+    /// <returns>This element.</returns>
+    public RmlElement On(string eventType, Action<RmlEvent> handler)
+    {
+        Subscribe(eventType, handler);
+        return this;
+    }
+
+    /// <summary>Registers a handler and returns an early-cancellation subscription.</summary>
+    /// <param name="eventType">Event type.</param>
+    /// <param name="handler">Handler invoked after native dispatch.</param>
+    /// <returns>A subscription to dispose.</returns>
+    public IDisposable Subscribe(string eventType, Action<RmlEvent> handler) => Ui.Listen(Id, eventType, handler);
+}

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Support for Lottie animations in RmlUiSharp.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <RmlNative Include="rmlui_lottie" />
+    <None Include="../../licenses/optional/COPYING.*;../../licenses/optional/rlottie-notice.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

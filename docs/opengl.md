@@ -1,0 +1,26 @@
+# OpenGL renderers
+
+The optional `RmlUiSharp.OpenGL` package supplies the upstream RmlUi 6.3 OpenGL 2 and OpenGL 3 renderers. The host creates the window, graphics context and swapchain, makes the context current, and presents frames. Keep the same compatible context current on the session thread while creating and disposing the session and while updating or rendering UI. A context switch or destruction before session disposal can invalidate native graphics resources.
+
+`OpenGL2Renderer` requires a compatibility context with the fixed-function API. `OpenGL3Renderer` requires OpenGL 3.3 and provides upstream layers, clip masks, filters and shaders. Both expect a target with stencil support. GL2 modifies OpenGL state and does not restore all of it. GL3 restores the state tracked by the upstream backend, not every possible host state. The host should rebind its own state after UI rendering.
+
+For each frame update the context, call `BeginFrame` with the target pixel dimensions, render the RmlUi context, and call `EndFrame` before presenting. GL3 also accepts the viewport offset. Pair frame calls even when rendering fails. Finish any active frame before disposing the session.
+
+```csharp
+using RmlUiSharp;
+using RmlUiSharp.OpenGL;
+
+var renderer = new OpenGL3Renderer();
+using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+using var context = ui.CreateContext("main", width, height);
+using var document = context.LoadDocumentFromMemory(markup).Show();
+
+// For each host frame, with its OpenGL context current
+context.Update();
+renderer.BeginFrame(width, height);
+try { context.Render(); }
+finally { renderer.EndFrame(); }
+// Present through the host
+```
+
+The file texture loader accepts uncompressed 24-bit or 32-bit true-color TGA files. It validates the header and complete pixel payload before upload and limits decoded images to 256 MiB. It is not a general image decoder. Font atlases and other generated textures are supplied by RmlUi. Upstream renderer and graphics-context behavior depend on the host driver and must be validated on the target machine.

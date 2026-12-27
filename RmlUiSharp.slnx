@@ -1,0 +1,39 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/RmlUiSharp.Lua51/RmlUiSharp.Lua51.csproj" />
+    <Project Path="src/RmlUiSharp.Lua52/RmlUiSharp.Lua52.csproj" />
+    <Project Path="src/RmlUiSharp.Lua53/RmlUiSharp.Lua53.csproj" />
+    <Project Path="src/RmlUiSharp.Lua55/RmlUiSharp.Lua55.csproj" />
+    <Project Path="src/RmlUiSharp.LuaJit/RmlUiSharp.LuaJit.csproj" />
+    <Project Path="src/RmlUiSharp.OpenGL/RmlUiSharp.OpenGL.csproj" />
+    <Project Path="src/RmlUiSharp.Direct3D11/RmlUiSharp.Direct3D11.csproj" />
+    <Project Path="src/RmlUiSharp.SdlGpu/RmlUiSharp.SdlGpu.csproj" />
+    <Project Path="src/RmlUiSharp/RmlUiSharp.csproj" />
+    <Project Path="src/RmlUiSharp.Vulkan/RmlUiSharp.Vulkan.csproj" />
+    <Project Path="src/RmlUiSharp.SkiaSharp/RmlUiSharp.SkiaSharp.csproj" />
+    <Project Path="src/RmlUiSharp.Direct3D12/RmlUiSharp.Direct3D12.csproj" />
+    <Project Path="src/RmlUiSharp.MonoGame/RmlUiSharp.MonoGame.csproj" />
+    <Project Path="src/RmlUiSharp.Svg/RmlUiSharp.Svg.csproj" />
+    <Project Path="src/RmlUiSharp.Lottie/RmlUiSharp.Lottie.csproj" />
+    <Project Path="src/RmlUiSharp.Lua/RmlUiSharp.Lua.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/MonoGameDemo/MonoGameDemo.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/RmlUiSharp.Lua51.Tests/RmlUiSharp.Lua51.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Lua52.Tests/RmlUiSharp.Lua52.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Lua53.Tests/RmlUiSharp.Lua53.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Lua55.Tests/RmlUiSharp.Lua55.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.LuaJit.Tests/RmlUiSharp.LuaJit.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.OpenGL.Tests/RmlUiSharp.OpenGL.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Direct3D11.Tests/RmlUiSharp.Direct3D11.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.SdlGpu.Tests/RmlUiSharp.SdlGpu.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Tests/RmlUiSharp.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Vulkan.Tests/RmlUiSharp.Vulkan.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.SkiaSharp.Tests/RmlUiSharp.SkiaSharp.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Direct3D12.Tests/RmlUiSharp.Direct3D12.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.MonoGame.Tests/RmlUiSharp.MonoGame.Tests.csproj" />
+    <Project Path="tests/RmlUiSharp.Extensions.Tests/RmlUiSharp.Extensions.Tests.csproj" />
+  </Folder>
+</Solution>

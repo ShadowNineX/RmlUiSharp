@@ -1,0 +1,26 @@
+# Rendering
+
+Choose a backend for the graphics API your application already uses. Pass the renderer to `RmlUi.CreateBuilder().WithRenderer(renderer).Build()`. All backends support textured and solid triangles, scissoring and transforms. Inspect `renderer.Capabilities` for optional features before choosing RCSS effects.
+
+| Backend | Clip masks | Layers | Filters | Shaders | Image source |
+| --- | --- | --- | --- | --- | --- |
+| [Vulkan](vulkan.md) | No | No | No | No | TGA or host loader |
+| [SkiaSharp](skiasharp.md) | No | No | No | No | Skia codecs or host loader |
+| [Direct3D 12](direct3d12.md) | No | No | No | No | TGA or host loader |
+| [MonoGame](monogame.md) | No | No | No | No | MonoGame or host loader |
+| [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
+| [OpenGL 2](opengl.md) | Yes | No | No | No | TGA |
+| [Direct3D 11](direct3d11.md) | Yes | Yes | Partial | Yes | TGA |
+| [SDL GPU](sdlgpu.md) | No | No | No | No | SDL3_image |
+
+The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Their advanced effects still need implementation. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
+
+## Writing a managed renderer
+
+Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.
+
+The vertex and index spans are borrowed and valid only during the callback. Copy data needed by deferred GPU work before returning. `SetScissor(null)` disables clipping. `SetTransform` supplies the current matrix, including the identity when the transform is reset. Your renderer owns the graphics state and must restore any state the rest of the application needs.
+
+`LoadTexture` maps a source string to a nonzero application handle and dimensions, or returns `default` on failure. `GenerateTexture` receives premultiplied RGBA8 pixels, including the default FreeType glyph atlases. Upload or copy the borrowed pixel span before returning a nonzero handle, or return zero on failure. RmlUi calls `ReleaseTexture` when it no longer needs a texture. Keep handles valid until that callback and release associated GPU resources there. Keep the renderer alive through session disposal, which can release resources.
+
+The interface covers drawing, textures, scissor and transforms. It does not expose every upstream render feature. See [coverage](coverage.md), and check advanced effects against your actual renderer. Never call back into RmlUi from a renderer callback.

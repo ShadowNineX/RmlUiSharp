@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <DefineConstants>$(DefineConstants);LUA51</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/RmlUiSharp.Lua51/RmlUiSharp.Lua51.csproj" />
+    <Compile Include="../RmlUiSharp.Extensions.Tests/LuaTests.cs" Link="LuaTests.cs" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

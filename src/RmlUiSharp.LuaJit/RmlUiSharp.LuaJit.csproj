@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DefineConstants>$(DefineConstants);LUAJIT</DefineConstants>
+    <Description>RmlUiSharp scripting for LuaJIT. Reference only one Lua package per application.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <Compile Include="../RmlUiSharp.Lua/LuaExtensions.cs" Link="LuaExtensions.cs" />
+    <RmlNative Include="rmlui_luajit" />
+    <None Include="../../licenses/optional/luajit.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

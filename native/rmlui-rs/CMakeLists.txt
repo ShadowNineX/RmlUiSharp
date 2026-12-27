@@ -1,0 +1,127 @@
+cmake_minimum_required(VERSION 3.24)
+project(RmlUiSharpNative LANGUAGES C CXX)
+
+include(FetchContent)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_DISABLE_FIND_PACKAGE_Freetype ON)
+foreach(dep ZLIB BZIP2 PNG HARFBUZZ BROTLI HVF)
+    set(FT_DISABLE_${dep} ON CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(freetype
+    URL https://codeload.github.com/freetype/freetype/tar.gz/refs/tags/VER-2-15-0
+    URL_HASH SHA256=87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8)
+FetchContent_MakeAvailable(freetype)
+add_library(Freetype::Freetype ALIAS freetype)
+
+option(SHARP_SVG "Build the SVG plugin" OFF)
+option(SHARP_LOTTIE "Build the Lottie plugin" OFF)
+option(SHARP_LUA "Build the Lua plugin" OFF)
+# Build the plugins as separate modules. All modules use one RmlUi registry.
+set(RMLUI_SVG_PLUGIN OFF CACHE BOOL "" FORCE)
+set(RMLUI_LOTTIE_PLUGIN OFF CACHE BOOL "" FORCE)
+set(RMLUI_LUA_BINDINGS ${SHARP_LUA} CACHE BOOL "" FORCE)
+
+if(SHARP_SVG)
+    set(LUNASVG_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(PLUTOVG_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(lunasvg
+        URL https://codeload.github.com/sammycage/lunasvg/tar.gz/refs/tags/v3.5.0
+        URL_HASH SHA256=1abf1472ee6c4d19797916e8cc3c2e4b628e0d81178ffac60bdb0d457e32c690)
+    FetchContent_MakeAvailable(lunasvg)
+endif()
+
+if(SHARP_LOTTIE)
+    # rlottie declares CMake 3.3, which CMake 4 no longer accepts by default.
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+    set(LOTTIE_MODULE OFF CACHE BOOL "" FORCE)
+    set(LOTTIE_TEST OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(rlottie
+        URL https://codeload.github.com/Samsung/rlottie/tar.gz/ea06d2f29ba01b8d06c00a838d107f5e484ae59b
+        URL_HASH SHA256=a89e071a3455ccbf8f61af67aad0657259ae9aabdf3afe3a0670954370cdd37a)
+    FetchContent_MakeAvailable(rlottie)
+    # rlottie exports its own shared-library version script through the static
+    # target. It would hide the C entry point of our Linux Lottie module.
+    if(UNIX AND NOT APPLE)
+        get_target_property(rlottie_links rlottie INTERFACE_LINK_LIBRARIES)
+        list(FILTER rlottie_links EXCLUDE REGEX "rlottie[.]expmap")
+        set_property(TARGET rlottie PROPERTY INTERFACE_LINK_LIBRARIES "${rlottie_links}")
+    endif()
+endif()
+
+if(SHARP_LUA)
+    FetchContent_Declare(lua_source
+        URL https://www.lua.org/ftp/lua-5.4.9.tar.gz
+        URL_HASH SHA256=2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6)
+    FetchContent_MakeAvailable(lua_source)
+    file(GLOB lua_sources CONFIGURE_DEPENDS "${lua_source_SOURCE_DIR}/src/*.c")
+    list(FILTER lua_sources EXCLUDE REGEX "/(lua|luac)\\.c$")
+    add_library(lua_static STATIC ${lua_sources})
+    target_include_directories(lua_static PUBLIC "${lua_source_SOURCE_DIR}/src")
+    add_library(Lua::Lua INTERFACE IMPORTED)
+    set_target_properties(Lua::Lua PROPERTIES INTERFACE_LINK_LIBRARIES lua_static)
+endif()
+
+set(BUILD_SHARED_LIBS ON CACHE BOOL "" FORCE)
+set(RMLUI_THIRDPARTY_CONTAINERS OFF CACHE BOOL "" FORCE)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
+if(APPLE)
+    set(CMAKE_INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set(CMAKE_INSTALL_RPATH "$ORIGIN")
+endif()
+FetchContent_Declare(rmlui
+    URL https://codeload.github.com/mikke89/RmlUi/tar.gz/refs/tags/6.3
+    URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede)
+FetchContent_MakeAvailable(rmlui)
+set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
+set(modules rmlui_core rmlui_debugger)
+
+# The upstream SVG and Lottie modules normally live inside Core. When separated
+# on Windows only their own element types must lose the Core dllimport attribute.
+function(sharp_element_plugin target name dependency)
+    file(GLOB sources CONFIGURE_DEPENDS "${rmlui_SOURCE_DIR}/Source/${name}/*.cpp")
+    add_library(${target} SHARED ${sources})
+    target_link_libraries(${target} PRIVATE rmlui_core ${dependency})
+    if(MSVC)
+        set(prefix "${CMAKE_CURRENT_BINARY_DIR}/${target}_import.hpp")
+        file(WRITE "${prefix}" "#include <RmlUi/Core.h>\n#undef RMLUICORE_API\n#define RMLUICORE_API\n#include <RmlUi/${name}/Element${name}.h>\n")
+        target_compile_options(${target} PRIVATE "/FI${prefix}")
+    endif()
+endfunction()
+
+if(SHARP_SVG)
+    sharp_element_plugin(rmlui_svg SVG lunasvg)
+    target_sources(rmlui_svg PRIVATE "${rmlui_SOURCE_DIR}/Source/Core/XMLNodeHandlerDefault.cpp")
+    list(APPEND modules rmlui_svg)
+endif()
+if(SHARP_LOTTIE)
+    sharp_element_plugin(rmlui_lottie Lottie rlottie)
+    list(APPEND modules rmlui_lottie)
+endif()
+if(SHARP_LUA)
+    list(APPEND modules rmlui_lua)
+endif()
+foreach(plugin rmlui_svg rmlui_lottie rmlui_lua)
+    if(TARGET ${plugin})
+        set(entry "${CMAKE_CURRENT_BINARY_DIR}/${plugin}_entry.cpp")
+        file(WRITE "${entry}" "#define ${plugin}_entry\n#include \"extensions.hpp\"\n")
+        target_sources(${plugin} PRIVATE "${entry}")
+        target_include_directories(${plugin} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${rmlui_SOURCE_DIR}/Source")
+    endif()
+endforeach()
+set_target_properties(${modules} PROPERTIES
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib"
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
+add_custom_target(sharp_modules DEPENDS ${modules})
+file(WRITE "${CMAKE_BINARY_DIR}/include-path.txt" "${rmlui_SOURCE_DIR}/Include")
+if(SHARP_RENDERERS)
+    add_subdirectory(renderers)
+endif()
+if(SHARP_SDLGPU)
+    add_subdirectory(sdlgpu)
+endif()
+if(SHARP_LUA)
+    add_subdirectory(lua)
+endif()

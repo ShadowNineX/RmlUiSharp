@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RmlPackageVersion Condition="'$(RmlPackageVersion)' == ''">0.1.0</RmlPackageVersion>
+    <DefineConstants Condition="'$(SmokeExtensions)' == 'true'">$(DefineConstants);SMOKE_EXTENSIONS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="RmlUiSharp" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.Svg" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
+    <PackageReference Include="RmlUiSharp.Lottie" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
+    <PackageReference Include="RmlUiSharp.Lua" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
+  </ItemGroup>
+</Project>

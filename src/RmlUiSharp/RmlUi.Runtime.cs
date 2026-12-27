@@ -1,0 +1,119 @@
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Specifies the phases in which an element processes a registered event's default action.</summary>
+public enum RmlDefaultActionPhase
+{
+    /// <summary>No default action.</summary>
+    None,
+    /// <summary>Only the target processes the default action.</summary>
+    Target = 2,
+    /// <summary>The target and its ancestors process the default action.</summary>
+    TargetAndBubble = 6
+}
+
+public sealed partial class RmlUi
+{
+    private readonly Dictionary<string, RmlContext> _contexts = [];
+
+    private RmlContext TrackContext(string name)
+    {
+        if (!_contexts.TryGetValue(name, out var context))
+            _contexts.Add(name, context = new(this, name));
+        return context;
+    }
+
+    internal void ForgetContext(string name) => _contexts.Remove(name);
+
+    /// <summary>Gets the number of registered native contexts.</summary>
+    public int ContextCount
+    {
+        get { Guard(); return checked((int)Check(Native.ContextCount())); }
+    }
+
+    /// <summary>Returns a registered context by name or null when none exists.</summary>
+    public RmlContext? GetContext(string name)
+    {
+        Guard();
+        return Check(Native.ContextExists(Name(name))) != 0 ? TrackContext(name) : null;
+    }
+
+    /// <summary>Gets a context in native enumeration order. The order can change as contexts are added or removed.</summary>
+    public RmlContext GetContext(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, ContextCount);
+        return TrackContext(Read(Native.ContextAt(index)));
+    }
+
+    /// <summary>Removes the context and invalidates its managed documents. Returns false if the name is absent.</summary>
+    public bool RemoveContext(string name)
+    {
+        if (GetContext(name) is not { } context) return false;
+        context.Dispose();
+        return true;
+    }
+
+    /// <summary>Returns a snapshot of texture source URLs known to native render managers.</summary>
+    public IReadOnlyList<string> GetTextureSourceList()
+    {
+        Guard();
+        var result = new string[checked((int)Check(Native.SnapshotTextures()))];
+        for (int i = 0; i < result.Length; ++i)
+            result[i] = Read(Native.TextureSource(i));
+        return result;
+    }
+
+    /// <summary>Releases a matching texture. Returns false if no matching texture was released.</summary>
+    public bool ReleaseTexture(string source)
+    {
+        Guard();
+        return Check(Native.ReleaseTexture(Name(source))) != 0;
+    }
+
+    /// <summary>Releases loaded and generated textures for all render managers.</summary>
+    public RmlUi ReleaseTextures()
+    {
+        Guard();
+        Check(Native.ReleaseTextures());
+        return this;
+    }
+
+    /// <summary>Releases compiled geometry so it can be rebuilt on demand.</summary>
+    public RmlUi ReleaseCompiledGeometry()
+    {
+        Guard();
+        Check(Native.ReleaseCompiledGeometry());
+        return this;
+    }
+
+    /// <summary>Releases unused render managers and invalidates cached font faces.</summary>
+    public RmlUi ReleaseRenderManagers()
+    {
+        Guard();
+        Check(Native.ReleaseRenderManagers());
+        return this;
+    }
+
+    /// <summary>Registers a custom event specification and returns the event identifier assigned by RmlUi.</summary>
+    public int RegisterEventType(string name, bool interruptible, bool bubbles,
+        RmlDefaultActionPhase defaultAction = RmlDefaultActionPhase.None)
+    {
+        Guard();
+        if (!Enum.IsDefined(defaultAction)) throw new ArgumentOutOfRangeException(nameof(defaultAction));
+        return checked((int)Check(Native.RegisterEventType(Name(name), interruptible, bubbles, (int)defaultAction)));
+    }
+}
+
+public sealed partial class RmlElement
+{
+    /// <summary>Dispatches a named event with an optional string value, then drains managed listeners.</summary>
+    /// <returns>True when the native event propagated without cancellation.</returns>
+    public bool DispatchEvent(string type, string? value = null)
+    {
+        var result = Ui.Check(Native.DispatchEvent(Id, RmlUi.Name(type), RmlUi.Text(value ?? ""), value is not null));
+        Ui.DispatchEvents();
+        return result != 0;
+    }
+}

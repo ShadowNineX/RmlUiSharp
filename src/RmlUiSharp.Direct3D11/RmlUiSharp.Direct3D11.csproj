@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Direct3D 11 native renderer for RmlUiSharp on Windows.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <RmlNative Include="rmlui_d3d11" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+    <None Include="../../licenses/RmlUi.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+  <Target Name="IncludeStagedDirect3D11OnNonWindows" BeforeTargets="_GetPackageFiles" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <ItemGroup>
+      <_Direct3D11Asset Include="../../artifacts/runtimes/win-*/native/rmlui_d3d11.dll" />
+      <_Direct3D11Asset Update="@(_Direct3D11Asset)">
+        <TargetRid>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))))</TargetRid>
+      </_Direct3D11Asset>
+      <None Include="@(_Direct3D11Asset)" Pack="true" PackagePath="runtimes/%(_Direct3D11Asset.TargetRid)/native/rmlui_d3d11.dll" />
+    </ItemGroup>
+  </Target>
+</Project>

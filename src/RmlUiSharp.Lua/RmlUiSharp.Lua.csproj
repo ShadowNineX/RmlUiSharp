@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>RmlUiSharp scripting for Lua 5.4. Reference only one Lua package per application.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <RmlNative Include="rmlui_lua" />
+    <None Include="../../licenses/optional/lua.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

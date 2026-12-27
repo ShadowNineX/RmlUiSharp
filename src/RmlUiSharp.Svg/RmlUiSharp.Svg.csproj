@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>Support for inline SVG, external SVG files and SVG decorators in RmlUiSharp.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <RmlNative Include="rmlui_svg" />
+    <None Include="../../licenses/optional/lunasvg.txt;../../licenses/optional/plutovg.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

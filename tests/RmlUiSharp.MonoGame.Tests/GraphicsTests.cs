@@ -1,0 +1,148 @@
+using System.Numerics;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using RmlUiSharp.MonoGame;
+using Color = Microsoft.Xna.Framework.Color;
+using Vector2 = System.Numerics.Vector2;
+
+[assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
+
+namespace RmlUiSharp.MonoGame.Tests;
+
+public class GraphicsTests
+{
+    [Fact]
+    public void RendersContextTexturesClipsAndTransformsOnDevice()
+    {
+        using var game = new TestGame();
+        try { game.RunOneFrame(); }
+        catch (NoSuitableGraphicsDeviceException error)
+        {
+            Assert.Skip($"DesktopGL could not create a graphics device on this host: {error.Message}");
+        }
+        Assert.True(game.Checked);
+    }
+
+    private sealed class TestGame : Game
+    {
+        private readonly GraphicsDeviceManager _manager;
+        public bool Checked { get; private set; }
+        public TestGame()
+        {
+            _manager = new GraphicsDeviceManager(this) { PreferredBackBufferWidth = 32, PreferredBackBufferHeight = 32 };
+            IsFixedTimeStep = false;
+        }
+
+        protected override void Draw(GameTime gameTime)
+        {
+            if (Checked) return;
+            using var target = new RenderTarget2D(GraphicsDevice, 32, 32);
+            GraphicsDevice.SetRenderTarget(target);
+            using var renderer = new MonoGameRenderer(GraphicsDevice);
+            Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform, renderer.Capabilities);
+            using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+            using (var context = ui.CreateContext("render", 32, 32))
+            using (var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>body { margin: 0; width: 16px; height: 16px; background-color: #ff0000; }</style></head><body></body></rml>
+                """).Show())
+            {
+                GraphicsDevice.Clear(Color.Transparent);
+                context.Update().Render();
+                AssertPixel(target, 5, 5, Color.Red);
+            }
+
+            GraphicsDevice.Clear(Color.Transparent);
+            RmlVertex[] quad =
+            [
+                new(new(0, 0), new(255, 255, 255), new(0, 0)),
+                new(new(8, 0), new(255, 255, 255), new(1, 0)),
+                new(new(8, 8), new(255, 255, 255), new(1, 1)),
+                new(new(0, 8), new(255, 255, 255), new(0, 1))
+            ];
+            int[] indices = [0, 1, 2, 0, 2, 3];
+            var handle = renderer.GenerateTexture([255, 0, 0, 255, 0, 0, 255, 255], 2, 1);
+            Assert.NotEqual((nuint)0, handle);
+            GraphicsDevice.BlendState = BlendState.Opaque;
+            GraphicsDevice.DepthStencilState = DepthStencilState.Default;
+            GraphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+            GraphicsDevice.SamplerStates[0] = SamplerState.PointWrap;
+            GraphicsDevice.ScissorRectangle = new Rectangle(1, 1, 20, 20);
+            renderer.SetTransform(Matrix4x4.CreateTranslation(4, 4, 0));
+            renderer.SetScissor(new(6, 4, 5, 8));
+            renderer.Draw(quad, indices, Vector2.Zero, handle);
+            Assert.Same(BlendState.Opaque, GraphicsDevice.BlendState);
+            Assert.Same(DepthStencilState.Default, GraphicsDevice.DepthStencilState);
+            Assert.Same(RasterizerState.CullClockwise, GraphicsDevice.RasterizerState);
+            Assert.Same(SamplerState.PointWrap, GraphicsDevice.SamplerStates[0]);
+            Assert.Equal(new Rectangle(1, 1, 20, 20), GraphicsDevice.ScissorRectangle);
+            Assert.Equal((byte)0, Pixel(target, 5, 7).A);
+            var redSample = Pixel(target, 6, 7);
+            var blueSample = Pixel(target, 9, 7);
+            Assert.True(redSample.R > redSample.B && redSample.R > 200);
+            Assert.True(blueSample.B > blueSample.R && blueSample.B > 200);
+            renderer.ReleaseTexture(handle);
+            renderer.ReleaseTexture(handle);
+            Assert.Throws<ArgumentException>(() => renderer.Draw(quad, indices, Vector2.Zero, handle));
+            Assert.Equal((nuint)0, renderer.GenerateTexture([1], 1, 1));
+            Assert.Equal((nuint)0, renderer.GenerateTexture([], 0, 0));
+            Assert.Throws<ArgumentException>(() => renderer.Draw(quad, [0, 1], Vector2.Zero, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Draw(quad, [5, 0, 1], Vector2.Zero, 0));
+            renderer.SetScissor(null);
+            renderer.SetTransform(Matrix4x4.Identity);
+            GraphicsDevice.Clear(Color.Transparent);
+            for (int i = 0; i < quad.Length; i++) quad[i] = quad[i] with { Color = new(128, 0, 0, 128) };
+            renderer.Draw(quad, indices, Vector2.Zero, 0);
+            var translucent = Pixel(target, 3, 3);
+            Assert.InRange(translucent.R, (byte)126, (byte)129);
+            Assert.InRange(translucent.A, (byte)126, (byte)129);
+
+            using var png = new MemoryStream();
+            using (var source = new Texture2D(GraphicsDevice, 1, 1))
+            {
+                source.SetData(new[] { new Color(255, 0, 0, 128) });
+                source.SaveAsPng(png, 1, 1);
+            }
+            var bytes = png.ToArray();
+            using (var loaded = new MonoGameRenderer(GraphicsDevice, _ => new MemoryStream(bytes)))
+            {
+                var loadedTexture = loaded.LoadTexture("test");
+                Assert.Equal(1, loadedTexture.Width);
+                Assert.Equal(1, loadedTexture.Height);
+                GraphicsDevice.Clear(Color.Transparent);
+                for (int i = 0; i < quad.Length; i++) quad[i] = quad[i] with { Color = new(255, 255, 255) };
+                loaded.Draw(quad, indices, Vector2.Zero, loadedTexture.Handle);
+                var loadedPixel = Pixel(target, 3, 3);
+                Assert.InRange(loadedPixel.R, (byte)126, (byte)129);
+                Assert.InRange(loadedPixel.A, (byte)126, (byte)129);
+                loaded.ReleaseTexture(loadedTexture.Handle);
+            }
+            using (var missing = new MonoGameRenderer(GraphicsDevice, _ => null))
+                Assert.Equal(default, missing.LoadTexture("missing"));
+            var disposed = new MonoGameRenderer(GraphicsDevice);
+            disposed.Dispose();
+            disposed.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => disposed.GenerateTexture([], 1, 1));
+            Assert.Throws<ObjectDisposedException>(() => disposed.LoadTexture("missing"));
+            Assert.Throws<ObjectDisposedException>(() => disposed.ReleaseTexture(0));
+            Assert.Throws<ObjectDisposedException>(() => disposed.SetScissor(null));
+            Assert.Throws<ObjectDisposedException>(() => disposed.SetTransform(Matrix4x4.Identity));
+            Assert.Throws<ObjectDisposedException>(() => disposed.Draw([], [], Vector2.Zero, 0));
+            Checked = true;
+            GraphicsDevice.SetRenderTarget(null);
+        }
+
+        private static Color Pixel(RenderTarget2D target, int x, int y)
+        {
+            var data = new Color[32 * 32];
+            target.GetData(data);
+            return data[y * 32 + x];
+        }
+        private static void AssertPixel(RenderTarget2D target, int x, int y, Color expected)
+        {
+            var pixel = Pixel(target, x, y);
+            Assert.True(Math.Abs(pixel.R - expected.R) <= 8 && Math.Abs(pixel.G - expected.G) <= 8 &&
+                Math.Abs(pixel.B - expected.B) <= 8 && Math.Abs(pixel.A - expected.A) <= 8,
+                $"Expected {expected}, got {pixel} at {x},{y}");
+        }
+    }
+}

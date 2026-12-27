@@ -1,0 +1,85 @@
+# RmlUiSharp
+
+[![Verify and package](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml)
+
+Use [RmlUi 6.3](https://github.com/mikke89/RmlUi/tree/6.3) to build game and application interfaces in C#. Write the document in RML, style it with RCSS, and run layout, input and rendering from your own frame loop. RmlUiSharp targets **.NET 11** and also ships a **.NET 10** assembly.
+
+The core package includes the managed API, a native `rmlui-rs` bridge built with [cxx](https://github.com/dtolnay/cxx), RmlUi and FreeType. A package consumer needs only the matching .NET runtime and a supported native platform. Rust, CMake and a C++ compiler are for source builds.
+
+**Development status** · Build locally or download the `packages` artifact from a successful [CI run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml). The [coverage inventory](docs/coverage.md) tracks the outstanding C++ APIs and renderer features. Check the available runtime identifiers in your build before distributing an application.
+
+## Try it
+
+Use the [build guide](docs/building.md) to create a local feed, or point the following command at a folder of prebuilt packages. Run it in your application directory.
+
+```sh
+dotnet package add RmlUiSharp --version 0.1.0 --source /path/to/artifacts/packages
+```
+
+This console example loads a document, updates the DOM, and runs an event handler without a window or graphics device.
+
+```csharp
+using RmlUiSharp;
+
+using var ui = RmlUi.Create();
+using var context = ui.CreateContext("menu", 1280, 720);
+using var document = context.LoadDocumentFromMemory("""
+    <rml>
+      <head><title>Flight deck</title></head>
+      <body><button id="ready">Ready</button></body>
+    </rml>
+    """).Show();
+
+using var click = document["ready"].Subscribe("click", e => document.Title = "Cleared for takeoff");
+context.Update();
+document["ready"].Click();
+Console.WriteLine(document.Title);
+```
+
+For a visible interface, choose a renderer and load a font. The following example renders one frame to a Skia bitmap using `RmlUiSharp.SkiaSharp`, an existing font and your own `menu.rml`. Keep the renderer alive until after you dispose the UI.
+
+```csharp
+using RmlUiSharp;
+using RmlUiSharp.SkiaSharp;
+using SkiaSharp;
+
+using var bitmap = new SKBitmap(1280, 720);
+using var canvas = new SKCanvas(bitmap);
+using var renderer = new SkiaRenderer(canvas);
+using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+ui.LoadFont("assets/regular.ttf", "menu");
+using var context = ui.CreateContext("menu", bitmap.Width, bitmap.Height);
+using var document = context.LoadDocument("assets/menu.rml").Show();
+canvas.Clear(SKColors.Transparent);
+context.Update().Render();
+```
+
+## Choose packages
+
+Install only the renderer and extensions you use. Each optional package references `RmlUiSharp`. Use matching package versions.
+
+| Package | What it provides |
+| --- | --- |
+| `RmlUiSharp` | Documents, layout, DOM, events, input, data models, debugger, font engine and renderer contracts |
+| [RmlUiSharp.Vulkan](docs/vulkan.md) | Draws into your Vulkan render pass using your device and command buffer |
+| [RmlUiSharp.SkiaSharp](docs/skiasharp.md) | Canvas rendering, including offscreen and CPU surfaces |
+| [RmlUiSharp.Direct3D12](docs/direct3d12.md) | Host-controlled D3D12 command recording on Windows |
+| [RmlUiSharp.MonoGame](docs/monogame.md) | MonoGame graphics and input integration with a [DesktopGL sample](samples/MonoGameDemo/Program.cs) |
+| [RmlUiSharp.OpenGL](docs/opengl.md) | Upstream OpenGL 2 and OpenGL 3 renderers in a host GL context |
+| [RmlUiSharp.Direct3D11](docs/direct3d11.md) | Upstream Direct3D 11 renderer on Windows |
+| [RmlUiSharp.SdlGpu](docs/sdlgpu.md) | Upstream SDL GPU renderer and SDL3 image loading |
+| [RmlUiSharp.Svg](docs/extensions.md) | SVG documents and elements through `WithSvg()` |
+| [RmlUiSharp.Lottie](docs/extensions.md) | JSON animations through `WithLottie()` |
+| [RmlUiSharp.Lua](docs/lua.md) | Lua 5.4 scripting through `WithLua()`. Choose `RmlUiSharp.Lua51`, `.Lua52`, `.Lua53`, `.Lua55` or `.LuaJit` for other interpreters. |
+
+## Learn the API
+
+- [Loading files, memory and streams](docs/getting-started.md) covers relative URLs, virtual files, lifetime and exceptions.
+- [Fonts](docs/fonts.md) covers font files, byte spans, embedded resources and a custom C# font engine.
+- [Rendering](docs/rendering.md) compares backend capabilities and describes the custom renderer contract.
+- [DOM, events and input](docs/dom-and-events.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
+- [Building, tests and packaging](docs/building.md) explains the native build and clean-consumer checks.
+
+## Third-party software
+
+See the [license notices](licenses/) for RmlUi, cxx and FreeType and [additional notices](licenses/optional/) for optional components. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.

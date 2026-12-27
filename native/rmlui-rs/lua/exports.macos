@@ -1,0 +1,7 @@
+_rmlui_initialize_lua
+_rmlui_initialize_lua_state
+_rmlui_lua_version
+_rmlui_lua_create_state
+_rmlui_lua_close_state
+_rmlui_lua_do_string
+_rmlui_lua_load_file

@@ -1,0 +1,73 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp;
+
+/// <summary>RGBA8 color in premultiplied rendering data.</summary>
+/// <param name="Red">Red channel.</param>
+/// <param name="Green">Green channel.</param>
+/// <param name="Blue">Blue channel.</param>
+/// <param name="Alpha">Alpha channel.</param>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alpha = 255);
+
+/// <summary>Vertex position, premultiplied color, and texture coordinates.</summary>
+/// <param name="Position">Position in pixels.</param>
+/// <param name="Color">Premultiplied RGBA color.</param>
+/// <param name="TexCoord">Texture coordinate.</param>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct RmlVertex(Vector2 Position, RmlColor Color, Vector2 TexCoord = default);
+
+/// <summary>Renderer texture handle and dimensions.</summary>
+/// <param name="Handle">Renderer-owned texture handle.</param>
+/// <param name="Width">Texture width.</param>
+/// <param name="Height">Texture height.</param>
+public readonly record struct RmlTexture(nuint Handle, int Width, int Height);
+/// <summary>Integer scissor rectangle.</summary>
+/// <param name="X">Left coordinate.</param>
+/// <param name="Y">Top coordinate.</param>
+/// <param name="Width">Width.</param>
+/// <param name="Height">Height.</param>
+public readonly record struct RmlClip(int X, int Y, int Width, int Height);
+/// <summary>Element layout bounds in pixels.</summary>
+/// <param name="X">Left coordinate.</param>
+/// <param name="Y">Top coordinate.</param>
+/// <param name="Width">Width.</param>
+/// <param name="Height">Height.</param>
+public readonly record struct RmlBounds(float X, float Y, float Width, float Height);
+
+/// <summary>Receives synchronous draw calls on the UI thread. Spans are valid only during each callback.</summary>
+public interface IRmlRenderer
+{
+    /// <summary>Rendering features supported by this implementation.</summary>
+    RmlRendererCapabilities Capabilities => RmlRendererCapabilities.None;
+
+    /// <summary>Draws indexed triangles synchronously on the UI thread.</summary>
+    /// <param name="vertices">Temporary vertex span valid only during this call.</param>
+    /// <param name="indices">Temporary triangle index span valid only during this call.</param>
+    /// <param name="translation">Translation to apply to vertex positions.</param>
+    /// <param name="texture">Renderer texture handle, or zero for no texture.</param>
+    void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture);
+
+    /// <summary>Loads a texture synchronously.</summary>
+    /// <param name="source">Source identifier or path.</param>
+    /// <returns>A nonzero handle and dimensions, or default when unavailable.</returns>
+    RmlTexture LoadTexture(string source) => default;
+
+    /// <summary>Uploads premultiplied RGBA8 pixels, including glyph atlases.</summary>
+    /// <param name="pixels">Temporary pixel data in RGBA8 order.</param>
+    /// <param name="width">Pixel width.</param>
+    /// <param name="height">Pixel height.</param>
+    /// <returns>A nonzero texture handle, or zero on failure.</returns>
+    nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height) => 0;
+
+    /// <summary>Releases a texture previously returned by a load or generation callback.</summary>
+    /// <param name="texture">Texture handle.</param>
+    void ReleaseTexture(nuint texture) { }
+    /// <summary>Sets or clears the scissor region.</summary>
+    /// <param name="region">Scissor rectangle, or <see langword="null"/> to disable scissoring.</param>
+    void SetScissor(RmlClip? region) { }
+    /// <summary>Sets the current transform matrix.</summary>
+    /// <param name="transform">Column-major transform matrix.</param>
+    void SetTransform(Matrix4x4 transform) { }
+}

@@ -1,0 +1,25 @@
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp.Interop;
+
+internal static unsafe partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "rml_model_create", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelCreate(string contextName, string name);
+    [LibraryImport(Library, EntryPoint = "rml_model_remove")]
+    internal static partial long ModelRemove(long id);
+    [LibraryImport(Library, EntryPoint = "rml_model_bind", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelBind(long id, string name, int kind, string text, double number, [MarshalAs(UnmanagedType.U1)] bool boolean);
+    [LibraryImport(Library, EntryPoint = "rml_model_set", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelSet(long id, string name, int kind, string text, double number, [MarshalAs(UnmanagedType.U1)] bool boolean);
+    [LibraryImport(Library, EntryPoint = "rml_model_text", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelText(long id, string name);
+    [LibraryImport(Library, EntryPoint = "rml_model_number", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelNumber(long id, string name, out double value);
+    [LibraryImport(Library, EntryPoint = "rml_model_bool", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelBool(long id, string name);
+    [LibraryImport(Library, EntryPoint = "rml_model_dirty", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelDirty(long id, string name);
+    [LibraryImport(Library, EntryPoint = "rml_model_dirty_all")]
+    internal static partial long ModelDirtyAll(long id);
+}

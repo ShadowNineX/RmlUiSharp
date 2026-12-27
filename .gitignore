@@ -1,0 +1,29 @@
+# Local builds, downloaded native sources, packages and test output
+/artifacts/
+target/
+bin/
+obj/
+TestResults/
+*.nupkg
+*.snupkg
+*.binlog
+*.trx
+*.coverage
+*.coveragexml
+
+# Local editor state and generated extension hooks
+.vs/
+.vscode/
+.idea/
+/.github/modernize/.runtime/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Local credentials and overrides
+.env
+.env.*
+!.env.example
+*.pfx
+*.key

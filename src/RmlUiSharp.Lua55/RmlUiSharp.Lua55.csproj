@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DefineConstants>$(DefineConstants);LUA55</DefineConstants>
+    <Description>RmlUiSharp scripting for Lua 5.5. Reference only one Lua package per application.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
+    <Compile Include="../RmlUiSharp.Lua/LuaExtensions.cs" Link="LuaExtensions.cs" />
+    <RmlNative Include="rmlui_lua55" />
+    <None Include="../../licenses/optional/lua55.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+</Project>

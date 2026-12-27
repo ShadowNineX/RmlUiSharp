@@ -1,0 +1,11 @@
+{
+  global:
+    rmlui_initialize_lua;
+    rmlui_initialize_lua_state;
+    rmlui_lua_version;
+    rmlui_lua_create_state;
+    rmlui_lua_close_state;
+    rmlui_lua_do_string;
+    rmlui_lua_load_file;
+  local: *;
+};
