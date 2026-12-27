@@ -10,6 +10,7 @@ TestResults/
 *.trx
 *.coverage
 *.coveragexml
+.sonda/
 
 # Local editor state and generated extension hooks
 .vs/

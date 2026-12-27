@@ -17,6 +17,65 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
+  sonda:
+    needs: native-and-tests
+    if: ${{ !cancelled() }}
+    name: Sonda quality gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Download managed coverage reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: artifacts/coverage
+      - name: Verify the pinned Sonda CLI
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/lvaoliveira/sonda/releases/download/v0.4.1/sonda-0.4.1-x86_64-linux \
+            -o "$RUNNER_TEMP/sonda"
+          echo "d5d0978f22c14492a5d180fa1c10c623c9af44fece80d33782fb587a6a27c2bd  $RUNNER_TEMP/sonda" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/sonda"
+          "$RUNNER_TEMP/sonda" --version
+      - name: Scan tracked sources and check changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          config=sonda.toml
+          if [[ -n "$BASE_SHA" ]]; then
+            config="$RUNNER_TEMP/base-sonda.toml"
+            git show "$BASE_SHA:sonda.toml" > "$config"
+          fi
+          mkdir -p artifacts/sonda
+          scanner=("$RUNNER_TEMP/sonda" scan . --config "$config" --no-baseline --cache="$RUNNER_TEMP/sonda-cache")
+          for report in artifacts/coverage/coverage-*/coverage.info; do
+            if [[ -s "$report" ]]; then scanner+=(--coverage "$report"); fi
+          done
+          "${scanner[@]}" --format sarif --no-gate -o artifacts/sonda/sonda.sarif
+          result=0
+          "${scanner[@]}" --format json -o artifacts/sonda/sonda.json || result=$?
+          if [[ -s artifacts/sonda/sonda.json ]]; then
+            jq -r '"## Sonda quality gate", .new_code_description, "", "| Metric | Value | Status |", "| --- | --- | --- |", (.gate.conditions[] | "| \(.metric) | \(.actual // "n/a") | \(.status) |")' artifacts/sonda/sonda.json >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.issues[] | select(.is_new) | "\(.path):\(.line)  \(.severity)  \(.rule)"' artifacts/sonda/sonda.json
+          fi
+          if [[ "${{ needs.native-and-tests.result }}" == success ]]; then
+            test -s artifacts/coverage/coverage-win-x64/coverage.info
+            test -s artifacts/coverage/coverage-linux-x64/coverage.info
+            jq -e '.measures.coverage != null' artifacts/sonda/sonda.json > /dev/null
+          fi
+          exit "$result"
+      - name: Save Sonda JSON and SARIF reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonda-reports
+          path: artifacts/sonda/
+          if-no-files-found: warn
+
   native-and-tests:
     name: Test ${{ matrix.rid }}
     timeout-minutes: 60
@@ -63,6 +122,26 @@ jobs:
       - name: Test managed projects
         if: runner.os != 'Linux'
         run: dotnet test --solution RmlUiSharp.slnx -c Release --no-build
+      - name: Install Coverlet for the CI run
+        if: matrix.rid == 'win-x64' || matrix.rid == 'linux-x64'
+        run: dotnet tool install coverlet.console --version 10.1.0 --tool-path "${{ runner.temp }}/coverage-tools"
+      - name: Measure .NET 11 line and branch coverage on Windows
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: ./tools/coverage.ps1 -Coverlet "$env:RUNNER_TEMP/coverage-tools/coverlet.exe"
+      - name: Measure .NET 11 line and branch coverage on Linux
+        if: matrix.rid == 'linux-x64'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          SDL_AUDIODRIVER: dummy
+        run: xvfb-run -a pwsh -NoProfile -File ./tools/coverage.ps1 -Coverlet "$RUNNER_TEMP/coverage-tools/coverlet"
+      - name: Save coverage for Sonda
+        if: matrix.rid == 'win-x64' || matrix.rid == 'linux-x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.rid }}
+          path: artifacts/coverage/coverage.info
+          if-no-files-found: error
       - name: Stage native libraries
         run: dotnet run tools/verify.cs -- stage
       - name: Pack and test clean consumers on this runner
@@ -78,7 +157,7 @@ jobs:
   package:
     name: Combine and verify NuGet packages
     timeout-minutes: 25
-    needs: native-and-tests
+    needs: [native-and-tests, sonda]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

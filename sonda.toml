@@ -1,0 +1,7 @@
+[scan]
+# Keep scans focused on repository sources even after local .NET and Cargo builds.
+exclude = [
+    "**/node_modules/**", "**/dist/**", "**/build/**", "**/vendor/**", "**/*.min.js",
+    "**/artifacts/**", "**/bin/**", "**/obj/**", "**/target/**", "**/TestResults/**",
+    "**/.github/modernize/.runtime/**"
+]
