@@ -151,6 +151,21 @@ using (var nestedView = context.LoadViewFromMemory("""
     if (nestedView.Document["nested-score"].TextContent != "7")
         throw new InvalidOperationException("The packaged nested schema lost root replacement notifications.");
 }
+context.RegisterDataStructure<NestedPlayer>(schema => schema.Member("score", player => player.Score, (player, score) => player.Score = score));
+context.RegisterDataStructure<NestedParty>(schema => schema.CollectionOfStructures("players", party => party.Players));
+using (var registered = context.CreateDataModel("registered").BindStructure("party", new NestedParty()))
+using (var registeredDocument = context.LoadDocumentFromMemory("""
+    <rml><body data-model="registered"><p id="registered-score">{{party.players[0].score}}</p></body></rml>
+    """).Show())
+{
+    context.Update();
+    if (registeredDocument["registered-score"].TextContent != "7")
+        throw new InvalidOperationException("The packaged context-wide schema registry did not bind.");
+    if (!context.UnregisterDataStructure<NestedPlayer>()) throw new InvalidOperationException("The packaged schema was not registered.");
+    context.Update();
+    if (registeredDocument["registered-score"].TextContent != "7")
+        throw new InvalidOperationException("Removing a schema invalidated an existing native definition.");
+}
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
     {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[

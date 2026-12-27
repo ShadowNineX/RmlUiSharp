@@ -72,6 +72,7 @@ public sealed partial class RmlContext
     {
         foreach (var model in _dataModels.Values.ToArray()) model.DetachProperties();
         _dataModels.Clear();
+        _dataStructures.Clear();
         DetachTransforms();
     }
 }

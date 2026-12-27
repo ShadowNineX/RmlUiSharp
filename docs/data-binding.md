@@ -260,6 +260,17 @@ RML can read `current_party.players[0].score` and `current_party.players[0].hist
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.
 
+### Reusable context structure schemas
+
+Register a typed schema once per context, then bind independent objects or collections into any data model in that context. Registrations are evaluated when a model binds, not when they are registered. For nested types, `Structure` and `CollectionOfStructures` reuse the matching registration.
+
+```csharp
+context.RegisterDataStructure<Player>(p => p.Member("score", value => value.Score, (value, score) => value.Score = score));
+context.RegisterDataStructure<Party>(p => p.CollectionOfStructures("players", value => value.Players));
+using var model = context.CreateDataModel("lobby").BindStructure("party", new Party());
+```
+
+Register each type before binding the graph. Duplicate registrations and recursive registered schemas are rejected. `HasDataStructure<T>()` queries the registry and `UnregisterDataStructure<T>()` removes a schema from future bindings without invalidating existing models. Other contexts have independent registrations. The native structure and variable definitions remain per model, so this is not a direct binding of arbitrary native C++ template types.
 ### Bind getters and setters
 
 Use `BindFunc` when an engine already owns the data and exposes callbacks. The delegates run synchronously on the session thread. The getter is evaluated when RmlUi needs the value. Omit the setter for a read-only expression.
@@ -307,4 +318,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-The fluent and generated nested schemas cover managed reference objects and scalar or object lists. General native custom type registration remains open. Consult the coverage inventory for the remaining upstream data model surface.
+The fluent and generated nested schemas cover managed reference objects and scalar or object lists. Reusable context structure registries are supported through managed typed schemas; general native C++ template type registration remains open. Consult the coverage inventory for the remaining upstream data model surface.

@@ -103,6 +103,21 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
+    /// <summary>Applies this type's reusable context-wide schema to this structure.</summary>
+    public RmlStructure<T> UseRegisteredSchema()
+    {
+        _tree.RequireConfiguring();
+        _tree.ApplyRegistered(this);
+        return this;
+    }
+
+    /// <summary>Adds a nested reference object using the context-wide schema registered for its type.</summary>
+    public RmlStructure<T> Structure<TChild>(string name, Func<T, TChild> get) where TChild : class =>
+        Structure(name, get, static schema => schema.UseRegisteredSchema());
+
+    /// <summary>Adds a nested object collection using the context-wide schema registered for its item type.</summary>
+    public RmlStructure<T> CollectionOfStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get) where TChild : class =>
+        Collection(name, get, static schema => schema.UseRegisteredSchema());
     private void Name(string name)
     {
         _tree.RequireConfiguring();
@@ -142,7 +157,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(configure);
-        AttachProperty(RmlProperty.FromStructure(name, "", () => source, configure));
+        AttachProperty(RmlProperty.FromStructure(name, "", () => source, configure, _context));
         return this;
     }
 
@@ -151,14 +166,14 @@ public sealed partial class RmlDataModel
     /// <param name="items">Collection retained for the model's lifetime.</param>
     /// <param name="configure">Declares the item schema using typed member accessors.</param>
     /// <returns>This model.</returns>
-    /// <remarks>Collection and nested object changes are observed just as in <see cref="BindStructure{T}"/>.</remarks>
+    /// <remarks>Collection and nested object changes are observed just as in <see cref="BindStructure{T}(string,T,Action{RmlStructure{T}})"/>.</remarks>
     public RmlDataModel BindStructures<T>(string name, IReadOnlyList<T> items, Action<RmlStructure<T>> configure) where T : class
     {
         Guard();
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(configure);
-        AttachProperty(RmlProperty.FromStructures(name, "", () => items, configure));
+        AttachProperty(RmlProperty.FromStructures(name, "", () => items, configure, _context));
         return this;
     }
 
@@ -193,9 +208,9 @@ internal sealed partial class RmlProperty
 {
     internal RmlDataTree? Tree { get; private init; }
     internal static RmlProperty FromStructure<T>(string name, string member, Func<T> get,
-        Action<RmlStructure<T>> configure) where T : class
+        Action<RmlStructure<T>> configure, RmlContext? context = null) where T : class
     {
-        var tree = new RmlDataTree();
+        var tree = new RmlDataTree(context);
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
@@ -204,9 +219,9 @@ internal sealed partial class RmlProperty
     }
 
     internal static RmlProperty FromStructures<T>(string name, string member, Func<IReadOnlyList<T>?> get,
-        Action<RmlStructure<T>> configure) where T : class
+        Action<RmlStructure<T>> configure, RmlContext? context = null) where T : class
     {
-        var tree = new RmlDataTree();
+        var tree = new RmlDataTree(context);
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
@@ -254,8 +269,19 @@ internal sealed class TreeRefresh
     }
 }
 
-internal sealed class RmlDataTree : IRmlCollection
+internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
 {
+    private RmlContext? _schemaContext = context;
+    private readonly HashSet<Type> _activeSchemas = [];
+
+    internal void ApplyRegistered<T>(RmlStructure<T> schema) where T : class
+    {
+        var owner = _schemaContext ?? throw new InvalidOperationException("A context is required to resolve registered schemas.");
+        if (!_activeSchemas.Add(typeof(T)))
+            throw new InvalidOperationException($"The registered schema for {typeof(T).Name} is recursive.");
+        try { owner.GetDataStructure<T>()(schema); }
+        finally { _activeSchemas.Remove(typeof(T)); }
+    }
     private Action<TreeRefresh>? _stage;
     private bool _configured;
     private readonly List<Action> _clear = [];
@@ -275,6 +301,7 @@ internal sealed class RmlDataTree : IRmlCollection
     {
         (Definition, _stage) = (definition, stage);
         _configured = true;
+        _schemaContext = null; // No schema registry is needed after a native model definition has been constructed.
     }
 
     internal void OnDispose(Action clear) => _clear.Add(clear);
