@@ -138,7 +138,9 @@ internal sealed partial class WglContext : TestGlContext
             var format = ChoosePixelFormat(_dc, in pfd);
             if (format == 0 || !SetPixelFormat(_dc, format, in pfd)) throw new InvalidOperationException("Could not choose an OpenGL pixel format.");
             _context = WglCreateContext(_dc);
-            if (_context == 0 || !WglMakeCurrent(_dc, _context)) throw new InvalidOperationException("Could not create an OpenGL context.");
+            if (_context == 0)
+                Assert.Skip("The Windows graphics driver could not create a WGL context.");
+            if (!WglMakeCurrent(_dc, _context)) throw new InvalidOperationException("Could not activate the WGL context.");
         }
         catch { Dispose(); throw; }
     }

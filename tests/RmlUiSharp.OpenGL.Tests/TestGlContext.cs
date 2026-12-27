@@ -63,7 +63,9 @@ internal sealed unsafe partial class GlxContext : TestGlContext
         {
             _display = XOpenDisplay(0);
             if (_display == 0) throw new InvalidOperationException("Could not open the configured X display.");
-            int[] attributes = [0x8012, 1, 0x8010, 4, 0x8011, 1, 8, 8, 9, 8, 10, 8, 11, 8, 13, 8, 0];
+            // Requiring an alpha channel selects a 32-bit buffer on Mesa, incompatible
+            // with shared-memory blits on a standard 24-bit Xvfb or XWayland screen.
+            int[] attributes = [0x8012, 1, 0x8010, 4, 0x8011, 1, 8, 8, 9, 8, 10, 8, 13, 8, 0];
             nint configs;
             int count;
             fixed (int* p = attributes) configs = GlxChooseFbConfig(_display, XDefaultScreen(_display), p, out count);

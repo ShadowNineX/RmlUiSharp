@@ -53,6 +53,10 @@ if(SHARP_LOTTIE)
             # The upstream static target propagates a malformed linker option
             # with embedded spaces. The shared module uses the normal default.
             list(FILTER rlottie_links EXCLUDE REGEX "-undefined error")
+            # Apple Clang defines __ARM_NEON__ on arm64. This revision of
+            # rlottie uses that define to call its 32-bit ARM Pixman assembly.
+            # Use its portable compositor on Apple Silicon instead.
+            target_compile_options(rlottie PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-U__ARM_NEON__>")
         else()
             list(FILTER rlottie_links EXCLUDE REGEX "rlottie[.]expmap")
         endif()

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -12,14 +13,32 @@ namespace RmlUiSharp.MonoGame.Tests;
 public class GraphicsTests
 {
     [Fact]
-    public void RendersContextTexturesClipsAndTransformsOnDevice()
+    public async Task RendersContextTexturesClipsAndTransformsOnDevice()
     {
-        using var game = new TestGame();
-        try { game.RunOneFrame(); }
+        if (OperatingSystem.IsMacOS())
+        {
+            // AppKit requires SDL window setup on the process main thread.
+            // xUnit invokes tests on worker threads, so host the draw in a child.
+            var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
+            start.ArgumentList.Add(typeof(GraphicsTests).Assembly.Location);
+            start.ArgumentList.Add("--monogame-frame");
+            using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the MonoGame graphics test.");
+            await child.WaitForExitAsync(TestContext.Current.CancellationToken);
+            if (child.ExitCode == Program.NoDevice) Assert.Skip("No DesktopGL device was available on the macOS host.");
+            Assert.Equal(0, child.ExitCode);
+            return;
+        }
+        try { CheckFrame(); }
         catch (NoSuitableGraphicsDeviceException error)
         {
             Assert.Skip($"DesktopGL could not create a graphics device on this host: {error.Message}");
         }
+    }
+
+    internal static void CheckFrame()
+    {
+        using var game = new TestGame();
+        game.RunOneFrame();
         Assert.True(game.Checked);
     }
 
