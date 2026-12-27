@@ -26,9 +26,11 @@ public sealed unsafe partial class VulkanFrame : IDisposable
     private VkCommandBuffer _command;
     private VkExtent2D _size;
     private Matrix4x4 _projection;
+    private uint _stencilReference;
     private bool _disposed;
 
-    private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture, bool Gradient, VkRect2D Clip);
+    private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture,
+        bool Gradient, bool ClipMask, uint StencilReference, RmlClipMaskOperation? MaskOperation, VkRect2D Clip);
 
     internal VulkanFrame(VulkanRenderer owner) => _owner = owner;
 
@@ -52,6 +54,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
         // Positive-height Vulkan viewport maps NDC -1 to the top of the framebuffer.
         _projection = new(2f / width, 0, 0, 0, 0, 2f / height, 0, 0, 0, 0, 0, 0, -1, -1, 0, 1);
         _draws.Clear();
+        _stencilReference = 0;
         _data.ResetWrittenCount();
         _needed.Clear();
         _uploads.Clear();
@@ -105,12 +108,14 @@ public sealed unsafe partial class VulkanFrame : IDisposable
     }
 
     internal void Capture(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
-        Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform, GradientData? gradient = null)
+        Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform, GradientData? gradient = null,
+        bool clipMask = false, RmlClipMaskOperation? maskOperation = null, uint maskReference = 0)
     {
-        if (indices.IsEmpty) return;
+        if (indices.IsEmpty && maskOperation is null) return;
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
         foreach (var i in indices)
             if ((uint)i >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+        if (clipMask && _stencilReference == 0) throw new InvalidOperationException("Set a clip mask in this frame before drawing with it enabled.");
 
         var region = new VkRect2D(0, 0, _size.width, _size.height);
         if (clip is { } c)
@@ -156,7 +161,24 @@ public sealed unsafe partial class VulkanFrame : IDisposable
             }
         }
         _data.Advance(UniformSize);
-        _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, gradient is not null, region));
+        _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, gradient is not null,
+            clipMask, maskOperation is null ? _stencilReference : maskReference, maskOperation, region));
+    }
+
+    internal void CaptureMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+        Vector2 translation, RmlClip? clip, Matrix4x4 transform)
+    {
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
+        foreach (var index in indices)
+            if ((uint)index >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+        if (operation == RmlClipMaskOperation.Intersect && _stencilReference == 0)
+            throw new InvalidOperationException("Set a clip mask before intersecting it.");
+        if (operation == RmlClipMaskOperation.Intersect && _stencilReference == byte.MaxValue)
+            throw new InvalidOperationException("The 8-bit stencil mask cannot represent another intersection.");
+        _stencilReference = operation == RmlClipMaskOperation.Intersect ? _stencilReference + 1 : 1;
+        var writeReference = operation == RmlClipMaskOperation.Set ? 1u : 0u;
+        Capture(vertices, indices, translation, 0, clip, transform, maskOperation: operation, maskReference: writeReference);
     }
 
     /// <summary>Record UI draws inside the host's compatible render pass on the command buffer passed to Prepare.</summary>
@@ -173,8 +195,25 @@ public sealed unsafe partial class VulkanFrame : IDisposable
         sets[0] = _uniform;
         foreach (var batch in _draws)
         {
+            if (batch.MaskOperation is RmlClipMaskOperation.Set or RmlClipMaskOperation.SetInverse)
+            {
+                VkClearAttachment attachment = new()
+                {
+                    aspectMask = VkImageAspectFlags.Stencil,
+                    clearValue = new VkClearValue(0, batch.MaskOperation == RmlClipMaskOperation.SetInverse ? 1u : 0u)
+                };
+                VkClearRect clear = new() { rect = batch.Clip, layerCount = 1 };
+                Api.vkCmdClearAttachments(_command, 1, &attachment, 1, &clear);
+            }
+            if (batch.Count == 0) continue;
             bool textured = batch.Texture != 0;
-            Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, batch.Gradient ? _owner.Gradient : textured ? _owner.Textured : _owner.Solid);
+            var pipeline = batch.MaskOperation is { } operation
+                ? operation == RmlClipMaskOperation.Intersect ? _owner.MaskIncrement : _owner.MaskReplace
+                : batch.ClipMask ? batch.Gradient ? _owner.GradientClipped : textured ? _owner.TexturedClipped : _owner.SolidClipped
+                : batch.Gradient ? _owner.Gradient : textured ? _owner.Textured : _owner.Solid;
+            Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, pipeline);
+            if (batch.ClipMask || batch.MaskOperation is not null)
+                Api.vkCmdSetStencilReference(_command, VkStencilFaceFlags.FrontAndBack, batch.StencilReference);
             if (textured) sets[1] = _descriptors[batch.Texture];
             uint offset = batch.Uniform;
             Api.vkCmdBindDescriptorSets(_command, VkPipelineBindPoint.Graphics, _owner.Layout, 0,

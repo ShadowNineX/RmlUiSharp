@@ -4,16 +4,16 @@ Choose a backend for the graphics API your application already uses. Pass the re
 
 | Backend | Clip masks | Layers | Filters | Shaders | Image source |
 | --- | --- | --- | --- | --- | --- |
-| [Vulkan](vulkan.md) | No | No | No | Gradients | TGA or host loader |
+| [Vulkan](vulkan.md) | With stencil | No | No | Gradients | TGA or host loader |
 | [SkiaSharp](skiasharp.md) | Yes | With snapshot | With snapshot | Gradients | Skia codecs or host loader |
-| [Direct3D 12](direct3d12.md) | No | No | No | Gradients | TGA or host loader |
+| [Direct3D 12](direct3d12.md) | With stencil | No | No | Gradients | TGA or host loader |
 | [MonoGame](monogame.md) | No | No | No | No | MonoGame or host loader |
 | [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
 | [OpenGL 2](opengl.md) | Yes | No | No | No | TGA |
 | [Direct3D 11](direct3d11.md) | Yes | Yes | Partial | Yes | TGA |
 | [SDL GPU](sdlgpu.md) | No | No | No | No | SDL3_image |
 
-The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders. Clip masks, filtered layers and named shaders remain open on those two backends. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
+The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders and opt-in clip masks with a host-provided stencil attachment. Filtered layers and named shaders remain open on those two backends. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
 
 ## Writing a managed renderer
 

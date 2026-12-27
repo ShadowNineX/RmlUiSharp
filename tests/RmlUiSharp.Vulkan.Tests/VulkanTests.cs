@@ -295,6 +295,178 @@ public sealed class VulkanTests
         var offset = (y * 32 + x) * 4;
         return pixels[offset..(offset + 4)];
     }
+
+    private static RmlVertex[] Quad(float x, float y, float width, float height, RmlColor color) =>
+    [new(new(x, y), color, new(0, 0)), new(new(x + width, y), color, new(1, 0)),
+     new(new(x + width, y + height), color, new(1, 1)), new(new(x, y + height), color, new(0, 1))];
+
+    private static readonly int[] QuadIndices = [0, 1, 2, 0, 2, 3];
+
+    [Fact]
+    public void StencilIsOptionalAndDisabledWithoutAnAttachment()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(0, 0, 4, 4, new(255, 255, 255)), QuadIndices, default);
+            renderer.Draw(Quad(0, 0, 16, 16, new(255, 0, 0)), QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(pixels, 10, 10));
+    }
+
+    [Fact]
+    public void StencilMaskRejectsInvalidSequenceAndGeometry()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var geometry = Quad(0, 0, 8, 8, new(255, 255, 255));
+        Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default));
+        renderer.EnableClipMask(true);
+        Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default));
+        var pixels = host.Submit(frame, () =>
+        {
+            Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, geometry, QuadIndices, default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderToClipMask((RmlClipMaskOperation)99, geometry, QuadIndices, default));
+            Assert.Throws<ArgumentException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, [0, 1], default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, [0, 1, 4], default));
+            Assert.Throws<InvalidOperationException>(() => renderer.Draw(geometry, QuadIndices, default, 0));
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default);
+            renderer.Draw(geometry, QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, Pixel(pixels, 2, 2));
+        Assert.Equal(new byte[4], Pixel(pixels, 10, 10));
+    }
+
+    [Fact]
+    public void StencilIntersectionLimitCanBeResetBySettingANewMask()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var geometry = Quad(0, 0, 8, 8, new(255, 255, 255));
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default);
+            for (int i = 0; i < 254; i++)
+                renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, geometry, QuadIndices, default);
+            Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, geometry, QuadIndices, default));
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default);
+            renderer.Draw(geometry, QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, Pixel(pixels, 2, 2));
+        Assert.Equal(new byte[4], Pixel(pixels, 10, 10));
+    }
+
+    [Fact]
+    public void StencilMaskSetAndIntersectApplyTransformsAndCanBeDisabled()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        var white = new RmlColor(255, 255, 255);
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.SetTransform(Matrix4x4.CreateTranslation(4, 4, 0));
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(0, 0, 20, 20, white), QuadIndices, new(2, 0));
+            renderer.SetTransform(Matrix4x4.Identity);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, Quad(10, 0, 12, 16, white), QuadIndices, default);
+            renderer.Draw(Quad(0, 0, 32, 32, new(255, 0, 0)), QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+            renderer.Draw(Quad(24, 24, 8, 8, new(0, 0, 255)), QuadIndices, default, 0);
+        });
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(pixels, 12, 8));
+        Assert.Equal(new byte[4], Pixel(pixels, 8, 8));
+        Assert.Equal(new byte[4], Pixel(pixels, 12, 18));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, Pixel(pixels, 28, 28));
+    }
+
+    [Fact]
+    public void InverseAndEmptyMasksHonorScissorAndClearOnlyStencil()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var white = new RmlColor(255, 255, 255);
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.SetInverse, Quad(4, 4, 8, 8, white), QuadIndices, default);
+            renderer.Draw(Quad(0, 0, 16, 16, new(0, 255, 0)), QuadIndices, default, 0);
+            renderer.SetScissor(new RmlClip(16, 0, 16, 16));
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, [], [], default);
+            renderer.Draw(Quad(16, 0, 16, 16, new(0, 0, 255)), QuadIndices, default, 0);
+            renderer.RenderToClipMask(RmlClipMaskOperation.SetInverse, [], [], default);
+            renderer.Draw(Quad(16, 0, 16, 16, new(255, 0, 0)), QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+            renderer.SetScissor(null);
+        });
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, Pixel(pixels, 2, 2));
+        Assert.Equal(new byte[4], Pixel(pixels, 6, 6));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(pixels, 20, 5));
+        Assert.Equal(new byte[4], Pixel(pixels, 20, 20));
+    }
+
+    [Fact]
+    public void StencilClipsTexturedAndGradientPipelines()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var texture = renderer.GenerateTexture([0, 255, 0, 255], 1, 1);
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.One, 0, "", Vector2.One,
+            [new(0, new(0, 0, 255)), new(1, new(0, 0, 255))]);
+        var shader = renderer.CompileShader("linear-gradient", parameters);
+        var white = new RmlColor(255, 255, 255);
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(4, 4, 16, 8, white), QuadIndices, default);
+            renderer.Draw(Quad(0, 0, 12, 16, white), QuadIndices, default, texture);
+            renderer.RenderShader(shader, Quad(12, 0, 12, 16, white), QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal(new byte[] { 0, 255, 0, 255 }, Pixel(pixels, 6, 6));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, Pixel(pixels, 16, 6));
+        Assert.Equal(new byte[4], Pixel(pixels, 2, 6));
+        Assert.Equal(new byte[4], Pixel(pixels, 16, 2));
+        renderer.ReleaseShader(shader);
+        renderer.ReleaseTexture(texture);
+    }
+
+    [Fact]
+    public void RmlRoundedOverflowUsesStencilAcrossFrames()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("vulkan-stencil", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { margin: 0; }
+            #clip { display:block; width:16px; height:16px; border-radius:8px; overflow:hidden; }
+            #fill { display:block; width:16px; height:16px; background-color:red; }
+            </style></head><body><div id="clip"><div id="fill"></div></div></body></rml>
+            """).Show();
+        context.Update();
+        for (int i = 0; i < 2; i++)
+        {
+            var pixels = host.Submit(frame, () => context.Render());
+            Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(pixels, 8, 8));
+            Assert.Equal(new byte[4], Pixel(pixels, 0, 0));
+            Assert.Equal(new byte[4], Pixel(pixels, 20, 8));
+        }
+    }
 }
 
 // A tiny external Vulkan host. The renderer does not own any of these objects.
@@ -312,6 +484,10 @@ internal sealed unsafe class OffscreenHost : IDisposable
     private readonly VkImage _image;
     private readonly VkDeviceMemory _imageMemory;
     private readonly VkImageView _view;
+    private readonly VkImage _stencilImage;
+    private readonly VkDeviceMemory _stencilMemory;
+    private readonly VkImageView _stencilView;
+    private readonly bool _hasStencil;
     private readonly VkFramebuffer _framebuffer;
     private readonly VkBuffer _buffer;
     private readonly VkDeviceMemory _bufferMemory;
@@ -319,8 +495,9 @@ internal sealed unsafe class OffscreenHost : IDisposable
 
     private static void Check(VkResult result) => Assert.Equal(VkResult.Success, result);
 
-    public OffscreenHost()
+    public OffscreenHost(bool stencil = false)
     {
+        _hasStencil = stencil;
         try
         {
             if (vkInitialize() != VkResult.Success) Assert.Skip("No Vulkan loader available.");
@@ -388,15 +565,58 @@ internal sealed unsafe class OffscreenHost : IDisposable
         };
         VkAttachmentReference attachment = new() { layout = VkImageLayout.ColorAttachmentOptimal };
         VkSubpassDescription subpass = new() { colorAttachmentCount = 1, pColorAttachments = &attachment };
+        VkAttachmentDescription* attachments = stackalloc VkAttachmentDescription[2];
+        attachments[0] = color;
+        VkImageView* views = stackalloc VkImageView[2];
+        views[0] = _view;
+        VkAttachmentReference stencilReference = new() { attachment = 1, layout = VkImageLayout.DepthStencilAttachmentOptimal };
+        if (stencil)
+        {
+            VkFormat stencilFormat = VkFormat.Undefined;
+            foreach (var candidate in new[] { VkFormat.D24UnormS8Uint, VkFormat.D32SfloatS8Uint })
+            {
+                _instance.vkGetPhysicalDeviceFormatProperties(Physical, candidate, out var properties);
+                if ((properties.optimalTilingFeatures & VkFormatFeatureFlags.DepthStencilAttachment) != 0) { stencilFormat = candidate; break; }
+            }
+            if (stencilFormat == VkFormat.Undefined)
+            {
+                Dispose();
+                Assert.Skip("No supported 8-bit depth/stencil attachment format.");
+            }
+            VkImageCreateInfo stencilImage = new()
+            {
+                imageType = VkImageType.Image2D, extent = new(32, 32, 1), format = stencilFormat,
+                mipLevels = 1, arrayLayers = 1, samples = VkSampleCountFlags.Count1,
+                usage = VkImageUsageFlags.DepthStencilAttachment
+            };
+            Check(_api.vkCreateImage(&stencilImage, out _stencilImage));
+            _api.vkGetImageMemoryRequirements(_stencilImage, out var stencilRequirement);
+            _stencilMemory = Allocate(stencilRequirement, VkMemoryPropertyFlags.DeviceLocal);
+            Check(_api.vkBindImageMemory(_stencilImage, _stencilMemory, 0));
+            VkImageViewCreateInfo stencilView = new()
+            {
+                image = _stencilImage, viewType = VkImageViewType.Image2D, format = stencilFormat,
+                subresourceRange = new(VkImageAspectFlags.Depth | VkImageAspectFlags.Stencil, 0, 1, 0, 1)
+            };
+            Check(_api.vkCreateImageView(&stencilView, out _stencilView));
+            views[1] = _stencilView;
+            attachments[1] = new VkAttachmentDescription
+            {
+                format = stencilFormat, samples = VkSampleCountFlags.Count1,
+                loadOp = VkAttachmentLoadOp.DontCare, storeOp = VkAttachmentStoreOp.DontCare,
+                stencilLoadOp = VkAttachmentLoadOp.Clear, stencilStoreOp = VkAttachmentStoreOp.DontCare,
+                finalLayout = VkImageLayout.DepthStencilAttachmentOptimal
+            };
+            subpass.pDepthStencilAttachment = &stencilReference;
+        }
         VkRenderPassCreateInfo pass = new()
         {
-            attachmentCount = 1, pAttachments = &color, subpassCount = 1, pSubpasses = &subpass
+            attachmentCount = stencil ? 2u : 1u, pAttachments = attachments, subpassCount = 1, pSubpasses = &subpass
         };
         Check(_api.vkCreateRenderPass(&pass, out Pass));
-        var target = _view;
         VkFramebufferCreateInfo framebuffer = new()
         {
-            renderPass = Pass, attachmentCount = 1, pAttachments = &target, width = 32, height = 32, layers = 1
+            renderPass = Pass, attachmentCount = stencil ? 2u : 1u, pAttachments = views, width = 32, height = 32, layers = 1
         };
         Check(_api.vkCreateFramebuffer(&framebuffer, out _framebuffer));
         VkBufferCreateInfo buffer = new() { size = Bytes, usage = VkBufferUsageFlags.TransferDst };
@@ -450,11 +670,13 @@ internal sealed unsafe class OffscreenHost : IDisposable
 
     private void RecordAndCopy(VkCommandBuffer command, VulkanFrame frame)
     {
-        VkClearValue clear = new(0, 0, 0, 0);
+        VkClearValue* clears = stackalloc VkClearValue[2];
+        clears[0] = new(0, 0, 0, 0);
+        clears[1] = new(1, 0u);
         VkRenderPassBeginInfo pass = new()
         {
             renderPass = Pass, framebuffer = _framebuffer, renderArea = new(0, 0, 32, 32),
-            clearValueCount = 1, pClearValues = &clear
+            clearValueCount = _hasStencil ? 2u : 1u, pClearValues = clears
         };
         _api.vkCmdBeginRenderPass(command, &pass, VkSubpassContents.Inline);
         frame.RecordDraws();
@@ -489,6 +711,9 @@ internal sealed unsafe class OffscreenHost : IDisposable
         _api.vkDestroyImageView(_view);
         _api.vkDestroyImage(_image);
         _api.vkFreeMemory(_imageMemory);
+        _api.vkDestroyImageView(_stencilView);
+        _api.vkDestroyImage(_stencilImage);
+        _api.vkFreeMemory(_stencilMemory);
         _api.vkDestroyCommandPool(_pool);
         _api.vkDestroyDevice();
         _instance.vkDestroyInstance();

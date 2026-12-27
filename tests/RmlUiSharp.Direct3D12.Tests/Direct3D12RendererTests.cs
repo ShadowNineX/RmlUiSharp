@@ -9,6 +9,7 @@ using Vortice.Mathematics;
 
 namespace RmlUiSharp.Direct3D12.Tests;
 
+[Collection("Direct3D12 WARP")]
 public class Direct3D12RendererTests
 {
     [Fact]
@@ -29,7 +30,12 @@ public class Direct3D12RendererTests
         using var list = device.CreateCommandList<ID3D12GraphicsCommandList>(CommandListType.Direct, allocator, null);
         using var fence = device.CreateFence(0, FenceFlags.None);
         using var target = device.CreateCommittedResource(HeapType.Default,
-            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 16, 16, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
+            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 64, 16, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
+        using var stencil = device.CreateCommittedResource(HeapType.Default,
+            ResourceDescription.Texture2D(Format.D24_UNorm_S8_UInt, 64, 16, 1, 1, 1, 0, ResourceFlags.AllowDepthStencil), ResourceStates.DepthWrite);
+        using var stencilHeap = device.CreateDescriptorHeap(new DescriptorHeapDescription { Type = DescriptorHeapType.DepthStencilView, DescriptorCount = 1 });
+        var dsv = stencilHeap.GetCPUDescriptorHandleForHeapStart();
+        device.CreateDepthStencilView(stencil, null, dsv);
         var heapDescription = new DescriptorHeapDescription { Type = DescriptorHeapType.RenderTargetView, DescriptorCount = 1 };
         using var heap = device.CreateDescriptorHeap(heapDescription);
         var rtv = heap.GetCPUDescriptorHandleForHeapStart();
@@ -62,6 +68,21 @@ public class Direct3D12RendererTests
         renderer.Draw(whiteQuad, indices, Vector2.Zero, texture);
         renderer.ReleaseTexture(texture);
         renderer.EndFrame();
+        list.OMSetRenderTargets(rtv, dsv);
+        using var clipped = Direct3D12Renderer.CreateWithStencil(device, Format.R8G8B8A8_UNorm, Format.D24_UNorm_S8_UInt);
+        Assert.True(clipped.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Direct3D12Renderer.CreateWithStencil(device, Format.R8G8B8A8_UNorm, Format.Unknown));
+        Assert.Throws<ArgumentException>(() => clipped.BeginFrame(list, 64, 16, 1, 0));
+        Assert.Throws<ArgumentException>(() => clipped.BeginFrame(list, 64, 16, 1, 0, default));
+        Assert.Throws<InvalidOperationException>(() => clipped.EnableClipMask(true));
+        clipped.BeginFrame(list, 64, 16, 1, 0, dsv);
+        Assert.Throws<InvalidOperationException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, indices, Vector2.Zero));
+        clipped.EnableClipMask(true);
+        Assert.Throws<InvalidOperationException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Intersect, quad, indices, Vector2.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask((RmlClipMaskOperation)999, quad, indices, Vector2.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, [99], Vector2.Zero));
+        DrawClipCases(clipped);
+        clipped.EndFrame();
         list.ResourceBarrierTransition(target, ResourceStates.RenderTarget, ResourceStates.CopySource);
         var footprints = new PlacedSubresourceFootPrint[1];
         device.GetCopyableFootprints(target.Description, 0, 1, 0, footprints, new uint[1], new ulong[1], out ulong size);
@@ -74,6 +95,7 @@ public class Direct3D12RendererTests
         fence.SetEventOnCompletion(1, ready).CheckError();
         Assert.True(ready.WaitOne(TimeSpan.FromSeconds(15)), "WARP fence timed out.");
         renderer.Collect(fence.CompletedValue);
+        clipped.Collect(fence.CompletedValue);
         byte* data = readback.Map<byte>(0);
         try
         {
@@ -81,8 +103,33 @@ public class Direct3D12RendererTests
             Assert.Equal(new byte[] { 192, 0, 0, 192 }, new ReadOnlySpan<byte>(data + 3 * pitch + 3 * 4, 4).ToArray());
             Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 1 * pitch + 1 * 4, 4).ToArray());
             Assert.Equal(new byte[] { 0, 255, 0, 255 }, new ReadOnlySpan<byte>(data + 3 * pitch + 10 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 255, 0, 0, 255 }, new ReadOnlySpan<byte>(data + 4 * pitch + 18 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 26 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 34 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 255, 0, 255 }, new ReadOnlySpan<byte>(data + 4 * pitch + 42 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 50 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 0, 255, 255 }, new ReadOnlySpan<byte>(data + 4 * pitch + 54 * 4, 4).ToArray());
+            Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 62 * 4, 4).ToArray());
         }
         finally { readback.Unmap(0); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void DrawClipCases(Direct3D12Renderer renderer)
+    {
+        int[] indices = [0, 1, 2, 0, 2, 3];
+        static RmlVertex[] Quad(float left, float right, RmlColor color) =>
+            [new(new(left, 0), color), new(new(right, 0), color), new(new(right, 16), color), new(new(left, 16), color)];
+        var mask = Quad(0, 8, new RmlColor(255, 255, 255));
+        renderer.EnableClipMask(true);
+        renderer.RenderToClipMask(RmlClipMaskOperation.Set, mask, indices, new Vector2(16, 0));
+        renderer.Draw(Quad(0, 16, new RmlColor(255, 0, 0)), indices, new Vector2(16, 0), 0);
+        renderer.RenderToClipMask(RmlClipMaskOperation.SetInverse, mask, indices, new Vector2(32, 0));
+        renderer.Draw(Quad(0, 16, new RmlColor(0, 255, 0)), indices, new Vector2(32, 0), 0);
+        renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(0, 12, new RmlColor(255, 255, 255)), indices, new Vector2(48, 0));
+        renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, Quad(4, 16, new RmlColor(255, 255, 255)), indices, new Vector2(48, 0));
+        renderer.Draw(Quad(0, 16, new RmlColor(0, 0, 255)), indices, new Vector2(48, 0), 0);
+        renderer.EnableClipMask(false);
     }
 
     [Fact]

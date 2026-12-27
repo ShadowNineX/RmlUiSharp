@@ -4,6 +4,7 @@ namespace RmlUiSharp.Vulkan;
 
 public sealed unsafe partial class VulkanRenderer
 {
+    private enum StencilPipeline { Disabled, Test, Replace, Increment }
     private VkDescriptorSetLayout CreateSet(uint binding, VkDescriptorType type, VkShaderStageFlags stages)
     {
         VkDescriptorSetLayoutBinding entry = new()
@@ -47,7 +48,8 @@ public sealed unsafe partial class VulkanRenderer
         }
     }
 
-    private VkPipeline CreatePipeline(VkRenderPass pass, uint subpass, VkSampleCountFlags samples, string fragmentName)
+    private VkPipeline CreatePipeline(VkRenderPass pass, uint subpass, VkSampleCountFlags samples, string fragmentName,
+        StencilPipeline stencil = StencilPipeline.Disabled)
     {
         VkShaderModule vertex = default, fragment = default;
         try
@@ -74,16 +76,30 @@ public sealed unsafe partial class VulkanRenderer
                 VkPipelineViewportStateCreateInfo viewport = new() { viewportCount = 1, scissorCount = 1 };
                 VkPipelineMultisampleStateCreateInfo multisample = new() { rasterizationSamples = samples };
                 VkPipelineDepthStencilStateCreateInfo depth = new() { depthTestEnable = false, depthWriteEnable = false };
+                if (stencil != StencilPipeline.Disabled)
+                {
+                    var state = new VkStencilOpState
+                    {
+                        failOp = VkStencilOp.Keep,
+                        passOp = stencil switch { StencilPipeline.Replace => VkStencilOp.Replace, StencilPipeline.Increment => VkStencilOp.IncrementAndClamp, _ => VkStencilOp.Keep },
+                        depthFailOp = VkStencilOp.Keep,
+                        compareOp = stencil == StencilPipeline.Test ? VkCompareOp.Equal : VkCompareOp.Always,
+                        compareMask = 0xff,
+                        writeMask = stencil == StencilPipeline.Test ? 0u : 0xffu
+                    };
+                    depth.stencilTestEnable = true;
+                    depth.front = depth.back = state;
+                }
                 VkPipelineColorBlendAttachmentState color = new()
                 {
                     blendEnable = true,
                     srcColorBlendFactor = VkBlendFactor.One, dstColorBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
                     srcAlphaBlendFactor = VkBlendFactor.One, dstAlphaBlendFactor = VkBlendFactor.OneMinusSrcAlpha,
-                    colorWriteMask = VkColorComponentFlags.All
+                    colorWriteMask = stencil is StencilPipeline.Replace or StencilPipeline.Increment ? VkColorComponentFlags.None : VkColorComponentFlags.All
                 };
                 VkPipelineColorBlendStateCreateInfo blend = new() { attachmentCount = 1, pAttachments = &color };
-                VkDynamicState* states = stackalloc VkDynamicState[] { VkDynamicState.Viewport, VkDynamicState.Scissor };
-                VkPipelineDynamicStateCreateInfo dynamicState = new() { dynamicStateCount = 2, pDynamicStates = states };
+                VkDynamicState* states = stackalloc VkDynamicState[] { VkDynamicState.Viewport, VkDynamicState.Scissor, VkDynamicState.StencilReference };
+                VkPipelineDynamicStateCreateInfo dynamicState = new() { dynamicStateCount = stencil == StencilPipeline.Disabled ? 2u : 3u, pDynamicStates = states };
                 VkGraphicsPipelineCreateInfo pipeline = new()
                 {
                     stageCount = 2, pStages = shaders, layout = Layout, renderPass = pass, subpass = subpass,

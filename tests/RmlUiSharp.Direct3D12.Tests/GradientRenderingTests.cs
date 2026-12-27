@@ -6,6 +6,7 @@ using Vortice.DXGI;
 
 namespace RmlUiSharp.Direct3D12.Tests;
 
+[Collection("Direct3D12 WARP")]
 public sealed class GradientRenderingTests
 {
     private const string Linear = "linear-gradient";
