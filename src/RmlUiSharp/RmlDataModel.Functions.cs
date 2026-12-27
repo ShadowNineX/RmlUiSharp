@@ -40,7 +40,6 @@ public sealed partial class RmlDataModel
         ui.Check(Native.ModelBindEvent(_id, RmlUi.Name(name), token));
         ui.Commands.Add(token, callback);
         _commandTokens.Add(token);
-        _context.TrackModel(this);
         return this;
     }
 

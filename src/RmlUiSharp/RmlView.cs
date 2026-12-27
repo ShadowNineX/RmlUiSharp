@@ -10,6 +10,7 @@ public sealed class RmlView<T> : IDisposable where T : class
 {
     private readonly RmlDataModel _model;
     private readonly IDisposable _events;
+    private bool _disposed;
 
     internal RmlView(T source, RmlDataModel model, RmlDocument document, IDisposable events)
         => (ViewModel, _model, Document, _events) = (source, model, document, events);
@@ -37,7 +38,7 @@ public sealed class RmlView<T> : IDisposable where T : class
     /// <summary>Removes the event handlers, closes the document and releases the RML model name.</summary>
     public void Dispose()
     {
-        if (_model.IsDisposed) return;
+        if (_disposed || Document.Context.IsDisposed) return;
         Document.Context.Guard();
         try { _events.Dispose(); }
         finally
@@ -45,6 +46,7 @@ public sealed class RmlView<T> : IDisposable where T : class
             try { Document.Dispose(); }
             finally { _model.Dispose(); }
         }
+        _disposed = true;
     }
 }
 

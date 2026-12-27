@@ -5,6 +5,7 @@ namespace RmlUiSharp;
 /// <summary>A DOM and input context owned by an <see cref="RmlUi"/> session.</summary>
 public sealed partial class RmlContext : IDisposable
 {
+    private readonly Dictionary<string, RmlDataModel> _dataModels = new(StringComparer.Ordinal);
     internal RmlUi Ui { get; }
     /// <summary>Gets the native context name.</summary>
     public string Name { get; }
@@ -19,7 +20,44 @@ public sealed partial class RmlContext : IDisposable
     {
         Guard();
         name = RmlUi.Name(name);
-        return new(this, name, Ui.Check(Native.ModelCreate(Name, name)));
+        var id = Ui.Check(Native.ModelCreate(Name, name));
+        try
+        {
+            var model = new RmlDataModel(this, name, id);
+            _dataModels.Add(name, model);
+            return model;
+        }
+        catch
+        {
+            Ui.Check(Native.ModelRemove(id));
+            throw;
+        }
+    }
+
+    /// <summary>Finds a C#-created model by name, or returns null when it is absent.</summary>
+    /// <remarks>Models created directly by native extensions are not included.</remarks>
+    public RmlDataModel? GetDataModel(string name)
+    {
+        Guard();
+        return _dataModels.GetValueOrDefault(RmlUi.Name(name));
+    }
+
+    /// <summary>Returns a snapshot of the C#-created models in this context, keyed by name.</summary>
+    /// <remarks>Models created directly by native extensions are not included.</remarks>
+    public IReadOnlyDictionary<string, RmlDataModel> GetDataModels()
+    {
+        Guard();
+        return new Dictionary<string, RmlDataModel>(_dataModels, StringComparer.Ordinal);
+    }
+
+    /// <summary>Removes a C#-created model by name, returning whether it existed.</summary>
+    /// <remarks>This disposes the model and detaches its bindings from documents.</remarks>
+    public bool RemoveDataModel(string name)
+    {
+        Guard();
+        if (!_dataModels.TryGetValue(RmlUi.Name(name), out var model)) return false;
+        model.Dispose();
+        return true;
     }
 
     private (int Width, int Height, float Scale, double Delay) Info()
@@ -139,7 +177,7 @@ public sealed partial class RmlContext : IDisposable
     public RmlContext Update()
     {
         Guard();
-        foreach (var model in _propertyModels) model.ApplyNotifications();
+        foreach (var model in _dataModels.Values) model.ApplyNotifications();
         Ui.Check(Native.Update(Name));
         Ui.DispatchEvents();
         return this;

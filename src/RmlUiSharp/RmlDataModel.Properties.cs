@@ -27,8 +27,6 @@ public sealed class RmlBindAttribute(string? name = null) : Attribute
 
 public sealed partial class RmlContext
 {
-    private readonly HashSet<RmlDataModel> _propertyModels = [];
-
     /// <summary>Creates a model named by <see cref="RmlModelAttribute"/> using the marked properties and commands.</summary>
     /// <remarks>Public properties are discovered on the declared type. Bind before loading the corresponding documents.</remarks>
     public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(ViewMembers)] T>(T source)
@@ -64,7 +62,6 @@ public sealed partial class RmlContext
         var model = CreateDataModel(name);
         try
         {
-            _propertyModels.Add(model);
             model.AttachProperties(properties, source as INotifyPropertyChanged);
             foreach (var (command, handler) in commands) model.BindEventCallback(command, handler);
             return model;
@@ -76,13 +73,12 @@ public sealed partial class RmlContext
         }
     }
 
-    internal void TrackModel(RmlDataModel model) => _propertyModels.Add(model);
-    internal void ForgetModel(RmlDataModel model) => _propertyModels.Remove(model);
+    internal void ForgetModel(RmlDataModel model) => _dataModels.Remove(model.Name);
 
     internal void DetachProperties()
     {
-        foreach (var model in _propertyModels) model.DetachProperties();
-        _propertyModels.Clear();
+        foreach (var model in _dataModels.Values.ToArray()) model.DetachProperties();
+        _dataModels.Clear();
         DetachTransforms();
     }
 }

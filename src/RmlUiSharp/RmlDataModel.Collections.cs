@@ -17,7 +17,6 @@ public sealed partial class RmlDataModel
         Guard();
         ArgumentNullException.ThrowIfNull(items);
         var property = RmlProperty.FromList(RmlUi.Name(name), "", () => items);
-        _context.TrackModel(this);
         AttachProperty(property);
         return this;
     }

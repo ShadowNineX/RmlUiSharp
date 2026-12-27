@@ -34,6 +34,8 @@ public sealed partial class Player
 
 Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream, player, "menu.rml")` for a stream, or `context.LoadViewFromMemory(utf8, player)` for bytes. These call the same [document loaders](getting-started.md) as the fluent API. A view exposes `Document` and `ViewModel`. It owns the document, event subscriptions and RML data model. The C# object stays yours. Dispose the view before reusing the model name in the same context. To share one model across several documents, call `CreateDataModel` once and load each document independently.
 
+`context.GetDataModel(name)` finds a C#-created model, and `context.GetDataModels()` returns a snapshot keyed by name. `context.RemoveDataModel(name)` disposes the model and returns whether it existed. Dispose a view as well if its model was removed separately, so its document and event subscriptions are released. These registry methods only track models created through the C# context API. Lua and other native extensions can create models directly; those models are not returned or removed by these methods.
+
 ## Property conventions
 
 - Only public instance properties marked with `[RmlBind]` are exposed. A name such as `DisplayName` becomes `display_name`. Pass an explicit alias to override it.
