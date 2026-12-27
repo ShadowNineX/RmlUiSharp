@@ -1,0 +1,154 @@
+using System.Numerics;
+using System.Text;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Immutable initial attributes and proposed parent information for a factory-created element.</summary>
+public sealed record RmlElementInstantiation(string Tag, string? ParentTag, string? ParentId,
+    IReadOnlyDictionary<string, object?> Attributes);
+
+/// <summary>Intrinsic dimensions of a replaced custom element in pixels, and its optional width/height aspect ratio.</summary>
+/// <remarks>Use -1 for an unspecified dimension or ratio. A specified ratio must be positive.</remarks>
+public readonly record struct RmlIntrinsicDimensions(Vector2 Size, float Ratio = -1)
+{
+    internal void Validate()
+    {
+        if (!float.IsFinite(Size.X) || !float.IsFinite(Size.Y) || !float.IsFinite(Ratio) ||
+            (Size.X < 0 && Size.X != -1) || (Size.Y < 0 && Size.Y != -1) || (Ratio <= 0 && Ratio != -1))
+            throw new ArgumentOutOfRangeException(nameof(Size), "Intrinsic dimensions must be finite and non-negative or -1; the ratio must be positive or -1.");
+    }
+}
+
+/// <summary>Managed behavior for one custom native element instance.</summary>
+/// <remarks>Callbacks are synchronous on the UI thread. Do not re-enter RmlUi from a callback.
+/// Instances are retained until their native element is released. Return a separate behavior per element.
+/// Use the render-context overload for custom geometry.</remarks>
+public interface IRmlCustomElement
+{
+    /// <summary>Called after the native element's ordinary update handling.</summary>
+    void OnUpdate() { }
+    /// <summary>Called during native layout.</summary>
+    void OnLayout() { }
+    /// <summary>Called when native layout changes the element's dimensions.</summary>
+    void OnResize() { }
+    /// <summary>Called during native rendering, before child elements render.</summary>
+    void OnRender() { }
+    /// <summary>Called during native rendering, with a temporary context for drawing indexed triangles.</summary>
+    void OnRender(RmlElementRenderContext context) => OnRender();
+    /// <summary>Called when the display density ratio changes.</summary>
+    void OnDpRatioChange() { }
+    /// <summary>Called when the document's compiled stylesheet changes.</summary>
+    void OnStyleSheetChange() { }
+    /// <summary>Called with a snapshot of changed attributes. A null value means the attribute was unset.</summary>
+    void OnAttributesChanged(IReadOnlyDictionary<string, object?> attributes) { }
+    /// <summary>Returns intrinsic dimensions for a replaced element, or null for ordinary native layout.</summary>
+    RmlIntrinsicDimensions? GetIntrinsicDimensions() => null;
+    /// <summary>Observes the native default-action event after the base element's behavior.</summary>
+    void OnDefaultAction(RmlEvent value) { }
+    /// <summary>Called once when the native element is destroyed.</summary>
+    void OnRelease() { }
+}
+
+/// <summary>Temporary drawing context for a custom element. The native renderer owns submitted geometry.</summary>
+/// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
+/// The native render manager applies the element's current transform and clipping state. Geometry is immediate-mode.</remarks>
+public readonly unsafe ref struct RmlElementRenderContext
+{
+    private readonly nint _writer;
+    private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;
+
+    internal RmlElementRenderContext(Vector2 size, nint writer,
+        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+    {
+        Size = size;
+        _writer = writer;
+        _draw = draw;
+    }
+
+    /// <summary>Computed content box size in pixels.</summary>
+    public Vector2 Size { get; }
+
+    /// <summary>Draws indexed triangles in this element's content coordinates, optionally with a file texture.</summary>
+    /// <remarks>Vertices and indices are copied synchronously. A relative texture source is resolved against the document.</remarks>
+    public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, string? textureSource = null)
+    {
+        if (_writer == 0) throw new InvalidOperationException("The render context is available only during the custom element render callback.");
+        if (indices.IsEmpty || indices.Length % 3 != 0)
+            throw new ArgumentException("Expected a non-empty list of triangles.", nameof(indices));
+        foreach (var index in indices)
+            if ((uint)index >= (uint)vertices.Length)
+                throw new ArgumentOutOfRangeException(nameof(indices));
+        foreach (var vertex in vertices)
+            if (!float.IsFinite(vertex.Position.X) || !float.IsFinite(vertex.Position.Y) ||
+                !float.IsFinite(vertex.TexCoord.X) || !float.IsFinite(vertex.TexCoord.Y))
+                throw new ArgumentException("Vertex positions and texture coordinates must be finite.", nameof(vertices));
+        ReadOnlySpan<byte> source = textureSource is null ? [] : Encoding.UTF8.GetBytes(RmlUi.Text(textureSource));
+        fixed (RmlVertex* v = vertices)
+        fixed (int* i = indices)
+        fixed (byte* s = source)
+            if (_draw(_writer, v, (nuint)vertices.Length, i, (nuint)indices.Length, s, (nuint)source.Length) == 0)
+                throw new RmlException("RmlUi rejected the custom element geometry or its texture.");
+    }
+}
+
+public sealed partial class RmlUi
+{
+    private readonly Dictionary<long, Func<RmlElementInstantiation, IRmlCustomElement?>> _elementFactories = [];
+    private readonly Dictionary<long, IRmlCustomElement> _customElements = [];
+    private long _nextElementFactory;
+    private long _nextCustomElement;
+
+    /// <summary>Checks whether the given tag has an explicitly registered native instancer rather than the wildcard fallback.</summary>
+    public bool HasElementInstancer(string tag)
+    {
+        Guard();
+        return Check(Native.HasElementInstancer(Name(tag))) != 0;
+    }
+
+    /// <summary>Registers a factory for a custom native element tag for this session.</summary>
+    /// <param name="tag">A unique lower-case element tag. Existing native instancers cannot be replaced.</param>
+    /// <param name="factory">Creates per-element managed behavior, or returns null to reject creation.</param>
+    /// <remarks>Register before loading documents using this tag. The registration remains until session shutdown.
+    /// Both factory and behavior callbacks are synchronous and must not re-enter RmlUi.</remarks>
+    public RmlUi RegisterElementInstancer(string tag, Func<RmlElementInstantiation, IRmlCustomElement?> factory)
+    {
+        Guard();
+        Name(tag);
+        ArgumentNullException.ThrowIfNull(factory);
+        if (!char.IsAsciiLetterLower(tag[0]) ||
+            tag.Any(c => !(char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '_')))
+            throw new ArgumentException("Expected a lower-case custom element tag.", nameof(tag));
+
+        var token = checked(++_nextElementFactory);
+        _elementFactories.Add(token, factory);
+        try
+        {
+            Check(Native.RegisterElementInstancer(tag, token, Callbacks.ElementCreateCallback,
+                Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
+                Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback));
+        }
+        catch
+        {
+            _elementFactories.Remove(token);
+            throw;
+        }
+        return this;
+    }
+
+    internal long CreateCustomElement(long factory, RmlElementInstantiation instance)
+    {
+        var behavior = _elementFactories[factory](instance);
+        if (behavior is null) return 0;
+        var token = checked(++_nextCustomElement);
+        _customElements.Add(token, behavior);
+        return token;
+    }
+
+    internal IRmlCustomElement GetCustomElement(long token) => _customElements[token];
+
+    internal void ReleaseCustomElement(long token)
+    {
+        if (_customElements.Remove(token, out var behavior)) behavior.OnRelease();
+    }
+}

@@ -18,7 +18,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceElement`, `ReleaseElement` | Partial through `RmlElement.InstanceElement`, `RmlDocument.CreateElement`, `CreateTextNode`, `RmlElement.Append`, detached subtree operations and `ReleaseDetached`. Callers can select a registered instancer, pass the proposed parent and initial attributes and choose a tag. Implementing and registering native element instancers remain open. |
+| `InstanceElement`, `ReleaseElement` | Partial through `RmlElement.InstanceElement`, `RmlDocument.CreateElement`, `CreateTextNode`, `RmlElement.Append`, detached subtree operations and `ReleaseDetached`. Callers can select a registered instancer, pass the proposed parent and initial attributes and choose a tag. The [managed custom element API](stylesheets.md#custom-elements) registers a session-owned native instancer, forwards the proposed parent and typed initial attributes, and releases per-instance behavior when the native element is destroyed. Arbitrary native subclass constructors and replacement of built-in instancers remain open. |
 | `InitializeElementInstancerPools`, `ShutdownElementInstancerPools` | Internal helpers in the native `Detail` namespace. RmlUi manages these pools during session startup and shutdown. |
 
 The header also declares pooled and templated native instancer implementations. They are not exposed as managed construction or memory-pool types.

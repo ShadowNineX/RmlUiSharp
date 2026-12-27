@@ -7,6 +7,7 @@
 #include "text_input.hpp"
 #include "stylesheets.hpp"
 #include "effects.hpp"
+#include "element_instancer.hpp"
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
@@ -74,6 +75,7 @@ class Engine {
     ElementTree tree;
     ParsedProperties parsed_properties;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
+    std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
     StyleSheets sheets;
     std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
@@ -200,7 +202,26 @@ public:
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
         managed_plugins.clear();
         style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
+        element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
         models.clear();
+    }
+    bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
+    void register_element_instancer(rust::Str tag, int64_t token, size_t create, size_t release,
+                                    size_t notify, size_t intrinsic, size_t default_action, size_t render) {
+        const auto name = str(tag);
+        if (name.empty() || sharp::has_element_instancer(name))
+            throw std::invalid_argument("Element instancer name is already registered or invalid.");
+        ElementCallbacks callbacks{
+            reinterpret_cast<decltype(ElementCallbacks::create)>(create),
+            reinterpret_cast<decltype(ElementCallbacks::release)>(release),
+            reinterpret_cast<decltype(ElementCallbacks::notify)>(notify),
+            reinterpret_cast<decltype(ElementCallbacks::intrinsic)>(intrinsic),
+            reinterpret_cast<decltype(ElementCallbacks::default_action)>(default_action),
+            reinterpret_cast<decltype(ElementCallbacks::render)>(render)};
+        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(token, callbacks));
+        if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
+        try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
+        catch (...) { element_instancers.erase(entry.first); throw; }
     }
     void register_plugin(int64_t token, int events) {
         if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)

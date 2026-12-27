@@ -27,12 +27,13 @@ Each section covers public declarations in its own header. Constructors, destruc
 
 ## Factory.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Factory.h). The managed API exposes loading, instancing and registry queries. Custom native instancer registration remains open.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Factory.h). The managed API exposes loading, instancing and registry queries. Managed element instancer registration is implemented; other native instancer registration remains open.
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown, with no separate public factory lifecycle controls. |
-| `RegisterContextInstancer`, `RegisterElementInstancer`, `GetElementInstancer` | Gap for custom native instancer registration and lookup. |
+| `RegisterContextInstancer` | Gap for custom context instancer registration. |
+| `RegisterElementInstancer`, `GetElementInstancer` | Partial through `RmlUi.RegisterElementInstancer` and `HasElementInstancer`; native instancer pointers are not exposed and existing registrations cannot be replaced. |
 | `InstanceContext`, `InstanceDocumentStream` | Partial through context creation and document loading. A separate factory-owned document is not exposed. |
 | `InstanceElement`, `InstanceElementText`, `InstanceElementStream` | Available through [same-named methods](stylesheets.md#building-a-subtree) on the proposed parent. The managed element tracks the originating document and any detached ownership. |
 | `GetDecoratorInstancer`, `GetFilterInstancer`, `GetFontEffectInstancer` | Partial through `GetDecoratorSpecification`, `GetFilterSpecification` and `GetFontEffectSpecification`. These expose the registered instancer's property specification. |

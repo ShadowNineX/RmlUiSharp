@@ -24,7 +24,7 @@ The [header audit](header-coverage.md) accounts for all 133 files under `Include
 | Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard, cursor and input method handlers | Broader stream operations outside loading |
 | Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration | Complete the [renderer matrix](rendering.md), including remaining MonoGame effects and wider host/device coverage |
 | Fonts | FreeType, paths, arrays, spans, memory and streams, custom engine with metrics, shaping, effects and geometry | Verify all effect, glyph fallback, invalidation and complex script cases. HarfBuzz is not part of the default build. |
-| Plugins | Independently packaged SVG, Lottie and Lua, debugger control and [managed plugins](plugins.md) | Live native plugin objects, custom element instancers, decorators and effect instancers, broader script lifecycle and debugger inspection |
+| Plugins | Independently packaged SVG, Lottie and Lua, debugger control and [managed plugins](plugins.md) | Live native plugin objects, custom event/context instancers, decorators and effect instancers, broader script lifecycle and debugger inspection |
 
 ## Remaining implementation milestones
 
@@ -34,7 +34,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Core packaged .NET 11 Native AOT smoke with generated and handwritten row metadata; reusable host AOT verification command.
 - [x] Session RCSS registration for longhands, shorthands and managed scalar property parsers.
 - [ ] Automatic attributed nested schemas and context-wide custom data types. Preserve typed accessors, two-way edits, AOT trimming metadata, notifications, and removal/replacement behavior.
-- [ ] Custom element, event and context instancers. Define native allocation/ownership, registered-name lifecycle and managed hook semantics; test registration, creation, event dispatch, deletion, and session recreation.
+- [x] Managed custom element instancers: session registration, native ownership, per-instance lifecycle/attribute/intrinsic-size and default-action observations, and immediate-mode custom geometry with native clipping and textures.
+- [ ] Remaining custom element hooks (including retained custom geometry), event and context instancers. Define safe native ownership and managed hook semantics.
 - [ ] Custom decorators, filters and font effects. Expose safe native specification registration and effect instance lifetimes; exercise actual renderer output and shutdown, including failing callbacks.
 - [ ] Remaining computed styling and mutable property specifications. Verify parser chains, property IDs, custom values and shorthand expansion against upstream semantics.
 - [ ] Remaining native XML, scripting, geometry, utility and lifetime operations. Preserve stream/handle ownership and distinguish engine-owned internals from a useful managed equivalent.

@@ -17,6 +17,22 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
+var elementBehavior = new SmokeElement();
+ui.RegisterElementInstancer("smoke-element", args =>
+{
+    if (!Equals(args.Attributes["label"], "probe")) throw new InvalidOperationException("Custom element attributes failed.");
+    return elementBehavior;
+});
+using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-element id='probe' label='probe'/></body></rml>").Show())
+{
+    context.Update().Render();
+    if (renderer.Draws == 0) throw new InvalidOperationException("The packaged custom element did not render geometry.");
+    if (!customDocument["probe"].TryGetIntrinsicDimensions(out var dimensions, out var ratio) ||
+        dimensions != new Vector2(32, 16) || ratio != 2 || elementBehavior.Updates == 0)
+        throw new InvalidOperationException("The packaged custom element instancer failed.");
+}
+context.Update();
+if (elementBehavior.Releases != 1) throw new InvalidOperationException("The packaged custom element did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
     """, new Menu()).Show())
@@ -90,8 +106,9 @@ const string extensions = "";
 using var document = context.LoadDocumentFromMemory(
     "<rml><head><title>before</title></head><body><div style='display:block;width:32px;height:32px;background-color:#ff0000'></div>" + extensions + "</body></rml>",
     Path.Combine(Directory.GetCurrentDirectory(), "smoke.rml").Replace('\\', '/')).Show();
+var previousDraws = renderer.Draws;
 context.Update().Render();
-if (renderer.Draws == 0) throw new InvalidOperationException("The package produced no draw calls.");
+if (renderer.Draws <= previousDraws) throw new InvalidOperationException("The package produced no draw calls for the final document.");
 #if SMOKE_EXTENSIONS
 document["button"].Click();
 if (document.Title != "after") throw new InvalidOperationException("Lua event did not execute.");
@@ -121,6 +138,17 @@ sealed class ManualModel
 sealed class ManualRow
 {
     [RmlBind] public int Count => 17;
+}
+
+sealed class SmokeElement : IRmlCustomElement
+{
+    public int Updates { get; private set; }
+    public int Releases { get; private set; }
+    public RmlIntrinsicDimensions? GetIntrinsicDimensions() => new(new Vector2(32, 16), 2);
+    public void OnUpdate() => Updates++;
+    public void OnRender(RmlElementRenderContext context) => context.Draw(
+        [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))], [0, 1, 2]);
+    public void OnRelease() => Releases++;
 }
 
 sealed class SmokeRenderer : IRmlRenderer

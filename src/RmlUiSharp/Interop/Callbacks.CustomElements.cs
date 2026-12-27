@@ -1,0 +1,100 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp.Interop;
+
+internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
+{
+    private enum ElementNotification
+    {
+        Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged
+    }
+
+    internal static nuint ElementCreateCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, byte*, byte*, byte*, VariantData*, nuint, long>)&CreateElementInstance;
+    internal static nuint ElementReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseElementInstance;
+    internal static nuint ElementNotifyCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, ElementNotification, VariantData*, nuint, void>)&NotifyElementInstance;
+    internal static nuint ElementIntrinsicCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, float*, float*, float*, int>)&ElementIntrinsicDimensions;
+    internal static nuint ElementDefaultActionCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, EventData*, void>)&ElementDefaultAction;
+    internal static nuint ElementRenderCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, float, float, nint,
+            delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, void>)&RenderElementInstance;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void RenderElementInstance(long token, float width, float height, nint writer,
+        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+    {
+        using var scope = Host.EnterCallback();
+        try { Host.GetCustomElement(token).OnRender(new(new(width, height), writer, draw)); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static long CreateElementInstance(long factory, byte* tag, byte* parent, byte* parentId,
+        VariantData* attributes, nuint count)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            return Host.CreateCustomElement(factory, new(Utf8(tag), parent is null ? null : Utf8(parent),
+                parentId is null ? null : Utf8(parentId), SnapshotDictionary(attributes, count)));
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void ReleaseElementInstance(long token)
+    {
+        using var scope = Host.EnterCallback();
+        try { Host.ReleaseCustomElement(token); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void NotifyElementInstance(long token, ElementNotification kind, VariantData* values, nuint count)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var element = Host.GetCustomElement(token);
+            switch (kind)
+            {
+                case ElementNotification.Update: element.OnUpdate(); break;
+                case ElementNotification.Layout: element.OnLayout(); break;
+                case ElementNotification.Resize: element.OnResize(); break;
+                case ElementNotification.DpRatioChange: element.OnDpRatioChange(); break;
+                case ElementNotification.StyleSheetChange: element.OnStyleSheetChange(); break;
+                case ElementNotification.AttributesChanged: element.OnAttributesChanged(SnapshotDictionary(values, count)); break;
+                default: throw new ArgumentOutOfRangeException(nameof(kind));
+            }
+        }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ElementIntrinsicDimensions(long token, float* width, float* height, float* ratio)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            if (Host.GetCustomElement(token).GetIntrinsicDimensions() is not { } dimensions) return 0;
+            dimensions.Validate();
+            *width = dimensions.Size.X;
+            *height = dimensions.Size.Y;
+            *ratio = dimensions.Ratio;
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void ElementDefaultAction(long token, EventData* data)
+    {
+        using var scope = Host.EnterCallback();
+        try { Host.GetCustomElement(token).OnDefaultAction(Snapshot(data)); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+}

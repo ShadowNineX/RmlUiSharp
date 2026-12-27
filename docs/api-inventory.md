@@ -99,7 +99,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetElementById`, `QuerySelector`, `QuerySelectorAll`, `Matches` | Available as `GetById`, `Query`, `QueryAll`, `Matches`. |
 | `GetElementsByTagName`, `GetElementsByClassName` | Available through direct native tag and class searches in breadth-first order. |
 | `Contains`, `GetEventDispatcherSummary`, `GetClosestScrollableContainer` | Available as `Contains`, `DispatcherSummary` and `ClosestScrollableContainer` within the document. |
-| `GetEventDispatcher`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetTransformState`, `GetDataModel`, `SetInstancer`, `ProcessDefaultAction`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
+| `SetInstancer`, `ProcessDefaultAction` | Partial: `RmlUi.RegisterElementInstancer` installs a native-owned custom element subclass; `IRmlCustomElement.OnDefaultAction` receives a snapshot during native default action dispatch. Direct mutation or triggering of these internal hooks remains unavailable. |
+| `GetEventDispatcher`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetTransformState`, `GetDataModel`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
 
 ## DataModelHandle.h
 

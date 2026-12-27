@@ -355,6 +355,18 @@ mod ffi {
             delay: f32,
             key: bool,
         ) -> Result<bool>;
+        fn has_element_instancer(self: Pin<&mut Engine>, tag: &str) -> Result<bool>;
+        fn register_element_instancer(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: i64,
+            create: usize,
+            release: usize,
+            notify: usize,
+            intrinsic: usize,
+            default_action: usize,
+            render: usize,
+        ) -> Result<()>;
         fn register_style_parser(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1418,6 +1430,19 @@ unsafe extern "C" fn rml_animate_parsed_property(
     })
 }
 
+export!(has_element_instancer(tag: str));
+export!(
+    register_element_instancer(
+        tag: str,
+        token: i64,
+        create: usize,
+        release: usize,
+        notify: usize,
+        intrinsic: usize,
+        default_action: usize,
+        render: usize,
+    )
+);
 export!(register_style_parser(name: str, token: i64, callback: usize));
 export!(has_property_parser(name: str));
 export!(
@@ -1779,6 +1804,17 @@ mod tests {
         assert_eq!(unsafe { model_tree_add(1, 1, 2, name) }, -1);
         assert_eq!(unsafe { model_tree_bind(1, 1, 2, name) }, -1);
         assert_eq!(unsafe { model_tree_cancel(1) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn custom_element_exports_reject_missing_session() {
+        let name = c"custom-element".as_ptr();
+        assert_eq!(unsafe { has_element_instancer(name) }, -1);
+        assert_eq!(
+            unsafe { register_element_instancer(name, 1, 0, 0, 0, 0, 0, 0) },
+            -1
+        );
         assert!(last_output().contains("Initialize RmlUi"));
     }
 

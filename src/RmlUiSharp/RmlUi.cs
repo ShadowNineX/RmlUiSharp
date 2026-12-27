@@ -516,6 +516,8 @@ public sealed partial class RmlUi : IDisposable
             _handlers.Clear();
             _tweens.Clear();
             _styleParsers.Clear();
+            _elementFactories.Clear();
+            _customElements.Clear();
             _managedPlugins.Clear();
             _inputs.Clear();
             try

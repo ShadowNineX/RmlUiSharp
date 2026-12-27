@@ -90,3 +90,30 @@ parent.InstanceElementStream(snippet);
 Both factory parsing methods append children. The text method runs RmlUi translation and can interpret markup and data expressions. For literal text, use `parent.AppendChild(document.CreateTextNode(text))`. The stream method uses RmlUi's XML parser, so the stream can contain a wrapper such as `<body><p>Ready</p></body>`. Check the logging callback for diagnostics even when the native parser returns true.
 
 Use `ui.IsStructuralDataView("for")` to check a view type. `ui.GetStructuralDataViewAttributeNames()` returns the registered attribute names with their prefix, including `data-for`.
+
+## Custom elements
+
+Register a managed factory before loading documents with the custom tag. Each native element receives its own managed behavior. Native RmlUi continues to own the element and call its registered instancer for deletion; there are no raw native pointers in managed behavior callbacks.
+
+```csharp
+ui.RegisterElementInstancer("my-gauge", args =>
+{
+    Console.WriteLine(args.Attributes.GetValueOrDefault("id"));
+    return new Gauge();
+});
+
+sealed class Gauge : IRmlCustomElement
+{
+    public RmlIntrinsicDimensions? GetIntrinsicDimensions() =>
+        new(new System.Numerics.Vector2(80, 20), 4);
+
+    public void OnDefaultAction(RmlEvent value)
+    {
+        Console.WriteLine(value.Type);
+    }
+}
+```
+
+The tag can be used in markup, such as `<my-gauge id="speed"/>`, or created detached using `InstanceElement` or `CreateElement`. Initial and changed attributes are immutable managed snapshots. Returning null from the factory rejects creation; callback exceptions are reported by the calling managed operation. Lifecycle hooks observe update, layout, resize, render, density and stylesheet changes. Return null from the intrinsic-size callback to use ordinary layout. A replaced element can supply finite dimensions or the native -1 unspecified sentinel. Use the `OnRender(RmlElementRenderContext)` overload to submit indexed triangles with `context.Draw(vertices, indices, textureSource)`. Coordinates are relative to the content box; native RmlUi applies its transform and clipping and resolves optional file textures against the document. The immediate-mode geometry is copied and released by the native render manager during each call. The parameterless `OnRender()` remains an observation hook.
+
+Use `HasElementInstancer` to check explicit registration, rather than the wildcard fallback. Existing native registrations cannot be replaced. Registrations last for the session, and each instance receives one release notification upon destruction, including detached instances. Do not re-enter RmlUi during callbacks.
