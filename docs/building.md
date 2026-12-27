@@ -8,6 +8,7 @@ Use these commands to run individual steps.
 
 ```sh
 cargo test --release --locked --manifest-path native/rmlui-rs/Cargo.toml
+dotnet run --file tools/inventory.cs
 dotnet build RmlUiSharp.slnx -c Release
 dotnet test --solution RmlUiSharp.slnx -c Release --no-build
 dotnet run tools/verify.cs -- stage

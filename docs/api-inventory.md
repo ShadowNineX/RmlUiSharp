@@ -1,0 +1,99 @@
+# RmlUi 6.3 public API inventory
+
+This inventory compares the pinned 6.3 headers with the current managed source. It records public function names and overload families, not a claim that every overload, behavior or platform is tested. Constructors, destructors, conversion operators, protected hooks and private members are outside this list. Public functions labeled internal by upstream are included. Inherited APIs appear in their declaring header. The managed names below refer to `RmlUiSharp` unless otherwise qualified.
+
+**Available** means a corresponding managed operation exists. **Partial** means the operation or overload family is narrower or differs in ownership, arguments, result or timing. **Gap** means no corresponding public managed operation was found. Equivalent operations are identified explicitly rather than assumed to have identical signatures.
+
+Run `dotnet run --file tools/inventory.cs` from the repository root after the pinned sources have been fetched. The check finds public declaration names missing from the appropriate section below. It is a lightweight line-based check, not a C++ parser or a semantic parity test. Review overloads, multiline declarations, templates, inherited members and managed behavior manually. On an upstream or API change, update this document and run the check, then verify the bridge, documentation and tests independently.
+
+If the NuGet audit service is unavailable during an offline check, add `-p:NuGetAudit=false`. The checker itself has no package dependencies.
+
+## Core.h
+
+[Pinned Core.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Core.h) · managed implementation in [RmlUi.cs](../src/RmlUiSharp/RmlUi.cs), [runtime APIs](../src/RmlUiSharp/RmlUi.Runtime.cs) and [font APIs](../src/RmlUiSharp/Fonts.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Initialise`, `Shutdown`, `GetVersion` | Available through `RmlUi.Create` or builder, `Dispose`, `Version`. One process-wide thread-affine session. |
+| `SetSystemInterface`, `SetRenderInterface`, `SetFileInterface`, `SetFontEngineInterface` | Partial through builder configuration. Managed callbacks and native renderer adapters have their own contracts and are installed at session creation. |
+| `GetSystemInterface`, `GetRenderInterface`, `GetFileInterface`, `GetFontEngineInterface`, `SetTextInputHandler`, `GetTextInputHandler` | Gap. Existing host objects remain owned by the caller, but native interface access and the text input handler are not exposed. |
+| `CreateContext`, `RemoveContext`, `GetContext`, `GetNumContexts` | Partial through `CreateContext`, `RemoveContext`, `GetContext`, `ContextCount`. Per-context render and text input overrides are absent. An invalid index throws in C# and returns null in C++. |
+| `LoadFontFace` | Partial through `LoadFont` path, bytes and stream overloads. Managed validation and ownership differ. |
+| `RegisterPlugin`, `UnregisterPlugin` | Gap for arbitrary native plugins. Named optional packages expose selected plugins. |
+| `RegisterEventType` | Available through `RegisterEventType`. |
+| `GetTextureSourceList`, `ReleaseTextures`, `ReleaseTexture`, `ReleaseCompiledGeometry`, `ReleaseFontResources`, `ReleaseRenderManagers` | Partial through same-named managed operations. Renderer-specific release selectors are not exposed. |
+
+## Context.h
+
+[Pinned Context.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Context.h) · [RmlContext](../src/RmlUiSharp/RmlContext.cs), [document APIs](../src/RmlUiSharp/RmlContext.Documents.cs), [hit testing](../src/RmlUiSharp/RmlContext.HitTesting.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetName`, `SetDimensions`, `GetDimensions`, `SetDensityIndependentPixelRatio`, `GetDensityIndependentPixelRatio`, `Update`, `Render` | Available as `Name`, `Resize`, `Dimensions`, `SetScale`, `Scale`, `Update`, `Render`. Managed methods throw on errors. |
+| `CreateDocument`, `LoadDocument`, `LoadDocumentFromMemory`, `UnloadDocument`, `UnloadAllDocuments`, `GetDocument`, `GetNumDocuments` | Partial through document creation, path, stream and memory overloads, unload and lookup methods. Managed streams and tracked lifetimes differ from native pointers. |
+| `EnableMouseCursor`, `ActivateTheme`, `IsThemeActive` | Available as `EnableMouseCursor`, `SetTheme`, `IsThemeActive`. |
+| `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint`, `GetRootElement` | Partial as `HoverElement`, `FocusElement`, `GetElementAtPoint`. The synthetic context root is not exposed and is returned as null. |
+| `PullDocumentToFront`, `PushDocumentToBack` | Partial through `RmlDocument.PullToFront` and `PushToBack`. |
+| `UnfocusDocument`, `AddEventListener`, `RemoveEventListener` | Gap at context level. Element subscriptions are separate and deferred. |
+| `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. Text input takes a string, button and key enums cover a subset, and events are dispatched after the native call. |
+| `SetDefaultScrollBehavior`, `GetRenderManager`, `GetTextInputHandler`, `SetInstancer` | Gap. |
+| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel` binds supported managed models, and model disposal removes them. Lookup, enumeration, custom type registries and native creation options are not exposed. |
+| `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
+
+## ElementDocument.h
+
+[Pinned ElementDocument.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ElementDocument.h) · [RmlDocument](../src/RmlUiSharp/RmlDocument.cs). Inherited `Element` members are listed in the next section.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetContext`, `ProcessHeader`, `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Gap as public document APIs. |
+| `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
+| `CreateElement`, `CreateTextNode`, `FindNextTabElement` | Partial through same-named methods. Elements use tracked detached ownership and document checks. |
+| `LoadInlineScript`, `LoadExternalScript` | Partial through same-named methods when a compatible scripting plugin is enabled. |
+
+## Element.h
+
+[Pinned Element.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Element.h) · [RmlElement](../src/RmlUiSharp/RmlElement.cs), [tree operations](../src/RmlUiSharp/RmlElement.Tree.cs), [events](../src/RmlUiSharp/RmlUi.Runtime.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Clone`, `AppendChild`, `InsertBefore`, `ReplaceChild`, `RemoveChild` | Partial through same-named managed methods. Insertions require detached roots from the same document, removed roots are retained until reinserted or released, and cloning a document is rejected. |
+| `SetClass`, `IsClassSet` | Available as `SetClass`, `HasClass`. |
+| `SetClassNames`, `GetClassNames`, `GetStyleSheet`, `GetAddress` | Gap. |
+| `SetOffset`, `GetRelativeOffset`, `GetAbsoluteOffset`, `SetClipArea`, `GetClipArea`, `SetScrollableOverflowRectangle`, `SetBox`, `AddBox`, `GetBox`, `GetRenderBox`, `GetNumBoxes`, `GetBaseline`, `GetIntrinsicDimensions`, `IsReplaced`, `IsPointWithinElement`, `GetZIndex`, `GetFontFaceHandle` | Gap. `Bounds` provides only absolute left, top, offset width and height, and context hit testing is not a substitute for the element-level point method. |
+| `IsVisible` | Partial as `IsVisible`, which includes ancestors rather than exposing the native option. |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Partial as `SetStyle`, `RemoveStyle`, `GetStyle` with string names and values. Typed properties and property IDs are not exposed. |
+| `GetLocalProperty`, `GetLocalStyleProperties`, `ResolveLength`, `ResolveNumericValue`, `GetContainingBlock`, `GetPosition`, `GetFloat`, `GetDisplay`, `GetLineHeight`, `Project`, `Animate`, `AddAnimationKey`, `IterateLocalProperties` | Gap. |
+| `SetPseudoClass`, `IsPseudoClassSet` | Available as `SetPseudoClass`, `HasPseudoClass`. |
+| `ArePseudoClassesSet`, `GetActivePseudoClasses` | Gap. |
+| `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` | Partial through string-valued managed methods. Native typed variants and default-value overloads are not exposed. |
+| `SetAttributes`, `GetAttributes`, `GetNumAttributes`, `GetFocusLeafNode`, `GetContext`, `GetRenderManager` | Gap as public element APIs. |
+| `GetTagName`, `GetId`, `SetId` | Partial as `TagName`, `ElementId` and `SetAttribute("id", ...)`. |
+| `GetAbsoluteLeft`, `GetAbsoluteTop`, `GetOffsetWidth`, `GetOffsetHeight` | Partial through components of `Bounds`. |
+| `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight`, `GetStyle`, `GetOwnerDocument` | Gap as public APIs. |
+| `GetScrollLeft`, `GetScrollTop`, `SetScrollLeft`, `SetScrollTop` | Partial as `ScrollOffset` and `SetScroll`, which set both offsets. |
+| `GetParentNode`, `Closest`, `GetNextSibling`, `GetPreviousSibling`, `GetChild`, `GetNumChildren` | Partial as `Parent`, `Closest`, sibling properties, `GetChild`, `ChildCount`. Non-DOM counting option is not exposed. |
+| `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Partial through `GetChild` and `ChildCount`, with managed index handling. |
+| `GetInnerRML`, `SetInnerRML` | Available as `InnerRml`, `SetInnerRml`. `SetText` and `TextContent` are managed conveniences with distinct plain-text behavior. |
+| `Focus`, `Blur`, `Click` | Partial through same-named methods. `Focus` does not expose `focus_visible` or the native result. |
+| `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, subscription disposal and `DispatchEvent`. Managed events are deferred, do not provide synchronous propagation control, and expose limited parameters. |
+| `ScrollIntoView`, `ScrollTo` | Gap. `SetScroll` only sets offsets directly. |
+| `GetElementById`, `QuerySelector`, `QuerySelectorAll`, `Matches` | Available as `GetById`, `Query`, `QueryAll`, `Matches`. |
+| `GetElementsByTagName`, `GetElementsByClassName` | Partial through selector queries, with selector syntax and semantics rather than direct native methods. |
+| `Contains`, `GetEventDispatcher`, `GetEventDispatcherSummary`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetClosestScrollableContainer`, `GetTransformState`, `GetDataModel`, `SetInstancer`, `ProcessDefaultAction`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
+
+## DataModelHandle.h
+
+[Pinned DataModelHandle.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataModelHandle.h) · [RmlDataModel](../src/RmlUiSharp/RmlDataModel.cs) and [property bindings](../src/RmlUiSharp/RmlDataModel.Properties.cs). This covers `DataModelHandle` and `DataModelConstructor`, not every type in other data model headers.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `IsVariableDirty`, `DirtyVariable`, `DirtyAllVariables` | Available as `IsDirty`, `DirtyVariable`, `DirtyAll`, with managed lifecycle checks. |
+| `GetModelHandle` | Partial. `RmlDataModel` combines the managed binding and handle roles without exposing the native constructor or handle. |
+| `Bind`, `BindFunc` | Partial through scalar `Bind`, attributed or generated properties, and managed getters/setters. These do not expose arbitrary native pointers or arbitrary `DataGetFunc` and `DataSetFunc` registration. |
+| `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for a list of supported scalar values. General type registration and user-defined variables remain open. |
+| `BindEventCallback`, `RegisterScalar`, `RegisterStruct`, `RegisterCustomDataVariableDefinition`, `RegisterTransformFunc`, `GetDataTypeRegister` | Gap. |
+
+## Verification limits
+
+Method names can recur in several headers. The checker verifies presence within each header's section, not whether the status is correct or whether every overload is represented. It cannot prove ABI compatibility, ownership safety, renderer support or test coverage. Compare the pinned declaration, bridge and managed implementation when changing any row, and run focused tests for the behavior actually exposed.

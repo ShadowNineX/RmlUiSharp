@@ -111,6 +111,9 @@ jobs:
           cargo fmt --manifest-path native/rmlui-rs/Cargo.toml --check
       - name: Test native bridge
         run: cargo test --release --locked --manifest-path native/rmlui-rs/Cargo.toml
+      - name: Check the documented RmlUi 6.3 API inventory
+        if: matrix.rid == 'linux-x64'
+        run: dotnet run --file tools/inventory.cs
       - name: Build managed projects
         run: dotnet build RmlUiSharp.slnx -c Release
       - name: Test managed projects under Xvfb
