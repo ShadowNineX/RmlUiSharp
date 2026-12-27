@@ -4,7 +4,7 @@ namespace RmlUiSharp;
 
 /// <summary>A context-owned RmlUi data model containing two-way scalar bindings.</summary>
 /// <remarks>All access belongs to the creating RmlUi thread. Disposing this model detaches it from documents.</remarks>
-public sealed class RmlDataModel : IDisposable
+public sealed partial class RmlDataModel : IDisposable
 {
     private readonly RmlContext _context;
     private readonly long _id;
@@ -69,7 +69,9 @@ public sealed class RmlDataModel : IDisposable
     /// <summary>Checks whether a bound variable is dirty.</summary>
     public bool IsDirty(string name)
     {
-        Guard(); return _context.Ui.Check(Native.ModelDirty(_id, RmlUi.Name(name))) != 0;
+        Guard();
+        ApplyNotifications();
+        return _context.Ui.Check(Native.ModelDirty(_id, RmlUi.Name(name))) != 0;
     }
     /// <summary>Marks all variables dirty for the next context update.</summary>
     public RmlDataModel DirtyAll()
@@ -83,7 +85,14 @@ public sealed class RmlDataModel : IDisposable
         if (!_context.IsDisposed)
         {
             Guard();
-            _context.Ui.Check(Native.ModelRemove(_id));
+            var status = Native.ModelRemove(_id);
+            if (status >= 0)
+            {
+                _disposed = true;
+                _context.ForgetModel(this);
+                DetachProperties();
+            }
+            _context.Ui.Check(status);
         }
         _disposed = true;
     }

@@ -5,10 +5,13 @@ namespace RmlUiSharp.SkiaSharp;
 
 /// <summary>Renders RmlUi triangles to a host-owned Skia canvas.</summary>
 /// <remarks>Use on the RmlUi session thread. Dispose after the session releases its textures.</remarks>
-public sealed class SkiaRenderer : IRmlRenderer, IDisposable
+public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
 {
     private readonly Dictionary<nuint, SKImage> _textures = [];
     private readonly Func<string, SKBitmap?> _load;
+    private readonly Func<SKImage?>? _snapshot;
+    private readonly bool _canSnapshot;
+    private bool _ownsCanvas;
     private nuint _next;
     private RmlClip? _clip;
     private Matrix4x4 _transform = Matrix4x4.Identity;
@@ -17,10 +20,32 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
     /// <summary>Creates a renderer with a host-owned canvas and optional image loader.</summary>
     /// <param name="canvas">The destination canvas, which remains owned by the caller.</param>
     /// <param name="load">Loads a bitmap for a texture source. The renderer disposes the returned bitmap. Defaults to decoding a file.</param>
-    public SkiaRenderer(SKCanvas canvas, Func<string, SKBitmap?>? load = null)
+    /// <param name="snapshot">Optional snapshot of the base canvas. Return an owned image; required for layers when the canvas has no surface.</param>
+    public SkiaRenderer(SKCanvas canvas, Func<string, SKBitmap?>? load = null, Func<SKImage?>? snapshot = null)
     {
         Canvas = canvas ?? throw new ArgumentNullException(nameof(canvas));
         _load = load ?? SKBitmap.Decode;
+        _snapshot = snapshot;
+        _canSnapshot = snapshot is not null || canvas.Surface is not null;
+    }
+
+    /// <summary>Creates a renderer with an owned canvas over a host-owned bitmap.</summary>
+    /// <param name="bitmap">Raster target; keep it alive until after the renderer is disposed.</param>
+    /// <param name="load">Optional source bitmap loader.</param>
+    /// <returns>A renderer that disposes its canvas but not the bitmap.</returns>
+    public static SkiaRenderer FromBitmap(SKBitmap bitmap, Func<string, SKBitmap?>? load = null)
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        var canvas = new SKCanvas(bitmap);
+        try
+        {
+            return new SkiaRenderer(canvas, load, () =>
+            {
+                using var pixels = bitmap.PeekPixels();
+                return pixels is null ? null : SKImage.FromPixelCopy(pixels);
+            }) { _ownsCanvas = true };
+        }
+        catch { canvas.Dispose(); throw; }
     }
 
     /// <summary>Gets the host-owned destination canvas.</summary>
@@ -28,10 +53,14 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
 
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
-        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.ClipMask |
+        RmlRendererCapabilities.Shaders | (_canSnapshot ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters : 0);
 
     /// <inheritdoc />
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        => DrawCore(vertices, indices, translation, texture, null);
+
+    private void DrawCore(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, SKShader? effect)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
@@ -39,32 +68,36 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
             ?? throw new ArgumentException("Unknown texture handle.", nameof(texture));
         var points = new SKPoint[indices.Length];
         var colors = new SKColor[indices.Length];
-        var coordinates = image is null ? null : new SKPoint[indices.Length];
+        var coordinates = image is null && effect is null ? null : new SKPoint[indices.Length];
         for (int i = 0; i < indices.Length; i++)
         {
             if ((uint)indices[i] >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
             var v = vertices[indices[i]];
             points[i] = new(v.Position.X, v.Position.Y);
             colors[i] = Straight(v.Color);
-            if (coordinates is not null) coordinates[i] = new(v.TexCoord.X * image!.Width, v.TexCoord.Y * image.Height);
+            if (coordinates is not null) coordinates[i] = effect is null
+                ? new(v.TexCoord.X * image!.Width, v.TexCoord.Y * image.Height)
+                : new(v.TexCoord.X, v.TexCoord.Y);
         }
         if (indices.IsEmpty) return;
         using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, coordinates, colors);
         using var paint = new SKPaint { IsAntialias = false, Color = SKColors.White };
         using var shader = image?.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp);
-        paint.Shader = shader;
-        int save = Canvas.Save();
+        paint.Shader = effect ?? shader;
+        var canvas = CurrentCanvas;
+        int save = canvas.Save();
         try
         {
             if (_clip is { } clip)
-                Canvas.ClipRect(new SKRect(clip.X, clip.Y, clip.X + clip.Width, clip.Y + clip.Height));
+                canvas.ClipRect(new SKRect(clip.X, clip.Y, clip.X + clip.Width, clip.Y + clip.Height));
+            ApplyClipMask(canvas);
             var m = _transform;
             var matrix = new SKMatrix(m.M11, m.M21, m.M41, m.M12, m.M22, m.M42, m.M14, m.M24, m.M44);
-            Canvas.Concat(in matrix);
-            Canvas.Translate(translation.X, translation.Y);
-            Canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
+            canvas.Concat(in matrix);
+            canvas.Translate(translation.X, translation.Y);
+            canvas.DrawVertices(mesh, SKBlendMode.Modulate, paint);
         }
-        finally { Canvas.RestoreToCount(save); }
+        finally { canvas.RestoreToCount(save); }
     }
 
     private static SKColor Straight(RmlColor color)
@@ -90,7 +123,7 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
     public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (width <= 0 || height <= 0 || (long)width * height * 4 != pixels.Length) return 0;
+        if (width <= 0 || height <= 0 || pixels.Length % 4 != 0 || (long)width * height != pixels.Length / 4) return 0;
         var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var bitmap = new SKBitmap(info);
         if (bitmap.GetPixels() == IntPtr.Zero) return 0;
@@ -101,9 +134,13 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
 
     private nuint Store(SKImage image)
     {
-        var handle = checked(++_next);
-        _textures.Add(handle, image);
-        return handle;
+        try
+        {
+            var handle = checked(++_next);
+            _textures.Add(handle, image);
+            return handle;
+        }
+        catch { image.Dispose(); throw; }
     }
 
     /// <inheritdoc />
@@ -119,12 +156,14 @@ public sealed class SkiaRenderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public void SetTransform(Matrix4x4 transform) { ObjectDisposedException.ThrowIf(_disposed, this); _transform = transform; }
 
-    /// <summary>Releases remaining textures. The canvas remains owned by the host.</summary>
+    /// <summary>Releases remaining resources and any canvas created by <see cref="FromBitmap"/>.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         foreach (var image in _textures.Values) image.Dispose();
         _textures.Clear();
+        DisposeEffects();
+        if (_ownsCanvas) Canvas.Dispose();
         _disposed = true;
     }
 }

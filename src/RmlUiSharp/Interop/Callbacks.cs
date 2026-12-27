@@ -9,7 +9,7 @@ namespace RmlUiSharp.Interop;
 
 // Copied by Engine at initialization. Function pointers are static, so they cannot be collected.
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct Callbacks
+internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     private delegate* unmanaged[Cdecl]<ulong, byte*, byte*, byte*, void> _event = &Event;
     private delegate* unmanaged[Cdecl]<RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _draw = &Draw;
@@ -43,6 +43,9 @@ internal unsafe struct Callbacks
     private delegate* unmanaged[Cdecl]<byte*, void> _copyText = &CopyText;
     private delegate* unmanaged[Cdecl]<nint, WriteBytes, int> _pasteText = &PasteText;
     private delegate* unmanaged[Cdecl]<int, float, float, float, void> _keyboard = &Keyboard;
+    private delegate* unmanaged[Cdecl]<long, nint, WriteBytes, double*, int*, int> _readProperty = &ReadProperty;
+    private delegate* unmanaged[Cdecl]<long, byte*, double, int, int> _writeProperty = &WriteProperty;
+    private EffectCallbacks _effectsTable = new();
 
     internal Callbacks(RmlUi ui)
     {
@@ -52,6 +55,49 @@ internal unsafe struct Callbacks
     }
 
     private static IRmlSystemInterface Services => Host.SystemInterface!;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ReadProperty(long token, nint text, WriteBytes write, double* number, int* flag)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            switch (Host.Properties[token].Getter)
+            {
+                case Func<string> get: return Send(get() ?? "", text, write);
+                case Func<bool> get: *flag = get() ? 1 : 0; break;
+                case Func<int> get: *number = get(); break;
+                case Func<float> get: *number = get(); break;
+                case Func<double> get: *number = get(); break;
+                default: throw new InvalidOperationException("Unsupported property getter.");
+            }
+            if (!double.IsFinite(*number)) throw new InvalidOperationException("A bound number must be finite.");
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int WriteProperty(long token, byte* text, double number, int flag)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            if (!double.IsFinite(number)) throw new OverflowException("A bound number must be finite.");
+            switch (Host.Properties[token].Setter)
+            {
+                case Action<string> set: set(Utf8(text)); break;
+                case Action<bool> set: set(flag != 0); break;
+                case Action<double> set: set(number); break;
+                case Action<float> set when float.IsFinite((float)number): set((float)number); break;
+                case Action<int> set when double.IsInteger(number): set(checked((int)number)); break;
+                case null: throw new InvalidOperationException("The bound property is read-only.");
+                default: throw new OverflowException("The value cannot be represented by this property.");
+            }
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
 
     private static int Send(string? value, nint destination, WriteBytes write)
     {

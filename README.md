@@ -44,14 +44,44 @@ using RmlUiSharp.SkiaSharp;
 using SkiaSharp;
 
 using var bitmap = new SKBitmap(1280, 720);
-using var canvas = new SKCanvas(bitmap);
-using var renderer = new SkiaRenderer(canvas);
+using var renderer = SkiaRenderer.FromBitmap(bitmap);
 using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
 ui.LoadFont("assets/regular.ttf", "menu");
 using var context = ui.CreateContext("menu", bitmap.Width, bitmap.Height);
 using var document = context.LoadDocument("assets/menu.rml").Show();
-canvas.Clear(SKColors.Transparent);
+renderer.Canvas.Clear(SKColors.Transparent);
 context.Update().Render();
+```
+
+## Bind C# properties and events
+
+Use `RmlObservableObject` and `SetProperty` to refresh the UI when a value changes. The next frame picks up the change automatically. The [data binding guide](docs/data-binding.md) covers two-way form controls and change notifications. [Event attributes](docs/event-attributes.md) use the same event delivery as `Subscribe`.
+
+```csharp
+using RmlUiSharp;
+
+using var ui = RmlUi.Create();
+using var context = ui.CreateContext("main", 800, 600);
+var menu = new Menu();
+using var model = context.CreateDataModel(menu);
+using var document = context.LoadDocumentFromMemory("""
+    <rml><body data-model="menu">
+      <button id="ready">Ready</button><p>{{status}}</p>
+    </body></rml>
+    """).Show();
+using var handlers = document.BindEvents(menu);
+document["ready"].Click();
+context.Update();
+
+[RmlModel("menu")]
+public sealed class Menu : RmlObservableObject
+{
+    [RmlBind]
+    public string Status { get; private set => SetProperty(ref field, value); } = "Waiting";
+
+    [RmlOn("click", "#ready")]
+    public void Ready() => Status = "Ready";
+}
 ```
 
 ## Choose packages

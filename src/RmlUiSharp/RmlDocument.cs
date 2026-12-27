@@ -36,7 +36,7 @@ public enum RmlScrollFlag
 }
 
 /// <summary>A loaded RML document owned by a context.</summary>
-public sealed class RmlDocument : IDisposable
+public sealed partial class RmlDocument : IDisposable
 {
     internal RmlContext Context { get; }
     /// <summary>Gets the document root element.</summary>
@@ -80,6 +80,16 @@ public sealed class RmlDocument : IDisposable
     /// <param name="selector">RML selector.</param>
     /// <returns>A snapshot of matching elements.</returns>
     public IReadOnlyList<RmlElement> QueryAll(string selector) => Root.QueryAll(selector);
+
+    /// <summary>Creates a detached element associated with this document.</summary>
+    /// <param name="tag">Element tag name.</param>
+    /// <returns>A detached root that can be inserted or explicitly released.</returns>
+    public RmlElement CreateElement(string tag) => new(this, Context.Ui.Check(Native.CreateElement(Root.Id, RmlUi.Name(tag))));
+
+    /// <summary>Creates a detached plain text node associated with this document.</summary>
+    /// <param name="text">Raw text content.</param>
+    /// <returns>A detached root that can be inserted or explicitly released.</returns>
+    public RmlElement CreateTextNode(string text) => new(this, Context.Ui.Check(Native.CreateTextNode(Root.Id, RmlUi.Text(text))));
 
     /// <summary>Shows the document.</summary>
     /// <param name="modal">Whether the document should be modal.</param>

@@ -4,7 +4,7 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
-/// <summary>A borrowed reference. Removing the element or closing its document invalidates it.</summary>
+/// <summary>A reference to an element owned by a document or a detached subtree.</summary>
 [DebuggerDisplay("RmlElement #{_id}")]
 public sealed partial class RmlElement
 {

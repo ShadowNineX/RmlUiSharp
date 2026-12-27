@@ -4,6 +4,8 @@
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/RenderManager.h>
+#include <RmlUi/Core/DecorationTypes.h>
+#include <RmlUi/Core/Dictionary.h>
 #include <cstddef>
 #include <unordered_map>
 #include <vector>
@@ -60,6 +62,41 @@ struct MeshWriter {
     }
 };
 
+struct FilterParameters {
+    float value, sigma;
+    Rml::Colourb color;
+    Rml::Vector2f offset;
+};
+struct ColorStop {
+    float position;
+    Rml::ColourbPremultiplied color;
+};
+static_assert(sizeof(FilterParameters) == 20 && offsetof(FilterParameters, color) == 8 && offsetof(FilterParameters, offset) == 12);
+static_assert(sizeof(ColorStop) == 8 && offsetof(ColorStop, color) == 4);
+struct ShaderParameters {
+    int repeating;
+    Rml::Vector2f p0, p1, center, radius;
+    float angle;
+    const char* value;
+    Rml::Vector2f dimensions;
+    const ColorStop* stops;
+    size_t stop_count;
+};
+struct EffectCallbacks {
+    void (*clip_enable)(int);
+    void (*clip_render)(int, const Rml::Vertex*, size_t, const int*, size_t, float, float);
+    uintptr_t (*push_layer)();
+    void (*composite_layers)(uintptr_t, uintptr_t, int, const uintptr_t*, size_t);
+    void (*pop_layer)();
+    uintptr_t (*save_texture)();
+    uintptr_t (*save_mask)();
+    uintptr_t (*compile_filter)(const char*, const FilterParameters*);
+    void (*release_filter)(uintptr_t);
+    uintptr_t (*compile_shader)(const char*, const ShaderParameters*);
+    void (*render_shader)(uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
+    void (*release_shader)(uintptr_t);
+};
+
 struct Callbacks {
     void (*event)(uint64_t, const char*, const char*, const char*);
     void (*draw)(const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
@@ -93,6 +130,9 @@ struct Callbacks {
     void (*copy_text)(const char*);
     int (*paste_text)(void*, WriteBytes);
     void (*keyboard)(int, float, float, float);
+    int (*read_property)(int64_t, void*, WriteBytes, double*, int*);
+    int (*write_property)(int64_t, const char*, double, int);
+    EffectCallbacks render_effects;
 };
 
 class Renderer final : public Rml::RenderInterface {
@@ -136,6 +176,44 @@ public:
     void SetTransform(const Rml::Matrix4f* transform) override {
         cb.transform(transform ? transform->data() : nullptr);
     }
+    void EnableClipMask(bool enable) override { cb.render_effects.clip_enable(enable); }
+    void RenderToClipMask(Rml::ClipMaskOperation operation, uintptr_t geometry, Rml::Vector2f translation) override {
+        const auto& g = *reinterpret_cast<const Geometry*>(geometry);
+        cb.render_effects.clip_render(int(operation), g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y);
+    }
+    uintptr_t PushLayer() override { return cb.render_effects.push_layer(); }
+    void CompositeLayers(uintptr_t source, uintptr_t destination, Rml::BlendMode blend, Rml::Span<const Rml::CompiledFilterHandle> filters) override {
+        cb.render_effects.composite_layers(source, destination, int(blend), filters.data(), filters.size());
+    }
+    void PopLayer() override { cb.render_effects.pop_layer(); }
+    uintptr_t SaveLayerAsTexture() override { return cb.render_effects.save_texture(); }
+    uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(); }
+    uintptr_t CompileFilter(const Rml::String& name, const Rml::Dictionary& values) override {
+        FilterParameters p{Rml::Get(values, "value", 1.f), Rml::Get(values, "sigma", name == "blur" ? 1.f : 0.f),
+                           Rml::Get(values, "color", Rml::Colourb()), Rml::Get(values, "offset", Rml::Vector2f(0.f))};
+        return cb.render_effects.compile_filter(name.c_str(), &p);
+    }
+    void ReleaseFilter(uintptr_t filter) override { cb.render_effects.release_filter(filter); }
+    uintptr_t CompileShader(const Rml::String& name, const Rml::Dictionary& values) override {
+        auto value = Rml::Get(values, "value", Rml::String());
+        std::vector<ColorStop> stops;
+        auto it = values.find("color_stop_list");
+        if (it != values.end() && it->second.GetType() == Rml::Variant::COLORSTOPLIST) {
+            const auto& list = it->second.GetReference<Rml::ColorStopList>();
+            stops.reserve(list.size());
+            for (const auto& stop : list) stops.push_back({stop.position.number, stop.color});
+        }
+        ShaderParameters p{int(Rml::Get(values, "repeating", false)), Rml::Get(values, "p0", Rml::Vector2f(0.f)),
+            Rml::Get(values, "p1", Rml::Vector2f(0.f)), Rml::Get(values, "center", Rml::Vector2f(0.f)),
+            Rml::Get(values, "radius", Rml::Vector2f(1.f)), Rml::Get(values, "angle", 0.f), value.c_str(),
+            Rml::Get(values, "dimensions", Rml::Vector2f(0.f)), stops.data(), stops.size()};
+        return cb.render_effects.compile_shader(name.c_str(), &p);
+    }
+    void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
+        const auto& g = *reinterpret_cast<const Geometry*>(geometry);
+        cb.render_effects.render_shader(shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y, texture);
+    }
+    void ReleaseShader(uintptr_t shader) override { cb.render_effects.release_shader(shader); }
 };
 
 class Fonts final : public Rml::FontEngineInterface {

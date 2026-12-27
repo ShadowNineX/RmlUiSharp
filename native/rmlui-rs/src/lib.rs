@@ -103,6 +103,35 @@ mod ffi {
             value: &str,
             present: bool,
         ) -> Result<bool>;
+        fn create_element(self: Pin<&mut Engine>, doc: i64, tag: &str) -> Result<i64>;
+        fn create_text_node(self: Pin<&mut Engine>, doc: i64, text: &str) -> Result<i64>;
+        fn clone_element(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn append_child(self: Pin<&mut Engine>, parent: i64, child: i64, dom: bool) -> Result<i64>;
+        fn insert_before(
+            self: Pin<&mut Engine>,
+            parent: i64,
+            child: i64,
+            adjacent: i64,
+        ) -> Result<i64>;
+        fn replace_child(
+            self: Pin<&mut Engine>,
+            parent: i64,
+            inserted: i64,
+            replaced: i64,
+        ) -> Result<i64>;
+        fn remove_child(self: Pin<&mut Engine>, parent: i64, child: i64) -> Result<i64>;
+        fn is_detached(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn release_detached(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn get_text(self: Pin<&mut Engine>, id: i64) -> Result<String>;
+        fn model_bind_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            kind: i32,
+            token: i64,
+            writable: bool,
+        ) -> Result<()>;
+        fn model_dirty_variable(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
         fn release_fonts(self: Pin<&mut Engine>) -> Result<()>;
         fn create(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
@@ -505,6 +534,18 @@ export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));
 export!(dispatch_event(id: i64, kind: str, value: str, present: bool));
+export!(create_element(doc: i64, tag: str));
+export!(create_text_node(doc: i64, text: str));
+export!(clone_element(id: i64));
+export!(append_child(parent: i64, child: i64, dom: bool));
+export!(insert_before(parent: i64, child: i64, adjacent: i64));
+export!(replace_child(parent: i64, inserted: i64, replaced: i64));
+export!(remove_child(parent: i64, child: i64));
+export!(is_detached(id: i64));
+export!(release_detached(id: i64));
+export!(get_text(id: i64));
+export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable: bool));
+export!(model_dirty_variable(id: i64, name: str));
 export!(version());
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32));

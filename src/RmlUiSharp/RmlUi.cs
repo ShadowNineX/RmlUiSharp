@@ -444,8 +444,16 @@ public sealed partial class RmlUi : IDisposable
             s_current = null;
             _events.Clear();
             _handlers.Clear();
-            _contexts.Clear();
-            ReleaseServices();
+            try
+            {
+                foreach (var context in _contexts.Values) context.DetachProperties();
+            }
+            finally
+            {
+                Properties.Clear();
+                _contexts.Clear();
+                ReleaseServices();
+            }
         }
     }
 

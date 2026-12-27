@@ -4,6 +4,7 @@ using SkiaSharp;
 
 namespace RmlUiSharp.SkiaSharp.Tests;
 
+[Collection("RmlUi")]
 public class SkiaRendererTests
 {
     private static RmlVertex[] Quad(RmlColor color) =>
@@ -101,7 +102,8 @@ public class SkiaRendererTests
             return supplied;
         });
         Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
-            RmlRendererCapabilities.Transform, renderer.Capabilities);
+            RmlRendererCapabilities.Transform | RmlRendererCapabilities.ClipMask |
+            RmlRendererCapabilities.Shaders, renderer.Capabilities);
         Assert.Same(canvas, renderer.Canvas);
         Assert.Equal(default, renderer.LoadTexture("missing"));
         var texture = renderer.LoadTexture("image");

@@ -1,0 +1,91 @@
+#pragma once
+
+#include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ObserverPtr.h>
+#include <cstdint>
+#include <stdexcept>
+#include <unordered_map>
+
+namespace sharp {
+
+// Detached roots own their descendants. The originating document is observed,
+// not owned, so detached nodes cannot keep a closed document alive.
+class ElementTree {
+    struct Detached {
+        Rml::ElementPtr root;
+        Rml::ObserverPtr<Rml::Element> document;
+    };
+    std::unordered_map<int64_t, Detached> roots;
+
+public:
+    void hold(int64_t id, Rml::ElementPtr root, Rml::ElementDocument& document) {
+        if (!root || root->GetParentNode())
+            throw std::runtime_error("Expected a detached element root.");
+        auto result = roots.emplace(id, Detached{std::move(root), document.GetObserverPtr()});
+        if (!result.second) throw std::runtime_error("Detached element is already owned.");
+    }
+
+    Rml::ElementDocument& owner(Rml::Element& element) const {
+        if (auto* document = element.GetOwnerDocument()) return *document;
+        auto* root = &element;
+        while (root->GetParentNode()) root = root->GetParentNode();
+        for (const auto& pair : roots) {
+            if (pair.second.root.get() != root) continue;
+            auto* document = pair.second.document.get();
+            if (!document) throw std::runtime_error("The originating document no longer exists.");
+            return *static_cast<Rml::ElementDocument*>(document);
+        }
+        throw std::runtime_error("The element has no originating document.");
+    }
+
+    bool detached(Rml::Element& element) const {
+        if (element.GetOwnerDocument()) return false;
+        auto* root = &element;
+        while (root->GetParentNode()) root = root->GetParentNode();
+        for (const auto& pair : roots)
+            if (pair.second.root.get() == root) return true;
+        return false;
+    }
+
+    Rml::ElementPtr take(int64_t id, Rml::Element& element, Rml::Element& parent) {
+        auto it = roots.find(id);
+        if (it == roots.end() || it->second.root.get() != &element)
+            throw std::runtime_error("The inserted element must be a detached root.");
+        if (&owner(parent) != &owner(element))
+            throw std::runtime_error("Elements belong to different documents.");
+        for (auto* current = &parent; current; current = current->GetParentNode())
+            if (current == &element) throw std::runtime_error("An element cannot contain itself or an ancestor.");
+        auto result = std::move(it->second.root);
+        roots.erase(it);
+        return result;
+    }
+
+    void release(int64_t id, Rml::Element& element) {
+        auto it = roots.find(id);
+        if (it == roots.end() || it->second.root.get() != &element)
+            throw std::runtime_error("Only a detached root can be released.");
+        roots.erase(it);
+    }
+
+    void release_document(Rml::ElementDocument& document) {
+        for (auto it = roots.begin(); it != roots.end();)
+            if (it->second.document.get() == &document) it = roots.erase(it);
+            else ++it;
+    }
+
+    void collect() {
+        for (auto it = roots.begin(); it != roots.end();)
+            if (!it->second.document) it = roots.erase(it);
+            else ++it;
+    }
+
+    void clear() { roots.clear(); }
+};
+
+inline void append_text(Rml::Element& element, Rml::String& result) {
+    if (auto* text = dynamic_cast<Rml::ElementText*>(&element)) result += text->GetText();
+    for (int i = 0; i < element.GetNumChildren(); ++i)
+        append_text(*element.GetChild(i), result);
+}
+} // namespace sharp

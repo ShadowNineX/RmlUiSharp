@@ -3,6 +3,7 @@
 #include "rust/cxx.h"
 #include "services.hpp"
 #include "data_model.hpp"
+#include "tree.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -42,6 +43,7 @@ class Engine {
     std::unordered_map<uint64_t, std::unique_ptr<Listener>> listeners;
     std::unordered_map<int64_t, Rml::ObserverPtr<Rml::Element>> nodes;
     std::unordered_map<Rml::Element*, int64_t> ids;
+    ElementTree tree;
     Rml::StringList texture_sources;
     int64_t next_id = 1;
     int64_t next_model_id = 1;
@@ -70,6 +72,7 @@ class Engine {
     }
 
     void collect() {
+        tree.collect();
         for (auto it = ids.begin(); it != ids.end();) {
             if (nodes.at(it->second)) {
                 ++it;
@@ -139,6 +142,7 @@ public:
     Rml::Element& element_for_controls(int64_t id) { return node(id); }
     int64_t remember_control(Rml::Element* el) { return remember(el); }
     void shutdown() {
+        tree.clear();
         nodes.clear();
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
@@ -243,12 +247,20 @@ public:
     void model_bind(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
         model(id).bind(str(name), kind, str(text), number, boolean);
     }
+    void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
+        model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
+    }
+    void model_dirty_variable(int64_t id, rust::Str name) {
+        auto& m = model(id);
+        if (m.values.find(str(name)) == m.values.end()) throw std::runtime_error("Unknown data variable: " + str(name));
+        m.handle.DirtyVariable(str(name));
+    }
     void model_set(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
         model(id).set(str(name), kind, str(text), number, boolean);
     }
-    rust::String model_text(int64_t id, rust::Str name) { return model(id).value(str(name), 0).text; }
-    void model_number(int64_t id, rust::Str name, double& value) { value = model(id).value(str(name), 1).number; }
-    bool model_bool(int64_t id, rust::Str name) { return model(id).value(str(name), 2).boolean; }
+    rust::String model_text(int64_t id, rust::Str name) { return model(id).get(str(name), 0).text; }
+    void model_number(int64_t id, rust::Str name, double& value) { value = model(id).get(str(name), 1).number; }
+    bool model_bool(int64_t id, rust::Str name) { return model(id).get(str(name), 2).boolean; }
     bool model_dirty(int64_t id, rust::Str name) {
         auto& m = model(id);
         if (m.values.find(str(name)) == m.values.end()) throw std::runtime_error("Unknown data variable: " + str(name));
@@ -404,7 +416,11 @@ public:
         document(id).Show(Rml::ModalFlag(modal), Rml::FocusFlag(focus), Rml::ScrollFlag(scroll));
     }
     void hide(int64_t id) { document(id).Hide(); }
-    void close(int64_t id) { document(id).Close(); }
+    void close(int64_t id) {
+        auto& doc = document(id);
+        tree.release_document(doc);
+        doc.Close();
+    }
     rust::String title(int64_t id) { return document(id).GetTitle(); }
     void set_title(int64_t id, rust::Str title) { document(id).SetTitle(str(title)); }
     void reload_styles(int64_t id) { document(id).ReloadStyleSheet(); }
@@ -423,10 +439,85 @@ public:
     }
     int64_t append(int64_t id, rust::Str tag) {
         auto& parent = node(id);
-        auto child = parent.GetOwnerDocument()->CreateElement(str(tag));
+        auto child = tree.owner(parent).CreateElement(str(tag));
         if (!child)
             throw std::runtime_error("Cannot create element: " + str(tag));
         return remember(parent.AppendChild(std::move(child)));
+    }
+    int64_t create_element(int64_t doc_id, rust::Str tag) {
+        auto& doc = document(doc_id);
+        auto element = doc.CreateElement(str(tag));
+        if (!element) throw std::runtime_error("Cannot create element: " + str(tag));
+        auto id = remember(element.get());
+        tree.hold(id, std::move(element), doc);
+        return id;
+    }
+    int64_t create_text_node(int64_t doc_id, rust::Str text) {
+        auto& doc = document(doc_id);
+        auto element = doc.CreateTextNode(str(text));
+        if (!element) throw std::runtime_error("Cannot create text node.");
+        auto id = remember(element.get());
+        tree.hold(id, std::move(element), doc);
+        return id;
+    }
+    int64_t clone_element(int64_t id) {
+        auto& original = node(id);
+        auto& doc = tree.owner(original);
+        if (&original == &doc) throw std::runtime_error("Cloning a document is not supported.");
+        auto* text = dynamic_cast<Rml::ElementText*>(&original);
+        auto clone = text ? doc.CreateTextNode(text->GetText()) : original.Clone();
+        if (!clone) throw std::runtime_error("Cannot clone element.");
+        auto clone_id = remember(clone.get());
+        tree.hold(clone_id, std::move(clone), doc);
+        return clone_id;
+    }
+    int64_t append_child(int64_t parent_id, int64_t child_id, bool dom) {
+        auto& parent = node(parent_id);
+        auto& child = node(child_id);
+        auto owned = tree.take(child_id, child, parent);
+        return remember(parent.AppendChild(std::move(owned), dom));
+    }
+    int64_t insert_before(int64_t parent_id, int64_t child_id, int64_t adjacent_id) {
+        auto& parent = node(parent_id);
+        auto& child = node(child_id);
+        auto* adjacent = adjacent_id ? &node(adjacent_id) : nullptr;
+        if (adjacent && adjacent->GetParentNode() != &parent)
+            throw std::runtime_error("The adjacent element is not a child of this parent.");
+        auto owned = tree.take(child_id, child, parent);
+        return remember(parent.InsertBefore(std::move(owned), adjacent));
+    }
+    int64_t replace_child(int64_t parent_id, int64_t inserted_id, int64_t replaced_id) {
+        auto& parent = node(parent_id);
+        auto& inserted = node(inserted_id);
+        auto& replaced = node(replaced_id);
+        if (replaced.GetParentNode() != &parent)
+            throw std::runtime_error("The replaced element is not a child of this parent.");
+        auto& doc = tree.owner(parent);
+        auto owned = tree.take(inserted_id, inserted, parent);
+        auto removed = parent.ReplaceChild(std::move(owned), &replaced);
+        if (!removed) throw std::runtime_error("Could not replace the child.");
+        auto id = remember(removed.get());
+        tree.hold(id, std::move(removed), doc);
+        return id;
+    }
+    int64_t remove_child(int64_t parent_id, int64_t child_id) {
+        auto& parent = node(parent_id);
+        auto& child = node(child_id);
+        if (child.GetParentNode() != &parent)
+            throw std::runtime_error("The element is not a child of this parent.");
+        auto& doc = tree.owner(parent);
+        auto removed = parent.RemoveChild(&child);
+        if (!removed) throw std::runtime_error("Could not remove the child.");
+        auto id = remember(removed.get());
+        tree.hold(id, std::move(removed), doc);
+        return id;
+    }
+    bool is_detached(int64_t id) { return tree.detached(node(id)); }
+    void release_detached(int64_t id) { tree.release(id, node(id)); collect(); }
+    rust::String get_text(int64_t id) {
+        Rml::String text;
+        append_text(node(id), text);
+        return text;
     }
     rust::String tag(int64_t id) { return node(id).GetTagName(); }
     rust::String element_id(int64_t id) { return node(id).GetId(); }
@@ -434,9 +525,14 @@ public:
     void set_markup(int64_t id, rust::Str value) { node(id).SetInnerRML(str(value)); }
     void set_text(int64_t id, rust::Str text) {
         auto& el = node(id);
+        if (auto* text_node = dynamic_cast<Rml::ElementText*>(&el)) {
+            text_node->SetText(str(text));
+            return;
+        }
+        auto& doc = tree.owner(el);
         el.SetInnerRML("");
         if (!text.empty())
-            el.AppendChild(el.GetOwnerDocument()->CreateTextNode(str(text)));
+            el.AppendChild(doc.CreateTextNode(str(text)));
     }
     rust::String value(int64_t id) { return control(id).GetValue(); }
     void set_value(int64_t id, rust::Str value) { control(id).SetValue(str(value)); }

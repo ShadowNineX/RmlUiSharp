@@ -37,7 +37,7 @@ public readonly record struct RmlClip(int X, int Y, int Width, int Height);
 public readonly record struct RmlBounds(float X, float Y, float Width, float Height);
 
 /// <summary>Receives synchronous draw calls on the UI thread. Spans are valid only during each callback.</summary>
-public interface IRmlRenderer
+public partial interface IRmlRenderer
 {
     /// <summary>Rendering features supported by this implementation.</summary>
     RmlRendererCapabilities Capabilities => RmlRendererCapabilities.None;

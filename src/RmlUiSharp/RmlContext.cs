@@ -139,6 +139,7 @@ public sealed partial class RmlContext : IDisposable
     public RmlContext Update()
     {
         Guard();
+        foreach (var model in _propertyModels) model.ApplyNotifications();
         Ui.Check(Native.Update(Name));
         Ui.DispatchEvents();
         return this;
@@ -231,6 +232,7 @@ public sealed partial class RmlContext : IDisposable
             IsDisposed = true;
             _documents.Clear();
             Ui.ForgetContext(Name);
+            DetachProperties();
         }
         Ui.Check(result);
     }

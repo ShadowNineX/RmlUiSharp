@@ -5,13 +5,13 @@ The goal is to cover the public behavior of [RmlUi 6.3](https://github.com/mikke
 | Area | Available | Remaining work |
 | --- | --- | --- |
 | Runtime | Single thread-affine session, context registry, texture and geometry cache release, version, builder and debugger | Per-context renderer overrides and advanced installation hooks |
-| Documents | Native paths, streams, UTF-8 bytes, RML strings, blank documents, source URL, title, stack order, focus, modality, scrolling flags, tab traversal, stylesheet reload and scripts | Detached element ownership, stylesheet containers, advanced document factory operations |
+| Documents | Native paths, streams, UTF-8 bytes, RML strings, blank documents, source URL, title, stack order, focus, modality, scrolling flags, tab traversal, stylesheet reload, scripts and detached element ownership | Stylesheet containers, advanced document factory operations |
 | Context | Dimensions, scale, theme, cursor, scheduling, document lookup and unload, keyboard, text, mouse, wheel and touch input | Root, hover and focus queries, hit tests, IME composition and custom context instancers |
-| DOM | Traversal, selectors, classes, pseudo classes, attributes, inner RML, text, styles, forms, select options, text selection, progress, tabs, bounds, scroll offsets, focus and click | Insert, replace and remove, remaining control members, typed properties, computed values and animation methods |
-| Events | Custom registration and dispatch, deferred subscriptions with type, target ID and value | Synchronous propagation control, arbitrary parameters, context and custom event instancers |
-| Data binding | Two-way strings, booleans and numbers, dirty tracking, lifetime and removal | Arrays, structures, functions, transforms and event callbacks |
+| DOM | Traversal, selectors, classes, pseudo classes, attributes, inner RML, text, styles, forms, select options, text selection, progress, tabs, bounds, scroll offsets, focus, click, cloning, insertion, replacement and removal | Remaining control members, typed properties, computed values and animation methods |
+| Events | Custom registration and dispatch, attributed handlers and deferred subscriptions with type, target ID and value | Synchronous propagation control, arbitrary parameters, context and custom event instancers |
+| Data binding | Two-way scalar bindings, attributed C# properties, change notifications, dirty tracking, lifetime and removal | Arrays, structures, functions, transforms and event callbacks |
 | Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard and cursor | IME and text input context interfaces, broader stream operations outside loading |
-| Rendering | Managed draw and texture callbacks, transform and scissor support, native backend integration | Complete the [renderer matrix](rendering.md), including advanced callbacks and host-controlled Vulkan and Direct3D 12 effects |
+| Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration | Complete the [renderer matrix](rendering.md), including host-controlled Vulkan and Direct3D 12 effects |
 | Fonts | FreeType, paths, arrays, spans, memory and streams, custom engine with metrics, shaping, effects and geometry | Verify all effect, glyph fallback, invalidation and complex script cases. HarfBuzz is not part of the default build. |
 | Plugins | Independently packaged SVG, Lottie and Lua, debugger control | Custom plugin and element factories, decorators, CSS parsers and instancers, broader script lifecycle and debugger inspection |
 

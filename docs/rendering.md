@@ -5,7 +5,7 @@ Choose a backend for the graphics API your application already uses. Pass the re
 | Backend | Clip masks | Layers | Filters | Shaders | Image source |
 | --- | --- | --- | --- | --- | --- |
 | [Vulkan](vulkan.md) | No | No | No | No | TGA or host loader |
-| [SkiaSharp](skiasharp.md) | No | No | No | No | Skia codecs or host loader |
+| [SkiaSharp](skiasharp.md) | Yes | With snapshot | With snapshot | Gradients | Skia codecs or host loader |
 | [Direct3D 12](direct3d12.md) | No | No | No | No | TGA or host loader |
 | [MonoGame](monogame.md) | No | No | No | No | MonoGame or host loader |
 | [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
@@ -23,4 +23,6 @@ The vertex and index spans are borrowed and valid only during the callback. Copy
 
 `LoadTexture` maps a source string to a nonzero application handle and dimensions, or returns `default` on failure. `GenerateTexture` receives premultiplied RGBA8 pixels, including the default FreeType glyph atlases. Upload or copy the borrowed pixel span before returning a nonzero handle, or return zero on failure. RmlUi calls `ReleaseTexture` when it no longer needs a texture. Keep handles valid until that callback and release associated GPU resources there. Keep the renderer alive through session disposal, which can release resources.
 
-The interface covers drawing, textures, scissor and transforms. It does not expose every upstream render feature. See [coverage](coverage.md), and check advanced effects against your actual renderer. Never call back into RmlUi from a renderer callback.
+The advanced callbacks mirror the 6.3 render interface. Implement clip mask enable and geometry rendering, layer push, composite and pop, capture as texture or mask, and filter and shader compilation, rendering and release. A handle of zero denotes the base layer or an unsupported resource. Only advertise capabilities you implement. See [SkiaSharp](skiasharp.md) for a working example and its canvas snapshot requirements. Never call back into RmlUi from a renderer callback.
+
+For decorators and mask images, load an RCSS stylesheet or add a nonempty `<head><style>body { margin: 0; }</style></head>`. Upstream 6.3 checks for a compiled stylesheet before instantiating those effects. A document containing only inline style attributes can return the property text without creating the effect.
