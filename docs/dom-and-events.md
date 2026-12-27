@@ -27,6 +27,36 @@ document["status"].InsertBefore(removed);
 
 `IsDetached` is true for roots and descendants in a detached subtree. Call `ReleaseDetached` only on a detached root that is no longer needed. Releasing it invalidates every reference to that subtree. Detached roots are also released when their originating document, context or session closes. Insertion rejects a different originating document and cycles. `TextContent` reads raw text recursively. `AppendChild` can also create a non-DOM child with `dom: false`.
 
-Use [event attributes](event-attributes.md) to register controller methods in one call. `On` keeps the listener until RmlUi detaches it. A subtree held by `RemoveChild` can retain its listeners. `Subscribe` returns a disposable subscription for earlier cancellation. Event data currently contains type, target ID and value. Native events are queued and managed handlers are dispatched after native input, `Click`, or `Update` returns, before the managed call returns. Handlers can edit the DOM. `DispatchEvents` also drains the queue explicitly. These deferred handlers cannot synchronously cancel the native event that already occurred.
+## Events
+
+Use [event attributes](event-attributes.md) to register controller methods in one call. `On` keeps a listener until RmlUi detaches it. A subtree held by `RemoveChild` can retain its listeners. `Subscribe` returns a disposable registration for earlier cancellation. Subscribe on a context to listen at the shared root of every document. Pass `capture: true` to observe events on the way down to the target.
+
+`On` and `Subscribe` deliver a snapshot after native dispatch ends. You can edit the DOM safely in these callbacks. Input processing, `Click`, `DispatchEvent` and `Update` drain the queue before returning. Call `ui.DispatchEvents()` to explicitly drain events queued by other operations.
+
+```csharp
+ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+using var filter = context.Intercept("selection", e =>
+    e.Parameters["enabled"] is true
+        ? RmlEventPropagation.Continue
+        : RmlEventPropagation.StopImmediate, capture: true);
+
+using var selected = document.Root.Subscribe("selection", e =>
+    document.Title = $"{e.TargetId} selected {e.Parameters["count"]}");
+
+bool accepted = document["button"].DispatchEvent("selection",
+    new Dictionary<string, object?> { ["enabled"] = true, ["count"] = 3 });
+```
+
+`Intercept` runs synchronously. Read the event snapshot and return a propagation decision without calling back into RmlUi. `Stop` completes listeners on the current level. `StopImmediate` stops those listeners too. RmlUi ignores cancellation on noninterruptible events. Earlier deferred listeners still receive their snapshots.
+
+`TargetId` identifies the original target. `CurrentTargetId` identifies the element whose listener received the event. The snapshot includes `Phase`, `Id`, propagation flags, unprojected mouse coordinates and a read-only parameter dictionary. For simple string events, use `DispatchEvent("selection", "Pilot")` and read `e.Value` without a dictionary lookup.
+
+Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double` and `System.Numerics.Vector2`, `Vector3` and `Vector4`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. A snapshot stays valid after the document is closed.
+
+See [scrolling and document focus](scrolling.md) for smooth scrolling, alignment and focus history.
+
+## Input
 
 Forward mouse position, buttons, wheel, leave, key transitions and text input from the window system using the context methods. Send text separately from key events so composed text works. The returned boolean is RmlUi's propagation result, where `true` means the input may propagate to the application. Forward coordinates in the context's pixel space. Call `Update` once per frame before rendering and after input or DOM changes, then call `Render`. All session operations and subscription disposal belong on the creating thread.
+
+`RmlKey` and `RmlModifiers` follow the identifiers and modifier bits in RmlUi 6.3. Applications can cast values in the custom key range to `RmlKey`. Mouse button indices 0, 1 and 2 mean left, right and middle. `MouseDown` and `MouseUp` also accept integer indices for other buttons.

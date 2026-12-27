@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Numerics;
+using Parameters = System.Collections.Generic.IReadOnlyDictionary<string, object?>;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -11,7 +13,10 @@ namespace RmlUiSharp.Interop;
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
-    private delegate* unmanaged[Cdecl]<ulong, byte*, byte*, byte*, void> _event = &Event;
+    private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
+    private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _eventParameters = &EventParameters;
+    private delegate* unmanaged[Cdecl]<long, EventData*, EventParameter*, nuint, int> _dataEvent = &DataEvent;
+    private delegate* unmanaged[Cdecl]<long, EventParameter*, nuint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _dataTransform = &DataTransform;
     private delegate* unmanaged[Cdecl]<RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _draw = &Draw;
     private delegate* unmanaged[Cdecl]<byte*, int*, int*, nuint> _loadTexture = &LoadTexture;
     private delegate* unmanaged[Cdecl]<byte*, nuint, int, int, nuint> _generateTexture = &GenerateTexture;
@@ -258,8 +263,17 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly record struct FontMetrics(int Size, float Ascent, float Descent, float LineSpacing,
-        float XHeight, float UnderlinePosition, float UnderlineThickness, int HasEllipsis);
+    private readonly struct FontMetrics(RmlFontMetrics metrics)
+    {
+        public readonly int Size = metrics.Size;
+        public readonly float Ascent = metrics.Ascent;
+        public readonly float Descent = metrics.Descent;
+        public readonly float LineSpacing = metrics.LineSpacing;
+        public readonly float XHeight = metrics.XHeight;
+        public readonly float UnderlinePosition = metrics.UnderlinePosition;
+        public readonly float UnderlineThickness = metrics.UnderlineThickness;
+        public readonly int HasEllipsis = metrics.HasEllipsis ? 1 : 0;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct TextRun
@@ -283,21 +297,162 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     // Managed exceptions must never unwind through C++ or Rust. Rethrow the first
     // failure when the initiating P/Invoke returns, after native cleanup completes.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EventData
+    {
+        public byte* Type, Target, Current, Value;
+        public EventParameter* Parameters;
+        public nuint Count;
+        public int Id, Phase, Interruptible, Propagating, Immediate;
+        public float X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EventParameter
+    {
+        public byte* Name, Text;
+        public ulong Integer;
+        public double Number;
+        public float X, Y, Z, W;
+        public int Type;
+
+        // The tags are the public Rml::Variant::Type constants.
+        public readonly object? Read() => Type switch
+        {
+            'B' => Integer != 0,
+            'b' => (byte)Integer,
+            'c' => unchecked((sbyte)Integer),
+            'i' => unchecked((int)Integer),
+            'I' => unchecked((long)Integer),
+            'u' => (uint)Integer,
+            'U' => Integer,
+            'f' => (float)Number,
+            'd' => Number,
+            's' => Utf8(Text),
+            '2' => new Vector2(X, Y),
+            '3' => new Vector3(X, Y, Z),
+            '4' => new Vector4(X, Y, Z, W),
+            _ => null
+        };
+
+        public static EventParameter From(object? value) => value switch
+        {
+            null => new() { Type = '-' },
+            bool flag => new() { Type = 'B', Integer = flag ? 1UL : 0UL },
+            byte number => new() { Type = 'b', Integer = number },
+            sbyte number => new() { Type = 'c', Integer = unchecked((ulong)number) },
+            int number => new() { Type = 'i', Integer = unchecked((ulong)number) },
+            long number => new() { Type = 'I', Integer = unchecked((ulong)number) },
+            uint number => new() { Type = 'u', Integer = number },
+            ulong number => new() { Type = 'U', Integer = number },
+            float number => new() { Type = 'f', Number = number },
+            double number => new() { Type = 'd', Number = number },
+            string => new() { Type = 's' },
+            Vector2 v => new() { Type = '2', X = v.X, Y = v.Y },
+            Vector3 v => new() { Type = '3', X = v.X, Y = v.Y, Z = v.Z },
+            Vector4 v => new() { Type = '4', X = v.X, Y = v.Y, Z = v.Z, W = v.W },
+            _ => throw new NotSupportedException($"Unsupported RmlUi event parameter type '{value.GetType()}'.")
+        };
+    }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Event(ulong token, byte* type, byte* target, byte* value)
+    private static int EventParameters(nint source, nint destination, delegate* unmanaged[Cdecl]<nint, EventParameter*, int> insert)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            if (type == null)
-                Host.Detach(token);
-            else
-                Host.Enqueue(token, new(Utf8(type), Utf8(target), Utf8(value)));
+            foreach (var (name, value) in GCHandle<Parameters>.FromIntPtr(source).Target!)
+            {
+                var item = EventParameter.From(value);
+                fixed (byte* key = Encoding.UTF8.GetBytes(RmlUi.Name(name) + '\0'))
+                fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
+                {
+                    item.Name = key;
+                    item.Text = text;
+                    if (insert(destination, &item) == 0) return 0;
+                }
+            }
+            return 1;
         }
-        catch (Exception ex)
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    private static RmlEvent Snapshot(EventData* data)
+    {
+        var parameters = ReadOnlyDictionary<string, object?>.Empty;
+        if (data->Count != 0)
         {
-            Host.Capture(ex);
+            var copy = new Dictionary<string, object?>(checked((int)data->Count), StringComparer.Ordinal);
+            foreach (ref readonly var item in new ReadOnlySpan<EventParameter>(data->Parameters, checked((int)data->Count)))
+                copy.Add(Utf8(item.Name), item.Read());
+            parameters = copy.AsReadOnly();
         }
+        return new RmlEvent(Utf8(data->Type), Utf8(data->Target), Utf8(data->Value))
+        {
+            CurrentTargetId = Utf8(data->Current),
+            Parameters = parameters,
+            Id = data->Id,
+            Phase = (RmlEventPhase)data->Phase,
+            IsInterruptible = data->Interruptible != 0,
+            IsPropagating = data->Propagating != 0,
+            IsImmediatePropagating = data->Immediate != 0,
+            UnprojectedMousePosition = new(data->X, data->Y)
+        };
+    }
+
+    private static object?[] ReadArguments(EventParameter* args, nuint count)
+    {
+        if (count == 0) return [];
+        var result = new object?[checked((int)count)];
+        for (int i = 0; i < result.Length; i++) result[i] = args[i].Read();
+        return result;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int DataEvent(long token, EventData* data, EventParameter* args, nuint count)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            Host.Commands[token](new(Snapshot(data), Array.AsReadOnly(ReadArguments(args, count))));
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int DataTransform(long token, EventParameter* args, nuint count, nint destination,
+        delegate* unmanaged[Cdecl]<nint, EventParameter*, int> assign)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var value = Host.Transforms[token](ReadArguments(args, count));
+            var item = EventParameter.From(value);
+            fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
+            {
+                item.Text = text;
+                if (assign(destination, &item) == 0) throw new InvalidOperationException("Failed to return the transformed value.");
+            }
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int Event(ulong token, EventData* data)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            if (data is null)
+            {
+                Host.Detach(token);
+                return 0;
+            }
+            return (int)Host.Receive(token, Snapshot(data));
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -462,8 +617,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var m = Fonts.GetMetrics(face);
-            *output = new(m.Size, m.Ascent, m.Descent, m.LineSpacing, m.XHeight, m.UnderlinePosition, m.UnderlineThickness, m.HasEllipsis ? 1 : 0);
+            *output = new(Fonts.GetMetrics(face));
         }
         catch (Exception ex)
         {

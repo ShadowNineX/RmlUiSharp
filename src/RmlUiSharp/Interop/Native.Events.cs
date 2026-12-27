@@ -1,0 +1,21 @@
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp.Interop;
+
+internal static partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "rml_default_scroll", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long DefaultScroll(string name, int behavior, float speed);
+
+    [LibraryImport(Library, EntryPoint = "rml_scroll_into_view")]
+    internal static partial long ScrollIntoView(long id, int vertical, int horizontal, int behavior, int parentage);
+
+    [LibraryImport(Library, EntryPoint = "rml_scroll_to")]
+    internal static partial long ScrollTo(long id, float x, float y, int behavior);
+
+    [LibraryImport(Library, EntryPoint = "rml_unfocus_document", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long UnfocusDocument(string name, long id);
+
+    [LibraryImport(Library, EntryPoint = "rml_dispatch_parameters", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long DispatchParameters(long id, string kind, nuint source);
+}

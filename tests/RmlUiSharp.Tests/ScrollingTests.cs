@@ -1,0 +1,157 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class ScrollingTests
+{
+    private const string Markup = """
+        <rml><head><style>
+          body { margin:0; }
+          #outer { display:block; width:60px; height:60px; overflow:scroll; }
+          #inner { display:block; position:relative; margin-top:100px; width:40px; height:40px; overflow:scroll; }
+          #space { display:block; width:180px; height:180px; }
+          #target { display:block; position:absolute; left:120px; top:130px; width:10px; height:10px; }
+        </style></head><body><div id="outer"><div id="inner"><div id="space"></div><div id="target"></div></div></div></body></rml>
+        """;
+
+    [Fact]
+    public void ScrollToClampsAndDefaultBehaviorCanBeInstant()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scroll-to", 240, 240);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        var inner = document["inner"];
+        Assert.Same(inner, inner.ScrollTo(20, 30));
+        Assert.Equal((20f, 30f), inner.ScrollOffset);
+        inner.ScrollTo(new Vector2(-10, -20));
+        Assert.Equal((0f, 0f), inner.ScrollOffset);
+        inner.ScrollTo(10000, 10000);
+        var max = inner.ScrollOffset;
+        Assert.True(max.Left > 0 && max.Left < 10000);
+        Assert.True(max.Top > 0 && max.Top < 10000);
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        Assert.Same(inner, inner.ScrollTo(new Vector2(10, 15), RmlScrollBehavior.Auto));
+        Assert.Equal((10f, 15f), inner.ScrollOffset);
+    }
+
+    [Fact]
+    public void ScrollIntoViewAlignsAndHonorsClosestParent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scroll-view", 240, 240);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        var outer = document["outer"];
+        var inner = document["inner"];
+        var target = document["target"];
+        Assert.Same(target, target.ScrollIntoView(parentage: RmlScrollParentage.Closest));
+        Assert.True(inner.ScrollOffset.Top > 0);
+        Assert.Equal(0, outer.ScrollOffset.Top);
+        inner.ScrollTo(0, 0);
+        outer.ScrollTo(0, 0);
+        target.ScrollIntoView();
+        var start = inner.ScrollOffset.Top;
+        Assert.True(start > 0);
+        Assert.True(outer.ScrollOffset.Top > 0);
+        inner.ScrollTo(0, 0);
+        outer.ScrollTo(0, 0);
+        target.ScrollIntoView(true);
+        Assert.Equal(start, inner.ScrollOffset.Top);
+        inner.ScrollTo(0, 0);
+        outer.ScrollTo(0, 0);
+        target.ScrollIntoView(false);
+        Assert.True(inner.ScrollOffset.Top > 0);
+        Assert.True(inner.ScrollOffset.Top < start);
+        inner.ScrollTo(0, 0);
+        outer.ScrollTo(0, 0);
+        target.ScrollIntoView(RmlScrollAlignment.Center, RmlScrollAlignment.Center, RmlScrollBehavior.Instant, RmlScrollParentage.Closest);
+        Assert.InRange(inner.ScrollOffset.Top, 1, start);
+        Assert.Equal(0, outer.ScrollOffset.Top);
+        var centered = inner.ScrollOffset;
+        target.ScrollIntoView(RmlScrollAlignment.Adaptive, RmlScrollAlignment.Adaptive, parentage: RmlScrollParentage.Closest);
+        Assert.Equal(centered, inner.ScrollOffset);
+    }
+
+    [Fact]
+    public void SmoothScrollAdvancesWithHostClock()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("smooth", 240, 240);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        var inner = document["inner"];
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Smooth, 1.5f);
+        inner.ScrollTo(0, 80, RmlScrollBehavior.Auto);
+        Assert.Equal(0, inner.ScrollOffset.Top);
+        for (int i = 0; i < 30 && inner.ScrollOffset.Top < 80; i++)
+        {
+            clock.Time += .1;
+            context.Update();
+        }
+        Assert.InRange(inner.ScrollOffset.Top, 79, 80);
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        inner.ScrollTo(0, 0);
+        inner.ScrollTo(0, 80, RmlScrollBehavior.Smooth);
+        Assert.Equal(0, inner.ScrollOffset.Top);
+        clock.Time += .1;
+        context.Update();
+        Assert.True(inner.ScrollOffset.Top > 0);
+    }
+
+    [Fact]
+    public void ScrollArgumentsAndDisposedHandlesAreValidated()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scroll-invalid", 100, 100);
+        using var document = context.LoadDocumentFromMemory(Markup);
+        var inner = document["inner"];
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.SetDefaultScrollBehavior((RmlScrollBehavior)99));
+        foreach (float speed in new[] { 0f, -1f, float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            Assert.Throws<ArgumentOutOfRangeException>(() => context.SetDefaultScrollBehavior(RmlScrollBehavior.Auto, speed));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollTo(float.NaN, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollTo(0, float.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollTo(0, 0, (RmlScrollBehavior)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollIntoView((RmlScrollAlignment)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollIntoView(horizontal: (RmlScrollAlignment)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollIntoView(behavior: (RmlScrollBehavior)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.ScrollIntoView(parentage: (RmlScrollParentage)99));
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => inner.ScrollTo(0, 0));
+        Assert.Throws<ObjectDisposedException>(() => inner.ScrollIntoView());
+        Assert.Throws<ObjectDisposedException>(() => document.Unfocus());
+        context.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant));
+    }
+
+    [Fact]
+    public void UnfocusRestoresPreviousDocumentAndChecksOwnership()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("focus-history", 100, 100);
+        using var other = ui.CreateContext("focus-other", 100, 100);
+        using var first = context.LoadDocumentFromMemory("<rml><body><input id='first'/></body></rml>").Show();
+        using var second = context.LoadDocumentFromMemory("<rml><body><input id='second'/></body></rml>").Show();
+        using var foreign = other.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+        first["first"].Focus();
+        second["second"].Focus();
+        Assert.Equal("second", context.FocusElement?.ElementId);
+        Assert.Same(second, second.Unfocus());
+        Assert.Equal("first", context.FocusElement?.ElementId);
+        Assert.True(second.IsVisible);
+        Assert.Same(context, context.UnfocusDocument(first));
+        Assert.Throws<ArgumentNullException>(() => context.UnfocusDocument(null!));
+        Assert.Throws<ArgumentException>(() => context.UnfocusDocument(foreign));
+        second.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => context.UnfocusDocument(second));
+    }
+
+    private sealed class Clock : IRmlSystemInterface
+    {
+        public double Time { get; set; }
+        public double? GetElapsedTime() => Time;
+    }
+}

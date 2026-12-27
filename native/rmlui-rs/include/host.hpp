@@ -6,6 +6,7 @@
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/DecorationTypes.h>
 #include <RmlUi/Core/Dictionary.h>
+#include "event.hpp"
 #include <cstddef>
 #include <unordered_map>
 #include <vector>
@@ -98,7 +99,10 @@ struct EffectCallbacks {
 };
 
 struct Callbacks {
-    void (*event)(uint64_t, const char*, const char*, const char*);
+    int (*event)(uint64_t, const EventData*);
+    int (*event_parameters)(uintptr_t, void*, decltype(&EventParameter::insert));
+    int (*data_event)(int64_t, const EventData*, const EventParameter*, size_t);
+    int (*data_transform)(int64_t, const EventParameter*, size_t, void*, decltype(&EventParameter::assign));
     void (*draw)(const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
     uintptr_t (*load_texture)(const char*, int*, int*);
     uintptr_t (*generate_texture)(const uint8_t*, size_t, int, int);

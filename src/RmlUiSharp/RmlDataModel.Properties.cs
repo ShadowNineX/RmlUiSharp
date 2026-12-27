@@ -29,9 +29,9 @@ public sealed partial class RmlContext
 {
     private readonly HashSet<RmlDataModel> _propertyModels = [];
 
-    /// <summary>Creates a model named by <see cref="RmlModelAttribute"/> using only properties marked with <see cref="RmlBindAttribute"/>.</summary>
+    /// <summary>Creates a model named by <see cref="RmlModelAttribute"/> using the marked properties and commands.</summary>
     /// <remarks>Public properties are discovered on the declared type. Bind before loading the corresponding documents.</remarks>
-    public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T source)
+    public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(ViewMembers)] T>(T source)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -40,9 +40,9 @@ public sealed partial class RmlContext
         return CreateDataModel(name, source);
     }
 
-    /// <summary>Creates a model with an explicit name and binds the marked properties of <paramref name="source"/>.</summary>
+    /// <summary>Creates a model with an explicit name and binds the marked properties and commands of <paramref name="source"/>.</summary>
     /// <remarks>Changes reported through <see cref="INotifyPropertyChanged"/> are delivered on the next update. Otherwise use <see cref="RmlDataModel.DirtyVariable"/> or <see cref="RmlDataModel.DirtyAll"/>.</remarks>
-    public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(string name, T source)
+    public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(ViewMembers)] T>(string name, T source)
         where T : class
     {
         Guard();
@@ -57,14 +57,16 @@ public sealed partial class RmlContext
                 throw new ArgumentException($"Several properties bind to '{variable}'.", nameof(source));
             properties.Add(RmlProperty.Create(source, property, variable));
         }
-        if (properties.Count == 0)
-            throw new ArgumentException($"No public [RmlBind] properties found on {typeof(T).Name}.", nameof(source));
+        var commands = RmlDataModel.FindCommands(source);
+        if (properties.Count == 0 && commands.Count == 0)
+            throw new ArgumentException($"No public [RmlBind] properties or [RmlCommand] methods found on {typeof(T).Name}.", nameof(source));
 
         var model = CreateDataModel(name);
         try
         {
             _propertyModels.Add(model);
             model.AttachProperties(properties, source as INotifyPropertyChanged);
+            foreach (var (command, handler) in commands) model.BindEventCallback(command, handler);
             return model;
         }
         catch
@@ -81,6 +83,7 @@ public sealed partial class RmlContext
     {
         foreach (var model in _propertyModels) model.DetachProperties();
         _propertyModels.Clear();
+        DetachTransforms();
     }
 }
 
@@ -156,6 +159,7 @@ public sealed partial class RmlDataModel
 
     internal void DetachProperties()
     {
+        DetachCommands();
         if (_properties is null) return;
         foreach (var property in _properties)
         {

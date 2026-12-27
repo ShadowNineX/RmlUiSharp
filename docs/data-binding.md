@@ -82,6 +82,50 @@ public sealed partial class Menu
 - An array or writable `IList<T>` accepts item assignments, even if the collection property has only a getter. Wrap the list with `AsReadOnly()` to prevent this. In RmlUi 6.3, use a loop variable or `data-alias` on the left of an event assignment. The parser accepts brackets for reads but rejects them on the left of `=`.
 - Change the collection on the UI thread. `INotifyCollectionChanged` triggers updates automatically. After modifying a plain array or list from C#, call `model.DirtyVariable("items")` or replace the property through a generated setter. Replacing a collection moves the subscription at the next update. Disposing the model detaches it.
 
+## Commands and transforms
+
+Use `[RmlCommand]` for actions invoked from RML expressions. RmlUi resolves the arguments in each row, including rows added after the document loads. This works independently of [selector-based events](event-attributes.md).
+
+```csharp
+[RmlModel("menu")]
+public sealed partial class Menu
+{
+    [RmlBind] public string[] Items { get; } = ["Fly", "Land"];
+    [RmlBind] public partial string Choice { get; private set; } = "Waiting";
+
+    [RmlCommand]
+    public void ChooseItem(RmlDataEvent data) => Choice = (string)data.Arguments[0]!;
+
+    [RmlCommand("reset")]
+    public void ResetChoice() => Choice = "Waiting";
+}
+```
+
+```xml
+<rml><body data-model="menu">
+  <p>{{choice}}</p>
+  <div data-for="action, index : items">
+    <button data-event-click="choose_item(action, index)">{{action}}</button>
+  </div>
+  <button data-event-click="reset()">Reset</button>
+</body></rml>
+```
+
+Pass a `Menu` instance to `LoadView`. A parameterless command ignores any arguments. A command accepting `RmlDataEvent` can read `Event` and `Arguments`. Commands run inside native dispatch, so change view model properties directly and leave DOM work to deferred listeners. The next `context.Update()` applies the resulting notifications.
+
+Fluent registration is useful when composing models at runtime. Register functions before loading a document that refers to them.
+
+```csharp
+using var model = context.CreateDataModel("pilot")
+    .Bind("name", "Miles")
+    .BindEventCallback("save", data => Console.WriteLine(data.Event.TargetId))
+    .RegisterTransform("label", args => $"{args[1]} {args[0]}");
+```
+
+The RML expression `{{name | label('Pilot')}}` displays `Pilot Miles`. The piped value becomes the first argument. Argument and result types follow the [event parameter mappings](dom-and-events.md#events). A transform can run while a document loads as well as during an update. Avoid side effects and re-entry into RmlUi. Exceptions return to the calling managed operation.
+
+Commands disappear when their model is removed. RmlUi shares transforms across all models in one context. A registered transform keeps its delegate until the context closes. Reusing its name or a built-in name throws an exception.
+
 ## Computed properties and custom setters
 
 If one change also affects a computed property, use a custom setter for that input. `SetProperty` returns true on change and raises the notification using the caller's property name. The compiler-generated `field` holds the value.
@@ -150,4 +194,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-Nested collections, structures, native data-event callbacks and custom transform functions remain open. Consult the coverage inventory for the remaining upstream data model surface.
+Nested collections and structures remain open. Consult the coverage inventory for the remaining upstream data model surface.

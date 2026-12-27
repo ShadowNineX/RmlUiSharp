@@ -13,6 +13,8 @@ public sealed class RmlOnAttribute(string eventType, string? selector = null) : 
     public string EventType { get; } = eventType;
     /// <summary>Gets the selector for current matching descendants, or null for the document root.</summary>
     public string? Selector { get; } = selector;
+    /// <summary>Gets or sets whether to listen during capture instead of bubbling.</summary>
+    public bool Capture { get; set; }
 }
 
 public sealed partial class RmlDocument
@@ -28,7 +30,7 @@ public sealed partial class RmlDocument
     {
         ArgumentNullException.ThrowIfNull(controller);
         Guard();
-        var bindings = new List<(RmlElement Element, string Type, Action<RmlEvent> Handler)>();
+        var bindings = new List<(RmlElement Element, string Type, Action<RmlEvent> Handler, bool Capture)>();
         foreach (var method in typeof(T).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.FlattenHierarchy))
         {
             var attributes = method.GetCustomAttributes<RmlOnAttribute>(inherit: true).ToArray();
@@ -51,22 +53,22 @@ public sealed partial class RmlDocument
                 var type = RmlUi.Name(attribute.EventType);
                 if (attribute.Selector is null)
                 {
-                    bindings.Add((Root, type, handler));
+                    bindings.Add((Root, type, handler, attribute.Capture));
                     continue;
                 }
                 var selector = RmlUi.Name(attribute.Selector);
                 var elements = QueryAll(selector);
                 if (elements.Count == 0)
                     throw new InvalidOperationException($"Event handler '{method.Name}' selector '{selector}' matched no elements.");
-                foreach (var element in elements) bindings.Add((element, type, handler));
+                foreach (var element in elements) bindings.Add((element, type, handler, attribute.Capture));
             }
         }
 
         var subscriptions = new List<IDisposable>(bindings.Count);
         try
         {
-            foreach (var (element, type, handler) in bindings)
-                subscriptions.Add(element.Subscribe(type, handler));
+            foreach (var (element, type, handler, capture) in bindings)
+                subscriptions.Add(element.Subscribe(type, handler, capture));
             return new EventBindings(subscriptions);
         }
         catch

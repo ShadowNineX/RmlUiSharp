@@ -198,16 +198,19 @@ public sealed partial class RmlElement
     /// <summary>Registers a handler until this element is detached.</summary>
     /// <param name="eventType">Event type.</param>
     /// <param name="handler">Handler invoked after native dispatch.</param>
+    /// <param name="capture">Listen during capture instead of bubbling.</param>
     /// <returns>This element.</returns>
-    public RmlElement On(string eventType, Action<RmlEvent> handler)
+    public RmlElement On(string eventType, Action<RmlEvent> handler, bool capture = false)
     {
-        Subscribe(eventType, handler);
+        Subscribe(eventType, handler, capture);
         return this;
     }
 
     /// <summary>Registers a handler and returns an early-cancellation subscription.</summary>
     /// <param name="eventType">Event type.</param>
     /// <param name="handler">Handler invoked after native dispatch.</param>
+    /// <param name="capture">Listen during capture instead of bubbling.</param>
     /// <returns>A subscription to dispose.</returns>
-    public IDisposable Subscribe(string eventType, Action<RmlEvent> handler) => Ui.Listen(Id, eventType, handler);
+    public IDisposable Subscribe(string eventType, Action<RmlEvent> handler, bool capture = false) =>
+        Ui.Listen(Id, "", eventType, handler, capture);
 }

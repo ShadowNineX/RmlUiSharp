@@ -1,0 +1,118 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using System.Text.Json;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Exposes a view model method to RmlUi's <c>data-event-*</c> expressions.</summary>
+/// <param name="name">Name used in RML. Defaults to the method name in lower snake case.</param>
+/// <remarks>Use a public instance method returning void, with no parameters or a single <see cref="RmlDataEvent"/>.</remarks>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class RmlCommandAttribute(string? name = null) : Attribute
+{
+    /// <summary>Gets the explicit command name, or null to derive it from the method name.</summary>
+    public string? Name { get; } = name;
+}
+
+/// <summary>A native data model event with a snapshot of its evaluated expression arguments.</summary>
+/// <param name="Event">The event being processed by RmlUi.</param>
+/// <param name="Arguments">Arguments in the order they appear in RML.</param>
+public readonly record struct RmlDataEvent(RmlEvent Event, IReadOnlyList<object?> Arguments);
+
+/// <summary>Transforms data expression values into an RmlUi scalar or vector.</summary>
+/// <param name="arguments">Evaluated arguments. When used as a pipe, the first value is the input.</param>
+/// <returns>A supported event parameter value, or null for an empty variant.</returns>
+public delegate object? RmlDataTransform(ReadOnlySpan<object?> arguments);
+
+public sealed partial class RmlDataModel
+{
+    private readonly List<long> _commandTokens = [];
+
+    /// <summary>Binds a function that a native <c>data-event-*</c> expression can invoke.</summary>
+    /// <remarks>Runs during native dispatch. Update view model properties here and avoid re-entering RmlUi.</remarks>
+    public RmlDataModel BindEventCallback(string name, Action<RmlDataEvent> callback)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(callback);
+        var ui = _context.Ui;
+        var token = ui.NextFunctionToken();
+        ui.Check(Native.ModelBindEvent(_id, RmlUi.Name(name), token));
+        ui.Commands.Add(token, callback);
+        _commandTokens.Add(token);
+        _context.TrackModel(this);
+        return this;
+    }
+
+    /// <summary>Registers a transform for every model in this context, including future models.</summary>
+    /// <remarks>RmlUi keeps this registration until context disposal. Names must be unique in the context.
+    /// Keep transforms free of side effects and calls into RmlUi.</remarks>
+    public RmlDataModel RegisterTransform(string name, RmlDataTransform transform)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(transform);
+        _context.RegisterTransform(_id, RmlUi.Name(name), transform);
+        return this;
+    }
+
+    private void DetachCommands()
+    {
+        foreach (var token in _commandTokens) _context.Ui.Commands.Remove(token);
+        _commandTokens.Clear();
+    }
+
+    internal static IReadOnlyDictionary<string, Action<RmlDataEvent>> FindCommands<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(T source) where T : class
+    {
+        var commands = new Dictionary<string, Action<RmlDataEvent>>(StringComparer.Ordinal);
+        foreach (var method in typeof(T).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.FlattenHierarchy))
+        {
+            if (method.GetCustomAttribute<RmlCommandAttribute>() is not { } attribute) continue;
+            var parameters = method.GetParameters();
+            if (method.IsStatic || method.ContainsGenericParameters || method.ReturnType != typeof(void) ||
+                parameters.Length > 1 || (parameters.Length == 1 && parameters[0].ParameterType != typeof(RmlDataEvent)))
+                throw new ArgumentException($"Command '{method.Name}' must be an instance method returning void with zero parameters or one RmlDataEvent.", nameof(source));
+            var name = RmlUi.Name(attribute.Name ?? JsonNamingPolicy.SnakeCaseLower.ConvertName(method.Name));
+            Action<RmlDataEvent> callback;
+            if (parameters.Length == 0)
+            {
+                var action = method.CreateDelegate<Action>(source);
+                callback = _ => action();
+            }
+            else callback = method.CreateDelegate<Action<RmlDataEvent>>(source);
+            if (!commands.TryAdd(name, callback))
+                throw new ArgumentException($"Several methods bind to command '{name}'.", nameof(source));
+        }
+        return commands;
+    }
+}
+
+public sealed partial class RmlContext
+{
+    private readonly Dictionary<string, long> _transformTokens = new(StringComparer.Ordinal);
+
+    internal void RegisterTransform(long modelId, string name, RmlDataTransform transform)
+    {
+        // TransformFuncRegister::Register returns void and cannot replace a registered function.
+        if (name is "round" or "format" or "to_lower" or "to_upper" || _transformTokens.ContainsKey(name))
+            throw new ArgumentException($"A transform named '{name}' is already registered.", nameof(name));
+        var token = Ui.NextFunctionToken();
+        Ui.Check(Native.ModelRegisterTransform(modelId, name, token));
+        Ui.Transforms.Add(token, transform);
+        _transformTokens.Add(name, token);
+    }
+
+    private void DetachTransforms()
+    {
+        foreach (var token in _transformTokens.Values) Ui.Transforms.Remove(token);
+        _transformTokens.Clear();
+    }
+}
+
+public sealed partial class RmlUi
+{
+    private long _nextFunctionToken;
+    internal long NextFunctionToken() => checked(++_nextFunctionToken);
+    internal Dictionary<long, Action<RmlDataEvent>> Commands { get; } = [];
+    internal Dictionary<long, RmlDataTransform> Transforms { get; } = [];
+}

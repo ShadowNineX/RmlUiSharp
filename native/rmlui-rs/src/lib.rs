@@ -139,6 +139,35 @@ mod ffi {
             kind: i32,
             token: i64,
         ) -> Result<()>;
+        fn default_scroll(
+            self: Pin<&mut Engine>,
+            name: &str,
+            behavior: i32,
+            speed: f32,
+        ) -> Result<()>;
+        fn scroll_into_view(
+            self: Pin<&mut Engine>,
+            id: i64,
+            vertical: i32,
+            horizontal: i32,
+            behavior: i32,
+            parentage: i32,
+        ) -> Result<()>;
+        fn scroll_to(self: Pin<&mut Engine>, id: i64, x: f32, y: f32, behavior: i32) -> Result<()>;
+        fn unfocus_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<()>;
+        fn dispatch_parameters(
+            self: Pin<&mut Engine>,
+            id: i64,
+            kind: &str,
+            source: usize,
+        ) -> Result<bool>;
+        fn model_bind_event(self: Pin<&mut Engine>, id: i64, name: &str, token: i64) -> Result<()>;
+        fn model_register_transform(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            token: i64,
+        ) -> Result<()>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
         fn release_fonts(self: Pin<&mut Engine>) -> Result<()>;
         fn create(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
@@ -295,7 +324,14 @@ mod ffi {
         fn focus(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn blur(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn click(self: Pin<&mut Engine>, id: i64) -> Result<()>;
-        fn listen(self: Pin<&mut Engine>, id: i64, kind: &str, token: u64) -> Result<()>;
+        fn listen(
+            self: Pin<&mut Engine>,
+            id: i64,
+            owner: &str,
+            kind: &str,
+            token: u64,
+            capture: bool,
+        ) -> Result<()>;
         fn unlisten(self: Pin<&mut Engine>, token: u64) -> Result<()>;
     }
 }
@@ -564,6 +600,13 @@ export!(get_text(id: i64));
 export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
 export!(model_bind_array(id: i64, name: str, kind: i32, token: i64));
+export!(default_scroll(name: str, behavior: i32, speed: f32));
+export!(scroll_into_view(id: i64, vertical: i32, horizontal: i32, behavior: i32, parentage: i32));
+export!(scroll_to(id: i64, x: f32, y: f32, behavior: i32));
+export!(unfocus_document(name: str, id: i64));
+export!(dispatch_parameters(id: i64, kind: str, source: usize));
+export!(model_bind_event(id: i64, name: str, token: i64));
+export!(model_register_transform(id: i64, name: str, token: i64));
 export!(version());
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32));
@@ -636,7 +679,7 @@ export!(remove_property(id: i64, name: str));
 export!(focus(id: i64));
 export!(blur(id: i64));
 export!(click(id: i64));
-export!(listen(id: i64, kind: str, token: u64));
+export!(listen(id: i64, owner: str, kind: str, token: u64, capture: bool));
 export!(unlisten(token: u64));
 
 #[unsafe(no_mangle)]

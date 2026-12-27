@@ -1,0 +1,20 @@
+# Scrolling and document focus
+
+After updating layout, scroll an element immediately with `ScrollTo`, or ask an element to bring itself into view:
+
+```csharp
+context.Update();
+var list = document["list"];
+list.ScrollTo(0, 120); // Instant by default; offsets are in pixels.
+document["selected"].ScrollIntoView(
+    vertical: RmlScrollAlignment.Center,
+    horizontal: RmlScrollAlignment.Nearest,
+    behavior: RmlScrollBehavior.Smooth,
+    parentage: RmlScrollParentage.Closest);
+```
+
+`ScrollTo` accepts either separate coordinates or a `Vector2`, and clamps the destination to the element's scrollable range. `ScrollIntoView()` defaults to vertical start, horizontal nearest, instant scrolling, and all scrollable ancestors, matching RmlUi 6.3. Its boolean overload selects top or bottom alignment with the other defaults unchanged. `Adaptive` leaves an already visible element in place and otherwise centers it. `Closest` limits the operation to the nearest scrollable ancestor; `All` adjusts each as needed.
+
+Use `context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant)` to prefer immediate context-driven scrolling, or `Smooth` to prefer animation. The optional speed factor defaults to 1 and must be finite and positive. `Auto` uses that context preference; an explicitly requested `Smooth` animation remains smooth. Keep calling `context.Update()` as the host clock advances for smooth scrolling to progress. RmlUi allows one smooth-scroll target at a time; when scrolling several ancestors into view, further ancestors move instantly.
+
+`document.Unfocus()` removes the document from the context's focus history and restores focus to the previous document if there is one. `context.UnfocusDocument(document)` offers the same operation and rejects documents from another context. Neither operation closes or hides the document. Use `context.FocusElement` to inspect the resulting focused element.

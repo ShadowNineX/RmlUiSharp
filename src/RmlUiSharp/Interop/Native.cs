@@ -207,7 +207,7 @@ internal static unsafe partial class Native
     internal static partial long Click(long id);
 
     [LibraryImport(Library, EntryPoint = "rml_listen", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial long Listen(long id, string kind, ulong token);
+    internal static partial long Listen(long id, string owner, string kind, ulong token, [MarshalAs(UnmanagedType.U1)] bool capture);
 
     [LibraryImport(Library, EntryPoint = "rml_unlisten")]
     internal static partial long Unlisten(ulong token);

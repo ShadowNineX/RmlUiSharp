@@ -36,7 +36,12 @@ public sealed class RuntimeTests
         List<RmlEvent> values = [];
         using var subscription = doc["menu"].Subscribe("selection", values.Add);
         Assert.True(doc["launch"].DispatchEvent("selection", "飛行"));
-        Assert.Equal(new RmlEvent("selection", "launch", "飛行"), Assert.Single(values));
+        var selection = Assert.Single(values);
+        Assert.Equal(("selection", "launch", "飛行"), (selection.Type, selection.TargetId, selection.Value));
+        Assert.Equal(id, selection.Id);
+        Assert.Equal("menu", selection.CurrentTargetId);
+        Assert.Equal(RmlEventPhase.Bubble, selection.Phase);
+        Assert.Equal("飛行", selection.Parameters["value"]);
         Assert.Single(doc.QueryAll("button"));
     }
 

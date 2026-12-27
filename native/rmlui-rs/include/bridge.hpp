@@ -20,15 +20,17 @@ class Listener final : public Rml::EventListener {
 public:
     Rml::Element* element;
     std::string type;
-    Listener(const Callbacks& cb, uint64_t id, Rml::Element* element, std::string type)
-        : cb(cb), id(id), element(element), type(std::move(type)) {}
+    bool capture;
+    Listener(const Callbacks& cb, uint64_t id, Rml::Element* element, std::string type, bool capture)
+        : cb(cb), id(id), element(element), type(std::move(type)), capture(capture) {}
     void ProcessEvent(Rml::Event& e) override {
-        const auto value = e.GetParameter<Rml::String>("value", "");
-        cb.event(id, type.c_str(), e.GetTargetElement()->GetId().c_str(), value.c_str());
+        const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); });
+        if (action == 1) e.StopPropagation();
+        if (action == 2) e.StopImmediatePropagation();
     }
     void OnDetach(Rml::Element*) override {
         element = nullptr;
-        cb.event(id, nullptr, nullptr, nullptr);
+        cb.event(id, nullptr);
     }
 };
 
@@ -280,6 +282,22 @@ public:
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), kind, cb, token);
+    }
+    void model_bind_event(int64_t id, rust::Str name, int64_t token) {
+        bool bound = model(id).constructor.BindEventCallback(str(name),
+            [this, token](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments) {
+                auto args = data_arguments(arguments);
+                visit_event(event, [&](const EventData* data) { return cb.data_event(token, data, args.data(), args.size()); });
+            });
+        if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
+    }
+    void model_register_transform(int64_t id, rust::Str name, int64_t token) {
+        model(id).constructor.RegisterTransformFunc(str(name), [this, token](const Rml::VariantList& arguments) {
+            auto args = data_arguments(arguments);
+            Rml::Variant result;
+            cb.data_transform(token, args.data(), args.size(), &result, EventParameter::assign);
+            return result;
+        });
     }
     void model_dirty_variable(int64_t id, rust::Str name) {
         auto& m = model(id);
@@ -601,11 +619,33 @@ public:
     void focus(int64_t id) { node(id).Focus(); }
     void blur(int64_t id) { node(id).Blur(); }
     void click(int64_t id) { node(id).Click(); }
-    void listen(int64_t id, rust::Str type, uint64_t token) {
-        auto& el = node(id);
+    bool dispatch_parameters(int64_t id, rust::Str type, size_t source) {
+        Rml::Dictionary parameters;
+        if (!cb.event_parameters(source, &parameters, EventParameter::insert))
+            throw std::runtime_error("Could not read event parameters.");
+        return node(id).DispatchEvent(str(type), parameters);
+    }
+    void default_scroll(rust::Str name, int behavior, float speed) {
+        context(name).SetDefaultScrollBehavior(Rml::ScrollBehavior(behavior), speed);
+    }
+    void scroll_into_view(int64_t id, int vertical, int horizontal, int behavior, int parentage) {
+        node(id).ScrollIntoView({Rml::ScrollAlignment(vertical), Rml::ScrollAlignment(horizontal),
+                                 Rml::ScrollBehavior(behavior), Rml::ScrollParentage(parentage)});
+    }
+    void scroll_to(int64_t id, float x, float y, int behavior) {
+        node(id).ScrollTo({x, y}, Rml::ScrollBehavior(behavior));
+    }
+    void unfocus_document(rust::Str name, int64_t id) {
+        auto& ctx = context(name);
+        auto& doc = document(id);
+        if (doc.GetContext() != &ctx) throw std::runtime_error("The document belongs to another context.");
+        ctx.UnfocusDocument(&doc);
+    }
+    void listen(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
+        auto& el = id ? node(id) : *context(owner).GetRootElement();
         auto& listener = listeners[token];
-        listener = std::make_unique<Listener>(cb, token, &el, str(type));
-        el.AddEventListener(listener->type, listener.get());
+        listener = std::make_unique<Listener>(cb, token, &el, str(type), capture);
+        el.AddEventListener(listener->type, listener.get(), capture);
     }
     void unlisten(uint64_t token) {
         auto it = listeners.find(token);
@@ -613,7 +653,7 @@ public:
             return;
         auto& listener = *it->second;
         if (listener.element)
-            listener.element->RemoveEventListener(listener.type, &listener);
+            listener.element->RemoveEventListener(listener.type, &listener, listener.capture);
         listeners.erase(it);
     }
 };

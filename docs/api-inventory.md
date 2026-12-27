@@ -34,9 +34,10 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `EnableMouseCursor`, `ActivateTheme`, `IsThemeActive` | Available as `EnableMouseCursor`, `SetTheme`, `IsThemeActive`. |
 | `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint`, `GetRootElement` | Partial as `HoverElement`, `FocusElement`, `GetElementAtPoint`. The synthetic context root is not exposed and is returned as null. |
 | `PullDocumentToFront`, `PushDocumentToBack` | Partial through `RmlDocument.PullToFront` and `PushToBack`. |
-| `UnfocusDocument`, `AddEventListener`, `RemoveEventListener` | Gap at context level. Element subscriptions are separate and deferred. |
-| `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. Text input takes a string, button and key enums cover a subset, and events are dispatched after the native call. |
-| `SetDefaultScrollBehavior`, `GetRenderManager`, `GetTextInputHandler`, `SetInstancer` | Gap. |
+| `UnfocusDocument`, `AddEventListener`, `RemoveEventListener` | Available through `UnfocusDocument`, `Subscribe`, `Intercept` and subscription disposal on the context. |
+| `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. Text input currently takes a string. |
+| `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
+| `GetRenderManager`, `GetTextInputHandler`, `SetInstancer` | Gap. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel` binds supported managed models, and model disposal removes them. Lookup, enumeration, custom type registries and native creation options are not exposed. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
@@ -76,8 +77,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Partial through `GetChild` and `ChildCount`, with managed index handling. |
 | `GetInnerRML`, `SetInnerRML` | Available as `InnerRml`, `SetInnerRml`. `SetText` and `TextContent` are managed conveniences with distinct plain-text behavior. |
 | `Focus`, `Blur`, `Click` | Partial through same-named methods. `Focus` does not expose `focus_visible` or the native result. |
-| `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, subscription disposal and `DispatchEvent`. Managed events are deferred, do not provide synchronous propagation control, and expose limited parameters. |
-| `ScrollIntoView`, `ScrollTo` | Gap. `SetScroll` only sets offsets directly. |
+| `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, `Intercept`, subscription disposal and `DispatchEvent`. Includes capture, synchronous propagation control and scalar and vector parameters. Engine-owned variants remain native. |
+| `ScrollIntoView`, `ScrollTo` | Available through [ScrollIntoView and ScrollTo](scrolling.md) with native alignment, behavior and parentage. |
 | `GetElementById`, `QuerySelector`, `QuerySelectorAll`, `Matches` | Available as `GetById`, `Query`, `QueryAll`, `Matches`. |
 | `GetElementsByTagName`, `GetElementsByClassName` | Partial through selector queries, with selector syntax and semantics rather than direct native methods. |
 | `Contains`, `GetEventDispatcher`, `GetEventDispatcherSummary`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetClosestScrollableContainer`, `GetTransformState`, `GetDataModel`, `SetInstancer`, `ProcessDefaultAction`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
@@ -92,7 +93,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed binding and handle roles without exposing the native constructor or handle. |
 | `Bind`, `BindFunc` | Partial through scalar `Bind`, attributed or generated properties, and managed getters/setters. These do not expose arbitrary native pointers or arbitrary `DataGetFunc` and `DataSetFunc` registration. |
 | `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for a list of supported scalar values. General type registration and user-defined variables remain open. |
-| `BindEventCallback`, `RegisterScalar`, `RegisterStruct`, `RegisterCustomDataVariableDefinition`, `RegisterTransformFunc`, `GetDataTypeRegister` | Gap. |
+| `BindEventCallback`, `RegisterTransformFunc` | Partial through [BindEventCallback, RmlCommand and RegisterTransform](data-binding.md#commands-and-transforms). Arguments and results are limited to supported variants and callbacks cannot re-enter RmlUi. |
+| `RegisterScalar`, `RegisterStruct`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. |
 
 ## Verification limits
 
