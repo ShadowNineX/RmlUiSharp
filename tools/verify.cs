@@ -8,7 +8,6 @@ var root = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(root, "RmlUiSharp.slnx"))) throw new InvalidOperationException("Run this script from the repository root.");
 var command = args.Length == 0 ? "verify" : args[0];
 var version = XDocument.Load(Path.Combine(root, "Directory.Build.props")).Descendants("Version").First().Value;
-var modules = new[] { "rmlui_rs", "rmlui_engine", "rmlui_debugger", "rmlui_svg", "rmlui_lottie", "rmlui_lua" };
 var packageModules = new Dictionary<string, string[]>
 {
     ["RmlUiSharp.Lua51"] = ["rmlui_lua51"],
@@ -16,9 +15,25 @@ var packageModules = new Dictionary<string, string[]>
     ["RmlUiSharp.Lua53"] = ["rmlui_lua53"],
     ["RmlUiSharp.Lua55"] = ["rmlui_lua55"],
     ["RmlUiSharp.LuaJit"] = ["rmlui_luajit"],
-    ["RmlUiSharp"] = modules[..3], ["RmlUiSharp.Svg"] = ["rmlui_svg"],
+    ["RmlUiSharp"] = ["rmlui_rs", "rmlui_engine", "rmlui_debugger"],
+    ["RmlUiSharp.OpenGL"] = ["rmlui_opengl"], ["RmlUiSharp.Direct3D11"] = ["rmlui_d3d11"],
+    ["RmlUiSharp.SdlGpu"] = ["rmlui_sdlgpu", "SDL3"], ["RmlUiSharp.Svg"] = ["rmlui_svg"],
+    ["RmlUiSharp.Direct3D12"] = [], ["RmlUiSharp.Vulkan"] = [],
+    ["RmlUiSharp.MonoGame"] = [], ["RmlUiSharp.SkiaSharp"] = [],
     ["RmlUiSharp.Lottie"] = ["rmlui_lottie"], ["RmlUiSharp.Lua"] = ["rmlui_lua"]
 };
+
+static IEnumerable<string> RuntimeFiles(string rid, IEnumerable<string> modules)
+{
+    var windows = rid.StartsWith("win-", StringComparison.Ordinal);
+    var suffix = windows ? ".dll" : rid.StartsWith("linux-", StringComparison.Ordinal) ? ".so" :
+        rid.StartsWith("osx-", StringComparison.Ordinal) ? ".dylib" : throw new InvalidOperationException($"Unexpected RID {rid}.");
+    foreach (var module in modules)
+    {
+        if (module == "rmlui_d3d11" && !windows) continue;
+        yield return (windows ? "" : "lib") + module + suffix;
+    }
+}
 
 void Run(string program, string workingDirectory, params string[] arguments)
 {
@@ -33,25 +48,14 @@ void Run(string program, string workingDirectory, params string[] arguments)
 void Stage()
 {
     var rid = RuntimeInformation.RuntimeIdentifier;
-    var suffix = OperatingSystem.IsWindows() ? ".dll" : OperatingSystem.IsLinux() ? ".so" : OperatingSystem.IsMacOS() ? ".dylib" : throw new PlatformNotSupportedException();
-    var prefix = OperatingSystem.IsWindows() ? "" : "lib";
     var nativeDir = Path.Combine(root, "native", "rmlui-rs");
     var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
     var target = string.IsNullOrEmpty(cargoTarget) ? Path.Combine(nativeDir, "target") : Path.GetFullPath(cargoTarget, nativeDir);
     var destination = Path.Combine(root, "artifacts", "runtimes", rid, "native");
     Directory.CreateDirectory(destination);
-    foreach (var module in packageModules.Values.SelectMany(names => names))
+    foreach (var name in RuntimeFiles(rid, packageModules.Values.SelectMany(names => names)))
     {
-        var name = prefix + module + suffix;
         File.Copy(Path.Combine(target, "release", name), Path.Combine(destination, name), true);
-        Console.WriteLine($"Staged {rid}/{name}");
-    }
-    foreach (var module in new[] { "rmlui_opengl", "rmlui_d3d11", "rmlui_sdlgpu", "SDL3" })
-    {
-        var name = prefix + module + suffix;
-        var source = Path.Combine(target, "release", name);
-        if (!File.Exists(source)) continue;
-        File.Copy(source, Path.Combine(destination, name), true);
         Console.WriteLine($"Staged {rid}/{name}");
     }
 }
@@ -60,59 +64,40 @@ void Smoke(string packages)
 {
     packages = Path.GetFullPath(packages);
     var stageRoot = Path.Combine(root, "artifacts", "runtimes");
-    var stagedRids = Directory.GetDirectories(stageRoot).Select(Path.GetFileName).ToArray();
+    var stagedRids = Directory.GetDirectories(stageRoot).Select(path => Path.GetFileName(path)).ToArray();
     if (stagedRids.Length == 0) throw new InvalidOperationException("No staged runtime assets to validate.");
     foreach (var (package, names) in packageModules)
     {
         using var zip = ZipFile.OpenRead(Path.Combine(packages, $"{package}.{version}.nupkg"));
-        if (package == "RmlUiSharp" && zip.GetEntry("analyzers/dotnet/cs/RmlUiSharp.Generators.dll") is null)
-            throw new InvalidOperationException("The core package is missing its binding generator.");
-        if (zip.Entries.Any(e => e.FullName.StartsWith("lib/") &&
-            (e.Name.StartsWith("Microsoft.CodeAnalysis.") || e.Name == "RmlUiSharp.Generators.dll")))
+        void Require(string path)
+        {
+            if (zip.Entries.Count(entry => entry.FullName == path && entry.Length > 0) != 1)
+                throw new InvalidOperationException($"{package} needs exactly one nonempty {path}.");
+        }
+        Require("README.md");
+        foreach (var tfm in new[] { "net10.0", "net11.0" })
+        {
+            Require($"lib/{tfm}/{package}.dll");
+            Require($"lib/{tfm}/{package}.xml");
+        }
+        if (package == "RmlUiSharp") Require("analyzers/dotnet/cs/RmlUiSharp.Generators.dll");
+        if (zip.Entries.Any(e => e.FullName.StartsWith("lib/", StringComparison.Ordinal) &&
+            (e.Name.StartsWith("Microsoft.CodeAnalysis.", StringComparison.Ordinal) || e.Name == "RmlUiSharp.Generators.dll")))
             throw new InvalidOperationException($"{package} ships a compiler component as a runtime dependency.");
+
+        var expected = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rid in stagedRids)
+        foreach (var name in RuntimeFiles(rid, names))
         {
-            var suffix = rid!.StartsWith("win-") ? ".dll" : rid.StartsWith("linux-") ? ".so" : rid.StartsWith("osx-") ? ".dylib" : throw new InvalidOperationException($"Unexpected RID {rid}.");
-            foreach (var name in names)
-            {
-                var expected = $"runtimes/{rid}/native/{(suffix == ".dll" ? "" : "lib")}{name}{suffix}";
-                if (zip.Entries.Count(entry => entry.FullName == expected && entry.Length > 0) != 1)
-                    throw new InvalidOperationException($"{package} is missing {expected}, or contains duplicates.");
-            }
+            var path = $"runtimes/{rid}/native/{name}";
+            Require(path);
+            expected.Add(path);
         }
-        if (zip.Entries.Any(e => e.FullName.StartsWith("runtimes/") && e.FullName.Split('/').Length != 4))
-            throw new InvalidOperationException($"{package} has a malformed native asset path.");
-        if (zip.GetEntry("README.md") is null) throw new InvalidOperationException($"{package} is missing README.md.");
+        foreach (var entry in zip.Entries)
+            if (entry.FullName.StartsWith("runtimes/", StringComparison.Ordinal) && !expected.Contains(entry.FullName))
+                throw new InvalidOperationException($"{package} contains an unexpected runtime asset {entry.FullName}.");
     }
-    foreach (var (package, names) in new Dictionary<string, string[]>
-    {
-        ["RmlUiSharp.OpenGL"] = ["rmlui_opengl"], ["RmlUiSharp.Direct3D11"] = ["rmlui_d3d11"],
-        ["RmlUiSharp.SdlGpu"] = ["rmlui_sdlgpu", "SDL3"]
-    })
-    {
-        var path = Path.Combine(packages, $"{package}.{version}.nupkg");
-        if (!File.Exists(path)) continue;
-        using var zip = ZipFile.OpenRead(path);
-        foreach (var rid in stagedRids)
-        {
-            var suffix = rid!.StartsWith("win-") ? ".dll" : rid.StartsWith("linux-") ? ".so" : ".dylib";
-            foreach (var name in names)
-            {
-                var filename = (suffix == ".dll" ? "" : "lib") + name + suffix;
-                if (!File.Exists(Path.Combine(stageRoot, rid, "native", filename))) continue;
-                var expected = $"runtimes/{rid}/native/{filename}";
-                if (zip.Entries.Count(entry => entry.FullName == expected && entry.Length > 0) != 1)
-                    throw new InvalidOperationException($"{package} is missing {expected}, or contains duplicates.");
-            }
-        }
-    }
-    foreach (var package in Directory.EnumerateFiles(packages, "*.nupkg"))
-    {
-        using var zip = ZipFile.OpenRead(package);
-        if (zip.GetEntry("README.md") is null) throw new InvalidOperationException($"{package} is missing README.md.");
-        if (zip.Entries.Any(e => e.FullName.StartsWith("runtimes/") && e.FullName.Split('/').Length != 4))
-            throw new InvalidOperationException($"{package} has a malformed native asset path.");
-    }
+    Console.WriteLine($"Verified {packageModules.Count} packages for {string.Join(", ", stagedRids)}.");
     var temporary = Path.Combine(Path.GetTempPath(), "rmlui-package-smoke-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(temporary);
     var configPath = Path.Combine(temporary, "NuGet.Config");
