@@ -385,6 +385,16 @@ public:
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
     }
+    void model_tree_node(int64_t id, int64_t token, int32_t type, int64_t secondary, int32_t kind, bool writable) {
+        model(id).tree_node(cb, token, type, secondary, kind, writable);
+    }
+    void model_tree_add(int64_t id, int64_t parent, int64_t child, rust::Str name) {
+        model(id).tree_add(parent, child, str(name));
+    }
+    void model_tree_bind(int64_t id, int64_t token, int64_t definition, rust::Str name) {
+        model(id).tree_bind(cb, token, definition, str(name));
+    }
+    void model_tree_cancel(int64_t id) { model(id).pending_tree.clear(); }
     void model_row_begin(int64_t id, int64_t token) { model(id).row_begin(token); }
     void model_row_member(int64_t id, int64_t token, rust::Str name, int32_t kind, int64_t member, bool writable) {
         model(id).row_member(cb, token, str(name), kind, member, writable);
@@ -412,6 +422,7 @@ public:
         const auto key = str(name);
         if (!m.contains(key)) throw std::runtime_error("Unknown data variable: " + key);
         if (auto it = m.arrays.find(key); it != m.arrays.end()) it->second->refresh();
+        if (auto it = m.trees.find(key); it != m.trees.end()) it->second->refresh();
         m.handle.DirtyVariable(key);
     }
     void model_set(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
@@ -428,6 +439,7 @@ public:
     void model_dirty_all(int64_t id) {
         auto& m = model(id);
         for (auto& pair : m.arrays) pair.second->refresh();
+        for (auto& pair : m.trees) pair.second->refresh();
         m.handle.DirtyAllVariables();
     }
     int64_t debugger_init(rust::Str name) {

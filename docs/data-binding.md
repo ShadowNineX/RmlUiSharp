@@ -122,7 +122,38 @@ public sealed partial class Player
 - The source generator supplies row type metadata on a partial property. For an ordinary getter, declare `[RmlBind, RmlRowType<Player>] public ObservableCollection<Player> Players { get; } = [];`. The fluent equivalent is `model.BindRows("players", players)`.
 - The native array and structure definitions handle `players[0].name`, `players.size` and loop variables. To edit a row from RML, use a loop variable or alias, such as `data-alias-player="players[0]"` with `data-event-click="player.score = 10"` on a child button. Row properties with getter-only, private or init-only setters are read-only to RML. A read-only list can still contain editable objects.
 - Each distinct object that implements `INotifyPropertyChanged` gets one subscription per bound collection. Removing its last occurrence detaches it on the next update. Disposing the model detaches all subscriptions. Use `ObservableCollection<T>` to observe list changes. You can also bind a plain list or array and call `DirtyVariable` after changing its membership.
-- A null list is empty. Individual rows must be non-null reference objects. Use a closed row class with public, marked scalar properties. Nested lists and object-valued members inside rows are unsupported.
+- A null list is empty. Individual rows must be non-null reference objects. Use a closed row class with public, marked scalar properties. For nested lists and object-valued members use the fluent schema below; the attributed row shortcut remains scalar-only.
+
+## Nested structures and collections
+
+For hierarchical models, declare an explicit typed schema instead of flattening your C# objects or using reflection. A root structure uses `BindStructure`; a root collection of structures uses `BindStructures`. Both expose native RML addresses and accept the same schema builder.
+
+```csharp
+using var model = context.CreateDataModel("workspace")
+    .BindStructure("workspace", workspace, schema => schema
+        .Member("name", value => value.Name)
+        .Structure("brush", value => value.Brush, brush => brush
+            .Member("radius", value => value.Radius, (value, radius) => value.Radius = radius))
+        .Collection("layers", value => value.Layers, layer => layer
+            .Member("name", value => value.Name)
+            .Collection("weights", value => value.Weights)));
+```
+
+```xml
+<rml><body data-model="workspace">
+  <p>{{workspace.name}}</p>
+  <input type="range" min="1" max="100" data-value="workspace.brush.radius"/>
+  <div data-for="layer : workspace.layers">
+    <p>{{layer.name}}: {{layer.weights.size}} weights</p>
+  </div>
+</body></rml>
+```
+
+- `Member` supports the same scalar types as the rest of the model. The optional setter enables native two-way edits; no setter means read-only. `Collection` accepts a scalar list or a list of objects with another schema. Nest these operations to describe deeper structures.
+- A null list is empty; object-valued structure members and collection rows must be non-null. Scalar lists accept item edits when the underlying list is writable.
+- Object and collection notifications are tracked by reference across the whole declared tree, even when the same object occurs more than once. Replacements and removals update subscriptions on the next context update. Plain objects and lists require `DirtyVariable` after external changes. A failed refresh preserves the previous valid topology and can be retried after correcting the source.
+- Configure the schema once when binding. Callbacks run synchronously on the UI thread; do not re-enter RmlUi from them. Disposing the model or context releases the subscriptions.
+- This is a typed, AOT-friendly alternative to the flat attributed binding API. Automatic discovery of nested attributed properties, arbitrary custom Variant types, and context-wide native type registration are still open.
 
 ## Commands and transforms
 
@@ -253,4 +284,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-Arbitrary nested structures and nested arrays remain open. Consult the coverage inventory for the remaining upstream data model surface.
+The fluent nested schema covers managed reference objects and scalar or object lists. Automatic attributed nested schemas and general native custom type registration remain open. Consult the coverage inventory for the remaining upstream data model surface.

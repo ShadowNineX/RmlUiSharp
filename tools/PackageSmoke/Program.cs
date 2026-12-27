@@ -42,6 +42,21 @@ using (var view = context.LoadViewFromMemory("""
     if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
         throw new InvalidOperationException("The package did not expose native layout and animation.");
 }
+using (var tree = context.CreateDataModel("workspace").BindStructure("workspace", new Menu(), schema => schema
+    .Collection("players", value => value.Players, row => row
+        .Member("score", value => value.Score, (value, score) => value.Score = score))))
+using (var treeDocument = context.LoadDocumentFromMemory("""
+    <rml><body data-model="workspace"><p id="score">{{workspace.players[0].score}}</p>
+      <div data-alias-player="workspace.players[0]"><button id="edit" data-event-click="player.score = 27"/></div>
+    </body></rml>
+    """).Show())
+{
+    context.Update();
+    treeDocument["edit"].Click();
+    context.Update();
+    if (treeDocument["score"].TextContent != "27")
+        throw new InvalidOperationException("The packaged native tree binding did not round-trip an RML edit.");
+}
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
     {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[

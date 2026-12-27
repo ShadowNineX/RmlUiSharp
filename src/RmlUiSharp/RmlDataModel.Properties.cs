@@ -108,6 +108,11 @@ public sealed partial class RmlDataModel
         property.Token = _context.Ui.RegisterProperty(property);
         try
         {
+            if (property.Tree is { } tree)
+            {
+                AttachTree(property, tree);
+                return;
+            }
             if (property.Members is { } members)
             {
                 AttachRows(property, members);

@@ -221,6 +221,30 @@ mod ffi {
         fn has_child_nodes(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn element_has_context(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn element_has_document(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn model_tree_node(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            type_: i32,
+            secondary: i64,
+            kind: i32,
+            writable: bool,
+        ) -> Result<()>;
+        fn model_tree_add(
+            self: Pin<&mut Engine>,
+            id: i64,
+            parent: i64,
+            child: i64,
+            name: &str,
+        ) -> Result<()>;
+        fn model_tree_bind(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            definition: i64,
+            name: &str,
+        ) -> Result<()>;
+        fn model_tree_cancel(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn model_row_begin(self: Pin<&mut Engine>, id: i64, token: i64) -> Result<()>;
         fn model_row_member(
             self: Pin<&mut Engine>,
@@ -1226,6 +1250,12 @@ export!(last_child(id: i64));
 export!(has_child_nodes(id: i64));
 export!(element_has_context(id: i64));
 export!(element_has_document(id: i64));
+export!(
+    model_tree_node(id: i64, token: i64, type_: i32, secondary: i64, kind: i32, writable: bool)
+);
+export!(model_tree_add(id: i64, parent: i64, child: i64, name: str));
+export!(model_tree_bind(id: i64, token: i64, definition: i64, name: str));
+export!(model_tree_cancel(id: i64));
 export!(model_row_begin(id: i64, token: i64));
 export!(model_row_member(id: i64, token: i64, name: str, kind: i32, member: i64, writable: bool));
 export!(model_row_bind(id: i64, token: i64, name: str));
@@ -1702,6 +1732,16 @@ mod tests {
         assert_eq!(unsafe { instance_element_stream(1, 1, name) }, -1);
         assert_eq!(unsafe { instance_element_text(1, name) }, -1);
         assert_eq!(unsafe { structural_attribute_count() }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn data_tree_exports_reject_missing_session() {
+        let name = c"tree".as_ptr();
+        assert_eq!(unsafe { model_tree_node(1, 1, 0, 0, 0, 0) }, -1);
+        assert_eq!(unsafe { model_tree_add(1, 1, 2, name) }, -1);
+        assert_eq!(unsafe { model_tree_bind(1, 1, 2, name) }, -1);
+        assert_eq!(unsafe { model_tree_cancel(1) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
     }
 

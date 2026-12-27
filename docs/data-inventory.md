@@ -12,9 +12,9 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | --- | --- |
 | `IsVariableDirty`, `DirtyVariable`, `DirtyAllVariables` | Available as `IsDirty`, `DirtyVariable`, and `DirtyAll` with session and lifetime validation. |
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed constructor and handle roles without exposing either native object. |
-| `Bind`, `BindFunc` | Partial through managed scalar values, scalar lists, `BindRows`, attributed properties and `BindFunc<T>`. Supported managed scalar types and object-row shapes are narrower than arbitrary native variables. |
+| `Bind`, `BindFunc` | Partial through managed scalar values, scalar lists, `BindRows`, `BindStructure`, `BindStructures`, attributed properties and `BindFunc<T>`. Supported managed scalar types and object-row shapes are narrower than arbitrary native variables. |
 | `BindEventCallback`, `RegisterTransformFunc` | Partial through `BindEventCallback`, `[RmlCommand]` and `RegisterTransform`. Managed argument and result variants are restricted, and synchronous callbacks cannot re-enter RmlUi. Transforms apply to the owning context. |
-| `BindCustomDataVariable`, `RegisterArray`, `RegisterStruct` | Partial through managed scalar lists and collections of reference-type rows with marked scalar properties. General custom variables, containers and context-wide native type registration are not public. |
+| `BindCustomDataVariable`, `RegisterArray`, `RegisterStruct` | Partial through managed scalar lists and collections of reference-type rows, and explicitly configured nested structures and collections through `BindStructure` and `BindStructures`. General native variables, arbitrary containers and context-wide native type registration are not public. |
 | `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. Custom native scalar definitions and the native type registry are not publicly exposed. |
 
 ## DataStructHandle.h
@@ -23,7 +23,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Native member pointers, getter forms and general nested native structures are not exposed. |
+| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Explicit `RmlStructure<T>` schemas also support typed getters and setters, nested structures and collections. Native member pointers and automatic attributed nested schemas remain unavailable. |
 
 ## DataTypeRegister.h
 
@@ -42,7 +42,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Get`, `Set`, `Size`, `Child`, `Type` | Partial as model-level scalar and collection binding behavior. Managed getters, setters and row/list access are exposed through binding APIs, not through general `DataVariable` or `VariableDefinition` objects. Arbitrary native variants, child addresses and definitions remain unavailable. |
-| `ReflectMemberNames`, `AddMember` | Partial through discovery of marked public scalar row properties. Managed callers cannot directly build or inspect a native `StructDefinition`. |
+| `ReflectMemberNames`, `AddMember` | Partial through discovery of marked public scalar row properties. Managed callers can also build a typed nested schema through `RmlStructure<T>`. Direct inspection or mutation of native `StructDefinition` instances is not exposed. |
 | `GetDefinition` | Gap for direct access to an underlying native variable definition. |
 
 The free function `MakeLiteralIntVariable`, native definition constructors, pointer and member definition templates are not exposed as direct managed equivalents. The check does not inventory free functions in this header. [DataTypes.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) defines native callbacks, addresses and pointer traits rather than a corresponding managed registry API. Managed callback signatures and snapshots differ from those native aliases.

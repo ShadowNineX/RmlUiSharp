@@ -109,10 +109,10 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | --- | --- |
 | `IsVariableDirty`, `DirtyVariable`, `DirtyAllVariables` | Available as `IsDirty`, `DirtyVariable`, `DirtyAll`, with managed lifecycle checks. |
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed binding and handle roles without exposing the native constructor or handle. |
-| `Bind`, `BindFunc` | Partial through scalar and collection `Bind`, `BindRows`, attributed properties and `BindFunc<T>` with managed getters and optional setters. Delegate bindings support the same scalar types as attributed properties. General native variants remain open. |
+| `Bind`, `BindFunc` | Partial through scalar and collection `Bind`, `BindRows`, `BindStructure`, `BindStructures`, attributed properties and `BindFunc<T>` with managed getters and optional setters. Delegate bindings support the same scalar types as attributed properties. General native variants remain open. |
 | `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for lists of scalars or objects with scalar members. General type registration and user-defined variables remain open. |
 | `BindEventCallback`, `RegisterTransformFunc` | Partial through [BindEventCallback, RmlCommand and RegisterTransform](data-binding.md#commands-and-transforms). Arguments and results are limited to supported variants and callbacks cannot re-enter RmlUi. |
-| `RegisterStruct` | Partial through [collections of objects](data-binding.md#collections-of-objects). Each array binding owns an RmlUi `StructDefinition` for its row members. General context-wide structure registration is still open. |
+| `RegisterStruct` | Partial through [collections of objects](data-binding.md#collections-of-objects). Row bindings own native structure definitions. [Fluent nested schemas](data-binding.md#nested-structures-and-collections) use native structure and array variable definitions with typed accessors. General context-wide structure registration and automatic attributed nested schemas remain open. |
 | `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. |
 
 ## Verification limits

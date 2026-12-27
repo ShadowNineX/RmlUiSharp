@@ -58,6 +58,8 @@ struct DataValue {
     }
 };
 
+#include "data_tree.hpp"
+
 // The same indexed callback handles scalar list entries and individual fields of a row.
 // RmlUi's StructDefinition resolves member names and ArrayDefinition handles indices and size.
 class IndexedValue final : public Rml::VariableDefinition {
@@ -101,11 +103,62 @@ struct DataModel {
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
+    std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
+    std::unordered_map<int64_t, Rml::UniquePtr<Rml::VariableDefinition>> pending_tree;
 
     DataModel(std::string context, std::string name, Rml::DataModelConstructor model)
         : context_name(std::move(context)), model_name(std::move(name)), constructor(model), handle(model.GetModelHandle()) {}
 
-    bool contains(const std::string& name) const { return values.count(name) || arrays.count(name); }
+    bool contains(const std::string& name) const { return values.count(name) || arrays.count(name) || trees.count(name); }
+
+    void tree_node(const Callbacks& cb, int64_t token, int type, int64_t secondary, int kind, bool writable) {
+        Rml::UniquePtr<Rml::VariableDefinition> def;
+        switch (type) {
+        case 0: def = Rml::MakeUnique<Rml::StructDefinition>(); break;
+        case 1: def = Rml::MakeUnique<TreeArray>(cb, token, secondary); break;
+        case 2: def = Rml::MakeUnique<TreeScalar>(cb, token, kind, writable); break;
+        default: throw std::invalid_argument("Invalid data tree definition.");
+        }
+        if (!pending_tree.emplace(token, std::move(def)).second)
+            throw std::invalid_argument("Duplicate data tree definition.");
+    }
+
+    static void validate_tree_node(const Rml::VariableDefinition& node) {
+        if (node.Type() == Rml::DataVariableType::Array && !static_cast<const TreeArray&>(node).has_item())
+            throw std::invalid_argument("A data tree array must have an item definition.");
+    }
+
+    void tree_add(int64_t parent, int64_t child, const std::string& name) {
+        if (parent == child) throw std::invalid_argument("A data tree node cannot contain itself.");
+        auto& root = pending_tree.at(parent);
+        auto node = pending_tree.extract(child);
+        if (!node) throw std::invalid_argument("Missing data tree child.");
+        validate_tree_node(*node.mapped());
+        if (root->Type() == Rml::DataVariableType::Struct) {
+            auto* structure = static_cast<Rml::StructDefinition*>(root.get());
+            const auto names = structure->ReflectMemberNames();
+            if (name.empty() || std::find(names.begin(), names.end(), name) != names.end())
+                throw std::invalid_argument("Invalid or duplicate data tree member: " + name);
+            structure->AddMember(name, std::move(node.mapped()));
+        } else if (root->Type() == Rml::DataVariableType::Array) {
+            static_cast<TreeArray*>(root.get())->set_item(std::move(node.mapped()));
+        } else throw std::invalid_argument("A scalar cannot contain a data tree child.");
+    }
+
+    void tree_bind(const Callbacks& cb, int64_t token, int64_t definition, const std::string& name) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto root = pending_tree.extract(definition);
+        if (!root || !pending_tree.empty()) throw std::runtime_error("Incomplete data tree definition.");
+        validate_tree_node(*root.mapped());
+        auto it = trees.emplace(name, std::make_unique<DataTree>(cb, token, std::move(root.mapped()))).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, it->second->variable()))
+                throw std::runtime_error("Could not bind data tree: " + name);
+        } catch (...) {
+            trees.erase(it);
+            throw;
+        }
+    }
 
     void row_begin(int64_t token) {
         if (!pending_rows.emplace(token, Rml::MakeUnique<Rml::StructDefinition>()).second)
