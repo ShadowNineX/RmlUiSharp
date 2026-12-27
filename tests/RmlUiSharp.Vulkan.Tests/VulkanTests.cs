@@ -67,7 +67,7 @@ public sealed class VulkanTests
         Assert.Throws<ArgumentException>(() => renderer.GenerateTexture([1], 1, 1));
         Assert.Throws<InvalidOperationException>(() => renderer.Draw([], [], default, 0));
         Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
-            RmlRendererCapabilities.Transform, renderer.Capabilities);
+            RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders, renderer.Capabilities);
         Assert.Equal(default, renderer.LoadTexture("missing"));
         var atlas = renderer.LoadTexture("atlas");
         Array.Clear(sourcePixels);
@@ -102,6 +102,192 @@ public sealed class VulkanTests
         Assert.All(empty, value => Assert.Equal(0, value));
         frame.Dispose();
         Assert.Throws<ObjectDisposedException>(frame.RecordDraws);
+    }
+
+    [Fact]
+    public void GradientShadersRenderAndFrameOwnsCapturedParameters()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        RmlColorStop[] stops = [new(0, new(255, 0, 0)), new(1, new(0, 0, 255))];
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, new(.5f, .5f), new(.5f, .5f), 0, "", Vector2.One, stops);
+        var shader = renderer.CompileShader("linear-gradient", parameters);
+        Assert.NotEqual((nuint)0, shader);
+        stops[0] = new(0, new(0, 255, 0));
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, 1)), new(new(0, 16), new(255, 255, 255), new(0, 1))];
+        int[] indices = [0, 1, 2, 0, 2, 3];
+        Assert.Throws<InvalidOperationException>(() => renderer.RenderShader(shader, quad, indices, default, 0));
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.RenderShader(shader, quad, indices, default, 999);
+            renderer.ReleaseShader(shader);
+        });
+        var left = Pixel(pixels, 1, 8); var right = Pixel(pixels, 14, 8);
+        Assert.True(left[0] > 200 && left[1] < 5 && left[2] < 50);
+        Assert.True(right[2] > 200 && right[0] < 50);
+        Assert.Throws<ArgumentException>(() => host.Submit(frame, () => renderer.RenderShader(shader, quad, indices, default, 0)));
+        Assert.Equal((nuint)0, renderer.CompileShader("unsupported", parameters));
+    }
+
+    [Theory]
+    [InlineData("radial-gradient")]
+    [InlineData("conic-gradient")]
+    public void RadialAndConicGradientsProduceExpectedPixels(string name)
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, new(.5f, .5f), new(.5f, .5f), 0, "", Vector2.One,
+            [new(0, new(255, 0, 0)), new(1, new(0, 0, 255))]);
+        var shader = renderer.CompileShader(name, parameters);
+        Assert.NotEqual((nuint)0, shader);
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, 1)), new(new(0, 16), new(255, 255, 255), new(0, 1))];
+        var pixels = host.Submit(frame, () => renderer.RenderShader(shader, quad, [0, 1, 2, 0, 2, 3], default, 0));
+        if (name == "radial-gradient")
+        {
+            Assert.True(Pixel(pixels, 8, 8)[0] > Pixel(pixels, 8, 8)[2]);
+            Assert.True(Pixel(pixels, 1, 1)[2] > Pixel(pixels, 1, 1)[0]);
+        }
+        else
+        {
+            Assert.True(Pixel(pixels, 12, 8)[0] > Pixel(pixels, 12, 8)[2]);
+            Assert.True(Pixel(pixels, 3, 8)[2] > Pixel(pixels, 3, 8)[0]);
+        }
+        renderer.ReleaseShader(shader);
+    }
+
+    [Fact]
+    public void RepeatingGradientsPreservePremultipliedStops()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var parameters = new RmlShaderParameters(true, Vector2.Zero, new(.25f, 0), Vector2.Zero, Vector2.One, 0, "", Vector2.One,
+            [new(0, new(128, 0, 0, 128)), new(1, new(0, 0, 0, 0))]);
+        var shader = renderer.CompileShader("linear-gradient", parameters);
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, 1)), new(new(0, 16), new(255, 255, 255), new(0, 1))];
+        var pixels = host.Submit(frame, () => renderer.RenderShader(shader, quad, [0, 1, 2, 0, 2, 3], default, 0));
+        var first = Pixel(pixels, 1, 8); var second = Pixel(pixels, 5, 8);
+        Assert.InRange(Math.Abs(first[0] - second[0]), 0, 1);
+        Assert.InRange(Math.Abs(first[3] - second[3]), 0, 1);
+        Assert.InRange(first[0], (byte)80, (byte)95);
+        Assert.Equal(first[0], first[3]);
+        renderer.ReleaseShader(shader);
+    }
+
+    [Fact]
+    public void RmlContextRendersGradientIntoHostRenderPass()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("vulkan-gradient", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { margin: 0; }
+            #gradient { display:block; width:16px; height:16px; decorator: linear-gradient(to right, red, blue); }
+            </style></head><body><div id="gradient"></div></body></rml>
+            """).Show();
+        context.Update();
+        var pixels = host.Submit(frame, () => context.Render());
+        var left = Pixel(pixels, 1, 8); var right = Pixel(pixels, 14, 8);
+        Assert.True(left[0] > left[2] && left[3] == 255, $"Left: {Convert.ToHexString(left)}");
+        Assert.True(right[2] > right[0] && right[3] == 255, $"Right: {Convert.ToHexString(right)}");
+        Assert.Equal(new byte[4], Pixel(pixels, 20, 8));
+    }
+
+    [Theory]
+    [InlineData("radial-gradient")]
+    [InlineData("conic-gradient")]
+    public void RepeatingRadialAndConicGradientsRepeatTheirStopInterval(string name)
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var center = name == "conic-gradient" ? new Vector2(8.5f / 16, 8.5f / 16) : Vector2.Zero;
+        var parameters = new RmlShaderParameters(true, Vector2.Zero, Vector2.UnitX, center, new(.25f, .25f), MathF.PI / 4, "", Vector2.One,
+            [new(0, new(255, 0, 0)), new(.25f, new(0, 0, 255))]);
+        var shader = renderer.CompileShader(name, parameters);
+        Assert.NotEqual((nuint)0, shader);
+        float bottomV = name == "radial-gradient" ? 0 : 1;
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, bottomV)), new(new(0, 16), new(255, 255, 255), new(0, bottomV))];
+        var pixels = host.Submit(frame, () => renderer.RenderShader(shader, quad, [0, 1, 2, 0, 2, 3], default, 0));
+        var first = name == "radial-gradient" ? Pixel(pixels, 1, 8) : Pixel(pixels, 12, 8);
+        var second = name == "radial-gradient" ? Pixel(pixels, 2, 8) : Pixel(pixels, 8, 12);
+        Assert.InRange(Math.Abs(first[0] - second[0]), 0, 2);
+        Assert.InRange(Math.Abs(first[2] - second[2]), 0, 2);
+        renderer.ReleaseShader(shader);
+    }
+
+    [Fact]
+    public void GradientSupportsSixteenStopsAndRejectsInvalidInputs()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        RmlColorStop[] stops = Enumerable.Range(0, 16)
+            .Select(i => new RmlColorStop(i / 15f, i < 8 ? new(255, 0, 0) : new(0, 0, 255))).ToArray();
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.One, 0, "", Vector2.One, stops);
+        var shader = renderer.CompileShader("linear-gradient", parameters);
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, 1)), new(new(0, 16), new(255, 255, 255), new(0, 1))];
+        var pixels = host.Submit(frame, () => renderer.RenderShader(shader, quad, [0, 1, 2, 0, 2, 3], default, 0));
+        Assert.True(Pixel(pixels, 2, 8)[0] > 240);
+        Assert.True(Pixel(pixels, 14, 8)[2] > 240);
+        renderer.ReleaseShader(shader);
+        Assert.Equal((nuint)0, renderer.CompileShader("linear-gradient", parameters with { P1 = Vector2.Zero }));
+        Assert.Equal((nuint)0, renderer.CompileShader("radial-gradient", parameters with { Radius = Vector2.Zero }));
+        Assert.Equal((nuint)0, renderer.CompileShader("linear-gradient", parameters with { ColorStops = [] }));
+        Assert.Equal((nuint)0, renderer.CompileShader("linear-gradient", parameters with { Repeating = true, ColorStops = [new(0, default), new(0, default)] }));
+    }
+
+    [Fact]
+    public void SeparateFramesKeepTheirOwnGradientUniformsUntilSubmission()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var firstFrame = renderer.CreateFrame();
+        using var secondFrame = renderer.CreateFrame();
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.One, 0, "", Vector2.One,
+            [new(0, new(255, 0, 0)), new(1, new(255, 0, 0))]);
+        var red = renderer.CompileShader("linear-gradient", parameters);
+        var blue = renderer.CompileShader("linear-gradient", parameters with { ColorStops = [new(0, new(0, 0, 255)), new(1, new(0, 0, 255))] });
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(16, 0), new(255, 255, 255), new(1, 0)),
+            new(new(16, 16), new(255, 255, 255), new(1, 1)), new(new(0, 16), new(255, 255, 255), new(0, 1))];
+        int[] indices = [0, 1, 2, 0, 2, 3];
+        var (first, second) = host.SubmitPair(firstFrame, secondFrame,
+            () => renderer.RenderShader(red, quad, indices, default, 0),
+            () => { renderer.RenderShader(blue, quad, indices, default, 0); renderer.ReleaseShader(red); renderer.ReleaseShader(blue); });
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(first, 4, 4));
+        Assert.Equal(new byte[] { 0, 0, 255, 255 }, Pixel(second, 4, 4));
+    }
+
+    [Fact]
+    public void GradientRespectsTranslationTransformAndScissor()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var parameters = new RmlShaderParameters(false, Vector2.Zero, Vector2.UnitX, Vector2.Zero, Vector2.One, 0, "", Vector2.One,
+            [new(0, new(255, 0, 0)), new(1, new(255, 0, 0))]);
+        var shader = renderer.CompileShader("linear-gradient", parameters);
+        RmlVertex[] quad = [new(new(0, 0), new(255, 255, 255), new(0, 0)), new(new(8, 0), new(255, 255, 255), new(1, 0)),
+            new(new(8, 8), new(255, 255, 255), new(1, 1)), new(new(0, 8), new(255, 255, 255), new(0, 1))];
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.SetTransform(Matrix4x4.CreateTranslation(4, 4, 0));
+            renderer.SetScissor(new RmlClip(8, 6, 4, 6));
+            renderer.RenderShader(shader, quad, [0, 1, 2, 0, 2, 3], new(2, 2), 0);
+        });
+        Assert.Equal(new byte[4], Pixel(pixels, 7, 7));
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, Pixel(pixels, 9, 7));
+        Assert.Equal(new byte[4], Pixel(pixels, 12, 7));
+        renderer.ReleaseShader(shader);
     }
 
     private static byte[] Pixel(byte[] pixels, int x, int y)
@@ -240,25 +426,52 @@ internal sealed unsafe class OffscreenHost : IDisposable
         VkCommandBufferBeginInfo begin = new();
         Check(_api.vkBeginCommandBuffer(_cmd, &begin));
         frame.Prepare(_cmd, 32, 32, render);
+        RecordAndCopy(_cmd, frame);
+        return SubmitRecorded(_cmd);
+    }
+
+    internal (byte[] First, byte[] Second) SubmitPair(VulkanFrame first, VulkanFrame second, Action firstRender, Action secondRender)
+    {
+        Check(_api.vkResetCommandPool(_pool, 0));
+        VkCommandBufferAllocateInfo allocation = new() { commandBufferCount = 1, commandPool = _pool };
+        VkCommandBuffer extra;
+        Check(_api.vkAllocateCommandBuffers(&allocation, &extra));
+        VkCommandBufferBeginInfo begin = new();
+        Check(_api.vkBeginCommandBuffer(_cmd, &begin));
+        first.Prepare(_cmd, 32, 32, firstRender);
+        Check(_api.vkBeginCommandBuffer(extra, &begin));
+        second.Prepare(extra, 32, 32, secondRender);
+        RecordAndCopy(_cmd, first);
+        RecordAndCopy(extra, second);
+        var firstPixels = SubmitRecorded(_cmd);
+        var secondPixels = SubmitRecorded(extra);
+        return (firstPixels, secondPixels);
+    }
+
+    private void RecordAndCopy(VkCommandBuffer command, VulkanFrame frame)
+    {
         VkClearValue clear = new(0, 0, 0, 0);
         VkRenderPassBeginInfo pass = new()
         {
             renderPass = Pass, framebuffer = _framebuffer, renderArea = new(0, 0, 32, 32),
             clearValueCount = 1, pClearValues = &clear
         };
-        _api.vkCmdBeginRenderPass(_cmd, &pass, VkSubpassContents.Inline);
+        _api.vkCmdBeginRenderPass(command, &pass, VkSubpassContents.Inline);
         frame.RecordDraws();
-        _api.vkCmdEndRenderPass(_cmd);
+        _api.vkCmdEndRenderPass(command);
         VkMemoryBarrier barrier = new() { srcAccessMask = VkAccessFlags.ColorAttachmentWrite, dstAccessMask = VkAccessFlags.TransferRead };
-        _api.vkCmdPipelineBarrier(_cmd, VkPipelineStageFlags.ColorAttachmentOutput, VkPipelineStageFlags.Transfer, 0, 1, &barrier, 0, null, 0, null);
+        _api.vkCmdPipelineBarrier(command, VkPipelineStageFlags.ColorAttachmentOutput, VkPipelineStageFlags.Transfer, 0, 1, &barrier, 0, null, 0, null);
         VkBufferImageCopy copy = new() { imageSubresource = new(VkImageAspectFlags.Color, 0, 0, 1), imageExtent = new(32, 32, 1) };
-        _api.vkCmdCopyImageToBuffer(_cmd, _image, VkImageLayout.TransferSrcOptimal, _buffer, 1, &copy);
+        _api.vkCmdCopyImageToBuffer(command, _image, VkImageLayout.TransferSrcOptimal, _buffer, 1, &copy);
         barrier.srcAccessMask = VkAccessFlags.TransferWrite;
         barrier.dstAccessMask = VkAccessFlags.HostRead;
-        _api.vkCmdPipelineBarrier(_cmd, VkPipelineStageFlags.Transfer, VkPipelineStageFlags.Host, 0, 1, &barrier, 0, null, 0, null);
-        Check(_api.vkEndCommandBuffer(_cmd));
-        var cmd = _cmd;
-        VkSubmitInfo submit = new() { commandBufferCount = 1, pCommandBuffers = &cmd };
+        _api.vkCmdPipelineBarrier(command, VkPipelineStageFlags.Transfer, VkPipelineStageFlags.Host, 0, 1, &barrier, 0, null, 0, null);
+        Check(_api.vkEndCommandBuffer(command));
+    }
+
+    private byte[] SubmitRecorded(VkCommandBuffer command)
+    {
+        VkSubmitInfo submit = new() { commandBufferCount = 1, pCommandBuffers = &command };
         Check(_api.vkQueueSubmit(_queue, 1, &submit, default));
         Check(_api.vkDeviceWaitIdle());
         void* data;

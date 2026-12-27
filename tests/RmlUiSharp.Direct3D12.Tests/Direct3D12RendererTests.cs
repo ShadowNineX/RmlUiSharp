@@ -37,7 +37,7 @@ public class Direct3D12RendererTests
         list.OMSetRenderTargets(rtv);
         list.ClearRenderTargetView(rtv, new Color4(0, 0, 0, 0));
         using var renderer = new Direct3D12Renderer(device, Format.R8G8B8A8_UNorm);
-        Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform, renderer.Capabilities);
+        Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders, renderer.Capabilities);
         renderer.BeginFrame(list, 16, 16, 1, 0);
         RmlVertex[] quad = [new(new(0, 0), new(128, 0, 0, 128), new(0, 0)), new(new(8, 0), new(128, 0, 0, 128), new(1, 0)), new(new(8, 8), new(128, 0, 0, 128), new(1, 1)), new(new(0, 8), new(128, 0, 0, 128), new(0, 1))];
         int[] indices = [0, 1, 2, 0, 2, 3];

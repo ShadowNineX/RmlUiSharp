@@ -20,12 +20,14 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     internal readonly int Alignment;
     internal VkDescriptorSetLayout UniformLayout, ImageLayout;
     internal VkPipelineLayout Layout;
-    internal VkPipeline Solid, Textured;
+    internal VkPipeline Solid, Textured, Gradient;
     internal VkSampler Sampler;
 
     internal readonly Dictionary<nuint, VulkanImageData> Images = [];
     private readonly Func<string, VulkanImageData?>? _loader;
     private nuint _next;
+    private nuint _nextShader;
+    private readonly Dictionary<nuint, GradientData> _gradients = [];
     private int _frames;
     private bool _disposed;
     internal VulkanFrame? Active;
@@ -55,8 +57,9 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         try
         {
             CreateLayouts();
-            Solid = CreatePipeline(renderPass, subpass, samples, false);
-            Textured = CreatePipeline(renderPass, subpass, samples, true);
+            Solid = CreatePipeline(renderPass, subpass, samples, "shader_frag_color");
+            Textured = CreatePipeline(renderPass, subpass, samples, "shader_frag_texture");
+            Gradient = CreatePipeline(renderPass, subpass, samples, "shader_frag_gradient");
         }
         catch
         {
@@ -67,7 +70,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
 
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
-        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders;
 
     /// <summary>Create one reusable resource set per concurrently submitted frame.</summary>
     public VulkanFrame CreateFrame()
@@ -121,6 +124,64 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public void SetTransform(Matrix4x4 transform) { ObjectDisposedException.ThrowIf(_disposed, this); _transform = transform; }
 
+    internal sealed record GradientData(int Function, Vector2 Point, Vector2 Vector, RmlColorStop[] Stops);
+
+    /// <inheritdoc />
+    public nuint CompileShader(string name, RmlShaderParameters parameters)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(name);
+        int function = name switch { "linear-gradient" => 0, "radial-gradient" => 1, "conic-gradient" => 2, _ => -1 };
+        if (function < 0 || parameters.ColorStops is not { Count: >= 2 } stops) return 0;
+        int count = Math.Min(stops.Count, 16);
+        var copy = new RmlColorStop[count];
+        for (int i = 0; i < count; i++)
+        {
+            copy[i] = stops[i];
+            if (!float.IsFinite(copy[i].Position) || (i > 0 && copy[i].Position < copy[i - 1].Position)) return 0;
+        }
+        if (parameters.Repeating && copy[^1].Position <= copy[0].Position) return 0;
+        Vector2 point, vector;
+        if (function == 0)
+        {
+            point = parameters.P0;
+            vector = parameters.P1 - point;
+            if (!float.IsFinite(vector.LengthSquared()) || vector.LengthSquared() <= 0) return 0;
+        }
+        else if (function == 1)
+        {
+            point = parameters.Center;
+            if (!float.IsFinite(parameters.Radius.X) || !float.IsFinite(parameters.Radius.Y) || parameters.Radius.X <= 0 || parameters.Radius.Y <= 0) return 0;
+            vector = Vector2.One / parameters.Radius;
+        }
+        else
+        {
+            point = parameters.Center;
+            if (!float.IsFinite(parameters.Angle)) return 0;
+            vector = new(MathF.Cos(parameters.Angle), MathF.Sin(parameters.Angle));
+        }
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(vector.X) || !float.IsFinite(vector.Y)) return 0;
+        var handle = checked(++_nextShader);
+        _gradients.Add(handle, new(function + (parameters.Repeating ? 3 : 0), point, vector, copy));
+        return handle;
+    }
+
+    /// <inheritdoc />
+    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var frame = Active ?? throw new InvalidOperationException("Render shaders inside VulkanFrame.Prepare.");
+        if (!_gradients.TryGetValue(shader, out var gradient)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
+        frame.Capture(vertices, indices, translation, 0, _clip, _transform, gradient);
+    }
+
+    /// <inheritdoc />
+    public void ReleaseShader(nuint shader)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _gradients.Remove(shader);
+    }
+
     internal static void Check(VkResult result, [CallerArgumentExpression(nameof(result))] string? operation = null)
     {
         if (result != VkResult.Success)
@@ -146,6 +207,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         if (_disposed) return;
         if (_frames != 0) throw new InvalidOperationException("Dispose all completed Vulkan frames first.");
         _disposed = true;
+        Api.vkDestroyPipeline(Gradient);
         Api.vkDestroyPipeline(Textured);
         Api.vkDestroyPipeline(Solid);
         Api.vkDestroyPipelineLayout(Layout);
@@ -153,5 +215,6 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         Api.vkDestroyDescriptorSetLayout(UniformLayout);
         Api.vkDestroySampler(Sampler);
         Images.Clear();
+        _gradients.Clear();
     }
 }

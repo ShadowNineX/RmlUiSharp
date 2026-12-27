@@ -10,7 +10,7 @@ namespace RmlUiSharp.Direct3D12.Tests;
 public sealed class RmlContextRenderingTests
 {
     [Fact]
-    public void ContextRendersClippedAndTransformedImageIntoWarpTarget()
+    public void ContextRendersClippingTransformsTextAndGradientsIntoWarpTarget()
     {
         if (OperatingSystem.IsWindows()) RenderContext();
         else Assert.Skip("Direct3D 12 requires Windows.");
@@ -27,7 +27,7 @@ public sealed class RmlContextRenderingTests
         using var list = device.CreateCommandList<ID3D12GraphicsCommandList>(CommandListType.Direct, allocator, null);
         using var fence = device.CreateFence(0, FenceFlags.None);
         using var target = device.CreateCommittedResource(HeapType.Default,
-            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 48, 32, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
+            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 96, 48, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
         var heapDescription = new DescriptorHeapDescription { Type = DescriptorHeapType.RenderTargetView, DescriptorCount = 1 };
         using var heap = device.CreateDescriptorHeap(heapDescription);
         var rtv = heap.GetCPUDescriptorHandleForHeapStart();
@@ -37,9 +37,9 @@ public sealed class RmlContextRenderingTests
         var renderer = new Direct3D12Renderer(device, Format.R8G8B8A8_UNorm, textureLoader: _ =>
             (new byte[] { 0, 255, 0, 255 }, 1, 1));
         var recorder = new RecordingRenderer(renderer);
-        renderer.BeginFrame(list, 48, 32, 1, 0);
+        renderer.BeginFrame(list, 96, 48, 1, 0);
         using (var ui = RmlUi.CreateBuilder().WithRenderer(recorder).Build())
-        using (var context = ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo").CreateContext("d3d12-integration", 48, 32))
+        using (var context = ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo").CreateContext("d3d12-integration", 96, 48))
         using (var document = context.LoadDocumentFromMemory("""
             <rml><head><style>
               body { margin: 0; padding: 0; }
@@ -47,7 +47,16 @@ public sealed class RmlContextRenderingTests
               #red { display: block; width: 16px; height: 8px; background-color: #ff0000; }
               #image { position: absolute; left: 16px; top: 2px; width: 8px; height: 8px; transform: translateX(8px); }
               #text { position: absolute; left: 2px; top: 16px; font-family: demo; font-size: 12px; color: white; }
-            </style></head><body><div id="clip"><div id="red"></div></div><img id="image" src="green" /><div id="text">Hi</div></body></rml>
+              .gradient { position:absolute; top:32px; width:16px; height:16px; }
+              #linear { left:0; decorator:linear-gradient(to right, #f008, #00f8); }
+              #radial { left:16px; decorator:radial-gradient(circle closest-side, #f008, #00f8); }
+              #conic { left:32px; decorator:conic-gradient(from 0deg, #f008, #00f8); }
+              #repeat-linear { left:48px; decorator:repeating-linear-gradient(to right, #f008 0%, #00f8 25%, #f008 50%); }
+              #repeat-radial { left:64px; decorator:repeating-radial-gradient(circle closest-side, #f008 0%, #00f8 25%, #f008 50%); }
+              #repeat-conic { left:80px; decorator:repeating-conic-gradient(from 0deg, #f008 0deg, #00f8 90deg, #f008 180deg); }
+            </style></head><body><div id="clip"><div id="red"></div></div><img id="image" src="green" /><div id="text">Hi</div>
+            <div class="gradient" id="linear"/><div class="gradient" id="radial"/><div class="gradient" id="conic"/>
+            <div class="gradient" id="repeat-linear"/><div class="gradient" id="repeat-radial"/><div class="gradient" id="repeat-conic"/></body></rml>
             """).Show())
         {
             context.Update().Render();
@@ -83,6 +92,7 @@ public sealed class RmlContextRenderingTests
                 for (int x = 2; x < 20; x++)
                     hasGlyphPixel |= data[y * pitch + x * 4 + 3] != 0;
             Assert.True(hasGlyphPixel, "Expected visible glyph atlas pixels in the text area.");
+            GradientRenderingTests.AssertGradientPixels(new ReadOnlySpan<byte>(data, checked((int)size)).ToArray(), pitch, 32);
         }
         finally { readback.Unmap(0); renderer.Dispose(); }
     }
@@ -102,5 +112,8 @@ public sealed class RmlContextRenderingTests
         }
         public void SetScissor(RmlClip? region) { if (region is not null) Scissors++; inner.SetScissor(region); }
         public void SetTransform(Matrix4x4 transform) { if (transform != Matrix4x4.Identity) Transforms++; inner.SetTransform(transform); }
+        public nuint CompileShader(string name, RmlShaderParameters parameters) => inner.CompileShader(name, parameters);
+        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) => inner.RenderShader(shader, vertices, indices, translation, texture);
+        public void ReleaseShader(nuint shader) => inner.ReleaseShader(shader);
     }
 }

@@ -1,5 +1,13 @@
 # Shader provenance
 
-These GLSL sources and SPIR-V binaries are from the Vulkan backend in RmlUi 6.3. The binaries are the byte arrays from `Backends/RmlUi_Vulkan/ShadersCompiledSPV.h`. `RmlUi-LICENSE.txt` contains the upstream license.
+The vertex, solid-color and texture GLSL sources and SPIR-V binaries are from the Vulkan backend in RmlUi 6.3. Their binaries are the byte arrays from `Backends/RmlUi_Vulkan/ShadersCompiledSPV.h`. `RmlUi-LICENSE.txt` contains the upstream license.
 
 Upstream's `compile_shaders.py` invokes `glslc <source> -o <output>`. The exact compiler version used for the checked-in binaries is not recorded upstream, so another compiler version may produce different bytes. Shader changes must be rebuilt with a known glslc version and verified against the pipeline layout before release.
+
+`shader_frag_gradient.frag` adapts the gradient calculation from RmlUi 6.3's GL3 backend to the Vulkan uniform layout. Its checked-in SPIR-V was built with Khronos glslang 16.7.0 (`Glslang Version: 11:16.7.0`):
+
+```sh
+glslang -V --target-env vulkan1.0 -o shader_frag_gradient.spv shader_frag_gradient.frag
+```
+
+The official `glslang-16.7.0-windows-x86_64-release.zip` used for this build has SHA-256 `33ac52645145fe2f31f4d7bd451d9b5b8843a38d43efb8945aab49cc9fe28ae1`. The compiler is a build-time tool only; consumers use the embedded binary.

@@ -17,7 +17,7 @@ public sealed unsafe partial class VulkanRenderer
 
     private void CreateLayouts()
     {
-        UniformLayout = CreateSet(1, VkDescriptorType.UniformBufferDynamic, VkShaderStageFlags.Vertex);
+        UniformLayout = CreateSet(1, VkDescriptorType.UniformBufferDynamic, VkShaderStageFlags.Vertex | VkShaderStageFlags.Fragment);
         ImageLayout = CreateSet(2, VkDescriptorType.CombinedImageSampler, VkShaderStageFlags.Fragment);
         VkDescriptorSetLayout* sets = stackalloc VkDescriptorSetLayout[] { UniformLayout, ImageLayout };
         VkPipelineLayoutCreateInfo info = new() { setLayoutCount = 2, pSetLayouts = sets };
@@ -47,13 +47,13 @@ public sealed unsafe partial class VulkanRenderer
         }
     }
 
-    private VkPipeline CreatePipeline(VkRenderPass pass, uint subpass, VkSampleCountFlags samples, bool textured)
+    private VkPipeline CreatePipeline(VkRenderPass pass, uint subpass, VkSampleCountFlags samples, string fragmentName)
     {
         VkShaderModule vertex = default, fragment = default;
         try
         {
             vertex = Shader("shader_vert");
-            fragment = Shader(textured ? "shader_frag_texture" : "shader_frag_color");
+            fragment = Shader(fragmentName);
             fixed (byte* main = "main"u8)
             {
                 VkPipelineShaderStageCreateInfo* shaders = stackalloc VkPipelineShaderStageCreateInfo[]

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Vortice.D3DCompiler;
@@ -29,6 +30,40 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         float4 PS(Output input) : SV_Target { return input.color * image.Sample(imageSampler, input.uv); }
         """;
 
+    // Matches RmlUi's DX11 gradient functions and premultiplied stop interpolation.
+    private const string GradientShader = """
+        cbuffer Gradient : register(b1) {
+            int kind; int count; float2 origin;
+            float2 direction; float2 padding;
+            float4 colors[16]; float4 positions[4];
+        };
+        struct Input { float4 position : SV_Position; float4 color : COLOR; float2 uv : TEXCOORD; };
+        float stopPosition(int i) { return positions[i / 4][i % 4]; }
+        float4 PSGradient(Input input) : SV_Target {
+            float2 delta = input.uv - origin;
+            float t = 0;
+            if (kind == 0 || kind == 3) {
+                float lengthSquared = dot(direction, direction);
+                if (lengthSquared > 0) t = dot(direction, delta) / lengthSquared;
+            } else if (kind == 1 || kind == 4) {
+                t = length(direction * delta);
+            } else {
+                float2 rotated = float2(delta.x * direction.x + delta.y * direction.y,
+                                        -delta.x * direction.y + delta.y * direction.x);
+                t = 0.5 + atan2(-rotated.x, rotated.y) / 6.28318530718;
+            }
+            if (kind >= 3) {
+                float first = stopPosition(0);
+                float period = stopPosition(count - 1) - first;
+                t = period > 0 ? first + (t - first) - period * floor((t - first) / period) : first;
+            }
+            float4 color = colors[0];
+            for (int i = 1; i < count; ++i)
+                color = lerp(color, colors[i], smoothstep(stopPosition(i - 1), stopPosition(i), t));
+            return input.color * color;
+        }
+        """;
+
     private sealed class Texture(ID3D12Resource resource, ID3D12DescriptorHeap heap, int width, int height, byte[] pixels) : IDisposable
     {
         public readonly ID3D12Resource Resource = resource;
@@ -44,6 +79,8 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     private readonly Func<string, (byte[] Pixels, int Width, int Height)?>? textureLoader;
     private readonly ID3D12RootSignature root;
     private readonly ID3D12PipelineState pipeline;
+    private readonly ID3D12PipelineState gradientPipeline;
+    private readonly Dictionary<nuint, float[]> shaders = [];
     private readonly Dictionary<nuint, Texture> textures = [];
     private readonly List<(ulong Fence, IDisposable Resource)> retired = [];
     private readonly Texture white;
@@ -53,6 +90,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     private ulong currentFence, lastFence, completedFence;
     private uint width, height;
     private nuint nextHandle = 1;
+    private nuint nextShader = 1;
     private bool disposed;
 
     /// <summary>Creates a pipeline for the host's render-target format and sample count.</summary>
@@ -78,7 +116,8 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
             Flags = RootSignatureFlags.AllowInputAssemblerInputLayout,
             Parameters = [
                 new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(0, 0), ShaderVisibility.Vertex),
-                new RootParameter1(new RootDescriptorTable1(new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 1, 0)), ShaderVisibility.Pixel)
+                new RootParameter1(new RootDescriptorTable1(new DescriptorRange1(DescriptorRangeType.ShaderResourceView, 1, 0)), ShaderVisibility.Pixel),
+                new RootParameter1(RootParameterType.ConstantBufferView, new RootDescriptor1(1, 0), ShaderVisibility.Pixel)
             ],
             StaticSamplers = [sampler]
         };
@@ -103,14 +142,20 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
                 SampleDescription = new SampleDescription(sampleCount, 0)
             };
             pipeline = device.CreateGraphicsPipelineState(description);
-            try { white = CreateTexture([255, 255, 255, 255], 1, 1); }
+            try
+            {
+                description.PixelShader = Compiler.Compile(GradientShader, "PSGradient", "rmlui-gradient.hlsl", "ps_5_0", ShaderFlags.None, EffectFlags.None);
+                gradientPipeline = device.CreateGraphicsPipelineState(description);
+                try { white = CreateTexture([255, 255, 255, 255], 1, 1); }
+                catch { gradientPipeline.Dispose(); throw; }
+            }
             catch { pipeline.Dispose(); throw; }
         }
         catch { root.Dispose(); throw; }
     }
 
     /// <inheritdoc />
-    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders;
 
     /// <summary>Starts recording a frame using a host-owned, open direct command list.</summary>
     /// <param name="commandList">Open graphics command list with a render target already bound.</param>
@@ -152,7 +197,10 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     }
 
     /// <inheritdoc />
-    public unsafe void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+    public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        => DrawGeometry(vertices, indices, translation, texture, null);
+
+    private void DrawGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, float[]? gradient)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var list = commands ?? throw new InvalidOperationException("BeginFrame must precede Draw.");
@@ -171,11 +219,16 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         MemoryMarshal.Write(MemoryMarshal.AsBytes(constants), in transform);
         constants[16] = translation.X; constants[17] = translation.Y; constants[18] = width; constants[19] = height;
         var constantBuffer = Upload(MemoryMarshal.AsBytes(constants), 256);
-        list.SetPipelineState(pipeline);
+        list.SetPipelineState(gradient is null ? pipeline : gradientPipeline);
         list.SetGraphicsRootSignature(root);
         list.SetDescriptorHeaps(image.Heap);
         list.SetGraphicsRootConstantBufferView(0, constantBuffer.GPUVirtualAddress);
         list.SetGraphicsRootDescriptorTable(1, image.Heap.GetGPUDescriptorHandleForHeapStart());
+        if (gradient is not null)
+        {
+            var gradientBuffer = Upload(MemoryMarshal.AsBytes(gradient.AsSpan()), 512);
+            list.SetGraphicsRootConstantBufferView(2, gradientBuffer.GPUVirtualAddress);
+        }
         list.RSSetViewport(0, 0, width, height, 0, 1);
         long left = Math.Clamp((long)(scissor?.X ?? 0), 0, width), top = Math.Clamp((long)(scissor?.Y ?? 0), 0, height);
         long right = scissor is { } clip ? Math.Clamp((long)clip.X + Math.Max(0, clip.Width), 0, width) : width;
@@ -183,7 +236,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         if (right <= left || bottom <= top) return;
         list.RSSetScissorRect(new Vortice.RawRect((int)left, (int)top, (int)right, (int)bottom));
         list.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        list.IASetVertexBuffers(0, new VertexBufferView(vertexBuffer.GPUVirtualAddress, checked((uint)(vertices.Length * sizeof(RmlVertex))), (uint)sizeof(RmlVertex)));
+        list.IASetVertexBuffers(0, new VertexBufferView(vertexBuffer.GPUVirtualAddress, checked((uint)(vertices.Length * Unsafe.SizeOf<RmlVertex>())), (uint)Unsafe.SizeOf<RmlVertex>()));
         list.IASetIndexBuffer(indexBuffer.GPUVirtualAddress, checked((uint)(indices.Length * sizeof(int))), Format.R32_UInt);
         list.DrawIndexedInstanced((uint)indices.Length, 1, 0, 0, 0);
     }
@@ -226,7 +279,66 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public void SetScissor(RmlClip? region) { ObjectDisposedException.ThrowIf(disposed, this); scissor = region; }
     /// <inheritdoc />
-    public void SetTransform(Matrix4x4 value) { ObjectDisposedException.ThrowIf(disposed, this); transform = value; }
+    public void SetTransform(Matrix4x4 transform) { ObjectDisposedException.ThrowIf(disposed, this); this.transform = transform; }
+
+    /// <summary>Compiles a linear, radial or conic gradient into a renderer-owned handle.</summary>
+    /// <remarks>Stop colors must be premultiplied. At most the first 16 stops are used, matching the upstream renderer.</remarks>
+    public nuint CompileShader(string name, RmlShaderParameters parameters)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        ArgumentNullException.ThrowIfNull(name);
+        int kind = name switch { "linear-gradient" => 0, "radial-gradient" => 1, "conic-gradient" => 2, _ => -1 };
+        if (kind < 0) return 0;
+        ArgumentNullException.ThrowIfNull(parameters.ColorStops);
+        int count = Math.Min(parameters.ColorStops.Count, 16);
+        if (count == 0) throw new ArgumentException("A gradient requires at least one color stop.", nameof(parameters));
+        Vector2 origin = kind == 0 ? parameters.P0 : parameters.Center;
+        Vector2 vector = kind switch
+        {
+            0 => parameters.P1 - parameters.P0,
+            1 => new Vector2(1f / parameters.Radius.X, 1f / parameters.Radius.Y),
+            _ => new Vector2(MathF.Cos(parameters.Angle), MathF.Sin(parameters.Angle))
+        };
+        if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y) || !float.IsFinite(vector.X) || !float.IsFinite(vector.Y))
+            throw new ArgumentException("Gradient coordinates must be finite and radial radii must be nonzero.", nameof(parameters));
+        var constants = new float[88];
+        var words = MemoryMarshal.Cast<float, int>(constants.AsSpan());
+        words[0] = kind + (parameters.Repeating ? 3 : 0);
+        words[1] = count;
+        constants[2] = origin.X; constants[3] = origin.Y;
+        constants[4] = vector.X; constants[5] = vector.Y;
+        for (int i = 0; i < count; i++)
+        {
+            var stop = parameters.ColorStops[i];
+            if (!float.IsFinite(stop.Position)) throw new ArgumentException("Gradient stop positions must be finite.", nameof(parameters));
+            int color = 8 + i * 4;
+            constants[color] = stop.Color.Red / 255f;
+            constants[color + 1] = stop.Color.Green / 255f;
+            constants[color + 2] = stop.Color.Blue / 255f;
+            constants[color + 3] = stop.Color.Alpha / 255f;
+            constants[72 + i] = stop.Position;
+        }
+        if (nextShader == 0) throw new InvalidOperationException("Shader handles exhausted.");
+        var handle = nextShader++;
+        shaders.Add(handle, constants);
+        return handle;
+    }
+
+    /// <summary>Draws geometry with a previously compiled gradient shader.</summary>
+    /// <remarks>The texture argument is ignored for gradients, matching the upstream renderer.</remarks>
+    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        if (!shaders.TryGetValue(shader, out var gradient)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
+        DrawGeometry(vertices, indices, translation, 0, gradient);
+    }
+
+    /// <summary>Releases a compiled gradient handle. Recorded draws retain their own fence-protected constants.</summary>
+    public void ReleaseShader(nuint shader)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        shaders.Remove(shader);
+    }
 
     private Texture CreateTexture(byte[] pixels, int w, int h)
     {
@@ -277,6 +389,6 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         textures.Clear();
         foreach (var entry in retired) entry.Resource.Dispose();
         retired.Clear();
-        white.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
+        shaders.Clear(); white.Dispose(); gradientPipeline.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
     }
 }

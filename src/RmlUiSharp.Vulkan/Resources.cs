@@ -56,7 +56,7 @@ public sealed unsafe partial class VulkanFrame
         Check(Api.vkCreateDescriptorPool(&pool, out var descriptors));
         _pool = descriptors;
         _uniform = AllocateSet(_owner.UniformLayout);
-        VkDescriptorBufferInfo bufferInfo = new() { buffer = _buffer, range = 80 };
+        VkDescriptorBufferInfo bufferInfo = new() { buffer = _buffer, range = UniformSize };
         VkWriteDescriptorSet write = new()
         {
             dstSet = _uniform, dstBinding = 1, descriptorType = VkDescriptorType.UniformBufferDynamic,

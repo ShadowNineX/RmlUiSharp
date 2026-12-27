@@ -9,6 +9,7 @@ namespace RmlUiSharp.Vulkan;
 /// <summary>One set of Vulkan resources for a host frame in flight. Reuse or dispose only after its fence signals.</summary>
 public sealed unsafe partial class VulkanFrame : IDisposable
 {
+    private const int UniformSize = 432;
     private readonly VulkanRenderer _owner;
     private VkDeviceApi Api => _owner.Api;
     private readonly ArrayBufferWriter<byte> _data = new();
@@ -27,7 +28,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
     private Matrix4x4 _projection;
     private bool _disposed;
 
-    private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture, VkRect2D Clip);
+    private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture, bool Gradient, VkRect2D Clip);
 
     internal VulkanFrame(VulkanRenderer owner) => _owner = owner;
 
@@ -104,7 +105,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
     }
 
     internal void Capture(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
-        Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform)
+        Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform, GradientData? gradient = null)
     {
         if (indices.IsEmpty) return;
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
@@ -134,13 +135,28 @@ public sealed unsafe partial class VulkanFrame : IDisposable
         _data.GetSpan(padding)[..padding].Clear();
         _data.Advance(padding);
         var uniform = (uint)_data.WrittenCount;
-        var block = _data.GetSpan(80)[..80];
+        var block = _data.GetSpan(UniformSize)[..UniformSize];
+        block.Clear();
         var matrix = transform * _projection;
         MemoryMarshal.Write(block, in matrix);
         MemoryMarshal.Write(block[64..], in translation);
-        block[72..].Clear();
-        _data.Advance(80);
-        _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, region));
+        if (gradient is not null)
+        {
+            var control = new Vector4(gradient.Function, gradient.Stops.Length, 0, 0);
+            var data = new Vector4(gradient.Point.X, gradient.Point.Y, gradient.Vector.X, gradient.Vector.Y);
+            MemoryMarshal.Write(block[80..], in control);
+            MemoryMarshal.Write(block[96..], in data);
+            for (int i = 0; i < gradient.Stops.Length; i++)
+            {
+                var stop = gradient.Stops[i];
+                var position = stop.Position;
+                var color = new Vector4(stop.Color.Red / 255f, stop.Color.Green / 255f, stop.Color.Blue / 255f, stop.Color.Alpha / 255f);
+                MemoryMarshal.Write(block[(112 + i * 4)..], in position);
+                MemoryMarshal.Write(block[(176 + i * 16)..], in color);
+            }
+        }
+        _data.Advance(UniformSize);
+        _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, gradient is not null, region));
     }
 
     /// <summary>Record UI draws inside the host's compatible render pass on the command buffer passed to Prepare.</summary>
@@ -158,7 +174,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
         foreach (var batch in _draws)
         {
             bool textured = batch.Texture != 0;
-            Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, textured ? _owner.Textured : _owner.Solid);
+            Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, batch.Gradient ? _owner.Gradient : textured ? _owner.Textured : _owner.Solid);
             if (textured) sets[1] = _descriptors[batch.Texture];
             uint offset = batch.Uniform;
             Api.vkCmdBindDescriptorSets(_command, VkPipelineBindPoint.Graphics, _owner.Layout, 0,
