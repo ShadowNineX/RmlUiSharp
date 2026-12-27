@@ -11,6 +11,7 @@
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
 #include "font_effect_instancer.hpp"
+#include "computed_styles.hpp"
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
@@ -893,6 +894,9 @@ public:
         const auto key = str(name);
         const auto* property = local ? el.GetLocalProperty(key) : el.GetProperty(key);
         if (property) send_property(cb.write_style_property, destination, key, *property);
+    }
+    void computed_style_properties(int64_t id, size_t destination) {
+        send_computed_style(node(id), cb.write_style_property, destination);
     }
     void local_style_properties(int64_t id, size_t destination) {
         send_properties(cb.write_style_property, destination, node(id).GetLocalStyleProperties());

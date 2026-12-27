@@ -108,6 +108,8 @@ using (var view = context.LoadViewFromMemory("""
     var ease = new RmlTween(static t => t * t);
     if (MathF.Abs(ease.Evaluate(.5f) - .25f) is not < 1e-6f || ease.Reverse().ToString() != "callback-out")
         throw new InvalidOperationException("The package did not preserve custom easing callbacks.");
+    if (button.GetComputedStyle().Width != new RmlComputedLength(RmlComputedLengthUnit.Pixels, 32))
+        throw new InvalidOperationException("The packaged computed style did not report native width.");
     if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
         throw new InvalidOperationException("The package did not expose native layout and animation.");
 }

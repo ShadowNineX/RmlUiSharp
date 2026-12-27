@@ -105,6 +105,14 @@ file(GENERATE OUTPUT "${sheet_entry}" CONTENT
 ")
 target_sources(rmlui_core PRIVATE "${sheet_entry}")
 
+# ComputedValues has non-exported getters; take the snapshot inside Core, not in the Rust bridge.
+set(computed_entry "${CMAKE_CURRENT_BINARY_DIR}/computed_styles.cpp")
+file(GENERATE OUTPUT "${computed_entry}" CONTENT
+"#define SHARP_COMPUTED_STYLE_IMPLEMENTATION
+#include \"${CMAKE_CURRENT_SOURCE_DIR}/include/computed_styles.hpp\"
+")
+target_sources(rmlui_core PRIVATE "${computed_entry}")
+
 # The upstream SVG and Lottie modules normally live inside Core. When separated
 # on Windows only their own element types must lose the Core dllimport attribute.
 function(sharp_element_plugin target name dependency)
