@@ -1,0 +1,84 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class ElementQueryTests
+{
+    [Fact]
+    public void DirectQueriesUseExactNamesAndBreadthFirstDescendants()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("direct-query", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="root" class="token">
+              <span id="outer"><span id="nested"/></span><span id="sibling"/>
+            </div></body></rml>
+            """);
+        var root = document["root"];
+        document["nested"].SetClass("menu:item");
+        document["sibling"].SetClass("menu:item");
+        Assert.Equal(new[] { "outer", "sibling", "nested" }, root.GetElementsByTagName("span").Select(e => e.ElementId));
+        Assert.Equal(new[] { "sibling", "nested" }, root.GetElementsByClassName("menu:item").Select(e => e.ElementId));
+        Assert.Empty(root.GetElementsByTagName("SPAN"));
+        Assert.Empty(root.GetElementsByClassName("Menu:item"));
+        Assert.Empty(root.GetElementsByClassName("token"));
+        Assert.Equal(3, root.QueryAll("span").Count);
+    }
+
+    [Fact]
+    public void DirectQueriesWorkOnDetachedTreesAndReturnSnapshots()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("detached-query", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='host'/></body></rml>");
+        var root = document.CreateElement("div");
+        var child = document.CreateElement("span").SetClass("part:one");
+        root.AppendChild(child);
+        var tags = root.GetElementsByTagName("span");
+        var classes = root.GetElementsByClassName("part:one");
+        root.AppendChild(document.CreateElement("span").SetClass("part:one"));
+        Assert.Single(tags);
+        Assert.Single(classes);
+        Assert.Equal(2, root.GetElementsByTagName("span").Count);
+        Assert.Equal(2, root.GetElementsByClassName("part:one").Count);
+        root.ReleaseDetached();
+    }
+
+    [Fact]
+    public void PseudoClassesAreSnapshotsAndAllNamesAreValidated()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("pseudo-query", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        element.SetPseudoClass("custom-one").SetPseudoClass("custom-two");
+        var snapshot = element.ActivePseudoClasses;
+        Assert.Contains("custom-one", snapshot);
+        Assert.Contains("custom-two", snapshot);
+        Assert.True(element.HasPseudoClasses());
+        Assert.True(element.HasPseudoClasses("custom-one", "custom-one", "custom-two"));
+        Assert.False(element.HasPseudoClasses("custom-one", "missing"));
+        Assert.False(element.HasPseudoClasses("CUSTOM-ONE"));
+        Assert.Throws<ArgumentException>(() => element.HasPseudoClasses("missing", ""));
+        Assert.Throws<ArgumentException>(() => element.HasPseudoClasses("missing", "bad\0name"));
+        element.SetPseudoClass("custom-one", false);
+        Assert.Contains("custom-one", snapshot);
+        Assert.DoesNotContain("custom-one", element.ActivePseudoClasses);
+    }
+
+    [Fact]
+    public void QueryAndPseudoApisRejectInvalidNamesAndDisposedElements()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("disposed-query", 100, 100);
+        var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        Assert.Throws<ArgumentException>(() => element.GetElementsByTagName(" "));
+        Assert.Throws<ArgumentException>(() => element.GetElementsByClassName("bad\0name"));
+        document.Close();
+        Assert.Throws<ObjectDisposedException>(() => element.GetElementsByTagName("span"));
+        Assert.Throws<ObjectDisposedException>(() => element.GetElementsByClassName("class"));
+        Assert.Throws<ObjectDisposedException>(() => element.QueryAll("span"));
+        Assert.Throws<ObjectDisposedException>(() => element.ActivePseudoClasses);
+        Assert.Throws<ObjectDisposedException>(() => element.HasPseudoClasses());
+    }
+}

@@ -94,6 +94,17 @@ FetchContent_MakeAvailable(rmlui)
 set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
 set(modules rmlui_core rmlui_debugger)
 
+# StyleSheetContainer is part of the public headers but not exported by the shared library.
+# Build the small C++ adapter in Core so it can also use its internal StreamFile and ElementDefinition.
+set(sheet_entry "${CMAKE_CURRENT_BINARY_DIR}/stylesheet_core.cpp")
+file(GENERATE OUTPUT "${sheet_entry}" CONTENT
+"#define SHARP_STYLESHEET_IMPLEMENTATION
+#include \"${rmlui_SOURCE_DIR}/Source/Core/StreamFile.h\"
+#include \"${rmlui_SOURCE_DIR}/Source/Core/ElementDefinition.h\"
+#include \"${CMAKE_CURRENT_SOURCE_DIR}/include/stylesheet_core.hpp\"
+")
+target_sources(rmlui_core PRIVATE "${sheet_entry}")
+
 # The upstream SVG and Lottie modules normally live inside Core. When separated
 # on Windows only their own element types must lose the Core dllimport attribute.
 function(sharp_element_plugin target name dependency)

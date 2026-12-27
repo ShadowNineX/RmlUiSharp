@@ -15,6 +15,12 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
     private readonly RasterizerState _unclipped = new() { CullMode = CullMode.None };
     private readonly Dictionary<nuint, Texture2D> _textures = [];
     private readonly Func<string, Stream?> _open;
+    private readonly bool _stencilClipMask;
+    private readonly BlendState _maskBlend = new() { ColorWriteChannels = ColorWriteChannels.None };
+    private enum MaskMode { Replace, Intersect, Test }
+    private readonly Dictionary<(MaskMode Mode, int Reference), DepthStencilState> _stencilStates = [];
+    private bool _maskEnabled;
+    private int _maskReference;
     private NMatrix _transform = NMatrix.Identity;
     private RmlClip? _clip;
     private nuint _next;
@@ -23,20 +29,30 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
     /// <summary>Creates a renderer on the supplied graphics device.</summary>
     /// <param name="device">The host-owned graphics device.</param>
     /// <param name="open">Opens a texture source. The returned stream is disposed after decoding. Defaults to opening a file.</param>
-    public MonoGameRenderer(GraphicsDevice device, Func<string, Stream?>? open = null)
+    /// <param name="enableStencilClipMask">Enable clip masks using the host target's stencil attachment.</param>
+    public MonoGameRenderer(GraphicsDevice device, Func<string, Stream?>? open = null, bool enableStencilClipMask = false)
     {
         _device = device ?? throw new ArgumentNullException(nameof(device));
         _effect = new BasicEffect(device) { VertexColorEnabled = true, LightingEnabled = false };
         _open = open ?? (source => File.Exists(source) ? File.OpenRead(source) : null);
+        _stencilClipMask = enableStencilClipMask;
     }
 
     /// <inheritdoc />
-    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform |
+        (_stencilClipMask ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None);
 
     /// <inheritdoc />
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, NVector2 translation, nuint texture)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_maskEnabled && _maskReference == 0) throw new InvalidOperationException("Set a clip mask before drawing with it enabled.");
+        DrawCore(vertices, indices, translation, texture, _maskEnabled ? StencilState(MaskMode.Test, _maskReference) : DepthStencilState.None, false, _transform);
+    }
+
+    private void DrawCore(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, NVector2 translation, nuint texture,
+        DepthStencilState stencil, bool mask, NMatrix transform)
+    {
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
         Texture2D? image = texture == 0 ? null : _textures.GetValueOrDefault(texture)
             ?? throw new ArgumentException("Unknown texture handle.", nameof(texture));
@@ -59,8 +75,8 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
         var indexBuffer = _device.Indices;
         try
         {
-            _device.BlendState = BlendState.AlphaBlend;
-            _device.DepthStencilState = DepthStencilState.None;
+            _device.BlendState = mask ? _maskBlend : BlendState.AlphaBlend;
+            _device.DepthStencilState = stencil;
             _device.RasterizerState = _clip is null ? _unclipped : _clipped;
             _device.SamplerStates[0] = SamplerState.LinearClamp;
             if (_clip is { } clip)
@@ -70,7 +86,7 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
                 if (region.IsEmpty) return;
                 _device.ScissorRectangle = region;
             }
-            var m = _transform;
+            var m = transform;
             _effect.World = Matrix.CreateTranslation(translation.X, translation.Y, 0) * new Matrix(
                 m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
                 m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44);
@@ -146,6 +162,61 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public void SetTransform(NMatrix transform) { ObjectDisposedException.ThrowIf(_disposed, this); _transform = transform; }
 
+    /// <inheritdoc />
+    public void EnableClipMask(bool enable)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _maskEnabled = _stencilClipMask && enable;
+    }
+
+    /// <inheritdoc />
+    public void RenderToClipMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, NVector2 translation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_stencilClipMask) return;
+        if (!_maskEnabled) throw new InvalidOperationException("Enable the clip mask before updating it.");
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
+        foreach (var index in indices)
+            if ((uint)index >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+        if (operation == RmlClipMaskOperation.Intersect && _maskReference == 0)
+            throw new InvalidOperationException("Set a clip mask before intersecting it.");
+        if (operation == RmlClipMaskOperation.Intersect && _maskReference == byte.MaxValue)
+            throw new InvalidOperationException("The 8-bit stencil mask cannot represent another intersection.");
+
+        if (operation != RmlClipMaskOperation.Intersect)
+        {
+            float width = _device.Viewport.Width, height = _device.Viewport.Height;
+            ReadOnlySpan<RmlVertex> quad = [new(new(0, 0), new(255, 255, 255), default), new(new(width, 0), new(255, 255, 255), default),
+                new(new(width, height), new(255, 255, 255), default), new(new(0, height), new(255, 255, 255), default)];
+            DrawCore(quad, [0, 1, 2, 0, 2, 3], NVector2.Zero, 0,
+                StencilState(MaskMode.Replace, operation == RmlClipMaskOperation.Set ? 0 : 1), true, NMatrix.Identity);
+            DrawCore(vertices, indices, translation, 0, StencilState(MaskMode.Replace, operation == RmlClipMaskOperation.Set ? 1 : 0), true, _transform);
+            _maskReference = 1;
+        }
+        else
+        {
+            DrawCore(vertices, indices, translation, 0, StencilState(MaskMode.Intersect, _maskReference), true, _transform);
+            _maskReference++;
+        }
+    }
+
+    private DepthStencilState StencilState(MaskMode mode, int reference)
+    {
+        if (_stencilStates.TryGetValue((mode, reference), out var state)) return state;
+        state = new DepthStencilState
+        {
+            DepthBufferEnable = false,
+            DepthBufferWriteEnable = false,
+            StencilEnable = true,
+            ReferenceStencil = reference,
+            StencilFunction = mode == MaskMode.Replace ? CompareFunction.Always : CompareFunction.Equal,
+            StencilPass = mode switch { MaskMode.Replace => StencilOperation.Replace, MaskMode.Intersect => StencilOperation.IncrementSaturation, _ => StencilOperation.Keep }
+        };
+        _stencilStates.Add((mode, reference), state);
+        return state;
+    }
+
     /// <summary>Releases renderer-owned textures and effect, leaving the graphics device alive.</summary>
     public void Dispose()
     {
@@ -155,6 +226,8 @@ public sealed class MonoGameRenderer : IRmlRenderer, IDisposable
         _effect.Dispose();
         _clipped.Dispose();
         _unclipped.Dispose();
+        _maskBlend.Dispose();
+        foreach (var state in _stencilStates.Values) state.Dispose();
         _disposed = true;
     }
 }

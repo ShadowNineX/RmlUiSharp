@@ -5,6 +5,7 @@
     <Description>Vulkan rendering for RmlUiSharp using host-owned devices, render passes and command buffers.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/LayerEffects.cs" Link="LayerEffects.cs" />
     <Compile Include="../Shared/Tga.cs" Link="Tga.cs" />
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <PackageReference Include="Vortice.Vulkan" Version="3.4.0" />

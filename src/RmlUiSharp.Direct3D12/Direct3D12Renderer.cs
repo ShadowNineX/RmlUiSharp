@@ -13,7 +13,7 @@ namespace RmlUiSharp.Direct3D12;
 /// <remarks>The host must submit each recorded frame on the same queue and signal its promised fence value.
 /// All methods, including texture callbacks, must be called on the rendering thread.</remarks>
 [SupportedOSPlatform("windows")]
-public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
+public sealed partial class Direct3D12Renderer : IRmlRenderer, IDisposable
 {
     private const string Shader = """
         cbuffer Constants : register(b0) { column_major float4x4 transform; float2 translation; float2 viewport; };
@@ -134,7 +134,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <param name="textureLoader">Optional synchronous decoder returning premultiplied RGBA8 pixels, or null when unavailable.</param>
     public Direct3D12Renderer(ID3D12Device device, Format renderTargetFormat, uint sampleCount = 1,
         Func<string, (byte[] Pixels, int Width, int Height)?>? textureLoader = null)
-        : this(device, renderTargetFormat, sampleCount, textureLoader, Format.Unknown) { }
+        : this(device, renderTargetFormat, sampleCount, textureLoader, Format.Unknown, false) { }
 
     /// <summary>Creates a renderer with opt-in clipping using a host-provided stencil view.</summary>
     /// <param name="device">Existing host device, retained by the host.</param>
@@ -145,14 +145,14 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <returns>A renderer that requires a matching stencil view each frame.</returns>
     public static Direct3D12Renderer CreateWithStencil(ID3D12Device device, Format renderTargetFormat, Format stencilFormat, uint sampleCount = 1,
         Func<string, (byte[] Pixels, int Width, int Height)?>? textureLoader = null)
-        => new(device, renderTargetFormat, sampleCount, textureLoader, ValidateStencilFormat(stencilFormat));
+        => new(device, renderTargetFormat, sampleCount, textureLoader, ValidateStencilFormat(stencilFormat), false);
 
     private static Format ValidateStencilFormat(Format stencilFormat) =>
         stencilFormat is Format.D24_UNorm_S8_UInt or Format.D32_Float_S8X24_UInt
             ? stencilFormat : throw new ArgumentOutOfRangeException(nameof(stencilFormat));
 
     private Direct3D12Renderer(ID3D12Device device, Format renderTargetFormat, uint sampleCount,
-        Func<string, (byte[] Pixels, int Width, int Height)?>? textureLoader, Format stencilFormat)
+        Func<string, (byte[] Pixels, int Width, int Height)?>? textureLoader, Format stencilFormat, bool layers)
     {
         ArgumentNullException.ThrowIfNull(device);
         ArgumentOutOfRangeException.ThrowIfZero(sampleCount);
@@ -161,9 +161,10 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         this.device = device;
         this.textureLoader = textureLoader;
         this.stencilFormat = stencilFormat;
+        layerEnabled = layers;
         var sampler = new StaticSamplerDescription(ShaderVisibility.Pixel, 0, 0)
         {
-            Filter = Filter.MinMagMipLinear, AddressU = TextureAddressMode.Clamp,
+            Filter = Vortice.Direct3D12.Filter.MinMagMipLinear, AddressU = TextureAddressMode.Clamp,
             AddressV = TextureAddressMode.Clamp, AddressW = TextureAddressMode.Clamp,
             ComparisonFunction = ComparisonFunction.Never, MaxLOD = float.MaxValue
         };
@@ -194,9 +195,9 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
                 DepthStencilState = DepthStencilDescription.None,
                 DepthStencilFormat = stencilFormat,
                 PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
-                RenderTargetFormats = [renderTargetFormat],
+                RenderTargetFormats = [layers ? Format.R8G8B8A8_UNorm : renderTargetFormat],
                 SampleMask = uint.MaxValue,
-                SampleDescription = new SampleDescription(sampleCount, 0)
+                SampleDescription = new SampleDescription(layers ? 1u : sampleCount, 0)
             };
             pipeline = device.CreateGraphicsPipelineState(description);
             try
@@ -209,6 +210,8 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
                     creationPipeline = device.CreateGraphicsPipelineState(description);
                     if (stencilFormat != Format.Unknown) CreateStencilPipelines(description);
                     white = CreateTexture([255, 255, 255, 255], 1, 1);
+                    try { if (layers) InitializeLayerPipelines(renderTargetFormat, sampleCount); }
+                    catch { white.Dispose(); throw; }
                 }
                 catch { DisposeStencilPipelines(); creationPipeline?.Dispose(); gradientPipeline.Dispose(); throw; }
             }
@@ -220,7 +223,8 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
         RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders |
-        (stencilFormat == Format.Unknown ? RmlRendererCapabilities.None : RmlRendererCapabilities.ClipMask);
+        (stencilFormat == Format.Unknown ? RmlRendererCapabilities.None : RmlRendererCapabilities.ClipMask) |
+        (layerEnabled ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters : RmlRendererCapabilities.None);
 
     private static DepthStencilDescription StencilState(ComparisonFunction comparison, StencilOperation operation, byte writeMask)
     {
@@ -245,7 +249,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         description.BlendState = maskBlend;
         description.DepthStencilState = StencilState(ComparisonFunction.Always, StencilOperation.Replace, 255);
         stencilSetPipeline = device.CreateGraphicsPipelineState(description);
-        description.DepthStencilState = StencilState(ComparisonFunction.Always, StencilOperation.IncrementSaturate, 255);
+        description.DepthStencilState = StencilState(ComparisonFunction.Equal, StencilOperation.IncrementSaturate, 255);
         stencilIntersectPipeline = device.CreateGraphicsPipelineState(description);
     }
 
@@ -265,7 +269,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <param name="signalValue">Strictly increasing fence value the host will signal after this list executes.</param>
     /// <param name="completedValue">Latest completed value of that same fence.</param>
     public void BeginFrame(ID3D12GraphicsCommandList commandList, uint targetWidth, uint targetHeight, ulong signalValue, ulong completedValue) =>
-        BeginFrameCore(commandList, targetWidth, targetHeight, signalValue, completedValue, null);
+        BeginImmediateFrame(commandList, targetWidth, targetHeight, signalValue, completedValue, null);
 
     /// <summary>Starts a frame using the host's bound writable stencil view.</summary>
     /// <param name="commandList">Open graphics command list with a color target and matching stencil view bound.</param>
@@ -275,9 +279,27 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     /// <param name="completedValue">Latest completed value of that same fence.</param>
     /// <param name="stencilView">Writable host DSV bound with the render target.</param>
     public void BeginFrame(ID3D12GraphicsCommandList commandList, uint targetWidth, uint targetHeight, ulong signalValue, ulong completedValue,
-        CpuDescriptorHandle stencilView) => BeginFrameCore(commandList, targetWidth, targetHeight, signalValue, completedValue, stencilView);
+        CpuDescriptorHandle stencilView) => BeginImmediateFrame(commandList, targetWidth, targetHeight, signalValue, completedValue, stencilView);
+
+    private void BeginImmediateFrame(ID3D12GraphicsCommandList commandList, uint targetWidth, uint targetHeight, ulong signalValue, ulong completedValue, CpuDescriptorHandle? stencilView)
+    {
+        if (layerEnabled) throw new InvalidOperationException("Use BeginLayerFrame for a layer-enabled renderer.");
+        BeginFrameCore(commandList, targetWidth, targetHeight, signalValue, completedValue, stencilView);
+    }
 
     private void BeginFrameCore(ID3D12GraphicsCommandList commandList, uint targetWidth, uint targetHeight, ulong signalValue, ulong completedValue,
+        CpuDescriptorHandle? stencilView)
+    {
+        ValidateFrame(commandList, targetWidth, targetHeight, signalValue, completedValue, stencilView);
+        Collect(completedValue);
+        commands = commandList; width = targetWidth; height = targetHeight;
+        currentFence = lastFence = signalValue;
+        this.stencilView = stencilView ?? default;
+        clipEnabled = maskInitialized = false;
+        stencilReference = 1;
+    }
+
+    private void ValidateFrame(ID3D12GraphicsCommandList commandList, uint targetWidth, uint targetHeight, ulong signalValue, ulong completedValue,
         CpuDescriptorHandle? stencilView)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -287,16 +309,11 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         if (targetWidth > int.MaxValue || targetHeight > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(targetWidth));
         if (commands is not null) throw new InvalidOperationException("End the current frame first.");
         if (signalValue <= lastFence || signalValue <= completedValue) throw new ArgumentOutOfRangeException(nameof(signalValue));
+        if (completedValue < completedFence) throw new ArgumentOutOfRangeException(nameof(completedValue));
         if (stencilFormat != Format.Unknown && (stencilView is null || stencilView.Value.Ptr == 0))
             throw new ArgumentException("A writable stencil view is required for this renderer.", nameof(stencilView));
         if (stencilFormat == Format.Unknown && stencilView is not null)
             throw new ArgumentException("Configure a stencil format before supplying a stencil view.", nameof(stencilView));
-        Collect(completedValue);
-        commands = commandList; width = targetWidth; height = targetHeight;
-        currentFence = lastFence = signalValue;
-        this.stencilView = stencilView ?? default;
-        clipEnabled = maskInitialized = false;
-        stencilReference = 1;
     }
 
     /// <summary>Ends recording. The host must submit the list and signal the promised fence value.</summary>
@@ -304,6 +321,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         if (commands is null) throw new InvalidOperationException("No frame is being recorded.");
+        if (layerEnabled) FinishLayerFrame();
         commands = null;
     }
 
@@ -328,8 +346,9 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         ObjectDisposedException.ThrowIf(disposed, this);
         var list = commands ?? throw new InvalidOperationException("BeginFrame must precede Draw.");
         if (clipEnabled && !maskInitialized && maskPipeline is null) throw new InvalidOperationException("Set a clip mask before drawing.");
-        if (indices.IsEmpty || vertices.IsEmpty) return;
-        ValidateIndices(vertices.Length, indices);
+        if (indices.IsEmpty) return;
+        // Mask geometry is already validated before its stencil clear is recorded.
+        if (maskPipeline is null) ValidateIndices(vertices.Length, indices);
         var image = ResolveTexture(texture);
         UploadTexture(list, image);
         image.LastUse = currentFence;
@@ -429,7 +448,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
             if (!maskInitialized) throw new InvalidOperationException("Set a clip mask before intersecting it.");
             if (stencilReference == byte.MaxValue) throw new InvalidOperationException("The stencil clip intersection limit was reached.");
             nextReference = stencilReference + 1;
-            writeValue = 0;
+            writeValue = stencilReference;
             selected = stencilIntersectPipeline!;
         }
         else
@@ -447,6 +466,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
 
     private static void ValidateIndices(int vertexCount, ReadOnlySpan<int> indices)
     {
+        if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
         foreach (int index in indices)
             if ((uint)index >= (uint)vertexCount) throw new ArgumentOutOfRangeException(nameof(indices));
     }
@@ -597,6 +617,6 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         textures.Clear();
         foreach (var entry in retired) entry.Resource.Dispose();
         retired.Clear();
-        shaders.Clear(); white.Dispose(); DisposeStencilPipelines(); creationPipeline?.Dispose(); gradientPipeline.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
+        shaders.Clear(); filters.Clear(); DisposeLayerPipelines(); white.Dispose(); DisposeStencilPipelines(); creationPipeline?.Dispose(); gradientPipeline.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
     }
 }

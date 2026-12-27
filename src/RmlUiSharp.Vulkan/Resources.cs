@@ -5,6 +5,8 @@ namespace RmlUiSharp.Vulkan;
 
 public sealed unsafe partial class VulkanFrame
 {
+    private readonly Dictionary<LayerImage, VkDescriptorSet> _layerDescriptors = [];
+
     private void WriteBuffer()
     {
         var bytes = (ulong)_data.WrittenCount;
@@ -44,14 +46,15 @@ public sealed unsafe partial class VulkanFrame
 
     private void WriteDescriptors()
     {
+        uint imageCount = checked((uint)(_needed.Count + _layerDescriptors.Count));
         VkDescriptorPoolSize* sizes = stackalloc VkDescriptorPoolSize[]
         {
             new(VkDescriptorType.UniformBufferDynamic, 1),
-            new(VkDescriptorType.CombinedImageSampler, (uint)_needed.Count)
+            new(VkDescriptorType.CombinedImageSampler, imageCount)
         };
         VkDescriptorPoolCreateInfo pool = new()
         {
-            maxSets = (uint)_needed.Count + 1, poolSizeCount = _needed.Count == 0 ? 1u : 2u, pPoolSizes = sizes
+            maxSets = checked(imageCount + 1), poolSizeCount = imageCount == 0 ? 1u : 2u, pPoolSizes = sizes
         };
         Check(Api.vkCreateDescriptorPool(&pool, out var descriptors));
         _pool = descriptors;
@@ -64,19 +67,110 @@ public sealed unsafe partial class VulkanFrame
         };
         Api.vkUpdateDescriptorSets(1, &write, 0, null);
         foreach (var key in _needed.Keys)
+            _descriptors.Add(key, WriteImageDescriptor(_images[key].View));
+        foreach (var layer in _layerDescriptors.Keys.ToArray())
+            _layerDescriptors[layer] = WriteImageDescriptor(layer.View);
+    }
+
+    private VkDescriptorSet WriteImageDescriptor(VkImageView view)
+    {
+        var set = AllocateSet(_owner.ImageLayout);
+        VkDescriptorImageInfo imageInfo = new()
         {
-            var set = AllocateSet(_owner.ImageLayout);
-            VkDescriptorImageInfo imageInfo = new()
+            imageView = view, imageLayout = VkImageLayout.ShaderReadOnlyOptimal, sampler = _owner.Sampler
+        };
+        VkWriteDescriptorSet write = new()
+        {
+            dstSet = set, dstBinding = 2, descriptorType = VkDescriptorType.CombinedImageSampler,
+            descriptorCount = 1, pImageInfo = &imageInfo
+        };
+        Api.vkUpdateDescriptorSets(1, &write, 0, null);
+        return set;
+    }
+
+    internal sealed class LayerImage : IDisposable
+    {
+        private readonly VulkanRenderer _owner;
+        private readonly VkDeviceApi _api;
+        private readonly VkDeviceMemory _memory;
+        private readonly bool _stencil;
+        private int _references = 1;
+        internal readonly VkImage Handle;
+        internal readonly VkImageView View;
+        internal readonly VkExtent2D Extent;
+
+        internal LayerImage(VulkanRenderer owner, VkExtent2D extent, VkFormat format = VkFormat.R8G8B8A8Unorm)
+        {
+            ArgumentNullException.ThrowIfNull(owner);
+            if (extent.width == 0 || extent.height == 0) throw new ArgumentOutOfRangeException(nameof(extent));
+            _owner = owner;
+            _api = owner.Api;
+            Extent = extent;
+            _stencil = format is VkFormat.D24UnormS8Uint or VkFormat.D32SfloatS8Uint;
+            try
             {
-                imageView = _images[key].View, imageLayout = VkImageLayout.ShaderReadOnlyOptimal, sampler = _owner.Sampler
-            };
-            write = new()
+                VkImageCreateInfo image = new()
+                {
+                    imageType = VkImageType.Image2D, format = format,
+                    extent = new VkExtent3D { width = extent.width, height = extent.height, depth = 1 },
+                    mipLevels = 1, arrayLayers = 1, samples = VkSampleCountFlags.Count1,
+                    usage = _stencil ? VkImageUsageFlags.DepthStencilAttachment :
+                        VkImageUsageFlags.ColorAttachment | VkImageUsageFlags.Sampled | VkImageUsageFlags.TransferSrc | VkImageUsageFlags.TransferDst
+                };
+                Check(_api.vkCreateImage(&image, out Handle));
+                _api.vkGetImageMemoryRequirements(Handle, out var requirements);
+                _memory = owner.Allocate(requirements, VkMemoryPropertyFlags.DeviceLocal);
+                Check(_api.vkBindImageMemory(Handle, _memory, 0));
+                var aspect = _stencil ? VkImageAspectFlags.Depth | VkImageAspectFlags.Stencil : VkImageAspectFlags.Color;
+                VkImageViewCreateInfo view = new()
+                {
+                    image = Handle, viewType = VkImageViewType.Image2D, format = format,
+                    subresourceRange = new VkImageSubresourceRange(aspect, 0, 1, 0, 1)
+                };
+                Check(_api.vkCreateImageView(&view, out View));
+            }
+            catch
             {
-                dstSet = set, dstBinding = 2, descriptorType = VkDescriptorType.CombinedImageSampler,
-                descriptorCount = 1, pImageInfo = &imageInfo
+                Dispose();
+                throw;
+            }
+        }
+
+        internal void Retain()
+        {
+            ObjectDisposedException.ThrowIf(_references == 0, this);
+            _references = checked(_references + 1);
+        }
+
+        internal VkFramebuffer CreateFramebuffer(VkRenderPass pass, LayerImage? stencil)
+        {
+            ObjectDisposedException.ThrowIf(_references == 0, this);
+            if (_stencil) throw new InvalidOperationException("The framebuffer color attachment must be a color image.");
+            if (stencil is not null)
+            {
+                ObjectDisposedException.ThrowIf(stencil._references == 0, stencil);
+                if (!stencil._stencil || !ReferenceEquals(_owner, stencil._owner) ||
+                    stencil.Extent.width < Extent.width || stencil.Extent.height < Extent.height)
+                    throw new ArgumentException("The stencil image must belong to the same renderer and cover the color extent.", nameof(stencil));
+            }
+            VkImageView* views = stackalloc VkImageView[2];
+            views[0] = View;
+            if (stencil is not null) views[1] = stencil.View;
+            VkFramebufferCreateInfo info = new()
+            {
+                renderPass = pass, attachmentCount = stencil is null ? 1u : 2u, pAttachments = views,
+                width = Extent.width, height = Extent.height, layers = 1
             };
-            Api.vkUpdateDescriptorSets(1, &write, 0, null);
-            _descriptors.Add(key, set);
+            Check(_api.vkCreateFramebuffer(&info, out var framebuffer));
+            return framebuffer;
+        }
+
+        public void Dispose()
+        {
+            if (_references == 0 || --_references != 0) return;
+            _api.vkDestroyImageView(View);
+            _api.vkDestroyImage(Handle);
+            _api.vkFreeMemory(_memory);
         }
     }
 

@@ -80,7 +80,8 @@ public class Direct3D12RendererTests
         clipped.EnableClipMask(true);
         Assert.Throws<InvalidOperationException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Intersect, quad, indices, Vector2.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask((RmlClipMaskOperation)999, quad, indices, Vector2.Zero));
-        Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, [99], Vector2.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, [0, 1, 99], Vector2.Zero));
+        Assert.Throws<ArgumentException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, [0, 1], Vector2.Zero));
         DrawClipCases(clipped);
         DrawCreationCases(clipped);
         clipped.EndFrame();
@@ -147,7 +148,9 @@ public class Direct3D12RendererTests
         renderer.RenderToClipMask(RmlClipMaskOperation.SetInverse, mask, indices, new Vector2(32, 0));
         renderer.Draw(Quad(0, 16, new RmlColor(0, 255, 0)), indices, new Vector2(32, 0), 0);
         renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(0, 12, new RmlColor(255, 255, 255)), indices, new Vector2(48, 0));
-        renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, Quad(4, 16, new RmlColor(255, 255, 255)), indices, new Vector2(48, 0));
+        // Every covered pixel is rasterized twice, including pixels outside the initial mask.
+        int[] overlapping = [0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 2, 3];
+        renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, Quad(4, 16, new RmlColor(255, 255, 255)), overlapping, new Vector2(48, 0));
         renderer.Draw(Quad(0, 16, new RmlColor(0, 0, 255)), indices, new Vector2(48, 0), 0);
         renderer.EnableClipMask(false);
     }
@@ -194,8 +197,11 @@ public class Direct3D12RendererTests
         renderer.BeginFrame(list, 1, 1, 1, 0);
         Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(list, 1, 1, 2, 0));
         Assert.Throws<InvalidOperationException>(() => renderer.Dispose());
-        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Draw([new RmlVertex(Vector2.Zero, new RmlColor())], [1], Vector2.Zero, 0));
-        Assert.Throws<ArgumentException>(() => renderer.Draw([new RmlVertex(Vector2.Zero, new RmlColor())], [0], Vector2.Zero, 99));
+        RmlVertex[] vertices = [new(Vector2.Zero, new RmlColor())];
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Draw(vertices, [0, 0, 1], Vector2.Zero, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.Draw([], [0, 0, 0], Vector2.Zero, 0));
+        Assert.Throws<ArgumentException>(() => renderer.Draw(vertices, [0], Vector2.Zero, 0));
+        Assert.Throws<ArgumentException>(() => renderer.Draw(vertices, [0, 0, 0], Vector2.Zero, 99));
         renderer.SetScissor(new RmlClip(-1, -1, 0, 0));
         renderer.SetTransform(Matrix4x4.Identity);
         var texture = renderer.GenerateTexture([255, 255, 255, 255], 1, 1);

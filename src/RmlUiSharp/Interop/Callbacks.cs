@@ -14,13 +14,17 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 2;
+    private readonly ulong _abiVersion = 5;
     private readonly ulong _useTextInput;
+    private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
     private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
-    private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _eventParameters = &EventParameters;
-    private delegate* unmanaged[Cdecl]<long, EventData*, EventParameter*, nuint, int> _dataEvent = &DataEvent;
-    private delegate* unmanaged[Cdecl]<long, EventParameter*, nuint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _dataTransform = &DataTransform;
+    private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int> _readDictionary = &ReadDictionary;
+    private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int> _readVariant = &ReadVariant;
+    private delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int> _writeValues = &WriteValues;
+    private delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int> _writeStyleProperty = &WriteStyleProperty;
+    private delegate* unmanaged[Cdecl]<long, EventData*, VariantData*, nuint, int> _dataEvent = &DataEvent;
+    private delegate* unmanaged[Cdecl]<long, VariantData*, nuint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int> _dataTransform = &DataTransform;
     private delegate* unmanaged[Cdecl]<int, RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _draw = &Draw;
     private delegate* unmanaged[Cdecl]<int, byte*, int*, int*, nuint> _loadTexture = &LoadTexture;
     private delegate* unmanaged[Cdecl]<int, byte*, nuint, int, int, nuint> _generateTexture = &GenerateTexture;
@@ -62,6 +66,38 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         _useTextInput = ui.TextInputHandler is null ? 0UL : 1UL;
         if (ui.FileInterface is not null) _openFile = &OpenFile;
         if (ui.SystemInterface is not null) _elapsedTime = &ElapsedTime;
+    }
+
+    private enum PluginNotification
+    {
+        Initialize, Shutdown, ContextCreate, ContextDestroy, DocumentOpen, DocumentLoad,
+        DocumentUnload, ElementCreate, ElementDestroy, DataModelCreate, DataModelDestroy
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void PluginEvent(long token, PluginNotification notification, byte* first, byte* second, byte* third)
+    {
+        var ui = Host;
+        using var scope = ui.EnterCallback();
+        try
+        {
+            var plugin = ui.GetPlugin(token);
+            switch (notification)
+            {
+                case PluginNotification.Initialize: plugin.OnInitialize(); break;
+                case PluginNotification.Shutdown: plugin.OnShutdown(); break;
+                case PluginNotification.ContextCreate: plugin.OnContextCreate(Utf8(first)); break;
+                case PluginNotification.ContextDestroy: plugin.OnContextDestroy(Utf8(first)); break;
+                case PluginNotification.DocumentOpen: plugin.OnDocumentOpen(Utf8(first), Utf8(second)); break;
+                case PluginNotification.DocumentLoad: plugin.OnDocumentLoad(new(Utf8(first), Utf8(second), Utf8(third))); break;
+                case PluginNotification.DocumentUnload: plugin.OnDocumentUnload(new(Utf8(first), Utf8(second), Utf8(third))); break;
+                case PluginNotification.ElementCreate: plugin.OnElementCreate(new(Utf8(first), Utf8(second))); break;
+                case PluginNotification.ElementDestroy: plugin.OnElementDestroy(new(Utf8(first), Utf8(second))); break;
+                case PluginNotification.DataModelCreate: plugin.OnDataModelCreate(Utf8(first), Utf8(second)); break;
+                case PluginNotification.DataModelDestroy: plugin.OnDataModelDestroy(Utf8(first), Utf8(second)); break;
+            }
+        }
+        catch (Exception error) { ui.Capture(error); }
     }
 
     private static IRmlSystemInterface Services => Host.SystemInterface!;
@@ -317,14 +353,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private struct EventData
     {
         public byte* Type, Target, Current, Value;
-        public EventParameter* Parameters;
+        public VariantData* Parameters;
         public nuint Count;
         public int Id, Phase, Interruptible, Propagating, Immediate;
         public float X, Y;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct EventParameter
+    private struct VariantData
     {
         public byte* Name, Text;
         public ulong Integer;
@@ -348,10 +384,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             '2' => new Vector2(X, Y),
             '3' => new Vector3(X, Y, Z),
             '4' => new Vector4(X, Y, Z, W),
+            'h' => new RmlColor((byte)X, (byte)Y, (byte)Z, (byte)W),
+            'g' => new RmlColorF(X, Y, Z, W),
             _ => null
         };
 
-        public static EventParameter From(object? value) => value switch
+        public static VariantData From(object? value) => value switch
         {
             null => new() { Type = '-' },
             bool flag => new() { Type = 'B', Integer = flag ? 1UL : 0UL },
@@ -367,19 +405,21 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             Vector2 v => new() { Type = '2', X = v.X, Y = v.Y },
             Vector3 v => new() { Type = '3', X = v.X, Y = v.Y, Z = v.Z },
             Vector4 v => new() { Type = '4', X = v.X, Y = v.Y, Z = v.Z, W = v.W },
-            _ => throw new NotSupportedException($"Unsupported RmlUi event parameter type '{value.GetType()}'.")
+            RmlColor c => new() { Type = 'h', X = c.Red, Y = c.Green, Z = c.Blue, W = c.Alpha },
+            RmlColorF c => new() { Type = 'g', X = c.Red, Y = c.Green, Z = c.Blue, W = c.Alpha },
+            _ => throw new NotSupportedException($"Unsupported RmlUi variant type '{value.GetType()}'.")
         };
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int EventParameters(nint source, nint destination, delegate* unmanaged[Cdecl]<nint, EventParameter*, int> insert)
+    private static int ReadDictionary(nint source, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> insert)
     {
         using var scope = Host.EnterCallback();
         try
         {
             foreach (var (name, value) in GCHandle<Parameters>.FromIntPtr(source).Target!)
             {
-                var item = EventParameter.From(value);
+                var item = VariantData.From(value);
                 fixed (byte* key = Encoding.UTF8.GetBytes(RmlUi.Name(name) + '\0'))
                 fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
                 {
@@ -393,20 +433,79 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
+    private static int SendVariant(object? value, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
+    {
+        var item = VariantData.From(value);
+        fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
+        {
+            item.Text = text;
+            return assign(destination, &item);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ReadVariant(nint source, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
+    {
+        using var scope = Host.EnterCallback();
+        try { return SendVariant(GCHandle<AttributeTransfer>.FromIntPtr(source).Target!.Value, destination, assign); }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int WriteValues(nint destination, VariantData* values, nuint count)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var target = GCHandle<AttributeTransfer>.FromIntPtr(destination).Target!;
+            if (count == 1 && values->Name is null) target.Value = values->Read();
+            else target.Values = SnapshotDictionary(values, count);
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StylePropertyData
+    {
+        public VariantData Value;
+        public byte* Text, Path, Rule;
+        public int Line;
+        public RmlUnit Unit;
+        public int Specificity, ParserIndex;
+        public RmlNumericValue NumericValue;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int WriteStyleProperty(nint destination, StylePropertyData* data)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var properties = GCHandle<List<RmlStyleProperty>>.FromIntPtr(destination).Target!;
+            var source = data->Path is null ? null : new RmlPropertySource(Utf8(data->Path), data->Line, Utf8(data->Rule));
+            properties.Add(new(Utf8(data->Value.Name), Utf8(data->Text), data->Unit, data->Value.Read(),
+                data->NumericValue, data->Specificity, data->ParserIndex, source));
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    private static Parameters SnapshotDictionary(VariantData* values, nuint count)
+    {
+        if (count == 0) return ReadOnlyDictionary<string, object?>.Empty;
+        var copy = new Dictionary<string, object?>(checked((int)count), StringComparer.Ordinal);
+        foreach (ref readonly var item in new ReadOnlySpan<VariantData>(values, checked((int)count)))
+            copy.Add(Utf8(item.Name), item.Read());
+        return copy.AsReadOnly();
+    }
+
     private static RmlEvent Snapshot(EventData* data)
     {
-        var parameters = ReadOnlyDictionary<string, object?>.Empty;
-        if (data->Count != 0)
-        {
-            var copy = new Dictionary<string, object?>(checked((int)data->Count), StringComparer.Ordinal);
-            foreach (ref readonly var item in new ReadOnlySpan<EventParameter>(data->Parameters, checked((int)data->Count)))
-                copy.Add(Utf8(item.Name), item.Read());
-            parameters = copy.AsReadOnly();
-        }
         return new RmlEvent(Utf8(data->Type), Utf8(data->Target), Utf8(data->Value))
         {
             CurrentTargetId = Utf8(data->Current),
-            Parameters = parameters,
+            Parameters = SnapshotDictionary(data->Parameters, data->Count),
             Id = data->Id,
             Phase = (RmlEventPhase)data->Phase,
             IsInterruptible = data->Interruptible != 0,
@@ -416,7 +515,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         };
     }
 
-    private static object?[] ReadArguments(EventParameter* args, nuint count)
+    private static object?[] ReadArguments(VariantData* args, nuint count)
     {
         if (count == 0) return [];
         var result = new object?[checked((int)count)];
@@ -425,7 +524,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int DataEvent(long token, EventData* data, EventParameter* args, nuint count)
+    private static int DataEvent(long token, EventData* data, VariantData* args, nuint count)
     {
         using var scope = Host.EnterCallback();
         try
@@ -437,19 +536,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int DataTransform(long token, EventParameter* args, nuint count, nint destination,
-        delegate* unmanaged[Cdecl]<nint, EventParameter*, int> assign)
+    private static int DataTransform(long token, VariantData* args, nuint count, nint destination,
+        delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
     {
         using var scope = Host.EnterCallback();
         try
         {
             var value = Host.Transforms[token](ReadArguments(args, count));
-            var item = EventParameter.From(value);
-            fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
-            {
-                item.Text = text;
-                if (assign(destination, &item) == 0) throw new InvalidOperationException("Failed to return the transformed value.");
-            }
+            if (SendVariant(value, destination, assign) == 0) throw new InvalidOperationException("Failed to return the transformed value.");
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

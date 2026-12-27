@@ -10,7 +10,7 @@ builder.WithSvg().WithLottie().WithLua();
 using var ui = builder.Build();
 using var context = ui.CreateContext("package-smoke", 128, 128);
 using (var view = context.LoadViewFromMemory("""
-    <rml><body data-model="menu"><button id="ready"/><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></body></rml>
+    <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
     """, new Menu()).Show())
 {
     context.Update();
@@ -20,6 +20,27 @@ using (var view = context.LoadViewFromMemory("""
     context.Update();
     if (view.Document["score"].TextContent != "42") throw new InvalidOperationException("The generated row binding did not refresh.");
     if (view.Document["status"].TextContent != "Ready") throw new InvalidOperationException("The generated setter did not refresh the view.");
+    var button = view.Document["ready"].SetAttribute("count", 42).SetStyle("display", "block").SetStyle("width", "24px");
+    context.Update();
+    if (button.GetAttribute("count", 0) != 42 || button.GetStyleProperty("width")?.NumericValue != new RmlNumericValue(24, RmlUnit.Px))
+        throw new InvalidOperationException("The package did not preserve typed element properties.");
+    if (!ui.TryParseProperty(RmlPropertyId.Width, "32px", out var width))
+        throw new InvalidOperationException("The package did not include the native property parser.");
+    using (width) button.SetStyle(width);
+    if (button.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue != new RmlNumericValue(32, RmlUnit.Px))
+        throw new InvalidOperationException("The package did not apply a pre-parsed style.");
+    using var sheet = ui.LoadStyleSheetFromMemory("#ready { height: 18px; }"u8, "menu.rcss");
+    view.Document.SetStyleSheetContainer(sheet);
+    context.Update();
+    if (view.Document.GetStyleSheet()?.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(18, RmlUnit.Px))
+        throw new InvalidOperationException("The package did not load and match a stylesheet.");
+    if (!ui.IsStructuralDataView("for") || ui.GetFilterSpecification("brightness")?.GetPropertyId("value") is null)
+        throw new InvalidOperationException("The package could not inspect the factory registry.");
+    var ease = new RmlTween(static t => t * t);
+    if (MathF.Abs(ease.Evaluate(.5f) - .25f) is not < 1e-6f || ease.Reverse().ToString() != "callback-out")
+        throw new InvalidOperationException("The package did not preserve custom easing callbacks.");
+    if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
+        throw new InvalidOperationException("The package did not expose native layout and animation.");
 }
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """

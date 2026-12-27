@@ -20,3 +20,23 @@ if (element.TryProject(new Vector2(100, 50), out var projected))
 Intrinsic dimensions come from replaced elements such as images when provided by RmlUi. The result can differ from the final styled size. `TryProject` maps a point in window coordinates onto the element's plane, taking its transform into account. RmlUi prepares transform state during rendering, so render the updated context before projecting a changed transform. Projection returns false when it cannot be computed and sets the output to zero. Like other element operations, these methods require a live owning document and its UI thread.
 
 After detaching an element, its old layout may refer to an offset parent that no longer exists. `Layout` throws `RmlException` in that case. Reattach the element and update the context before inspecting its layout.
+
+## Boxes and offsets
+
+`GetBox()` returns the main content size and margin, border and padding edges. `BoxCount` includes the main box and any additional boxes. `GetBox(index, out offset)` returns an additional box and its offset, while an out-of-range index falls back to the main box with a zero offset. `GetRenderBox` calculates fill dimensions, border widths, border radii and offsets for the requested area. Its fill area can be border, padding or content.
+
+```csharp
+using System.Numerics;
+
+RmlBox box = element.GetBox();
+RmlRenderBox renderBox = element.GetRenderBox(RmlBoxArea.Content);
+Vector2 contentOffset = element.GetAbsoluteOffset(RmlBoxArea.Content);
+
+element.SetBox(new RmlBox(new Vector2(100, 40), Padding: new RmlEdges(4, 8, 4, 8)));
+element.AddBox(box, new Vector2(0, 50));
+element.SetClipArea(RmlBoxArea.Padding);
+```
+
+`SetBox` replaces the main box and clears additional boxes. `SetOffset` sets a relative position and accepts an ancestor in the same document, or null, as its offset parent. `SetScrollableOverflowRectangle` changes the scrollable extent and can clamp the current scroll offset. Scrollbars reduce the available client area, so use `element.Layout.Client` to calculate the remaining scroll range.
+
+These are low-level layout operations and a later layout update can replace their values. `FontFaceHandle` is the current native font face handle and can be zero when no font face is resolved. A nonzero handle belongs to the font engine. Never free it or retain it across font invalidation.

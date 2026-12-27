@@ -49,6 +49,28 @@ public sealed partial class RmlElement
     public bool Matches(string selector) => Ui.Check(Native.Matches(Id, RmlUi.Name(selector))) != 0;
     /// <summary>Checks whether the named pseudo-class is active.</summary>
     public bool HasPseudoClass(string name) => Ui.Check(Native.Pseudo(Id, RmlUi.Name(name))) != 0;
+    /// <summary>Checks whether all named pseudo-classes are active. An empty set matches.</summary>
+    /// <param name="names">Pseudo-class names. Every name is validated, including after a missing name.</param>
+    /// <returns>Whether every name is active.</returns>
+    public bool HasPseudoClasses(params ReadOnlySpan<string> names)
+    {
+        var id = Id;
+        foreach (var name in names) RmlUi.Name(name);
+        foreach (var name in names)
+            if (Ui.Check(Native.Pseudo(id, name)) == 0) return false;
+        return true;
+    }
+    /// <summary>Gets a snapshot of the element's active pseudo-class names.</summary>
+    public IReadOnlyList<string> ActivePseudoClasses
+    {
+        get
+        {
+            var count = checked((int)Ui.Check(Native.SnapshotPseudoClasses(Id)));
+            var result = new string[count];
+            for (var i = 0; i < count; i++) result[i] = Ui.Read(Native.PseudoClassAt(i));
+            return result;
+        }
+    }
     /// <summary>Activates or deactivates the named pseudo-class.</summary>
     public RmlElement SetPseudoClass(string name, bool enabled = true) => Changed(Native.SetPseudo(Id, RmlUi.Name(name), enabled));
     /// <summary>Gets the current horizontal and vertical scroll offsets in pixels.</summary>
@@ -101,11 +123,23 @@ public sealed partial class RmlElement
     /// <summary>Finds all descendants matching a selector.</summary>
     /// <param name="selector">RML selector.</param>
     /// <returns>A snapshot of matching elements.</returns>
-    public unsafe IReadOnlyList<RmlElement> QueryAll(string selector)
+    public IReadOnlyList<RmlElement> QueryAll(string selector) => FindAll(selector, 0);
+
+    /// <summary>Finds descendants with the exact native tag name, in breadth-first order.</summary>
+    /// <param name="tag">Tag name, not a selector.</param>
+    /// <returns>A snapshot of matching elements.</returns>
+    public IReadOnlyList<RmlElement> GetElementsByTagName(string tag) => FindAll(tag, 1);
+
+    /// <summary>Finds descendants with the exact class name, in breadth-first order.</summary>
+    /// <param name="className">Class name, not a selector.</param>
+    /// <returns>A snapshot of matching elements.</returns>
+    public IReadOnlyList<RmlElement> GetElementsByClassName(string className) => FindAll(className, 2);
+
+    private IReadOnlyList<RmlElement> FindAll(string query, int mode)
     {
-        var count = checked((int)Ui.Check(Native.QueryAll(Id, RmlUi.Name(selector), out var matches)));
-        var elements = new RmlElement[count];
-        for (var i = 0; i < count; i++)
+        var matches = Native.QueryMatches(Ui, Id, RmlUi.Name(query), mode);
+        var elements = new RmlElement[matches.Length];
+        for (var i = 0; i < matches.Length; i++)
             elements[i] = new(_document, matches[i]);
         return elements;
     }

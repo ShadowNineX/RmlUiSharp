@@ -4,6 +4,7 @@ using static Vortice.Vulkan.Vulkan;
 
 namespace RmlUiSharp.Vulkan.Tests;
 
+[Collection("Vulkan")]
 public sealed class VulkanTests
 {
     [Fact]
@@ -32,6 +33,9 @@ public sealed class VulkanTests
         Assert.Throws<ObjectDisposedException>(() => renderer.ReleaseTexture(0));
         Assert.Throws<ObjectDisposedException>(() => renderer.SetScissor(null));
         Assert.Throws<ObjectDisposedException>(() => renderer.SetTransform(Matrix4x4.Identity));
+        Assert.Throws<ObjectDisposedException>(() => renderer.CompileFilter("blur", default));
+        Assert.Throws<ObjectDisposedException>(() => renderer.ReleaseFilter(0));
+        Assert.Throws<ObjectDisposedException>(() => renderer.PushLayer());
     }
 
     [Fact]
@@ -67,7 +71,8 @@ public sealed class VulkanTests
         Assert.Throws<ArgumentException>(() => renderer.GenerateTexture([1], 1, 1));
         Assert.Throws<InvalidOperationException>(() => renderer.Draw([], [], default, 0));
         Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
-            RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders, renderer.Capabilities);
+            RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders |
+            RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters, renderer.Capabilities);
         Assert.Equal(default, renderer.LoadTexture("missing"));
         var atlas = renderer.LoadTexture("atlas");
         Array.Clear(sourcePixels);
@@ -492,6 +497,27 @@ public sealed class VulkanTests
     }
 
     [Fact]
+    public void OverlappingTrianglesIntersectTheExistingMaskOnlyOncePerPixel()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var white = new RmlColor(255, 255, 255);
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(0, 0, 16, 16, white), QuadIndices, default);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, Quad(8, 0, 16, 16, white),
+                [.. QuadIndices, .. QuadIndices], default);
+            renderer.Draw(Quad(0, 0, 32, 32, white), QuadIndices, default, 0);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal(new byte[4], Pixel(pixels, 4, 7));
+        Assert.Equal(new byte[] { 255, 255, 255, 255 }, Pixel(pixels, 12, 7));
+        Assert.Equal(new byte[4], Pixel(pixels, 20, 7));
+    }
+
+    [Fact]
     public void InverseAndEmptyMasksHonorScissorAndClearOnlyStencil()
     {
         using var host = new OffscreenHost(stencil: true);
@@ -740,12 +766,12 @@ internal sealed unsafe class OffscreenHost : IDisposable
         throw new NotSupportedException($"No matching memory type for {flags}.");
     }
 
-    internal byte[] Submit(VulkanFrame frame, Action render)
+    internal byte[] Submit(VulkanFrame frame, Action render, int width = 32, int height = 32)
     {
         Check(_api.vkResetCommandPool(_pool, 0));
         VkCommandBufferBeginInfo begin = new();
         Check(_api.vkBeginCommandBuffer(_cmd, &begin));
-        frame.Prepare(_cmd, 32, 32, render);
+        frame.Prepare(_cmd, width, height, render);
         RecordAndCopy(_cmd, frame);
         return SubmitRecorded(_cmd);
     }

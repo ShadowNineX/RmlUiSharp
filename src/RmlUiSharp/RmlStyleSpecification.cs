@@ -1,0 +1,182 @@
+using System.Diagnostics.CodeAnalysis;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>The reference used to resolve relative property values.</summary>
+public enum RmlRelativeTarget
+{
+    /// <summary>No reference is needed.</summary>
+    None,
+    /// <summary>The width of the containing block.</summary>
+    ContainingBlockWidth,
+    /// <summary>The height of the containing block.</summary>
+    ContainingBlockHeight,
+    /// <summary>The current element's font size.</summary>
+    FontSize,
+    /// <summary>The parent element's font size.</summary>
+    ParentFontSize,
+    /// <summary>The current element's line height.</summary>
+    LineHeight
+}
+
+/// <summary>A snapshot of one property definition in the session's RCSS specification.</summary>
+/// <param name="Id">Identifier registered by RmlUi.</param>
+/// <param name="Name">Canonical RCSS name.</param>
+/// <param name="IsInherited">Whether the property inherits from the parent element.</param>
+/// <param name="IsLayoutForced">Whether changing this property requires layout.</param>
+/// <param name="RelativeTarget">Reference used when resolving relative units.</param>
+/// <param name="DefaultValue">The registered default value.</param>
+public sealed record RmlPropertyDefinition(RmlPropertyId Id, string Name, bool IsInherited, bool IsLayoutForced,
+    RmlRelativeTarget RelativeTarget, RmlStyleProperty DefaultValue);
+
+/// <summary>A reusable property parsed by the current RmlUi session.</summary>
+/// <remarks>Dispose on the UI thread after applying the value. Elements and animations retain their own copies.</remarks>
+public sealed class RmlParsedProperty : IDisposable
+{
+    private readonly RmlUi _owner;
+    private readonly RmlStyleProperty _value;
+    private long _handle;
+
+    internal RmlParsedProperty(RmlUi owner, long handle, RmlPropertyId id, RmlStyleProperty value) =>
+        (_owner, _handle, Id, _value) = (owner, handle, id, value);
+
+    /// <summary>Gets the property identifier accepted by the parser.</summary>
+    public RmlPropertyId Id { get; }
+
+    /// <summary>Gets a managed snapshot that can be kept after this handle is disposed.</summary>
+    public RmlStyleProperty Value
+    {
+        get
+        {
+            GetHandle(_owner);
+            return _value;
+        }
+    }
+
+    internal long GetHandle(RmlUi ui)
+    {
+        ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);
+        if (_owner != ui) throw new ArgumentException("The property belongs to another RmlUi session.", nameof(ui));
+        _owner.Guard();
+        return _handle;
+    }
+
+    /// <summary>Releases the native value. Session disposal also releases any remaining values.</summary>
+    public void Dispose()
+    {
+        if (_handle == 0) return;
+        if (!_owner.IsDisposed)
+        {
+            _owner.Guard();
+            _owner.Check(Native.ReleaseProperty(_handle));
+        }
+        _handle = 0;
+    }
+}
+
+public sealed partial class RmlUi
+{
+    /// <summary>Looks up an RCSS property, returning <see cref="RmlPropertyId.Invalid"/> for an unknown name.</summary>
+    public RmlPropertyId GetPropertyId(string name)
+    {
+        Guard();
+        return (RmlPropertyId)Check(Native.PropertyId(Name(name)));
+    }
+
+    /// <summary>Looks up an RCSS shorthand, returning <see cref="RmlShorthandId.Invalid"/> for an unknown name.</summary>
+    public RmlShorthandId GetShorthandId(string name)
+    {
+        Guard();
+        return (RmlShorthandId)Check(Native.ShorthandId(Name(name)));
+    }
+
+    /// <summary>Gets a registered property's canonical name or null for an unregistered identifier.</summary>
+    public string? GetPropertyName(RmlPropertyId id)
+    {
+        Guard();
+        return Read(Native.PropertyName((int)id)) is { Length: > 0 } name ? name : null;
+    }
+
+    /// <summary>Gets a registered shorthand's canonical name or null for an unregistered identifier.</summary>
+    public string? GetShorthandName(RmlShorthandId id)
+    {
+        Guard();
+        return Read(Native.ShorthandName((int)id)) is { Length: > 0 } name ? name : null;
+    }
+
+    /// <summary>Returns the registered property definition or null for an unknown name.</summary>
+    public RmlPropertyDefinition? GetPropertyDefinition(string name) => GetPropertyDefinition(GetPropertyId(name));
+
+    /// <summary>Returns the registered property definition or null for an unregistered identifier.</summary>
+    public RmlPropertyDefinition? GetPropertyDefinition(RmlPropertyId id)
+    {
+        Guard();
+        using var transfer = new StyleTransfer();
+        if (Check(Native.DescribeProperty((int)id, transfer.Destination, out var metadata)) == 0) return null;
+        var value = transfer.Properties.Single();
+        return new(id, value.Name, metadata.Inherited != 0, metadata.LayoutForced != 0, metadata.RelativeTarget, value);
+    }
+
+    private enum PropertyGroup { All, Inherited, Layout, Shorthand }
+
+    private IReadOnlyList<RmlPropertyId> ReadPropertyIds(PropertyGroup group, RmlShorthandId shorthand = default)
+    {
+        Guard();
+        var count = checked((int)Check(Native.RegisteredProperties((int)group, (int)shorthand, out var ids)));
+        return Array.AsReadOnly(ids[..count].ToArray());
+    }
+
+    /// <summary>Gets a snapshot of all registered property identifiers.</summary>
+    public IReadOnlyList<RmlPropertyId> GetRegisteredProperties() => ReadPropertyIds(PropertyGroup.All);
+
+    /// <summary>Gets the identifiers of properties that inherit from parent elements.</summary>
+    public IReadOnlyList<RmlPropertyId> GetRegisteredInheritedProperties() => ReadPropertyIds(PropertyGroup.Inherited);
+
+    /// <summary>Gets the identifiers of properties that cause layout to be recalculated.</summary>
+    public IReadOnlyList<RmlPropertyId> GetRegisteredPropertiesForcingLayout() => ReadPropertyIds(PropertyGroup.Layout);
+
+    /// <summary>Recursively expands a shorthand into distinct property IDs. Unknown shorthands return an empty list.</summary>
+    public IReadOnlyList<RmlPropertyId> GetShorthandUnderlyingProperties(RmlShorthandId id) =>
+        ReadPropertyIds(PropertyGroup.Shorthand, id);
+
+    /// <summary>Parses one longhand value for reuse across elements and animations in this session.</summary>
+    /// <param name="id">A registered property identifier.</param>
+    /// <param name="value">RCSS text accepted by the property's registered parsers.</param>
+    /// <param name="property">The reusable native value to dispose after use, or null on failure.</param>
+    /// <returns>Whether a parser accepted the value.</returns>
+    public bool TryParseProperty(RmlPropertyId id, string value, [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
+        Guard();
+        using var transfer = new StyleTransfer();
+        var handle = Check(Native.ParseProperty((int)id, Text(value), transfer.Destination));
+        property = handle == 0 ? null : new(this, handle, id, transfer.Properties.Single());
+        return property is not null;
+    }
+}
+
+public sealed partial class RmlElement
+{
+    /// <summary>Gets a style property by ID, including inherited and default values. Returns null for an unknown ID.</summary>
+    public RmlStyleProperty? GetStyleProperty(RmlPropertyId id) => ReadStyleProperty(id, false);
+
+    /// <summary>Gets a local property by ID without applying inheritance or defaults. Returns null if absent.</summary>
+    public RmlStyleProperty? GetLocalStyleProperty(RmlPropertyId id) => ReadStyleProperty(id, true);
+
+    private RmlStyleProperty? ReadStyleProperty(RmlPropertyId id, bool local)
+    {
+        using var transfer = new StyleTransfer();
+        Ui.Check(Native.StylePropertyById(Id, (int)id, local, transfer.Destination));
+        return transfer.Properties.SingleOrDefault();
+    }
+
+    /// <summary>Applies an already parsed property as an inline style and returns this element.</summary>
+    public RmlElement SetStyle(RmlParsedProperty property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        return Changed(Native.SetParsedProperty(Id, property.GetHandle(Ui)));
+    }
+
+    /// <summary>Removes the inline property with this ID and returns this element.</summary>
+    public RmlElement RemoveStyle(RmlPropertyId id) => Changed(Native.RemovePropertyById(Id, (int)id));
+}

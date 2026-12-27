@@ -12,7 +12,7 @@ public sealed partial class RmlElement
 
     /// <summary>Creates a detached copy of this element and its contents.</summary>
     /// <returns>The detached clone.</returns>
-    public RmlElement Clone() => new(_document, Ui.Check(Native.CloneElement(Id)));
+    public RmlElement Clone() => _document.FinishDetached(Native.CloneElement(Id));
 
     /// <summary>Appends a detached root as a child and transfers ownership to this element.</summary>
     /// <param name="child">A detached root originating from the same document.</param>

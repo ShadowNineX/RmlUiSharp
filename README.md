@@ -98,9 +98,9 @@ Install only the renderers and extensions you use. A single session can [use dif
 | Package | What it provides |
 | --- | --- |
 | `RmlUiSharp` | Documents, layout, DOM, events, input, data models, debugger, font engine and renderer contracts |
-| [RmlUiSharp.Vulkan](docs/vulkan.md) | Draws into your Vulkan render pass using your device and command buffer |
+| [RmlUiSharp.Vulkan](docs/vulkan.md) | Draws into your Vulkan render pass with your device and command buffer, including offscreen layers and filters |
 | [RmlUiSharp.SkiaSharp](docs/skiasharp.md) | Canvas rendering, including offscreen and CPU surfaces |
-| [RmlUiSharp.Direct3D12](docs/direct3d12.md) | Host-controlled D3D12 command recording on Windows |
+| [RmlUiSharp.Direct3D12](docs/direct3d12.md) | Host-controlled D3D12 command recording with optional layers and filters on Windows |
 | [RmlUiSharp.MonoGame](docs/monogame.md) | MonoGame graphics and input integration with a [DesktopGL sample](samples/MonoGameDemo/Program.cs) |
 | [RmlUiSharp.OpenGL](docs/opengl.md) | Upstream OpenGL 2 and OpenGL 3 renderers in a host GL context |
 | [RmlUiSharp.Direct3D11](docs/direct3d11.md) | Upstream Direct3D 11 renderer on Windows |
@@ -114,7 +114,10 @@ Install only the renderers and extensions you use. A single session can [use dif
 - [Loading files, memory and streams](docs/getting-started.md) covers relative URLs, virtual files, lifetime and exceptions.
 - [Fonts](docs/fonts.md) covers font files, byte spans, embedded resources and a custom C# font engine.
 - [Rendering](docs/rendering.md) compares backend capabilities and describes the custom renderer contract.
-- [DOM, events and input](docs/dom-and-events.md), [text input and IME](docs/text-input.md), [element inspection](docs/element-inspection.md), [layout](docs/layout.md), [hit testing](docs/hit-testing.md), [scrolling and focus](docs/scrolling.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
+- [DOM, events and input](docs/dom-and-events.md), [text input and IME](docs/text-input.md), [forms and controls](docs/controls.md) and [data binding](docs/data-binding.md) show how to connect an application to RML.
+- [Stylesheet loading and inspection](docs/stylesheets.md) shows how to share rules across documents and inspect active styles, keyframes, sprites and effects.
+- [Element inspection](docs/element-inspection.md), [typed attributes](docs/attributes.md), [styles](docs/styles.md), [layout](docs/layout.md), [animation](docs/animation.md), [hit testing](docs/hit-testing.md) and [scrolling and focus](docs/scrolling.md) cover individual elements.
+- [C# plugins](docs/plugins.md) covers native notifications for contexts, documents, elements and data models.
 - [Building, tests and packaging](docs/building.md) explains the native build and clean-consumer checks.
 
 ## Third-party software

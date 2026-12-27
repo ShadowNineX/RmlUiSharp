@@ -82,15 +82,26 @@ public sealed partial class RmlDocument : IDisposable
     /// <returns>A snapshot of matching elements.</returns>
     public IReadOnlyList<RmlElement> QueryAll(string selector) => Root.QueryAll(selector);
 
+    internal RmlElement FinishDetached(long result)
+    {
+        try { return new(this, Context.Ui.Check(result)); }
+        catch when (result > 0)
+        {
+            // A plugin can fail after RmlUi has created a node but before its owner receives it.
+            Context.Ui.DiscardDetached(result);
+            throw;
+        }
+    }
+
     /// <summary>Creates a detached element associated with this document.</summary>
     /// <param name="tag">Element tag name.</param>
     /// <returns>A detached root that can be inserted or explicitly released.</returns>
-    public RmlElement CreateElement(string tag) => new(this, Context.Ui.Check(Native.CreateElement(Root.Id, RmlUi.Name(tag))));
+    public RmlElement CreateElement(string tag) => FinishDetached(Native.CreateElement(Root.Id, RmlUi.Name(tag)));
 
     /// <summary>Creates a detached plain text node associated with this document.</summary>
     /// <param name="text">Raw text content.</param>
     /// <returns>A detached root that can be inserted or explicitly released.</returns>
-    public RmlElement CreateTextNode(string text) => new(this, Context.Ui.Check(Native.CreateTextNode(Root.Id, RmlUi.Text(text))));
+    public RmlElement CreateTextNode(string text) => FinishDetached(Native.CreateTextNode(Root.Id, RmlUi.Text(text)));
 
     /// <summary>Shows the document.</summary>
     /// <param name="modal">Whether the document should be modal.</param>

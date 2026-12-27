@@ -5,6 +5,11 @@
 #include "data_model.hpp"
 #include "tree.hpp"
 #include "text_input.hpp"
+#include "stylesheets.hpp"
+#include "effects.hpp"
+#include <iterator>
+#include "attributes.hpp"
+#include "boxes.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -67,7 +72,11 @@ class Engine {
     std::unordered_map<int64_t, Rml::ObserverPtr<Rml::Element>> nodes;
     std::unordered_map<Rml::Element*, int64_t> ids;
     ElementTree tree;
+    ParsedProperties parsed_properties;
+    StyleSheets sheets;
+    std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
+    Rml::StringList pseudo_classes;
     int64_t next_id = 1;
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
@@ -181,11 +190,35 @@ public:
         return tree.take(id, node(id), parent);
     }
     void shutdown() {
+        sheets.compiled.clear();
+        sheets.containers.clear();
+        parsed_properties.clear();
         tree.clear();
         nodes.clear();
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
+        managed_plugins.clear();
         models.clear();
+    }
+    void register_plugin(int64_t token, int events) {
+        if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)
+            throw std::invalid_argument("Invalid plugin registration.");
+        auto entry = managed_plugins.emplace(token, std::make_unique<ManagedPlugin>(token, events, cb.plugin_event));
+        if (!entry.second) throw std::invalid_argument("Plugin already registered.");
+        try {
+            Rml::RegisterPlugin(entry.first->second.get());
+        }
+        catch (...) {
+            Rml::UnregisterPlugin(entry.first->second.get());
+            managed_plugins.erase(entry.first);
+            throw;
+        }
+    }
+    void unregister_plugin(int64_t token) {
+        const auto it = managed_plugins.find(token);
+        if (it == managed_plugins.end()) return;
+        Rml::UnregisterPlugin(it->second.get());
+        managed_plugins.erase(it);
     }
     rust::String version() { return Rml::GetVersion(); }
     int64_t context_count() { return Rml::GetNumContexts(); }
@@ -370,7 +403,7 @@ public:
         model(id).constructor.RegisterTransformFunc(str(name), [this, token](const Rml::VariantList& arguments) {
             auto args = data_arguments(arguments);
             Rml::Variant result;
-            cb.data_transform(token, args.data(), args.size(), &result, EventParameter::assign);
+            cb.data_transform(token, args.data(), args.size(), &result, VariantData::assign);
             return result;
         });
     }
@@ -490,6 +523,237 @@ public:
         const auto* prop = node(id).GetLocalProperty(str(name));
         return prop ? prop->ToString() : Rml::String();
     }
+    int64_t element_position(int64_t id) { return int64_t(node(id).GetPosition()); }
+    int64_t element_display(int64_t id) { return int64_t(node(id).GetDisplay()); }
+    int64_t element_float(int64_t id) { return int64_t(node(id).GetFloat()); }
+    void resolve_style_value(int64_t id, float number, int unit, float base, bool length, float& result) {
+        result = resolve_numeric(node(id), number, unit, base, length);
+    }
+    int64_t property_id(rust::Str name) { return int64_t(Specification::GetPropertyId(str(name))); }
+    int64_t shorthand_id(rust::Str name) { return int64_t(Specification::GetShorthandId(str(name))); }
+    rust::String property_name(int id) {
+        if (!property_definition(id)) return {};
+        return Specification::GetPropertyName(Rml::PropertyId(id));
+    }
+    rust::String shorthand_name(int id) {
+        if (!has_shorthand(id)) return {};
+        return Specification::GetShorthandName(Rml::ShorthandId(id));
+    }
+    bool has_effect_specification(int kind, rust::Str effect) {
+        return effect_specification(kind, str(effect)) != nullptr;
+    }
+    int64_t effect_property_id(int kind, rust::Str effect, rust::Str name) {
+        const auto* specification = effect_specification(kind, str(effect));
+        const auto* property = specification ? specification->GetProperty(str(name)) : nullptr;
+        return property ? int64_t(property->GetId()) : 0;
+    }
+    bool effect_properties(int kind, rust::Str effect, rust::Str name, rust::Str value, bool defaults, size_t destination, PropertyIds& ids) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification) return false;
+        Rml::PropertyDictionary properties;
+        if (defaults) specification->SetPropertyDefaults(properties);
+        else if (!specification->ParsePropertyDeclaration(properties, str(name), str(value))) return false;
+        send_effect_properties(cb.write_style_property, destination, properties, ids);
+        return true;
+    }
+    bool is_structural_data_view(rust::Str name) { return Rml::Factory::IsStructuralDataView(str(name)); }
+    int64_t structural_attribute_count() { return int64_t(Rml::Factory::GetStructuralDataViewAttributeNames().size()); }
+    rust::String structural_attribute_at(int index) {
+        const auto& names = Rml::Factory::GetStructuralDataViewAttributeNames();
+        if (size_t(index) >= names.size()) throw std::out_of_range("Unknown structural data view.");
+        return *std::next(names.begin(), index);
+    }
+    Rml::ElementAttributes read_attributes(size_t source) {
+        Rml::ElementAttributes attributes;
+        if (source && !cb.read_dictionary(source, &attributes, VariantData::insert))
+            throw std::runtime_error("Could not read the managed attributes.");
+        return attributes;
+    }
+    int64_t instance_element(int64_t parent, rust::Str instancer, rust::Str tag, size_t source) {
+        auto& element = node(parent);
+        auto& doc = tree.owner(element);
+        auto child = Rml::Factory::InstanceElement(&element, str(instancer), str(tag), read_attributes(source));
+        if (!child) throw std::runtime_error("Could not instance the element.");
+        auto id = remember(child.get());
+        tree.hold(id, std::move(child), doc);
+        return id;
+    }
+    bool instance_element_text(int64_t parent, rust::Str text) {
+        return Rml::Factory::InstanceElementText(&node(parent), str(text));
+    }
+    bool instance_element_stream(int64_t parent, size_t handle, rust::Str source) {
+        InputStream stream(files, handle, str(source));
+        return Rml::Factory::InstanceElementStream(&node(parent), &stream);
+    }
+    int64_t load_style_sheet(rust::Str path) { return sheets.store(open_sheet(str(path))); }
+    int64_t load_style_sheet_stream(size_t handle, rust::Str source, int line) {
+        InputStream stream(files, handle, str(source));
+        return sheets.store(parse_sheet(stream, line));
+    }
+    int64_t load_style_sheet_memory(rust::Slice<const uint8_t> data, rust::Str source, int line) {
+        return sheets.load(data.data(), data.size(), str(source), line);
+    }
+    int64_t load_style_sheet_text(rust::Str text, rust::Str source, int line) {
+        return sheets.load(reinterpret_cast<const uint8_t*>(text.data()), text.size(), str(source), line);
+    }
+    void clear_style_sheet_cache() { Rml::Factory::ClearStyleSheetCache(); }
+    void clear_template_cache() { Rml::Factory::ClearTemplateCache(); }
+    void release_style_sheet_container(int64_t id) { sheets.containers.erase(id); }
+    int64_t combine_sheet_containers(int64_t first, int64_t second) {
+        return sheets.store(combine_sheets(*sheets.containers.at(first), *sheets.containers.at(second)));
+    }
+    void merge_sheet_container(int64_t first, int64_t second) {
+        auto& target = *sheets.containers.at(first);
+        if (compiled_sheet(target)) throw std::invalid_argument("Cannot merge into a compiled stylesheet container.");
+        merge_sheets(target, *sheets.containers.at(second));
+    }
+    bool update_compiled_style_sheet(int64_t id, rust::Str name) {
+        return update_sheet(*sheets.containers.at(id), context(name));
+    }
+    int64_t document_style_sheet_container(int64_t id) {
+        const auto* container = document(id).GetStyleSheetContainer();
+        return container ? sheets.store(copy_sheet(*container)) : 0;
+    }
+    void set_document_style_sheet_container(int64_t id, int64_t handle) {
+        document(id).SetStyleSheetContainer(copy_sheet(*sheets.containers.at(handle)));
+    }
+    // A media change can replace the compiled sheet. Resolve borrowed views on every call.
+    const Rml::StyleSheet* find_sheet(int kind, int64_t id) {
+        switch (kind) {
+            case 0: return node(id).GetStyleSheet();
+            case 1: return compiled_sheet(*sheets.containers.at(id));
+            case 2: return sheets.compiled.at(id).get();
+            default: throw std::invalid_argument("Unknown stylesheet owner.");
+        }
+    }
+    bool has_style_sheet(int kind, int64_t id) { return find_sheet(kind, id) != nullptr; }
+    const Rml::StyleSheet& require_sheet(int kind, int64_t id) {
+        if (auto* sheet = find_sheet(kind, id)) return *sheet;
+        throw std::runtime_error("No compiled stylesheet is available.");
+    }
+    void sheet_properties(int kind, int64_t id, int64_t element, size_t destination) {
+        send_dictionary(cb.write_style_property, destination, matching_properties(require_sheet(kind, id), node(element)));
+    }
+    int64_t keyframes(int kind, int64_t id, rust::Str name, PropertyIds& ids, int& count) {
+        const auto* frames = require_sheet(kind, id).GetKeyframes(str(name));
+        count = frames ? int(frames->blocks.size()) : -1;
+        if (!frames) return 0;
+        size_t index = 0;
+        for (auto property : frames->property_ids) ids.at(index++) = uint8_t(property);
+        return int64_t(index);
+    }
+    void keyframe_at(int kind, int64_t id, rust::Str name, int index, size_t destination, float& time) {
+        const auto* frames = require_sheet(kind, id).GetKeyframes(str(name));
+        if (!frames) throw std::invalid_argument("Unknown keyframes.");
+        const auto& block = frames->blocks.at(size_t(index));
+        time = block.normalized_time;
+        send_dictionary(cb.write_style_property, destination, block.properties);
+    }
+    rust::String named_decorator(int kind, int64_t id, rust::Str name, size_t destination, PropertyIds& ids) {
+        const auto* decorator = require_sheet(kind, id).GetNamedDecorator(str(name));
+        if (!decorator) return {};
+        send_effect_properties(cb.write_style_property, destination, decorator->properties, ids);
+        return decorator->type;
+    }
+    rust::String sheet_sprite(int kind, int64_t id, rust::Str name, std::array<float, 5>& info, int& line) {
+        const auto* sprite = require_sheet(kind, id).GetSprite(str(name));
+        if (!sprite) return {};
+        const auto& rect = sprite->rectangle;
+        info = {rect.Left(), rect.Top(), rect.Width(), rect.Height(), sprite->sprite_sheet->display_scale};
+        line = sprite->sprite_sheet->definition_line_number;
+        return sprite->sprite_sheet->name;
+    }
+    rust::String sprite_source(int kind, int64_t id, rust::Str name, bool definition) {
+        const auto* sprite = require_sheet(kind, id).GetSprite(str(name));
+        if (!sprite) throw std::invalid_argument("Unknown sprite.");
+        const auto& texture = sprite->sprite_sheet->texture_source;
+        return definition ? texture.GetDefinitionSource() : texture.GetSource();
+    }
+    int64_t combine_style_sheets(int kind, int64_t id, int other_kind, int64_t other_id) {
+        return sheets.store(StyleSheets::combine(require_sheet(kind, id), require_sheet(other_kind, other_id)));
+    }
+    void merge_style_sheet(int64_t owned, int other_kind, int64_t other_id) {
+        auto& target = sheets.compiled.at(owned);
+        // Build a fresh sheet because BuildNodeIndex alone leaves cached element definitions in place.
+        target = StyleSheets::combine(*target, require_sheet(other_kind, other_id));
+    }
+    void build_node_index(int64_t owned) { sheets.compiled.at(owned)->BuildNodeIndex(); }
+    void release_style_sheet(int64_t owned) { sheets.compiled.erase(owned); }
+    int64_t registered_properties(int group, int shorthand, PropertyIds& result) {
+        switch (group) {
+        case 0: return copy_ids(Specification::GetRegisteredProperties(), result);
+        case 1: return copy_ids(Specification::GetRegisteredInheritedProperties(), result);
+        case 2: return copy_ids(Specification::GetRegisteredPropertiesForcingLayout(), result);
+        case 3: return has_shorthand(shorthand)
+            ? copy_ids(Specification::GetShorthandUnderlyingProperties(Rml::ShorthandId(shorthand)), result) : 0;
+        default: throw std::invalid_argument("Unknown property set.");
+        }
+    }
+    int64_t describe_shorthand(int id, std::array<int32_t, 2>& metadata) {
+        const auto* definition = shorthand_definition(id);
+        if (!definition) return 0;
+        metadata = {int(definition->type), int(definition->inherited)};
+        return int64_t(definition->items.size());
+    }
+    void shorthand_item(int id, int index, std::array<uint8_t, 4>& result) {
+        const auto* definition = shorthand_definition(id);
+        if (!definition) throw std::invalid_argument("Unknown shorthand.");
+        const auto& item = definition->items.at(size_t(index));
+        // Read only the active member of the native ID union.
+        result = {0, 0, uint8_t(item.optional), uint8_t(item.repeats)};
+        if (item.type == Rml::ShorthandItemType::Property) result[0] = uint8_t(item.property_id);
+        else if (item.type == Rml::ShorthandItemType::Shorthand) result[1] = uint8_t(item.shorthand_id);
+        else throw std::runtime_error("Invalid shorthand item.");
+    }
+    bool describe_property(int id, size_t destination, std::array<int32_t, 3>& metadata) {
+        const auto* definition = property_definition(id);
+        if (!definition) return false;
+        metadata = {int(definition->IsInherited()), int(definition->IsLayoutForced()), int(definition->GetRelativeTarget())};
+        send_property(cb.write_style_property, destination, Specification::GetPropertyName(definition->GetId()), *definition->GetDefaultValue());
+        return true;
+    }
+    int64_t parse_property(int id, rust::Str text, size_t destination) {
+        return parsed_properties.parse(id, text, cb.write_style_property, destination);
+    }
+    void release_property(int64_t handle) { parsed_properties.release(handle); }
+    void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
+    void remove_property_by_id(int64_t id, int property) {
+        auto& el = node(id);
+        if (property_definition(property)) el.RemoveProperty(Rml::PropertyId(property));
+    }
+    void style_property_by_id(int64_t id, int property, bool local, size_t destination) {
+        auto& el = node(id);
+        if (!property_definition(property)) return;
+        const auto key = Rml::PropertyId(property);
+        const auto* value = local ? el.GetLocalProperty(key) : el.GetProperty(key);
+        if (value) send_property(cb.write_style_property, destination, Specification::GetPropertyName(key), *value);
+    }
+    bool animate_parsed_property(int64_t id, int64_t target, int64_t start, float seconds, int incoming, int outgoing,
+                                 size_t callback, int iterations, bool alternate, float delay, bool key) {
+        return parsed_properties.animate(node(id), target, start, seconds, incoming, outgoing, callback, iterations, alternate, delay, key);
+    }
+    void style_property(int64_t id, rust::Str name, bool local, size_t destination) {
+        auto& el = node(id);
+        const auto key = str(name);
+        const auto* property = local ? el.GetLocalProperty(key) : el.GetProperty(key);
+        if (property) send_property(cb.write_style_property, destination, key, *property);
+    }
+    void local_style_properties(int64_t id, size_t destination) {
+        send_properties(cb.write_style_property, destination, node(id).GetLocalStyleProperties());
+    }
+    void iterate_local_properties(int64_t id, int64_t filter, size_t destination) {
+        auto& el = node(id);
+        for (auto it = el.IterateLocalProperties(filter ? &node(filter) : nullptr); !it.AtEnd(); ++it) {
+            const auto& [name, property] = *it;
+            send_property(cb.write_style_property, destination, name, property);
+        }
+    }
+    bool parse_property_declaration(rust::Str name, rust::Str value, size_t destination) {
+        Rml::PropertyDictionary properties;
+        if (!Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, str(name), str(value))) return false;
+        send_dictionary(cb.write_style_property, destination, properties);
+        return true;
+    }
     rust::String dispatcher_summary(int64_t id) { return node(id).GetEventDispatcherSummary(); }
     void set_element_id(int64_t id, rust::Str value) { node(id).SetId(str(value)); }
     int64_t first_child(int64_t id) { return remember(node(id).GetFirstChild()); }
@@ -498,6 +762,50 @@ public:
     bool element_has_context(int64_t id) { return node(id).GetContext() != nullptr; }
     bool element_has_document(int64_t id) { return node(id).GetOwnerDocument() != nullptr; }
 
+    static void check_offset_chain(Rml::Element& el) {
+        for (auto* current = &el; current; current = checked_offset_parent(*current)) {}
+    }
+
+    int64_t box_count(int64_t id) { return node(id).GetNumBoxes(); }
+    void element_box(int64_t id, int index, BoxData& output, std::array<float, 2>& offset) {
+        Rml::Vector2f position;
+        // Native code subtracts one from the index. Normalize before INT_MIN can underflow.
+        output = box_data(node(id).GetBox(std::max(0, index), position));
+        offset = {position.x, position.y};
+    }
+    void element_render_box(int64_t id, int area, int index, std::array<float, 12>& output) {
+        auto& el = node(id);
+        check_offset_chain(el);
+        const auto fill = box_area(area);
+        if (fill == Rml::BoxArea::Margin)
+            throw std::invalid_argument("A render box cannot use the margin as its fill area.");
+        output = render_box_data(el.GetRenderBox(fill, std::max(0, index)));
+    }
+    void set_element_box(int64_t id, const BoxData& data, bool append, float x, float y) {
+        auto& el = node(id);
+        const auto box = make_box(data);
+        if (append) el.AddBox(box, {x, y});
+        else el.SetBox(box);
+    }
+    int64_t clip_area(int64_t id) { return int64_t(node(id).GetClipArea()); }
+    void set_clip_area(int64_t id, int area) { node(id).SetClipArea(box_area(area)); }
+    void set_overflow_rectangle(int64_t id, float width, float height, bool clamp) {
+        node(id).SetScrollableOverflowRectangle({width, height}, clamp);
+    }
+    void set_element_offset(int64_t id, float x, float y, int64_t parent, bool fixed_position) {
+        auto& el = node(id);
+        auto* relative = parent ? &node(parent) : nullptr;
+        if (relative && (relative == &el || !relative->Contains(&el)))
+            throw std::invalid_argument("The offset parent must be an ancestor.");
+        el.SetOffset({x, y}, relative, fixed_position);
+    }
+    void element_offset(int64_t id, int area, bool absolute, std::array<float, 2>& output) {
+        auto& el = node(id);
+        if (absolute) check_offset_chain(el);
+        const auto point = absolute ? el.GetAbsoluteOffset(box_area(area)) : el.GetRelativeOffset(box_area(area));
+        output = {point.x, point.y};
+    }
+    void font_face_handle(int64_t id, size_t& output) { output = node(id).GetFontFaceHandle(); }
     void element_layout(int64_t id, std::array<float, 15>& output) {
         auto& el = node(id);
         checked_offset_parent(el);
@@ -620,9 +928,14 @@ public:
         auto& el = node(id);
         return remember(by_id ? el.GetElementById(str(query)) : el.QuerySelector(str(query)));
     }
-    rust::Vec<int64_t> query_all(int64_t id, rust::Str selector) {
+    rust::Vec<int64_t> query_all(int64_t id, rust::Str selector, int mode) {
         Rml::ElementList matches;
-        node(id).QuerySelectorAll(matches, str(selector));
+        switch (mode) {
+        case 0: node(id).QuerySelectorAll(matches, str(selector)); break;
+        case 1: node(id).GetElementsByTagName(matches, str(selector)); break;
+        case 2: node(id).GetElementsByClassName(matches, str(selector)); break;
+        default: throw std::runtime_error("Invalid query mode.");
+        }
         rust::Vec<int64_t> result;
         for (auto* item : matches)
             result.push_back(remember(item));
@@ -729,6 +1042,37 @@ public:
     void set_value(int64_t id, rust::Str value) { control(id).SetValue(str(value)); }
     bool has_class(int64_t id, rust::Str name) { return node(id).IsClassSet(str(name)); }
     void set_class(int64_t id, rust::Str name, bool enabled) { node(id).SetClass(str(name), enabled); }
+    int64_t snapshot_pseudo_classes(int64_t id) {
+        pseudo_classes = node(id).GetActivePseudoClasses();
+        return int64_t(pseudo_classes.size());
+    }
+    rust::String pseudo_class_at(int index) { return pseudo_classes.at(index); }
+    bool animate_property(int64_t id, rust::Str property, rust::Str target, float seconds, int incoming, int outgoing, size_t callback,
+                          int iterations, bool alternate, float delay, rust::Str start, bool has_start, bool key) {
+        return sharp::animate_property(node(id), property, target, seconds, incoming, outgoing, callback, iterations, alternate, delay, start, has_start, key);
+    }
+    void typed_attribute(int64_t id, rust::Str name, size_t transfer, bool write) {
+        auto& element = node(id);
+        Rml::Variant input;
+        if (!cb.read_variant(transfer, &input, VariantData::assign))
+            throw std::runtime_error("Could not read the managed attribute value.");
+        if (write) {
+            element.SetAttribute(str(name), input);
+            return;
+        }
+        const auto result = read_attribute(element, str(name), input);
+        const auto data = VariantData::from(result, nullptr);
+        if (!cb.write_values(transfer, &data, 1))
+            throw std::runtime_error("Could not return the attribute value.");
+    }
+    void get_attributes(int64_t id, size_t destination) {
+        const auto values = named_values(node(id).GetAttributes());
+        if (!cb.write_values(destination, values.data(), values.size()))
+            throw std::runtime_error("Could not return the element attributes.");
+    }
+    void set_attributes(int64_t id, size_t source) {
+        node(id).SetAttributes(read_attributes(source));
+    }
     bool has_attribute(int64_t id, rust::Str name) { return node(id).HasAttribute(str(name)); }
     rust::String attribute(int64_t id, rust::Str name) { return node(id).GetAttribute<Rml::String>(str(name), ""); }
     void set_attribute(int64_t id, rust::Str name, rust::Str value) { node(id).SetAttribute(str(name), str(value)); }
@@ -746,6 +1090,7 @@ public:
     void remove_property(int64_t id, rust::Str name) { node(id).RemoveProperty(str(name)); }
     void bounds(int64_t id, float& x, float& y, float& width, float& height) {
         auto& el = node(id);
+        check_offset_chain(el);
         x = el.GetAbsoluteLeft();
         y = el.GetAbsoluteTop();
         width = el.GetOffsetWidth();
@@ -755,7 +1100,7 @@ public:
     void click(int64_t id) { node(id).Click(); }
     bool dispatch_parameters(int64_t id, rust::Str type, size_t source) {
         Rml::Dictionary parameters;
-        if (!cb.event_parameters(source, &parameters, EventParameter::insert))
+        if (!cb.read_dictionary(source, &parameters, VariantData::insert))
             throw std::runtime_error("Could not read event parameters.");
         return node(id).DispatchEvent(str(type), parameters);
     }
@@ -793,7 +1138,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 2)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 5)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

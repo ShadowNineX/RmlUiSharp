@@ -67,7 +67,14 @@ internal static unsafe partial class Native
         [MarshalAs(UnmanagedType.U1)] bool fallback, int index);
 
     [LibraryImport(Library, EntryPoint = "rml_query_all", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial long QueryAll(long id, string selector, out long* matches);
+    private static partial long QueryAll(long id, string selector, int mode, out long* matches);
+
+    // Rust owns the per-thread buffer until the next query. Consume it before returning to user code.
+    internal static ReadOnlySpan<long> QueryMatches(RmlUi ui, long id, string query, int mode)
+    {
+        var count = checked((int)ui.Check(QueryAll(id, query, mode, out var matches)));
+        return new(matches, count);
+    }
 
     [LibraryImport(Library, EntryPoint = "rml_bounds")]
     internal static partial long Bounds(long id, out float x, out float y, out float width, out float height);

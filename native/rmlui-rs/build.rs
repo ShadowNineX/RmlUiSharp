@@ -82,9 +82,13 @@ fn main() {
     build.args(["--parallel", &jobs.to_string()]);
     run(&mut build);
 
+    let include = PathBuf::from(fs::read_to_string(dir.join("include-path.txt")).unwrap());
+    // The pinned public API returns ShorthandDefinition by pointer. Its fields live in Source/Core.
+    let source = include.parent().expect("RmlUi source root").join("Source");
     cxx_build::bridges(["src/lib.rs", "src/controls.rs"])
         .std("c++17")
-        .include(fs::read_to_string(dir.join("include-path.txt")).unwrap())
+        .include(include)
+        .include(source)
         .include("include")
         .define("RMLUI_NO_THIRDPARTY_CONTAINERS", None)
         .define("NDEBUG", None)

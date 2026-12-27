@@ -3,13 +3,20 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp;
 
-/// <summary>RGBA8 color in premultiplied rendering data.</summary>
+/// <summary>RGBA8 color. Rendering vertices use premultiplied channels. Attribute and event values preserve the supplied channels.</summary>
 /// <param name="Red">Red channel.</param>
 /// <param name="Green">Green channel.</param>
 /// <param name="Blue">Blue channel.</param>
 /// <param name="Alpha">Alpha channel.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alpha = 255);
+
+/// <summary>Floating-point RGBA color used in RmlUi variants.</summary>
+/// <param name="Red">Red channel.</param>
+/// <param name="Green">Green channel.</param>
+/// <param name="Blue">Blue channel.</param>
+/// <param name="Alpha">Alpha channel, with one representing full opacity.</param>
+public readonly record struct RmlColorF(float Red, float Green, float Blue, float Alpha = 1);
 
 /// <summary>Vertex position, premultiplied color, and texture coordinates.</summary>
 /// <param name="Position">Position in pixels.</param>

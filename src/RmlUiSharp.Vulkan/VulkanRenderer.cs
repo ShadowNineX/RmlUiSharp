@@ -20,8 +20,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     internal readonly int Alignment;
     internal VkDescriptorSetLayout UniformLayout, ImageLayout;
     internal VkPipelineLayout Layout;
-    internal VkPipeline Solid, Textured, Gradient, Creation;
-    internal VkPipeline SolidClipped, TexturedClipped, GradientClipped, CreationClipped, MaskReplace, MaskIncrement;
+    internal PipelineGroup HostPipelines { get; } = new();
     internal VkSampler Sampler;
 
     internal readonly Dictionary<nuint, VulkanImageData> Images = [];
@@ -57,25 +56,23 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         Api = GetApi(instance, device);
         _loader = loadTexture;
         _stencilClipMask = enableStencilClipMask;
+        if (_stencilClipMask)
+        {
+            foreach (var format in new[] { VkFormat.D24UnormS8Uint, VkFormat.D32SfloatS8Uint })
+            {
+                host.vkGetPhysicalDeviceFormatProperties(physicalDevice, format, out var properties);
+                if ((properties.optimalTilingFeatures & VkFormatFeatureFlags.DepthStencilAttachment) == 0) continue;
+                LayerStencilFormat = format;
+                break;
+            }
+        }
         host.vkGetPhysicalDeviceMemoryProperties(physicalDevice, out _memory);
         var limits = host.vkGetPhysicalDeviceProperties(physicalDevice).limits;
         Alignment = checked((int)Math.Max(16UL, limits.minUniformBufferOffsetAlignment));
         try
         {
             CreateLayouts();
-            Solid = CreatePipeline(renderPass, subpass, samples, "shader_frag_color");
-            Textured = CreatePipeline(renderPass, subpass, samples, "shader_frag_texture");
-            Gradient = CreatePipeline(renderPass, subpass, samples, "shader_frag_gradient");
-            Creation = CreatePipeline(renderPass, subpass, samples, "shader_frag_creation");
-            if (_stencilClipMask)
-            {
-                SolidClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Test);
-                TexturedClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_texture", StencilPipeline.Test);
-                GradientClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_gradient", StencilPipeline.Test);
-                CreationClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_creation", StencilPipeline.Test);
-                MaskReplace = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Replace);
-                MaskIncrement = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Increment);
-            }
+            HostPipelines.Initialize(this, renderPass, subpass, samples, false);
         }
         catch
         {
@@ -86,6 +83,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
 
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
+        RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters |
         RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders |
         (_stencilClipMask ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None);
 
@@ -135,7 +133,12 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     }
 
     /// <inheritdoc />
-    public void ReleaseTexture(nuint texture) { ObjectDisposedException.ThrowIf(_disposed, this); Images.Remove(texture); }
+    public void ReleaseTexture(nuint texture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (SavedTextures.Remove(texture, out var image)) image.Dispose();
+        else Images.Remove(texture);
+    }
     /// <inheritdoc />
     public void SetScissor(RmlClip? region) { ObjectDisposedException.ThrowIf(_disposed, this); _clip = region; }
     /// <inheritdoc />
@@ -267,16 +270,8 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         if (_disposed) return;
         if (_frames != 0) throw new InvalidOperationException("Dispose all completed Vulkan frames first.");
         _disposed = true;
-        Api.vkDestroyPipeline(MaskIncrement);
-        Api.vkDestroyPipeline(MaskReplace);
-        Api.vkDestroyPipeline(CreationClipped);
-        Api.vkDestroyPipeline(GradientClipped);
-        Api.vkDestroyPipeline(TexturedClipped);
-        Api.vkDestroyPipeline(SolidClipped);
-        Api.vkDestroyPipeline(Gradient);
-        Api.vkDestroyPipeline(Creation);
-        Api.vkDestroyPipeline(Textured);
-        Api.vkDestroyPipeline(Solid);
+        DisposeLayerResources();
+        HostPipelines.Destroy(Api);
         Api.vkDestroyPipelineLayout(Layout);
         Api.vkDestroyDescriptorSetLayout(ImageLayout);
         Api.vkDestroyDescriptorSetLayout(UniformLayout);

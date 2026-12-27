@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plugin.hpp"
+
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEngineInterface.h>
@@ -7,6 +9,7 @@
 #include <RmlUi/Core/DecorationTypes.h>
 #include <RmlUi/Core/Dictionary.h>
 #include "event.hpp"
+#include "styles.hpp"
 #include <cstddef>
 #include <unordered_map>
 #include <vector>
@@ -101,11 +104,15 @@ struct EffectCallbacks {
 struct Callbacks {
     uint64_t abi_version;
     uint64_t use_text_input;
+    PluginEvent plugin_event;
     void (*text_input)(const char*, int64_t, int);
     int (*event)(uint64_t, const EventData*);
-    int (*event_parameters)(uintptr_t, void*, decltype(&EventParameter::insert));
-    int (*data_event)(int64_t, const EventData*, const EventParameter*, size_t);
-    int (*data_transform)(int64_t, const EventParameter*, size_t, void*, decltype(&EventParameter::assign));
+    int (*read_dictionary)(uintptr_t, void*, decltype(&VariantData::insert));
+    int (*read_variant)(uintptr_t, void*, decltype(&VariantData::assign));
+    int (*write_values)(uintptr_t, const VariantData*, size_t);
+    WriteProperty write_style_property;
+    int (*data_event)(int64_t, const EventData*, const VariantData*, size_t);
+    int (*data_transform)(int64_t, const VariantData*, size_t, void*, decltype(&VariantData::assign));
     void (*draw)(int, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
     uintptr_t (*load_texture)(int, const char*, int*, int*);
     uintptr_t (*generate_texture)(int, const uint8_t*, size_t, int, int);

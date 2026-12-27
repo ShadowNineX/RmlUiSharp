@@ -1,0 +1,98 @@
+# RmlUi 6.3 effect, property and sprite inventory
+
+This inventory compares the pinned public headers with managed rendering callbacks, effect specification views, property snapshots and stylesheet inspection. Available means a corresponding managed operation exists. Partial means an overload, signature, ownership or behavior differs. Gap means no public managed equivalent was found. These labels do not imply test coverage or complete behavioral parity.
+
+Each section covers public declarations in its own header, including multiple classes and public structs where relevant. Constructors, destructors, operators, protected hooks and private members are outside the declaration-name check. Read overloads and public fields alongside the tables. The checker is line-based rather than a C++ parser or a managed parity test. See [style inventory](style-inventory.md) for the global stylesheet specification and [stylesheet inventory](stylesheet-inventory.md) for compiled sheets.
+
+## Decorator.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Decorator.h). Native `Decorator`, `DecoratorInstancer` and `DecoratorInstancerInterface` are distinct extension interfaces.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GenerateElementData`, `ReleaseElementData`, `RenderElement` | Gap as managed custom decorator extension callbacks and native decorator data handles. Built-in decorators can render through RmlUi's renderer callbacks, which are a different interface. |
+| `InstanceDecorator` | Gap for implementing and registering a custom native decorator instancer. `RmlUi.GetDecoratorSpecification` inspects a registered decorator's local specification without instancing one. |
+| `GetSprite` | Partial through `RmlStyleSheet.GetSprite`, which returns a managed `RmlSprite` snapshot rather than the instancer interface's native pointer. |
+| `GetTexture`, `GetRenderManager` | Gap as operations on a decorator instancer interface. Managed renderer texture callbacks do not expose that native interface or render manager. |
+
+The native invalid decorator-data handle constant and protected decorator texture helpers are not independent managed extension APIs.
+
+## Filter.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Filter.h). Native `Filter` and `FilterInstancer` are separate from the renderer's compiled filter callback.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `CompileFilter` | Partial through `IRmlRenderer.CompileFilter`, which receives a filter name and resolved `RmlFilterParameters` and returns a renderer-owned handle. It is not a managed implementation of native `Filter::CompileFilter(Element*)`, and renderer support varies. |
+| `ExtendInkOverflow`, `InstanceFilter` | Gap for implementing a native filter's overflow extension or custom filter instancer. `RmlUi.GetFilterSpecification` provides inspection rather than custom instancing. |
+
+## FontEffect.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontEffect.h), [font engine API](../src/RmlUiSharp/Fonts.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `HasUniqueTexture`, `GetGlyphMetrics`, `GenerateGlyphTexture` | Gap for custom native font-effect subclass callbacks. `IRmlFontEngine.GenerateText` and `RmlMeshWriter` let a replacement font engine emit meshes, but do not expose native `FontEffect` glyph generation. |
+| `GetColour`, `GetLayer`, `GetFingerprint` | Partial through the `Color`, `Layer`, and `Fingerprint` values in `RmlFontEffect` summaries passed to `IRmlFontEngine.PrepareEffects`. These are snapshots, not mutable native effect objects. |
+| `SetColour`, `SetLayer`, `SetFingerprint` | Gap for mutating a native font-effect object. |
+
+`RmlEffectLayer` represents the native front and back layers. The protected alpha-to-color helper and native effect ownership are not exposed.
+
+## FontEffectInstancer.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontEffectInstancer.h).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `InstanceFontEffect` | Gap for managed native font-effect instancer implementation and registration. |
+| `GetPropertySpecification` | Partial through `RmlUi.GetFontEffectSpecification`, returning a session-guarded `RmlEffectSpecification` view for a named registered effect. Local property IDs and snapshots replace direct native specification access. |
+
+Protected registration methods are not exposed to construct a custom font-effect specification.
+
+## EffectSpecification.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EffectSpecification.h) and [RmlEffectSpecification](../src/RmlUiSharp/RmlEffectSpecification.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetPropertySpecification` | Partial through `RmlUi.GetDecoratorSpecification` and `GetFilterSpecification`. The read-only managed view supports local property IDs, defaults and declaration parsing; it does not expose a native `PropertySpecification` object. |
+
+The native protected `RegisterProperty` and `RegisterShorthand` hooks are not managed custom-effect registration APIs.
+
+## PropertySpecification.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertySpecification.h). The global stylesheet specification and an effect's local specification are distinct. Their numeric property IDs must not be interchanged.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `RegisterProperty`, `RegisterShorthand` | Gap for registering definitions on an arbitrary native property specification. |
+| `GetProperty` | Partial through global `RmlUi.GetPropertyDefinition` by ID or name, and `RmlEffectSpecification.GetPropertyId` and `GetDefaultValue` by local name. The effect view does not expose the full native definition. |
+| `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Partial through the corresponding global `RmlUi` ID-list methods. They do not enumerate arbitrary effect-local specifications. |
+| `GetShorthand` | Partial. `RmlUi.GetShorthandDefinition` exposes global definitions with ordered direct items. Inspection of arbitrary effect-local shorthand definitions remains open. |
+| `ParsePropertyDeclaration` | Partial through global `RmlUi.TryParsePropertyDeclaration` and `RmlEffectSpecification.TryParsePropertyDeclaration` by name. They return managed snapshots rather than writing into a supplied native dictionary. The native property-ID overload is not exposed on the effect view. |
+| `ParseShorthandDeclaration` | Partial through name-based `TryParsePropertyDeclaration` on the global session or effect view. Native shorthand-ID parsing into an existing dictionary is not exposed. |
+| `SetPropertyDefaults` | Partial through `RmlEffectSpecification.GetDefaultValues`, which returns snapshots keyed by local IDs. It does not fill a caller-owned native property dictionary. |
+| `PropertiesToString` | Gap for formatting an arbitrary native property dictionary with delimiter and name options. Individual `RmlStyleProperty` snapshots provide their own text. |
+
+## PropertyDictionary.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyDictionary.h). Managed style APIs return property snapshots, not a mutable native `PropertyDictionary`.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Partial through element `SetStyle`, `RemoveStyle`, and style-property reads. These operate on an element, not an independently owned native dictionary, and have different inputs and ownership. |
+| `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Partial through named element style operations and parsed property snapshots. There is no independent mutable native custom-property dictionary API. |
+| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Gap for direct native var-shorthand dictionary operations. Named declaration parsing can return shorthand expression snapshots. |
+| `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Partial through collections returned by managed style inspection and parsing. These are snapshots with their own scope and do not expose every map of an arbitrary native dictionary. |
+| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Gap for independent dictionary operations, specificity-aware merging and source assignment. |
+
+## Spritesheet.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Spritesheet.h) and [stylesheet snapshots](../src/RmlUiSharp/RmlStyleSheet.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetSprite` | Partial through `RmlStyleSheet.GetSprite`, which returns an independent `RmlSprite` snapshot rather than a pointer into `SpritesheetList`. |
+| `AddSpriteSheet`, `Merge`, `Reserve`, `NumSpriteSheets`, `NumSprites` | Gap for direct construction, mutation, capacity control and enumeration counts on a native `SpritesheetList`. RCSS parsing and compiled stylesheet combination can populate sprites indirectly. |
+
+Native `Sprite` carries a rectangle and a pointer to its `Spritesheet`. Native `Spritesheet` carries its name, definition line, display scale and texture source. `RmlSprite` snapshots the rectangle, sheet name, image and definition sources, definition line, and display scale without exposing those pointers or a mutable native spritesheet object.

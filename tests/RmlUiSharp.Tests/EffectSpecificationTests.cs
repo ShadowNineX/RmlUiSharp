@@ -1,0 +1,64 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class EffectSpecificationTests
+{
+    [Fact]
+    public void DecoratorSpecificationParsesBoxShorthandIntoLocalIds()
+    {
+        using var ui = RmlUi.Create();
+        var spec = Assert.IsType<RmlEffectSpecification>(ui.GetDecoratorSpecification("ninepatch"));
+        Assert.Equal("ninepatch", spec.Name);
+        byte top = Assert.IsType<byte>(spec.GetPropertyId("edge-top"));
+        byte right = Assert.IsType<byte>(spec.GetPropertyId("edge-right"));
+        byte bottom = Assert.IsType<byte>(spec.GetPropertyId("edge-bottom"));
+        byte left = Assert.IsType<byte>(spec.GetPropertyId("edge-left"));
+        Assert.Null(spec.GetPropertyId("edge"));
+        Assert.Null(spec.GetPropertyId("missing"));
+        Assert.Null(spec.GetDefaultValue("missing"));
+        Assert.True(spec.TryParsePropertyDeclaration("edge", "1px 2px 3px 4px", out var parsed));
+        Assert.Equal(4, parsed.Count);
+        Assert.Equal(1, parsed[top].NumericValue.Number);
+        Assert.Equal(2, parsed[right].NumericValue.Number);
+        Assert.Equal(3, parsed[bottom].NumericValue.Number);
+        Assert.Equal(4, parsed[left].NumericValue.Number);
+        Assert.All(parsed.Values, value => { Assert.Equal(RmlUnit.Px, value.Unit); Assert.Equal("", value.Name); });
+        var defaults = spec.GetDefaultValues();
+        Assert.Equal(0, defaults[top].NumericValue.Number);
+        Assert.Equal(defaults[top], spec.GetDefaultValue("edge-top"));
+        Assert.False(spec.TryParsePropertyDeclaration("edge", "bad-value", out var invalid));
+        Assert.Empty(invalid);
+        Assert.False(spec.TryParsePropertyDeclaration("not-a-property", "1px", out var missing));
+        Assert.Empty(missing);
+        Assert.Null(ui.GetDecoratorSpecification("not-a-decorator"));
+    }
+
+    [Fact]
+    public void FilterAndFontEffectSpecificationsPreserveIndependentDefaultsAndIds()
+    {
+        using var ui = RmlUi.Create();
+        var brightness = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification("brightness"));
+        var grayscale = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification("grayscale"));
+        var shadow = Assert.IsType<RmlEffectSpecification>(ui.GetFontEffectSpecification("shadow"));
+        Assert.Equal(1, brightness.GetDefaultValue("value")!.NumericValue.Number);
+        Assert.Equal(0, grayscale.GetDefaultValue("value")!.NumericValue.Number);
+        var brightnessId = Assert.IsType<byte>(brightness.GetPropertyId("value"));
+        Assert.True(brightness.TryParsePropertyDeclaration("filter", "0.25", out var values));
+        Assert.Equal(.25f, values[brightnessId].NumericValue.Number);
+        Assert.Equal(RmlUnit.Number, values[brightnessId].Unit);
+        byte x = Assert.IsType<byte>(shadow.GetPropertyId("offset-x"));
+        byte y = Assert.IsType<byte>(shadow.GetPropertyId("offset-y"));
+        Assert.True(shadow.TryParsePropertyDeclaration("offset", "3px 5px", out var offsets));
+        Assert.Equal(3, offsets[x].NumericValue.Number);
+        Assert.Equal(5, offsets[y].NumericValue.Number);
+        Assert.Contains(x, shadow.GetDefaultValues().Keys);
+        Assert.Null(ui.GetFilterSpecification("not-a-filter"));
+        Assert.Null(ui.GetFontEffectSpecification("not-a-font-effect"));
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => brightness.Name);
+        Assert.Throws<ObjectDisposedException>(() => brightness.GetPropertyId("value"));
+        Assert.Throws<ObjectDisposedException>(() => brightness.GetDefaultValues());
+        Assert.Throws<ObjectDisposedException>(() => brightness.TryParsePropertyDeclaration("value", "1", out _));
+        Assert.Equal(.25f, values[brightnessId].NumericValue.Number);
+    }
+}

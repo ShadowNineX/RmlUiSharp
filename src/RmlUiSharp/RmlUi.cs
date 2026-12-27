@@ -19,6 +19,19 @@ public sealed class RmlUiBuilder
     private IRmlTextInputHandler? _textInput;
     private readonly Dictionary<string, Func<int>> _plugins = [];
 
+    private readonly List<IRmlPlugin> _managedPlugins = [];
+
+    /// <summary>Registers a plugin when the session is built, before the first context is created.</summary>
+    /// <returns>This builder.</returns>
+    public RmlUiBuilder WithPlugin(IRmlPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(plugin);
+        if (_managedPlugins.Any(existing => ReferenceEquals(existing, plugin)))
+            throw new InvalidOperationException("This plugin instance was already added to the builder.");
+        _managedPlugins.Add(plugin);
+        return this;
+    }
+
     internal RmlUiBuilder Register(string name, Func<int> install)
     {
         _plugins.TryAdd(name, install);
@@ -73,7 +86,7 @@ public sealed class RmlUiBuilder
 
     /// <summary>Creates a session on the calling thread.</summary>
     /// <returns>The new session.</returns>
-    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput);
+    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins);
 }
 
 /// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>
@@ -156,7 +169,7 @@ public sealed partial class RmlUi : IDisposable
 
     internal RmlUi(IRmlRenderBackend? renderer, IRmlFontEngine? fonts, Dictionary<string, Func<int>>? plugins = null,
         Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null,
-        IRmlTextInputHandler? textInputHandler = null)
+        IRmlTextInputHandler? textInputHandler = null, IEnumerable<IRmlPlugin>? managedPlugins = null)
     {
         if (s_current is not null)
             throw new InvalidOperationException("This thread already owns an RmlUi session.");
@@ -180,6 +193,8 @@ public sealed partial class RmlUi : IDisposable
                         throw new RmlException($"Could not initialize the {name} plugin.");
                     _plugins.Add(name);
                 }
+            if (managedPlugins is not null)
+                foreach (var plugin in managedPlugins) RegisterPlugin(plugin);
         }
         catch
         {
@@ -222,7 +237,14 @@ public sealed partial class RmlUi : IDisposable
         RmlContext.ValidateSize(width, height);
         Name(name);
         var rendererId = renderer is null ? 0 : RegisterRenderer(renderer, name);
-        Check(Native.Create(name, width, height, rendererId, textInputHandler is not null));
+        var status = Native.Create(name, width, height, rendererId, textInputHandler is not null);
+        try { Check(status); }
+        catch when (status >= 0)
+        {
+            Native.Remove(name);
+            _callbackError = null;
+            throw;
+        }
         var context = TrackContext(name, renderer);
         context.TextInputHandler = textInputHandler ?? TextInputHandler;
         return context;
@@ -384,6 +406,18 @@ public sealed partial class RmlUi : IDisposable
         return result < 0 ? throw new RmlException(Native.ReadOutput()) : result;
     }
 
+    internal void DiscardModel(long id)
+    {
+        Native.ModelRemove(id);
+        _callbackError = null;
+    }
+
+    internal void DiscardDetached(long id)
+    {
+        Native.ReleaseDetached(id);
+        _callbackError = null;
+    }
+
     internal void DiscardDocument(long id)
     {
         Native.Close(id);
@@ -480,6 +514,8 @@ public sealed partial class RmlUi : IDisposable
             s_current = null;
             _events.Clear();
             _handlers.Clear();
+            _tweens.Clear();
+            _managedPlugins.Clear();
             _inputs.Clear();
             try
             {

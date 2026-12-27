@@ -83,3 +83,17 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | --- | --- |
 | `GetBoundingBox`, `GetSelectionRange` | Available as `BoundingBox` and `SelectionRange`. Failed projection yields null. |
 | `SetSelectionRange`, `SetCursorPosition`, `SetText`, `SetCompositionRange`, `CommitComposition` | Available under the same names with character offsets, lifetime checks and managed argument validation. |
+
+## Plugin.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Plugin.h) and the [managed plugin guide](plugins.md). Register `IRmlPlugin` with the builder or a running session. Callbacks are synchronous and use managed snapshot values rather than native pointers.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetEventClasses` | Partial through the `Events` property and `RmlPluginEvents` flags. The managed default is `All`. |
+| `OnInitialise`, `OnShutdown` | Partial as `OnInitialize` and `OnShutdown`. Managed registration and unregistration in an active session explicitly deliver initialization and shutdown. During session shutdown, upstream automatically sends shutdown to Basic subscribers. |
+| `OnContextCreate`, `OnContextDestroy` | Partial through same-named callbacks with a context name rather than a native context pointer. |
+| `OnDocumentOpen` | Partial through the same-named callback with context name and path. It runs when a stream is ready for parsing, after a successful file open for file-based documents. |
+| `OnDocumentLoad`, `OnDocumentUnload` | Partial through same-named callbacks with `RmlPluginDocument` snapshots containing context name, source URL and title. Native document pointers and direct mutation are not exposed. |
+| `OnElementCreate`, `OnElementDestroy` | Partial through same-named callbacks with `RmlPluginElement` snapshots containing tag name and ID. Native element pointers and direct mutation are not exposed. |
+| `OnDataModelCreate`, `OnDataModelDestroy` | Partial through same-named callbacks with context and model names rather than native pointers. Destruction notification precedes native model destruction. |

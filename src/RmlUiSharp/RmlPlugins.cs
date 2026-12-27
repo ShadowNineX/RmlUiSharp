@@ -1,0 +1,137 @@
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Groups of native lifecycle callbacks requested at plugin registration.</summary>
+[Flags]
+public enum RmlPluginEvents
+{
+    /// <summary>No automatic notifications.</summary>
+    None = 0,
+    /// <summary>Session shutdown and context creation and destruction.</summary>
+    Basic = 1,
+    /// <summary>Document open, load and unload.</summary>
+    Document = 2,
+    /// <summary>Element creation and destruction, including internal elements.</summary>
+    Element = 4,
+    /// <summary>Data model creation and destruction.</summary>
+    DataModel = 8,
+    /// <summary>All event groups.</summary>
+    All = Basic | Document | Element | DataModel
+}
+
+/// <summary>Document metadata copied during a native plugin notification.</summary>
+/// <param name="ContextName">Name of the owning context.</param>
+/// <param name="SourceUrl">Document source, if available.</param>
+/// <param name="Title">Title at the time of notification.</param>
+public readonly record struct RmlPluginDocument(string ContextName, string SourceUrl, string Title);
+
+/// <summary>Element metadata copied during native creation or destruction.</summary>
+/// <param name="TagName">Native tag name.</param>
+/// <param name="Id">Current ID, or an empty string when no ID is assigned.</param>
+public readonly record struct RmlPluginElement(string TagName, string Id);
+
+/// <summary>Observes the native RmlUi plugin lifecycle on the session's owning thread.</summary>
+/// <remarks>Callbacks are synchronous. Keep snapshots for later use and avoid re-entering the session.</remarks>
+public interface IRmlPlugin
+{
+    /// <summary>Gets the event groups to subscribe to. Read once during registration.</summary>
+    RmlPluginEvents Events => RmlPluginEvents.All;
+    /// <summary>Called when registered in an initialized RmlUi session, regardless of event groups.</summary>
+    void OnInitialize() { }
+    /// <summary>Called on explicit removal or on session shutdown for Basic subscribers.</summary>
+    void OnShutdown() { }
+    /// <summary>Called when the native context has been created.</summary>
+    void OnContextCreate(string contextName) { }
+    /// <summary>Called during native context destruction.</summary>
+    void OnContextDestroy(string contextName) { }
+    /// <summary>Called before a document stream is parsed. The path is RmlUi's stream source URL.</summary>
+    void OnDocumentOpen(string contextName, string path) { }
+    /// <summary>Called after attaching a document, before dispatching its load event.</summary>
+    void OnDocumentLoad(RmlPluginDocument document) { }
+    /// <summary>Called after dispatching the document's unload event.</summary>
+    void OnDocumentUnload(RmlPluginDocument document) { }
+    /// <summary>Called as the native factory creates an element.</summary>
+    void OnElementCreate(RmlPluginElement element) { }
+    /// <summary>Called while the native element is being destroyed.</summary>
+    void OnElementDestroy(RmlPluginElement element) { }
+    /// <summary>Called after a data model is created, including models created by native extensions.</summary>
+    void OnDataModelCreate(string contextName, string name) { }
+    /// <summary>Called before a data model is removed from its context.</summary>
+    void OnDataModelDestroy(string contextName, string name) { }
+}
+
+public sealed partial class RmlUi
+{
+    private readonly Dictionary<long, IRmlPlugin> _managedPlugins = [];
+    private long _nextPlugin;
+
+    /// <summary>Registers a plugin with the running native engine.</summary>
+    /// <param name="plugin">A plugin instance that is currently unregistered.</param>
+    /// <returns>A registration that can be disposed on the UI thread to unregister early.</returns>
+    public IDisposable RegisterPlugin(IRmlPlugin plugin)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(plugin);
+        if (FindPlugin(plugin) != 0) throw new InvalidOperationException("This plugin instance is already registered.");
+        RmlPluginEvents groups;
+        using (EnterCallback()) groups = plugin.Events;
+        if ((groups & ~RmlPluginEvents.All) != 0)
+            throw new ArgumentOutOfRangeException(nameof(plugin), "The plugin requested an unknown event group.");
+
+        var token = checked(++_nextPlugin);
+        _managedPlugins.Add(token, plugin);
+        try
+        {
+            Check(Native.RegisterPlugin(token, (int)groups));
+            return new PluginRegistration(this, token);
+        }
+        catch
+        {
+            // A managed initialization error is observed after RmlUi registers the plugin.
+            // Keep the entry alive for the matching native shutdown callback.
+            Native.UnregisterPlugin(token);
+            _callbackError = null;
+            _managedPlugins.Remove(token);
+            throw;
+        }
+    }
+
+    /// <summary>Removes a registered plugin and invokes its shutdown callback.</summary>
+    /// <returns>True if the instance was registered in this session.</returns>
+    public bool UnregisterPlugin(IRmlPlugin plugin)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(plugin);
+        return RemovePlugin(FindPlugin(plugin));
+    }
+
+    private long FindPlugin(IRmlPlugin plugin)
+    {
+        foreach (var (token, registered) in _managedPlugins)
+            if (ReferenceEquals(plugin, registered)) return token;
+        return 0;
+    }
+
+    private bool RemovePlugin(long token)
+    {
+        if (!_managedPlugins.ContainsKey(token)) return false;
+        var status = Native.UnregisterPlugin(token);
+        if (status >= 0) _managedPlugins.Remove(token);
+        Check(status);
+        return true;
+    }
+
+    private sealed class PluginRegistration(RmlUi ui, long token) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (ui.IsDisposed || token == 0) return;
+            ui.Guard();
+            ui.RemovePlugin(token);
+            token = 0;
+        }
+    }
+
+    internal IRmlPlugin GetPlugin(long token) => _managedPlugins[token];
+}

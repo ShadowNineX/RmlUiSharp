@@ -1,0 +1,178 @@
+using System.Globalization;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class AnimationTests
+{
+    [Theory]
+    [InlineData(RmlTweenCurve.Back, -.0877)]
+    [InlineData(RmlTweenCurve.Bounce, .234375)]
+    [InlineData(RmlTweenCurve.Circular, .13397)]
+    [InlineData(RmlTweenCurve.Cubic, .125)]
+    [InlineData(RmlTweenCurve.Elastic, 0)]
+    [InlineData(RmlTweenCurve.Exponential, .02678)]
+    [InlineData(RmlTweenCurve.Linear, .5)]
+    [InlineData(RmlTweenCurve.Quadratic, .25)]
+    [InlineData(RmlTweenCurve.Quartic, .0625)]
+    [InlineData(RmlTweenCurve.Quintic, .03125)]
+    [InlineData(RmlTweenCurve.Sine, .29289)]
+    public void InCurvesMatchNativeMidpoints(RmlTweenCurve curve, double midpoint)
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("animation-curves", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        Assert.True(box.Animate("opacity", "0.75", TimeSpan.FromSeconds(1), curve, RmlTweenDirection.In, start: "0.25"));
+        Advance(clock, context, 10);
+        Assert.Equal(.25 + midpoint * .5, Opacity(box), tolerance: .001);
+        Advance(clock, context, 11);
+        Assert.Equal(.75, Opacity(box), tolerance: .001);
+    }
+
+    [Fact]
+    public void AnimatesAndExtendsKeysUsingTheHostClock()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("animation", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='opacity:0'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        Assert.False(box.AddAnimationKey("opacity", "1", TimeSpan.FromSeconds(1)));
+        Assert.True(box.Animate("opacity", "1", TimeSpan.FromSeconds(1), start: "0"));
+        Assert.True(box.AddAnimationKey("opacity", "0", TimeSpan.FromSeconds(1)));
+        Advance(clock, context, 10);
+        Assert.InRange(Opacity(box), 0.45, 0.55);
+        Advance(clock, context, 10);
+        Assert.InRange(Opacity(box), 0.95, 1.0);
+        Advance(clock, context, 10);
+        Assert.InRange(Opacity(box), 0.45, 0.55);
+        Advance(clock, context, 11);
+        Assert.InRange(Opacity(box), 0, 0.05);
+    }
+
+    [Fact]
+    public void DelaysAndAlternatesIterationsAndRejectsBadValues()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("animation-options", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='opacity:0'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        Assert.False(box.Animate("unknown-property", "1", TimeSpan.FromSeconds(1)));
+        Assert.False(box.Animate("opacity", "not-a-value", TimeSpan.FromSeconds(1)));
+        Assert.False(box.Animate("opacity", "1", TimeSpan.FromSeconds(1), start: "not-a-value"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Animate("opacity", "1", TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Animate("opacity", "1", TimeSpan.FromSeconds(1), iterations: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Animate("opacity", "1", TimeSpan.FromSeconds(1), curve: (RmlTweenCurve)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.Animate("opacity", "1", TimeSpan.FromSeconds(1), direction: (RmlTweenDirection)99));
+        Assert.True(box.Animate("opacity", "1", TimeSpan.FromSeconds(1), iterations: 2, delay: TimeSpan.FromSeconds(.5), start: "0"));
+        Advance(clock, context, 5);
+        Assert.InRange(Opacity(box), 0, 0.05);
+        Advance(clock, context, 25);
+        Assert.InRange(Opacity(box), 0.95, 1.0);
+        Advance(clock, context, 20);
+        Assert.InRange(Opacity(box), 0, 0.05);
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => box.Animate("opacity", "1", TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
+    public void StandaloneTweensUseNativeCurvesAndNames()
+    {
+        Assert.Equal("linear-out", new RmlTween().ToString());
+        Assert.Equal("none", default(RmlTween).ToString());
+        Assert.Equal(.35f, default(RmlTween).Evaluate(.35f));
+        Assert.Equal(new RmlTween(RmlTweenCurve.None), default(RmlTween));
+        var mixed = new RmlTween(RmlTweenCurve.Quadratic, RmlTweenCurve.Cubic);
+        Assert.Equal("quadratic-in-cubic-out", mixed.ToString());
+        Assert.Equal(.125f, mixed.Evaluate(.25f));
+        Assert.Equal(.9375f, mixed.Evaluate(.75f));
+        Assert.Equal(.0625f, mixed.Reverse().Evaluate(.25f));
+        Assert.Equal(mixed, mixed.Reverse().Reverse());
+        Assert.Equal(new RmlTween(RmlTweenCurve.Cubic, RmlTweenDirection.InOut),
+            new RmlTween(RmlTweenCurve.Cubic, RmlTweenCurve.Cubic));
+        var custom = new RmlTween(static t => t * t);
+        Assert.Equal("callback-in", custom.ToString());
+        Assert.Equal("callback-out", custom.Reverse().ToString());
+        Assert.Equal(.25f, custom.Evaluate(.5f));
+        Assert.Equal(.75f, custom.Reverse().Evaluate(.5f));
+        Assert.Equal(.125f, new RmlTween(static t => t * t, RmlTweenDirection.InOut).Evaluate(.25f));
+        Assert.Equal(0f, custom.Evaluate(0));
+        Assert.Equal(1f, custom.Evaluate(1));
+        Assert.Throws<ArgumentNullException>(() => new RmlTween(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RmlTween(RmlTweenCurve.Linear, (RmlTweenCurve)12));
+        Assert.Throws<ArgumentOutOfRangeException>(() => custom.Evaluate(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => custom.Evaluate(-.1f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => custom.Evaluate(1.1f));
+        Assert.Throws<InvalidOperationException>(() => new RmlTween(static _ => float.NaN).Evaluate(.5f));
+        var error = new FormatException("Invalid curve");
+        Assert.Same(error, Assert.Throws<FormatException>(() => new RmlTween(_ => throw error).Evaluate(.25f)));
+    }
+
+    [Fact]
+    public void MixedAndCustomCurvesStayAliveAcrossAnimationKeys()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("mixed-tweens", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        var mixed = new RmlTween(RmlTweenCurve.Quadratic, RmlTweenCurve.Cubic);
+        Assert.True(box.Animate("opacity", "1", TimeSpan.FromSeconds(1), mixed, start: "0"));
+        var calls = 0;
+        Assert.True(box.AddAnimationKey("opacity", "0", TimeSpan.FromSeconds(1),
+            new RmlTween(t => { calls++; return t * t; })));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Advance(clock, context, 5);
+        Assert.Equal(.125, Opacity(box), tolerance: .002);
+        Advance(clock, context, 10);
+        Assert.Equal(.9375, Opacity(box), tolerance: .002);
+        Advance(clock, context, 15);
+        Assert.Equal(.75, Opacity(box), tolerance: .002);
+        Assert.True(calls > 0);
+    }
+
+    [Fact]
+    public void CustomTweenExceptionsReturnThroughTheUiBoundary()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("throwing-tweens", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        var error = new FormatException("Invalid animation state");
+        var fail = true;
+        var tween = new RmlTween(t => fail && t > 0 ? throw error : t);
+        Assert.True(box.Animate("opacity", "1", TimeSpan.FromSeconds(1), tween, start: "0"));
+        Assert.Same(error, Assert.Throws<FormatException>(() => Advance(clock, context, 1)));
+        fail = false;
+        Advance(clock, context, 2);
+        Assert.True(Opacity(box) > 0);
+    }
+
+    private static double Opacity(RmlElement element) => double.Parse(element.GetStyle("opacity"), CultureInfo.InvariantCulture);
+
+    private static void Advance(Clock clock, RmlContext context, int steps)
+    {
+        for (var i = 0; i < steps; i++)
+        {
+            clock.Time += .05;
+            context.Update();
+        }
+    }
+
+    private sealed class Clock : IRmlSystemInterface
+    {
+        public double Time { get; set; }
+        public double? GetElapsedTime() => Time;
+    }
+}

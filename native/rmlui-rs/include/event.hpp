@@ -8,8 +8,8 @@
 
 namespace sharp {
 
-// Borrowed for the duration of a callback. No RmlUi object pointer crosses into a managed event.
-struct EventParameter {
+// Borrowed for the duration of a callback. No RmlUi object pointer crosses into a managed value.
+struct VariantData {
     const char* name = nullptr;
     const char* text = nullptr;
     uint64_t integer = 0;
@@ -17,8 +17,8 @@ struct EventParameter {
     float x = 0, y = 0, z = 0, w = 0;
     int type = Rml::Variant::NONE;
 
-    static EventParameter from(const Rml::Variant& v, const char* name) {
-        EventParameter p;
+    static VariantData from(const Rml::Variant& v, const char* name) {
+        VariantData p;
         p.name = name;
         p.type = int(v.GetType());
         using V = Rml::Variant;
@@ -36,12 +36,14 @@ struct EventParameter {
         case V::VECTOR2: { auto a = v.GetReference<Rml::Vector2f>(); p.x = a.x; p.y = a.y; break; }
         case V::VECTOR3: { auto a = v.GetReference<Rml::Vector3f>(); p.x = a.x; p.y = a.y; p.z = a.z; break; }
         case V::VECTOR4: { auto a = v.GetReference<Rml::Vector4f>(); p.x = a.x; p.y = a.y; p.z = a.z; p.w = a.w; break; }
+        case V::COLOURB: { auto c = v.GetReference<Rml::Colourb>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
+        case V::COLOURF: { auto c = v.GetReference<Rml::Colourf>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
         default: break; // Opaque pointers and engine-owned objects remain native.
         }
         return p;
     }
 
-    static int insert(void* destination, const EventParameter* p) noexcept {
+    static int insert(void* destination, const VariantData* p) noexcept {
         if (!destination || !p || !p->name) return 0;
         try {
             auto& out = (*static_cast<Rml::Dictionary*>(destination))[p->name];
@@ -49,7 +51,7 @@ struct EventParameter {
         } catch (...) { return 0; }
     }
 
-    static int assign(void* destination, const EventParameter* p) noexcept {
+    static int assign(void* destination, const VariantData* p) noexcept {
         if (!destination || !p) return 0;
         try {
             auto& out = *static_cast<Rml::Variant*>(destination);
@@ -69,6 +71,8 @@ struct EventParameter {
             case V::VECTOR2: out = Rml::Vector2f(p->x, p->y); break;
             case V::VECTOR3: out = Rml::Vector3f(p->x, p->y, p->z); break;
             case V::VECTOR4: out = Rml::Vector4f(p->x, p->y, p->z, p->w); break;
+            case V::COLOURB: out = Rml::Colourb(Rml::byte(p->x), Rml::byte(p->y), Rml::byte(p->z), Rml::byte(p->w)); break;
+            case V::COLOURF: out = Rml::Colourf(p->x, p->y, p->z, p->w); break;
             default: return 0;
             }
             return 1;
@@ -76,31 +80,36 @@ struct EventParameter {
     }
 };
 
+inline std::vector<VariantData> named_values(const Rml::Dictionary& values) {
+    std::vector<VariantData> result;
+    result.reserve(values.size());
+    for (const auto& pair : values)
+        result.push_back(VariantData::from(pair.second, pair.first.c_str()));
+    return result;
+}
+
 struct EventData {
     const char* type;
     const char* target;
     const char* current;
     const char* value;
-    const EventParameter* parameters;
+    const VariantData* parameters;
     size_t count;
     int id, phase, interruptible, propagating, immediate;
     float x, y;
 };
 
-inline std::vector<EventParameter> data_arguments(const Rml::VariantList& arguments) {
-    std::vector<EventParameter> result;
+inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments) {
+    std::vector<VariantData> result;
     result.reserve(arguments.size());
-    for (const auto& value : arguments) result.push_back(EventParameter::from(value, nullptr));
+    for (const auto& value : arguments) result.push_back(VariantData::from(value, nullptr));
     return result;
 }
 
 template<typename Callback>
 inline int visit_event(Rml::Event& e, Callback callback) {
     const auto value = e.GetParameter<Rml::String>("value", "");
-    std::vector<EventParameter> parameters;
-    parameters.reserve(e.GetParameters().size());
-    for (const auto& pair : e.GetParameters())
-        parameters.push_back(EventParameter::from(pair.second, pair.first.c_str()));
+    const auto parameters = named_values(e.GetParameters());
     auto pos = e.GetUnprojectedMouseScreenPos();
     const auto* current = e.GetCurrentElement();
     EventData data{e.GetType().c_str(), e.GetTargetElement()->GetId().c_str(), current ? current->GetId().c_str() : "",

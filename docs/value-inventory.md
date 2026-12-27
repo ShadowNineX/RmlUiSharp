@@ -1,0 +1,131 @@
+# RmlUi 6.3 geometry and value API inventory
+
+This inventory compares the pinned public headers and inline definitions with the current C# surface. **Available** means a corresponding managed value or operation exists; **Partial** means its representation, lifetime, supported types or behavior differs; **Gap** means no direct public managed binding was found. Standard .NET math types can be useful to applications but are not native RmlUi APIs and may differ in precision, storage, rounding or edge cases. Constructors, operators and template specializations are considered manually. They are not a claim that the declaration-name checker covers their semantics.
+
+## Colour.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Colour.h) · [managed values](../src/RmlUiSharp/Rendering.cs).
+
+`RmlColor` and `RmlColorF` provide four byte or floating-point channels. Native `Colour` is a template with arithmetic, pointer conversions and distinct straight/premultiplied types. The managed records do not encode that distinction in their type. `RmlVertex.Color` uses premultiplied channels, while attribute values and filter shadow colors use straight channels as documented. Gap: `ToPremultiplied` (including its opacity overload) and `ToNonPremultiplied` are not public conversion methods on `RmlColor`.
+
+## Colour.inl
+
+The inline `Colour` constructors and arithmetic/operator implementations back the declarations above. `RmlColor` and `RmlColorF` have record equality and named components. They do not expose the native templated arithmetic or pointer conversions. No separate inline API is bound.
+
+## Math.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Math.h).
+
+**Gap**
+
+RmlUi's `Max`, `Min`, `Clamp`, `Lerp`, `RoundedLerp`, `IsCloseToZero` and `Absolute` are not exposed as native utility bindings. Gap: `Cos`, `ACos`, `Sin`, `ASin`, `Tan`, `ATan2`, `Exp`, `Log2`, `SquareRoot`, `RadiansToDegrees`, `DegreesToRadians` and `NormaliseAngle` are not exposed as native functions. Gap: `Round`, `RoundUp`, `RoundDown`, `RoundToInteger`, `RoundUpToInteger`, `RoundDownToInteger`, `DecomposeFractionalIntegral`, `SnapToPixelGrid` and `ExpandToPixelGrid`, including scalar, vector and rectangle overloads, are not bound. Gap: `ToPowerOfTwo`, `HexToDecimal`, `RandomReal`, `RandomInteger` and `RandomBool` are not bound. .NET `Math`, `MathF`, `Vector2` and `Random` offer related operations. Do not assume identical rounding, near-zero, random or pixel-grid behavior.
+
+## Matrix4.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Matrix4.h).
+
+**Partial**
+
+renderer `IRmlRenderer.SetTransform` accepts `System.Numerics.Matrix4x4`, documented by the binding as column-major. This is not the native generic matrix or its storage views. Native `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns`, `Transpose`, `Invert`, `Determinant`, `Identity` and `Diag` have no direct RmlUi managed binding. The same applies to `ProjectOrtho`, `ProjectPerspective`, `Perspective`, `Translate`, `TranslateX`, `TranslateY`, `TranslateZ`, `Scale`, `ScaleX`, `ScaleY`, `ScaleZ`, `Rotate`, `RotateX`, `RotateY`, `RotateZ`, `Skew`, `SkewX`, `SkewY` and `Compose`. `Matrix4x4` has related creation, transform and inversion APIs, but row/column conventions and multiplication order require explicit care.
+
+The nested `StrideVector`, `StrideAccess`, `ConstStrideVector`, `ConstStrideAccess`, `PackedVector`, `PackedAccess` and `ConstPackedAccess` are native storage-access helpers, not public managed wrappers. Native generic components and the row-major/column-major storage strategies are also gaps.
+
+## Matrix4.inl
+
+The inline implementations of `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `SetRows`, `SetColumns`, `Invert`, `Determinant`, `Identity`, `Diag`, `ProjectOrtho`, `ProjectPerspective`, `Perspective`, `Translate`, `TranslateX`, `TranslateY`, `TranslateZ`, `Scale`, `ScaleX`, `ScaleY`, `ScaleZ`, `Rotate`, `RotateX`, `RotateY`, `RotateZ`, `Skew`, `SkewX`, `SkewY` and `Compose` implement the declarations above. `Multiply` is an internal template helper for matrix/vector and matrix/matrix operations. No separate inline implementation is exported through the C# binding.
+
+## NumericValue.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/NumericValue.h) · [RmlNumericValue](../src/RmlUiSharp/RmlStyleProperty.cs).
+
+Available as the sequential immutable `RmlNumericValue` record with `Number` and `Unit`. Native `NumericValue` is mutable and also supplies comparison operators. `RmlElement.ResolveLength` and `RmlElement.ResolveNumericValue` use native resolution with validated finite values and single numeric units. The binding does not expose mutable native value storage.
+
+## Rectangle.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Rectangle.h).
+
+**Partial**
+
+`RmlBounds` stores floating-point `X`, `Y`, `Width` and `Height`, and `RmlClip` represents integer scissors. They are snapshots, not native `Rectangle<T>` objects. Native constructors `FromPosition`, `FromPositionSize`, `FromSize`, `FromCorners` and `MakeInvalid`. Accessors `Position`, `Size`, `TopLeft`, `TopRight`, `BottomRight`, `BottomLeft`, `Center`, `Left`, `Right`, `Top`, `Bottom`, `Width` and `Height`. And operations `Extend`, `Translate`, `Join`, `Intersect`, `IntersectIfValid`, `Intersects`, `Contains` and `Valid` are gaps as native utility bindings. In particular, no managed `RmlBounds` invalid-rectangle sentinel or equivalent intersection semantics are promised.
+
+## TypeConverter.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TypeConverter.h).
+
+**Gap**
+
+generic native `Convert`, `ToString` and `FromString` are not exposed as a general converter. Partial: typed `RmlElement.GetAttribute<T>` uses native conversion and fallback for the binding's supported types; `RmlStyleProperty.Text` and `RmlParsedProperty` expose selected parsed/formatted property values. These do not bind every native `TypeConverter` specialization or its failure behavior.
+
+## TypeConverter.inl
+
+The inline template specializations implement `Convert` for native scalar, string, vector, color and other combinations. These specializations are not independently callable from C#. Typed attribute conversions are the narrower path described above. Pointer, script-interface and opaque render/style-resource conversions remain gaps.
+
+## Variant.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.h).
+
+**Gap**
+
+there is no general mutable native `Variant` object with `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set`, including the many native overloads. Partial: attribute and event values, data transforms and `RmlStyleProperty.Value` use managed snapshots such as scalars, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF` where supported. Opaque engine-owned values may be represented as null. Managed `object` does not expose native type tags, references or resource ownership.
+
+## Variant.inl
+
+The inline implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set` provide native template conversions, including enum handling. They are not separately bound. Managed snapshots and typed attribute conversions cover only the supported subset noted above.
+
+## Vector2.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector2.h).
+
+**Partial**
+
+`System.Numerics.Vector2` supplies floating-point coordinates in managed renderer, layout and effect APIs. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`, `DotProduct` and `Rotate`, the integer template specializations, arithmetic operators and pointer conversions are not direct RmlUi bindings. .NET has related length, normalization and dot-product operations. Native near-zero normalization and rounding need not match.
+
+## Vector2.inl
+
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`, `DotProduct` and `Rotate` and the template operators implement the preceding header. They are not independently exposed through the binding.
+
+## Vector3.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector3.h).
+
+**Partial**
+
+managed variant snapshots can contain `System.Numerics.Vector3`. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `CrossProduct`, generic/integer vectors, component conversions and pointer access are not direct RmlUi bindings. `Vector3` provides related floating-point operations with its own .NET semantics.
+
+## Vector3.inl
+
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `CrossProduct`, conversion operators and arithmetic implement the preceding header. They are not separate managed RmlUi methods.
+
+## Vector4.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector4.h).
+
+**Partial**
+
+managed variant snapshots can contain `System.Numerics.Vector4`. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `PerspectiveDivide`, generic/integer types and pointer conversions are not direct RmlUi bindings. .NET's vector operations are related but do not expose the native template or its edge-case contract.
+
+## Vector4.inl
+
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `PerspectiveDivide`, conversions and operators implement the preceding header. They are not separate managed RmlUi methods.
+
+## Vertex.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vertex.h) · [RmlVertex](../src/RmlUiSharp/Rendering.cs).
+
+Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `TexCoord`. The native struct has public fields and equality operators. The C# record is immutable and provides record equality. Renderer callbacks borrow vertex spans only for the duration of a call.
+
+## Unit.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Unit.h) · [RmlUnit](../src/RmlUiSharp/RmlStyleProperty.cs).
+
+**Partial**
+
+`RmlUnit` represents the native individual unit/type values and `RmlNumericValue` carries numeric units. Native combined `Units` masks, bitwise helpers and `Any` are not exposed as a public managed flags API; `RmlNumericValue` validation accepts individual numeric units and unknown, not combined masks. Opaque style units can appear in property snapshots without exposing their underlying native objects.
+
+## TransformPrimitive.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TransformPrimitive.h).
+
+**Gap**
+
+`TransformPrimitive`, its native type-tagged union, `ResolvedPrimitive`, `UnresolvedPrimitive`, matrix/translation/scale/rotation/skew/perspective primitive structs and `DecomposedMatrix4` are not public managed value types. `RmlNumericValue` covers a number with one unit, and `RmlElement.SetStyle` accepts RCSS transform text; `IRmlRenderer.SetTransform` receives a resolved `Matrix4x4`. None exposes the original primitive list, template constructors, type tags or the full native union.

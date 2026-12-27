@@ -24,16 +24,17 @@ public sealed partial class RmlContext : IDisposable
     {
         Guard();
         name = RmlUi.Name(name);
-        var id = Ui.Check(Native.ModelCreate(Name, name));
+        var id = Native.ModelCreate(Name, name);
         try
         {
+            Ui.Check(id);
             var model = new RmlDataModel(this, name, id);
             _dataModels.Add(name, model);
             return model;
         }
-        catch
+        catch when (id > 0)
         {
-            Ui.Check(Native.ModelRemove(id));
+            Ui.DiscardModel(id);
             throw;
         }
     }
@@ -92,7 +93,7 @@ public sealed partial class RmlContext : IDisposable
     public RmlDocument CreateDocument(string instancer = "body")
     {
         Guard();
-        return TrackDocument(Ui.Check(Native.CreateDocument(Name, RmlUi.Name(instancer))));
+        return FinishLoading(Native.CreateDocument(Name, RmlUi.Name(instancer)));
     }
 
     /// <summary>Activates or deactivates a named RCSS media theme.</summary>

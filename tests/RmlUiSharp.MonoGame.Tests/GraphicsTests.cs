@@ -145,8 +145,94 @@ public class GraphicsTests
             Assert.Throws<ObjectDisposedException>(() => disposed.ReleaseTexture(0));
             Assert.Throws<ObjectDisposedException>(() => disposed.SetScissor(null));
             Assert.Throws<ObjectDisposedException>(() => disposed.SetTransform(Matrix4x4.Identity));
+            Assert.Throws<ObjectDisposedException>(() => disposed.EnableClipMask(true));
+            Assert.Throws<ObjectDisposedException>(() => disposed.RenderToClipMask(RmlClipMaskOperation.Set, [], [], default));
             Assert.Throws<ObjectDisposedException>(() => disposed.Draw([], [], Vector2.Zero, 0));
+            CheckStencil();
             Checked = true;
+            GraphicsDevice.SetRenderTarget(null);
+        }
+
+        private void CheckStencil()
+        {
+            using var target = new RenderTarget2D(GraphicsDevice, 32, 32, false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+            GraphicsDevice.SetRenderTarget(target);
+            GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.Stencil, Color.Transparent, 1, 0);
+            using var renderer = new MonoGameRenderer(GraphicsDevice, enableStencilClipMask: true);
+            Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+            RmlVertex[] quad =
+            [
+                new(new(0, 0), new(255, 0, 0), default), new(new(16, 0), new(255, 0, 0), default),
+                new(new(16, 16), new(255, 0, 0), default), new(new(0, 16), new(255, 0, 0), default)
+            ];
+            int[] indices = [0, 1, 2, 0, 2, 3];
+            int[] overlap = [0, 1, 2, 0, 2, 3, 0, 1, 2, 0, 2, 3];
+            Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, quad, indices, Vector2.Zero));
+            renderer.EnableClipMask(true);
+            Assert.Throws<InvalidOperationException>(() => renderer.Draw(quad, indices, default, 0));
+            Assert.Throws<ArgumentException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, quad, [0], default));
+            Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Set, quad, [0, 1, 4], default));
+            Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, quad, indices, Vector2.Zero));
+            Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderToClipMask((RmlClipMaskOperation)99, quad, indices, Vector2.Zero));
+            renderer.SetScissor(new(2, 2, 20, 20));
+            renderer.SetTransform(Matrix4x4.CreateTranslation(4, 4, 0));
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, quad, indices, Vector2.Zero);
+            Assert.Same(BlendState.Opaque, GraphicsDevice.BlendState);
+            Assert.Same(DepthStencilState.Default, GraphicsDevice.DepthStencilState);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, quad, overlap, new(4, 0));
+            renderer.SetTransform(Matrix4x4.Identity);
+            RmlVertex[] full =
+            [
+                new(new(0, 0), new(255, 0, 0), default), new(new(32, 0), new(255, 0, 0), default),
+                new(new(32, 32), new(255, 0, 0), default), new(new(0, 32), new(255, 0, 0), default)
+            ];
+            renderer.Draw(full, indices, Vector2.Zero, 0);
+            AssertPixel(target, 10, 8, Color.Red);
+            Assert.Equal((byte)0, Pixel(target, 5, 8).A);
+            Assert.Equal((byte)0, Pixel(target, 21, 8).A);
+
+            GraphicsDevice.Clear(ClearOptions.Target, Color.Transparent, 1, 0);
+            renderer.SetTransform(Matrix4x4.CreateTranslation(4, 4, 0));
+            renderer.RenderToClipMask(RmlClipMaskOperation.SetInverse, quad, indices, Vector2.Zero);
+            renderer.SetTransform(Matrix4x4.Identity);
+            renderer.Draw(full, indices, Vector2.Zero, 0);
+            AssertPixel(target, 3, 3, Color.Red);
+            Assert.Equal((byte)0, Pixel(target, 8, 8).A);
+            Assert.Equal((byte)0, Pixel(target, 23, 3).A);
+            renderer.EnableClipMask(false);
+            renderer.EnableClipMask(true);
+            GraphicsDevice.Clear(ClearOptions.Target, Color.Transparent, 1, 0);
+            renderer.Draw(full, indices, Vector2.Zero, 0);
+            AssertPixel(target, 3, 3, Color.Red);
+            Assert.Equal((byte)0, Pixel(target, 8, 8).A);
+            renderer.EnableClipMask(false);
+            renderer.SetScissor(null);
+            renderer.Draw(full, indices, Vector2.Zero, 0);
+            AssertPixel(target, 8, 8, Color.Red);
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, quad, indices, Vector2.Zero);
+            for (int i = 0; i < 254; i++)
+                renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, [], [], Vector2.Zero);
+            Assert.Throws<InvalidOperationException>(() => renderer.RenderToClipMask(RmlClipMaskOperation.Intersect, [], [], Vector2.Zero));
+            renderer.EnableClipMask(false);
+
+            using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+            using var context = ui.CreateContext("monogame-mask", 32, 32);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                  body { margin: 0; }
+                  #round { display: block; width: 20px; height: 20px; border-radius: 10px; overflow: hidden; }
+                  #inside { display: block; width: 30px; height: 30px; background-color: #0000ff; }
+                </style></head><body><div id="round"><div id="inside"/></div></body></rml>
+                """).Show();
+            for (int i = 0; i < 2; i++)
+            {
+                GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.Stencil, Color.Transparent, 1, 12);
+                context.Update().Render();
+                AssertPixel(target, 10, 10, Color.Blue);
+                AssertPixel(target, 0, 0, Color.Transparent);
+                AssertPixel(target, 25, 10, Color.Transparent);
+            }
             GraphicsDevice.SetRenderTarget(null);
         }
 

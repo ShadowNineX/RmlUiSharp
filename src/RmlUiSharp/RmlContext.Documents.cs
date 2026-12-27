@@ -84,7 +84,7 @@ public sealed partial class RmlContext
     public RmlDocument LoadDocumentFromMemory(ReadOnlyMemory<byte> markup, string sourceUrl = MemorySource) =>
         LoadDocumentFromMemory(markup.Span, sourceUrl);
 
-    private static string SourceUrl(string sourceUrl)
+    internal static string SourceUrl(string sourceUrl)
     {
         RmlUi.Name(sourceUrl);
         // Match StreamFile::Open's drive-letter escaping for documents loaded into StreamMemory.

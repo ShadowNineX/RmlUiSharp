@@ -1,0 +1,93 @@
+# RmlUi 6.3 style, typography and interaction types inventory
+
+This compares the pinned public headers with the managed surface. Available means a corresponding managed operation or value exists. Partial means signatures, ownership or behavior differ. Gap means no public managed equivalent was found. These labels do not imply test coverage or complete parity. See also the [style API inventory](style-inventory.md), [factory inventory](factory-inventory.md) and [host interface inventory](interface-inventory.md).
+
+Run `dotnet run --file tools/inventory.cs` from the repository root to check declaration names across inventory pages. If offline NuGet audit fails, add `-p:NuGetAudit=false`. The checker reads individual lines and is not a C++ parser or a managed parity test. Constructors, operators, free functions, `.inl` definitions, templates, enums, fields, overloads, multiline declarations and inherited members require manual review.
+
+## Animation.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Animation.h). Native `Animation`, `Transition` and `TransitionList` are field-based values holding durations, tweens, delay, flags, iteration count, name or property ID. Their lists and equality operators are not exposed as direct managed equivalents. `RmlElement.Animate`, `AddAnimationKey` and the managed tween enums provide partial animation behavior, not these native structs or transition-list manipulation.
+
+## ComputedValues.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ComputedValues.h). `CommonValues`, `InheritedValues` and `RareValues` are native storage structs. No public managed `ComputedValues` object exposes their complete fields, setters or copy semantics. Element `Position`, `Display`, `Float`, `FontFaceHandle`, layout snapshots and style-property inspection expose selected related values, with different types and semantics. Native length and percentage wrappers and the free `ResolveValueOr` and `ResolveValue` overloads are not direct managed APIs. `ResolveLength` and `ResolveNumericValue` operate on a different managed numeric representation.
+
+The following public accessors and setters are therefore partial at most through those selected managed APIs and otherwise gaps.
+
+`width`, `height`, `margin_top`, `margin_right`, `margin_bottom`, `margin_left`, `padding_top`, `padding_right`, `padding_bottom`, `padding_left`, `top`, `right`, `bottom`, `left`, `z_index`, `border_top_width`, `border_right_width`, `border_bottom_width`, `border_left_width`, `box_sizing`, `display`, `position`, `float_`, `clear`, `overflow_x`, `overflow_y`, `visibility`, `background_color`, `border_top_color`, `border_right_color`, `border_bottom_color`, `border_left_color`, `has_decorator`.
+
+`font_family`, `cursor`, `font_face_handle`, `font_size`, `letter_spacing`, `has_letter_spacing`, `has_font_effect`, `font_style`, `font_weight`, `font_kerning`, `pointer_events`, `focus`, `text_align`, `text_decoration`, `text_transform`, `white_space`, `word_break`, `color`, `opacity`, `line_height`, `language`, `direction`.
+
+`min_width`, `max_width`, `min_height`, `max_height`, `vertical_align`, `animation`, `transition`, `perspective`, `perspective_origin_x`, `perspective_origin_y`, `transform`, `transform_origin_x`, `transform_origin_y`, `transform_origin_z`, `has_local_transform`, `has_local_perspective`, `align_content`, `align_items`, `align_self`, `flex_direction`, `flex_wrap`, `justify_content`, `flex_grow`, `flex_shrink`, `flex_basis`.
+
+`border_top_left_radius`, `border_top_right_radius`, `border_bottom_right_radius`, `border_bottom_left_radius`, `border_radius`, `text_overflow`, `text_overflow_string`, `clip`, `drag`, `tab_index`, `image_color`, `row_gap`, `column_gap`, `overscroll_behavior`, `scrollbar_margin`, `has_mask_image`, `has_filter`, `has_backdrop_filter`, `has_box_shadow`, `CopyNonInherited`, `CopyInherited`.
+
+## ConvolutionFilter.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ConvolutionFilter.h). `Initialise` and `Run` are gaps as direct managed convolution-kernel operations, including both initialization overloads. Native `FilterOperation`, kernel indexing and bitmap buffer ownership are also unexposed. Renderer filter callbacks are a separate feature and do not expose this font-effect helper.
+
+## DataTypes.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h). Managed `BindFunc`, `BindEventCallback` and `RegisterTransform` provide partial equivalents for native data callback aliases, with supported managed variants and callback restrictions. `DataAddressEntry`, `DataAddress`, `DirtyVariables`, member-pointer aliases and `PointerTraits` are not public managed native types. `Dereference` is a gap for native pointer-trait operations. See the [data inventory](data-inventory.md) for variable and registry behavior.
+
+## DecorationTypes.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DecorationTypes.h). Native `ColorStop` stores premultiplied color and a numeric position. `RmlColorStop` is a partial renderer-callback representation with a resolved float position. Native `BoxShadow` stores color, offset, blur, spread and inset as its own value and has no direct public managed equivalent. `RmlFilterParameters` describes resolved renderer filter callbacks and is not that native struct.
+
+## Element.inl
+
+[Pinned definitions](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Element.inl). Templated `GetProperty`, `SetAttribute` and `GetAttribute` are partial through `RmlElement.GetStyleProperty`, `GetStyle`, `SetAttribute` and `GetAttribute`. Managed attribute operations use strings, and style snapshots expose supported variants, rather than arbitrary native template conversions, defaults or `Variant` instances. See [element inspection](element-inspection.md).
+
+## FontGlyph.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontGlyph.h). Native `FontGlyph` carries bearing, advance, bitmap pointer, dimensions, format and optional owned data. `WeakCopy` and `FontGlyphMap` have no direct public managed equivalents. A custom `IRmlFontEngine` supplies text geometry and textures through managed callbacks, rather than exposing native glyph bitmap ownership.
+
+## FontMetrics.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontMetrics.h). `RmlFontMetrics` provides a managed value for the native size, ascent, descent, line spacing, x-height, underline position, underline thickness and ellipsis flag. Font engine callbacks exchange this value without exposing the native struct pointer.
+
+## ID.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ID.h). `RmlPropertyId` and `RmlShorthandId` expose built-in IDs and lookup APIs. Custom and reserved native sentinel values are not managed enum members. Native `EventId` is represented in event snapshots and registration results rather than a matching public enum. `MediaQueryId` and `FontFaceId` are not exposed as matching managed enums.
+
+## Input.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Input.h). `RmlKey` and `RmlModifiers` map native key identifiers and modifier flags. `RmlContext` forwards key, mouse, wheel and text input. `RmlMouseButton` is a managed convenience for mouse button indices rather than an enum from this header. Native sentinels and any platform host's key translation remain separate concerns.
+
+## PropertiesIteratorView.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertiesIteratorView.h). `AtEnd` and iterator operators are partial through `RmlElement.IterateLocalProperties`, which returns managed property snapshots instead of a native live iterator. The optional inherited-by filter is exposed. Native iterator invalidation and reference ownership do not transfer to the returned snapshots.
+
+## PropertyIdSet.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyIdSet.h). `Insert`, `Clear`, `Erase`, `Empty`, `Contains`, `Size`, `begin` and `end` are gaps as operations on the native bitset and iterator. Managed APIs return lists of `RmlPropertyId` where appropriate. Ordinary managed collections are not native `PropertyIdSet` values, and native union, intersection and iterator erase overloads are not directly exposed.
+
+## PropertyParser.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyParser.h). `ParseValue` is a gap for custom native parser implementations and their `ParameterMap`. `RmlUi.TryParseProperty` and declaration parsing use registered native parsers, but do not register or implement one.
+
+## RenderInterfaceCompatibility.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h). The legacy compatibility interface and `GetAdaptedInterface` are not public managed native adapter objects. The modern `IRmlRenderer` bridge offers partial related behavior with borrowed vertex and index spans, renderer-owned texture handles and capability flags rather than the native legacy interface and geometry handles.
+
+The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture`, `EnableClipMask`, `RenderToClipMask` and `SetTransform` have partial managed renderer or session counterparts. Native overloads, compiled geometry ownership and compatibility adapter semantics are not interchangeable with `Draw`, `SetScissor`, clip-mask callbacks or session resource release.
+
+## ScrollTypes.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ScrollTypes.h). `RmlScrollBehavior`, `RmlScrollAlignment` and `RmlScrollParentage` represent the native options. `RmlElement.ScrollIntoView` accepts the individual options in place of a public native `ScrollIntoViewOptions` struct. Managed scrolling also provides `ScrollTo` and context defaults.
+
+## StyleSheetTypes.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetTypes.h). `RmlKeyframe`, `RmlKeyframes` and `RmlNamedDecorator` are partial snapshots of the native keyframe and named decorator fields. Native instancer pointers are not exposed. Decorator and filter declaration lists, `MediaBlock`, `MediaQueryModifier`, stylesheet indices, node references and the native maps are not public managed equivalents. `RmlStyleSheet` provides selected lookups, not mutable native storage.
+
+## StyleTypes.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleTypes.h). `RmlPosition`, `RmlDisplay`, `RmlFloat`, `RmlFontStyle`, `RmlFontWeight`, `RmlDirection` and `RmlKerning` represent selected native enums in their managed contexts. Most other native style enums and value structs, including length-percentage, number-auto, line-height and vertical-align wrappers, are not direct public managed equivalents. `GetNumber` and `GetType` on native `Clip` are gaps. `RmlNumericValue` and property snapshots expose a different subset of numeric and style data.
+
+## TextShapingContext.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextShapingContext.h). `RmlTextRun` carries language, direction, kerning and letter spacing along with face and text for managed font callbacks. It is a managed value rather than the native reference-bearing `TextShapingContext`, and its lifetime follows the managed callback contract.
+
+## Verification limits
+
+Declaration-name presence does not establish semantic parity. Review native overloads, layout and lifetime, callback restrictions, unit conversion and renderer capability separately against the bridge and focused tests.

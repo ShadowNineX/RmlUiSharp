@@ -30,7 +30,12 @@ mod ffi {
             fallback: bool,
             index: i32,
         ) -> Result<()>;
-        fn query_all(self: Pin<&mut Engine>, id: i64, selector: &str) -> Result<Vec<i64>>;
+        fn query_all(
+            self: Pin<&mut Engine>,
+            id: i64,
+            selector: &str,
+            mode: i32,
+        ) -> Result<Vec<i64>>;
         fn bounds(
             self: Pin<&mut Engine>,
             id: i64,
@@ -228,7 +233,321 @@ mod ffi {
         ) -> Result<()>;
         fn model_row_bind(self: Pin<&mut Engine>, id: i64, token: i64, name: &str) -> Result<()>;
         fn model_row_cancel(self: Pin<&mut Engine>, id: i64, token: i64) -> Result<()>;
+        fn snapshot_pseudo_classes(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn pseudo_class_at(self: Pin<&mut Engine>, index: i32) -> Result<String>;
+        fn tween_name(incoming: i32, outgoing: i32) -> Result<String>;
+        unsafe fn evaluate_tween(
+            incoming: i32,
+            outgoing: i32,
+            callback: usize,
+            progress: f32,
+        ) -> Result<f32>;
+        unsafe fn animate_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: &str,
+            target: &str,
+            seconds: f32,
+            incoming: i32,
+            outgoing: i32,
+            callback: usize,
+            iterations: i32,
+            alternate: bool,
+            delay: f32,
+            start: &str,
+            has_start: bool,
+            key: bool,
+        ) -> Result<bool>;
+        fn typed_attribute(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            transfer: usize,
+            write: bool,
+        ) -> Result<()>;
+        fn get_attributes(self: Pin<&mut Engine>, id: i64, destination: usize) -> Result<()>;
+        fn set_attributes(self: Pin<&mut Engine>, id: i64, source: usize) -> Result<()>;
+        fn element_position(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn element_display(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn element_float(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn style_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            local: bool,
+            destination: usize,
+        ) -> Result<()>;
+        fn local_style_properties(
+            self: Pin<&mut Engine>,
+            id: i64,
+            destination: usize,
+        ) -> Result<()>;
+        fn iterate_local_properties(
+            self: Pin<&mut Engine>,
+            id: i64,
+            filter: i64,
+            destination: usize,
+        ) -> Result<()>;
+        fn parse_property_declaration(
+            self: Pin<&mut Engine>,
+            name: &str,
+            value: &str,
+            destination: usize,
+        ) -> Result<bool>;
+        fn registered_properties(
+            self: Pin<&mut Engine>,
+            group: i32,
+            shorthand: i32,
+            result: &mut [u8; 128],
+        ) -> Result<i64>;
+        fn describe_shorthand(
+            self: Pin<&mut Engine>,
+            id: i32,
+            metadata: &mut [i32; 2],
+        ) -> Result<i64>;
+        fn shorthand_item(
+            self: Pin<&mut Engine>,
+            id: i32,
+            index: i32,
+            result: &mut [u8; 4],
+        ) -> Result<()>;
+        fn describe_property(
+            self: Pin<&mut Engine>,
+            id: i32,
+            destination: usize,
+            metadata: &mut [i32; 3],
+        ) -> Result<bool>;
+        unsafe fn animate_parsed_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            target: i64,
+            start: i64,
+            seconds: f32,
+            incoming: i32,
+            outgoing: i32,
+            callback: usize,
+            iterations: i32,
+            alternate: bool,
+            delay: f32,
+            key: bool,
+        ) -> Result<bool>;
+        fn property_id(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
+        fn shorthand_id(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
+        fn property_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
+        fn shorthand_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
+        fn parse_property(
+            self: Pin<&mut Engine>,
+            id: i32,
+            text: &str,
+            destination: usize,
+        ) -> Result<i64>;
+        fn release_property(self: Pin<&mut Engine>, handle: i64) -> Result<()>;
+        fn set_parsed_property(self: Pin<&mut Engine>, id: i64, handle: i64) -> Result<()>;
+        fn remove_property_by_id(self: Pin<&mut Engine>, id: i64, property: i32) -> Result<()>;
+        fn style_property_by_id(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: i32,
+            local: bool,
+            destination: usize,
+        ) -> Result<()>;
+        fn register_plugin(self: Pin<&mut Engine>, token: i64, events: i32) -> Result<()>;
+        fn unregister_plugin(self: Pin<&mut Engine>, token: i64) -> Result<()>;
+        fn load_style_sheet(self: Pin<&mut Engine>, path: &str) -> Result<i64>;
+        fn load_style_sheet_stream(
+            self: Pin<&mut Engine>,
+            handle: usize,
+            source: &str,
+            line: i32,
+        ) -> Result<i64>;
+        fn load_style_sheet_text(
+            self: Pin<&mut Engine>,
+            text: &str,
+            source: &str,
+            line: i32,
+        ) -> Result<i64>;
+        fn clear_style_sheet_cache(self: Pin<&mut Engine>) -> Result<()>;
+        fn clear_template_cache(self: Pin<&mut Engine>) -> Result<()>;
+        fn release_style_sheet_container(self: Pin<&mut Engine>, handle: i64) -> Result<()>;
+        fn combine_sheet_containers(self: Pin<&mut Engine>, first: i64, second: i64)
+        -> Result<i64>;
+        fn merge_sheet_container(self: Pin<&mut Engine>, first: i64, second: i64) -> Result<()>;
+        fn update_compiled_style_sheet(
+            self: Pin<&mut Engine>,
+            handle: i64,
+            context: &str,
+        ) -> Result<bool>;
+        fn document_style_sheet_container(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn set_document_style_sheet_container(
+            self: Pin<&mut Engine>,
+            id: i64,
+            handle: i64,
+        ) -> Result<()>;
+        fn has_style_sheet(self: Pin<&mut Engine>, kind: i32, id: i64) -> Result<bool>;
+        fn sprite_source(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            name: &str,
+            definition: bool,
+        ) -> Result<String>;
+        fn sheet_properties(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            element: i64,
+            destination: usize,
+        ) -> Result<()>;
+        fn combine_style_sheets(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            other_kind: i32,
+            other_id: i64,
+        ) -> Result<i64>;
+        fn merge_style_sheet(
+            self: Pin<&mut Engine>,
+            owned: i64,
+            other_kind: i32,
+            other_id: i64,
+        ) -> Result<()>;
+        fn build_node_index(self: Pin<&mut Engine>, owned: i64) -> Result<()>;
+        fn release_style_sheet(self: Pin<&mut Engine>, owned: i64) -> Result<()>;
+        fn load_style_sheet_memory(
+            self: Pin<&mut Engine>,
+            data: &[u8],
+            source: &str,
+            line: i32,
+        ) -> Result<i64>;
+        fn keyframes(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            name: &str,
+            ids: &mut [u8; 128],
+            count: &mut i32,
+        ) -> Result<i64>;
+        fn keyframe_at(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            name: &str,
+            index: i32,
+            destination: usize,
+            time: &mut f32,
+        ) -> Result<()>;
+        fn named_decorator(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            name: &str,
+            destination: usize,
+            ids: &mut [u8; 128],
+        ) -> Result<String>;
+        fn sheet_sprite(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            name: &str,
+            info: &mut [f32; 5],
+            line: &mut i32,
+        ) -> Result<String>;
+        fn has_effect_specification(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+        ) -> Result<bool>;
+        fn effect_property_id(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            name: &str,
+        ) -> Result<i64>;
+        fn is_structural_data_view(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn structural_attribute_count(self: Pin<&mut Engine>) -> Result<i64>;
+        fn structural_attribute_at(self: Pin<&mut Engine>, index: i32) -> Result<String>;
+        fn instance_element(
+            self: Pin<&mut Engine>,
+            parent: i64,
+            instancer: &str,
+            tag: &str,
+            source: usize,
+        ) -> Result<i64>;
+        fn instance_element_text(self: Pin<&mut Engine>, parent: i64, text: &str) -> Result<bool>;
+        fn instance_element_stream(
+            self: Pin<&mut Engine>,
+            parent: i64,
+            handle: usize,
+            source: &str,
+        ) -> Result<bool>;
+        fn effect_properties(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            name: &str,
+            value: &str,
+            defaults: bool,
+            destination: usize,
+            ids: &mut [u8; 128],
+        ) -> Result<bool>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
+        fn resolve_style_value(
+            self: Pin<&mut Engine>,
+            id: i64,
+            number: f32,
+            unit: i32,
+            base: f32,
+            length: bool,
+            result: &mut f32,
+        ) -> Result<()>;
+        fn box_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn element_box(
+            self: Pin<&mut Engine>,
+            id: i64,
+            index: i32,
+            data: &mut [f32; 14],
+            offset: &mut [f32; 2],
+        ) -> Result<()>;
+        fn element_render_box(
+            self: Pin<&mut Engine>,
+            id: i64,
+            area: i32,
+            index: i32,
+            data: &mut [f32; 12],
+        ) -> Result<()>;
+        fn set_element_box(
+            self: Pin<&mut Engine>,
+            id: i64,
+            data: &[f32; 14],
+            append: bool,
+            x: f32,
+            y: f32,
+        ) -> Result<()>;
+        fn clip_area(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn set_clip_area(self: Pin<&mut Engine>, id: i64, area: i32) -> Result<()>;
+        fn set_overflow_rectangle(
+            self: Pin<&mut Engine>,
+            id: i64,
+            width: f32,
+            height: f32,
+            clamp: bool,
+        ) -> Result<()>;
+        fn set_element_offset(
+            self: Pin<&mut Engine>,
+            id: i64,
+            x: f32,
+            y: f32,
+            parent: i64,
+            fixed_position: bool,
+        ) -> Result<()>;
+        fn element_offset(
+            self: Pin<&mut Engine>,
+            id: i64,
+            area: i32,
+            absolute: bool,
+            output: &mut [f32; 2],
+        ) -> Result<()>;
+        fn font_face_handle(self: Pin<&mut Engine>, id: i64, output: &mut usize) -> Result<()>;
         fn element_layout(self: Pin<&mut Engine>, id: i64, output: &mut [f32; 15]) -> Result<()>;
         fn intrinsic_dimensions(
             self: Pin<&mut Engine>,
@@ -514,6 +833,29 @@ unsafe fn utf8<'a>(ptr: *const c_char) -> Result<&'a str, String> {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_load_style_sheet_memory(
+    data: *const u8,
+    len: usize,
+    source: *const c_char,
+    line: i32,
+) -> i64 {
+    with_engine(|engine| {
+        if (data.is_null() && len != 0) || len > isize::MAX as usize {
+            return Err("Invalid stylesheet buffer".into());
+        }
+        let bytes = if len == 0 {
+            &[]
+        } else {
+            // SAFETY: LibraryImport pins the input span until the synchronous parser returns.
+            unsafe { std::slice::from_raw_parts(data, len) }
+        };
+        engine
+            .load_style_sheet_memory(bytes, unsafe { utf8(source)? }, line)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rml_load_stream(
     name: *const c_char,
     data: *const u8,
@@ -569,10 +911,18 @@ unsafe extern "C" fn rml_load_font(
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn rml_query_all(id: i64, selector: *const c_char, data: *mut *const i64) -> i64 {
+unsafe extern "C" fn rml_query_all(
+    id: i64,
+    selector: *const c_char,
+    mode: i32,
+    data: *mut *const i64,
+) -> i64 {
     with_engine(|engine| {
+        if data.is_null() {
+            return Err("Missing query output".into());
+        }
         let matches = engine
-            .query_all(id, unsafe { utf8(selector)? })
+            .query_all(id, unsafe { utf8(selector)? }, mode)
             .map_err(|e| e.to_string())?;
         let count = matches.len();
         unsafe { *data = matches.as_ptr() };
@@ -618,6 +968,94 @@ unsafe extern "C" fn rml_input_selection(id: i64, start: &mut i32, end: &mut i32
     with_engine(|engine| {
         engine
             .input_selection(id, start, end)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_box(
+    id: i64,
+    index: i32,
+    data: &mut [f32; 14],
+    offset: &mut [f32; 2],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_box(id, index, data, offset)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_render_box(
+    id: i64,
+    area: i32,
+    index: i32,
+    data: &mut [f32; 12],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_render_box(id, area, index, data)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_set_element_box(
+    id: i64,
+    data: &[f32; 14],
+    append: u8,
+    x: f32,
+    y: f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .set_element_box(id, data, append != 0, x, y)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_offset(
+    id: i64,
+    area: i32,
+    absolute: u8,
+    output: &mut [f32; 2],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_offset(id, area, absolute != 0, output)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_resolve_style_value(
+    id: i64,
+    number: f32,
+    unit: i32,
+    base: f32,
+    length: u8,
+    result: &mut f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .resolve_style_value(id, number, unit, base, length != 0, result)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_font_face_handle(id: i64, output: &mut usize) -> i64 {
+    with_engine(|engine| {
+        engine
+            .font_face_handle(id, output)
             .map(|_| 0)
             .map_err(|e| e.to_string())
     })
@@ -683,6 +1121,12 @@ impl ReturnCode for String {
 
 // Keep type conversion at the boundary, leaving the cxx side entirely typed.
 macro_rules! export {
+    (@ty shorthand_metadata) => { &mut [i32; 2] };
+    (@ty shorthand_entry) => { &mut [u8; 4] };
+    (@ty property_ids) => { &mut [u8; 128] };
+    (@ty sprite_info) => { &mut [f32; 5] };
+    (@ty out_int) => { &mut i32 };
+    (@ty out_float) => { &mut f32 };
     (@ty str) => { *const c_char };
     (@ty bool) => { u8 };
     (@ty $t:ident) => { $t };
@@ -786,7 +1230,203 @@ export!(model_row_begin(id: i64, token: i64));
 export!(model_row_member(id: i64, token: i64, name: str, kind: i32, member: i64, writable: bool));
 export!(model_row_bind(id: i64, token: i64, name: str));
 export!(model_row_cancel(id: i64, token: i64));
+export!(snapshot_pseudo_classes(id: i64));
+export!(pseudo_class_at(index: i32));
+#[unsafe(no_mangle)]
+extern "C" fn rml_tween_name(incoming: i32, outgoing: i32) -> i64 {
+    boundary(|| output(ffi::tween_name(incoming, outgoing).map_err(|e| e.to_string())?))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_evaluate_tween(
+    incoming: i32,
+    outgoing: i32,
+    callback: usize,
+    progress: f32,
+    result: &mut f32,
+) -> i64 {
+    boundary(|| {
+        // SAFETY: for custom curves the caller keeps the cdecl float(float) delegate alive for this call.
+        *result = unsafe { ffi::evaluate_tween(incoming, outgoing, callback, progress) }
+            .map_err(|e| e.to_string())?;
+        Ok(0)
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_animate_property(
+    id: i64,
+    property: *const c_char,
+    target: *const c_char,
+    seconds: f32,
+    incoming: i32,
+    outgoing: i32,
+    callback: usize,
+    iterations: i32,
+    alternate: u8,
+    delay: f32,
+    start: *const c_char,
+    has_start: u8,
+    key: u8,
+) -> i64 {
+    with_engine(|engine| {
+        // SAFETY: C# supplies UTF-8 strings for this call and roots custom callbacks until engine shutdown.
+        unsafe {
+            engine.animate_property(
+                id,
+                utf8(property)?,
+                utf8(target)?,
+                seconds,
+                incoming,
+                outgoing,
+                callback,
+                iterations,
+                alternate != 0,
+                delay,
+                utf8(start)?,
+                has_start != 0,
+                key != 0,
+            )
+        }
+        .map_err(|e| e.to_string())?
+        .into_code()
+    })
+}
+export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
+export!(get_attributes(id: i64, destination: usize));
+export!(set_attributes(id: i64, source: usize));
+export!(element_position(id: i64));
+export!(element_display(id: i64));
+export!(element_float(id: i64));
+export!(style_property(id: i64, name: str, local: bool, destination: usize));
+export!(local_style_properties(id: i64, destination: usize));
+export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
+export!(parse_property_declaration(name: str, value: str, destination: usize));
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_registered_properties(
+    group: i32,
+    shorthand: i32,
+    result: &mut [u8; 128],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .registered_properties(group, shorthand, result)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_describe_property(
+    id: i32,
+    destination: usize,
+    metadata: &mut [i32; 3],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .describe_property(id, destination, metadata)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_animate_parsed_property(
+    id: i64,
+    target: i64,
+    start: i64,
+    seconds: f32,
+    incoming: i32,
+    outgoing: i32,
+    callback: usize,
+    iterations: i32,
+    alternate: u8,
+    delay: f32,
+    key: u8,
+) -> i64 {
+    with_engine(|engine| {
+        // SAFETY: the managed session retains the callback through shutdown, including all animation keys.
+        unsafe {
+            engine.animate_parsed_property(
+                id,
+                target,
+                start,
+                seconds,
+                incoming,
+                outgoing,
+                callback,
+                iterations,
+                alternate != 0,
+                delay,
+                key != 0,
+            )
+        }
+        .map(i64::from)
+        .map_err(|e| e.to_string())
+    })
+}
+
+export!(property_id(name: str));
+export!(shorthand_id(name: str));
+export!(property_name(id: i32));
+export!(shorthand_name(id: i32));
+export!(parse_property(id: i32, text: str, destination: usize));
+export!(release_property(handle: i64));
+export!(set_parsed_property(id: i64, handle: i64));
+export!(remove_property_by_id(id: i64, property: i32));
+export!(style_property_by_id(id: i64, property: i32, local: bool, destination: usize));
+export!(register_plugin(token: i64, events: i32));
+export!(unregister_plugin(token: i64));
+export!(load_style_sheet(path: str));
+export!(load_style_sheet_stream(handle: usize, source: str, line: i32));
+export!(load_style_sheet_text(text: str, source: str, line: i32));
+export!(clear_style_sheet_cache());
+export!(clear_template_cache());
+export!(release_style_sheet_container(handle: i64));
+export!(combine_sheet_containers(first: i64, second: i64));
+export!(merge_sheet_container(first: i64, second: i64));
+export!(update_compiled_style_sheet(handle: i64, context: str));
+export!(document_style_sheet_container(id: i64));
+export!(set_document_style_sheet_container(id: i64, handle: i64));
+export!(has_style_sheet(kind: i32, id: i64));
+export!(sprite_source(kind: i32, id: i64, name: str, definition: bool));
+export!(sheet_properties(kind: i32, id: i64, element: i64, destination: usize));
+export!(combine_style_sheets(kind: i32, id: i64, other_kind: i32, other_id: i64));
+export!(merge_style_sheet(owned: i64, other_kind: i32, other_id: i64));
+export!(build_node_index(owned: i64));
+export!(release_style_sheet(owned: i64));
+export!(keyframes(kind: i32, id: i64, name: str, ids: property_ids, count: out_int));
+export!(
+    keyframe_at(kind: i32, id: i64, name: str, index: i32, destination: usize, time: out_float)
+);
+export!(named_decorator(kind: i32, id: i64, name: str, destination: usize, ids: property_ids));
+export!(sheet_sprite(kind: i32, id: i64, name: str, info: sprite_info, line: out_int));
+export!(has_effect_specification(kind: i32, effect: str));
+export!(effect_property_id(kind: i32, effect: str, name: str));
+export!(is_structural_data_view(name: str));
+export!(structural_attribute_count());
+export!(structural_attribute_at(index: i32));
+export!(instance_element(parent: i64, instancer: str, tag: str, source: usize));
+export!(instance_element_text(parent: i64, text: str));
+export!(instance_element_stream(parent: i64, handle: usize, source: str));
+export!(
+    effect_properties(
+        kind: i32,
+        effect: str,
+        name: str,
+        value: str,
+        defaults: bool,
+        destination: usize,
+        ids: property_ids,
+    )
+);
+export!(describe_shorthand(id: i32, metadata: shorthand_metadata));
+export!(shorthand_item(id: i32, index: i32, result: shorthand_entry));
 export!(version());
+export!(box_count(id: i64));
+export!(clip_area(id: i64));
+export!(set_clip_area(id: i64, area: i32));
+export!(set_overflow_rectangle(id: i64, width: f32, height: f32, clamp: bool));
+export!(set_element_offset(id: i64, x: f32, y: f32, parent: i64, fixed_position: bool));
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32, renderer_id: i32, custom_input: bool));
 export!(remove(name: str));
@@ -970,6 +1610,41 @@ mod tests {
     }
 
     #[test]
+    fn element_queries_do_not_write_outputs_without_a_session() {
+        let mut data = [1.0; 14];
+        let mut offset = [2.0; 2];
+        let mut handle = usize::MAX;
+        let mut matches = std::ptr::null();
+        assert_eq!(
+            unsafe { rml_element_box(1, i32::MIN, &mut data, &mut offset) },
+            -1
+        );
+        assert_eq!(
+            unsafe { rml_element_render_box(1, 2, 0, &mut [0.0; 12]) },
+            -1
+        );
+        assert_eq!(unsafe { rml_set_element_box(1, &data, 1, 3.0, 4.0) }, -1);
+        assert_eq!(unsafe { rml_element_offset(1, 1, 1, &mut offset) }, -1);
+        assert_eq!(unsafe { rml_font_face_handle(1, &mut handle) }, -1);
+        assert_eq!(
+            unsafe { rml_query_all(1, c"div".as_ptr(), 1, &mut matches) },
+            -1
+        );
+        assert_eq!(data, [1.0; 14]);
+        assert_eq!(offset, [2.0; 2]);
+        assert_eq!(handle, usize::MAX);
+        assert!(matches.is_null());
+        assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn plugin_registration_requires_an_active_session() {
+        assert_eq!(unsafe { register_plugin(1, 15) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+        assert_eq!(unsafe { unregister_plugin(1) }, -1);
+    }
+
+    #[test]
     fn renderer_calls_require_the_owning_session() {
         assert_eq!(unsafe { register_renderer(1) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
@@ -978,6 +1653,87 @@ mod tests {
         assert_eq!(unsafe { release_texture(c"hud.tga".as_ptr(), 1) }, -1);
         assert_eq!(unsafe { release_compiled_geometry(0) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn property_transfers_preserve_buffers_when_the_engine_is_absent() {
+        let mut ids = [255; 128];
+        let mut metadata = [-1; 3];
+        assert_eq!(unsafe { rml_registered_properties(0, 0, &mut ids) }, -1);
+        assert_eq!(unsafe { rml_describe_property(1, 0, &mut metadata) }, -1);
+        assert_eq!(ids, [255; 128]);
+        assert_eq!(metadata, [-1; 3]);
+        let mut shorthand = [-1; 2];
+        let mut entry = [255; 4];
+        assert_eq!(unsafe { describe_shorthand(1, &mut shorthand) }, -1);
+        assert_eq!(unsafe { shorthand_item(1, 0, &mut entry) }, -1);
+        assert_eq!(shorthand, [-1; 2]);
+        assert_eq!(entry, [255; 4]);
+        assert_eq!(unsafe { parse_property(1, c"20px".as_ptr(), 0) }, -1);
+        assert_eq!(unsafe { set_parsed_property(1, 1) }, -1);
+        assert_eq!(unsafe { release_property(1) }, -1);
+    }
+
+    #[test]
+    fn stylesheet_calls_preserve_output_without_a_session() {
+        let mut ids = [255; 128];
+        let mut count = 17;
+        let mut info = [1.0; 5];
+        let name = c"theme".as_ptr();
+        assert_eq!(unsafe { keyframes(1, 1, name, &mut ids, &mut count) }, -1);
+        assert_eq!(
+            unsafe { sheet_sprite(0, 1, name, &mut info, &mut count) },
+            -1
+        );
+        assert_eq!(unsafe { named_decorator(1, 1, name, 0, &mut ids) }, -1);
+        assert_eq!(
+            unsafe { effect_properties(1, name, name, name, 1, 0, &mut ids) },
+            -1
+        );
+        assert_eq!(info, [1.0; 5]);
+        assert_eq!(ids, [255; 128]);
+        assert_eq!(count, 17);
+        assert_eq!(
+            unsafe { rml_load_style_sheet_memory(std::ptr::null(), 0, name, 1) },
+            -1
+        );
+        assert_eq!(unsafe { load_style_sheet(name) }, -1);
+        assert_eq!(unsafe { instance_element(1, name, name, 0) }, -1);
+        assert_eq!(unsafe { instance_element_stream(1, 1, name) }, -1);
+        assert_eq!(unsafe { instance_element_text(1, name) }, -1);
+        assert_eq!(unsafe { structural_attribute_count() }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+    }
+
+    #[test]
+    fn evaluates_and_formats_tweens_without_an_engine() {
+        let mut value = -1.0;
+        assert_eq!(rml_tween_name(8, 4), 0);
+        assert_eq!(last_output(), "quadratic-in-cubic-out");
+        assert_eq!(unsafe { rml_evaluate_tween(8, 4, 0, 0.25, &mut value) }, 0);
+        assert_eq!(value, 0.125);
+        for (incoming, outgoing, progress) in [
+            (12, 0, 0.5),
+            (2, 12, 0.5),
+            (-1, 0, 0.5),
+            (0, 13, 0.5),
+            (0, 0, f32::NAN),
+        ] {
+            assert_eq!(
+                unsafe { rml_evaluate_tween(incoming, outgoing, 0, progress, &mut value) },
+                -1
+            );
+            assert_eq!(value, 0.125);
+        }
+        extern "C" fn square(t: f32) -> f32 {
+            t * t
+        }
+        let callback = square as extern "C" fn(f32) -> f32 as usize;
+        assert_eq!(
+            unsafe { rml_evaluate_tween(0, 12, callback, 0.5, &mut value) },
+            0
+        );
+        assert_eq!(value, 0.75);
     }
 
     #[test]

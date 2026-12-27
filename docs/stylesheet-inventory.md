@@ -1,0 +1,48 @@
+# RmlUi 6.3 stylesheet and factory API inventory
+
+This inventory compares the pinned public headers with the managed stylesheet and document APIs. Available means a corresponding managed operation exists. Partial means an overload, signature, ownership or behavior differs. Gap means no public managed equivalent was found. These labels do not imply test coverage or complete behavioral parity.
+
+Each section covers public declarations in its own header. Constructors, destructors, operators, protected hooks, private members and public fields are outside the declaration-name check. Run `dotnet run --file tools/inventory.cs` from the repository root to check all inventory pages, and add `-- --self-test` to exercise missing-name detection. The standard-library-only checker finds distinct public declaration names on individual lines. It is not a C++ parser or a managed parity test. Review overloads, multiline declarations, templates, inherited members and behavior manually. If offline NuGet audit fails, add `-p:NuGetAudit=false`.
+
+## StyleSheetContainer.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetContainer.h). `RmlStyleSheetContainer` is a disposable managed container. `RmlUi` loads containers, and documents can get and set container copies.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `LoadStyleSheetContainer` | Partial through `RmlUi.LoadStyleSheet` path, file and stream overloads and `LoadStyleSheetFromMemory` string and UTF-8 overloads. Stream and memory overloads accept `beginLineNumber` with a default of 1. Each call creates a new owned container. Reloading an existing container and raw stream pointers remain outside this API. |
+| `UpdateCompiledStyleSheet`, `GetCompiledStyleSheet` | Partial through same-named container methods. Compilation uses a context and can invalidate the previous compiled sheet. The returned `RmlStyleSheet` is a live view that resolves the current native sheet on each access. |
+| `CombineStyleSheetContainer`, `MergeStyleSheetContainer` | Partial as `Combine` and `Merge`. `Merge` requires an uncompiled receiving container. The managed wrapper controls container ownership and disposal. Document `GetStyleSheetContainer` and `SetStyleSheetContainer` use copies. |
+
+## StyleSheet.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheet.h). A document, element or container can expose a live read-only `RmlStyleSheet` view. The results of the inspection methods below are snapshots.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetNamedDecorator`, `GetKeyframes`, `GetSprite` | Partial through same-named methods that return managed snapshots that survive regeneration. |
+| `GetElementDefinition` | Partial through `GetElementProperties(element)`, which returns property snapshots. Direct `ElementDefinition` access remains internal. |
+| `CombineStyleSheet`, `MergeStyleSheet`, `BuildNodeIndex` | Partial as `RmlStyleSheet.Combine`, which returns an owned disposable `RmlCompiledStyleSheet`, and its fluent `Merge` and `BuildNodeIndex` methods. The managed container has separate combine and merge operations. |
+| `InstanceDecorators` | Gap. Native decorator instance caching and render-manager objects are not directly exposed. |
+
+## Factory.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Factory.h). The managed API exposes loading, instancing and registry queries. Custom native instancer registration remains open.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown, with no separate public factory lifecycle controls. |
+| `RegisterContextInstancer`, `RegisterElementInstancer`, `GetElementInstancer` | Gap for custom native instancer registration and lookup. |
+| `InstanceContext`, `InstanceDocumentStream` | Partial through context creation and document loading. A separate factory-owned document is not exposed. |
+| `InstanceElement`, `InstanceElementText`, `InstanceElementStream` | Available through [same-named methods](stylesheets.md#building-a-subtree) on the proposed parent. The managed element tracks the originating document and any detached ownership. |
+| `GetDecoratorInstancer`, `GetFilterInstancer`, `GetFontEffectInstancer` | Partial through `GetDecoratorSpecification`, `GetFilterSpecification` and `GetFontEffectSpecification`. These expose the registered instancer's property specification. |
+| `RegisterDecoratorInstancer`, `RegisterFilterInstancer`, `RegisterFontEffectInstancer` | Gap for custom instancer registration. Renderer shader and filter callbacks are separate APIs. |
+| `InstanceStyleSheetString`, `InstanceStyleSheetFile`, `InstanceStyleSheetStream`, `ClearStyleSheetCache` | Partial through `LoadStyleSheetFromMemory`, `LoadStyleSheet`, and `ClearStyleSheetCache` on `RmlUi`, with managed inputs and owned disposable containers. |
+| `ClearTemplateCache` | Available as `RmlUi.ClearTemplateCache`. |
+| `RegisterEventInstancer`, `InstanceEvent`, `RegisterEventListenerInstancer`, `InstanceEventListener` | Gap for native instancer and event object APIs. Managed event dispatch and subscriptions cover selected behavior with different ownership. |
+| `RegisterDataViewInstancer`, `RegisterDataControllerInstancer`, `InstanceDataView`, `InstanceDataController` | Gap for custom native data view and controller instancing. Managed data binding is a separate higher-level API. |
+| `IsStructuralDataView`, `GetStructuralDataViewAttributeNames` | Available through same-named `RmlUi` methods. |
+
+## Internal document header
+
+There is no `Include/RmlUi/Core/DocumentHeader.h` in the pinned tree. The internal [Source/Core/DocumentHeader.h](https://github.com/mikke89/RmlUi/blob/6.3/Source/Core/DocumentHeader.h) defines public class members `MergeHeader`, `MergePaths`, and `MergeResources`, but it is not a public installed header and is not included in the checker. A native document header object and these merge methods are not exposed as managed APIs.
