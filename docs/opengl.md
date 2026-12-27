@@ -24,3 +24,11 @@ finally { renderer.EndFrame(); }
 ```
 
 The file texture loader accepts uncompressed 24-bit or 32-bit true-color TGA files. It validates the header and complete pixel payload before upload and limits decoded images to 256 MiB. It is not a general image decoder. Font atlases and other generated textures are supplied by RmlUi. Upstream renderer and graphics-context behavior depend on the host driver and must be validated on the target machine.
+
+The OpenGL test suite uses a hidden WGL context on Windows and a GLX pbuffer on Linux. On Linux, run it with Mesa and an X server that supports GLX and an 8-bit stencil buffer, for example:
+
+```sh
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a dotnet test --project tests/RmlUiSharp.OpenGL.Tests/RmlUiSharp.OpenGL.Tests.csproj -c Release
+```
+
+Linux CI requires a working `DISPLAY` and OpenGL 3.3 or later. A missing or unsuitable GLX context fails the tests. On Windows, the tests verify that unsupported OpenGL contexts are rejected before skipping the corresponding pixel checks. GL2 requires 2.0 and GL3 requires 3.3. Initialization or rendering failures on a supported context fail the tests.

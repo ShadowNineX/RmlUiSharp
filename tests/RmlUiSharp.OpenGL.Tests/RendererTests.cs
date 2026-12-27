@@ -34,10 +34,9 @@ public sealed class RendererTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DrawsIntoCurrentWindowsOpenGLContext(bool modern)
+    public void DrawsIntoCurrentOpenGLContext(bool modern)
     {
-        if (!OperatingSystem.IsWindows()) Assert.Skip("This test uses a Windows WGL context.");
-        using var graphics = new WglContext();
+        using var graphics = TestGlContext.Create(modern);
         var renderer = modern ? (RmlNativeRenderer)new OpenGL3Renderer() : new OpenGL2Renderer();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("gl", 64, 64);
@@ -79,8 +78,7 @@ public sealed class RendererTests
     [InlineData(true, 4)]
     public void ValidatesTextureThroughTheSessionFileInterface(bool modern, int caseId)
     {
-        if (!OperatingSystem.IsWindows()) Assert.Skip("This test uses a Windows WGL context.");
-        using var graphics = new WglContext();
+        using var graphics = TestGlContext.Create(modern);
         var renderer = modern ? (RmlNativeRenderer)new OpenGL3Renderer() : new OpenGL2Renderer();
         var opened = false;
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFileInterface(path =>
@@ -121,7 +119,7 @@ public sealed class RendererTests
     }
 }
 
-internal sealed partial class WglContext : IDisposable
+internal sealed partial class WglContext : TestGlContext
 {
     private readonly nint _window;
     private readonly nint _dc;
@@ -145,7 +143,9 @@ internal sealed partial class WglContext : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public unsafe (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
+    public override string Version => Marshal.PtrToStringAnsi(GlGetString(0x1F02)) ?? throw new InvalidOperationException("OpenGL did not report its version.");
+
+    public override unsafe (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
     {
         byte* pixel = stackalloc byte[4];
         GlFinish();
@@ -153,7 +153,7 @@ internal sealed partial class WglContext : IDisposable
         return (pixel[0], pixel[1], pixel[2], pixel[3]);
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         WglMakeCurrent(0, 0);
         if (_context != 0) WglDeleteContext(_context);
@@ -183,5 +183,6 @@ internal sealed partial class WglContext : IDisposable
     [LibraryImport("opengl32", EntryPoint = "wglMakeCurrent")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool WglMakeCurrent(nint dc, nint context);
     [LibraryImport("opengl32", EntryPoint = "wglDeleteContext")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool WglDeleteContext(nint context);
     [LibraryImport("opengl32", EntryPoint = "glFinish")] private static partial void GlFinish();
+    [LibraryImport("opengl32", EntryPoint = "glGetString")] private static partial nint GlGetString(uint name);
     [LibraryImport("opengl32", EntryPoint = "glReadPixels")] private static unsafe partial void GlReadPixels(int x, int y, int width, int height, uint format, uint type, byte* pixels);
 }

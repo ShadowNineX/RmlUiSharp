@@ -13,6 +13,9 @@ public:
 SHARP_RENDERER_EXPORT Rml::RenderInterface* sharp_gl3_create() noexcept {
     try {
         if (!RmlGL3::Initialize()) return nullptr;
+        // GLAD can load a legacy context successfully. The upstream renderer
+        // then calls 3.3 entry points and compiles GLSL 330 shaders.
+        if (!GLAD_GL_VERSION_3_3) { RmlGL3::Shutdown(); return nullptr; }
         auto* renderer = new SafeGL3();
         if (!*renderer) { delete renderer; RmlGL3::Shutdown(); return nullptr; }
         return renderer;

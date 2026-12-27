@@ -12,7 +12,8 @@ public:
 
 SHARP_RENDERER_EXPORT Rml::RenderInterface* sharp_gl2_create() noexcept {
     try {
-        if (!glGetString(GL_VERSION)) return nullptr;
+        const auto* version = glGetString(GL_VERSION);
+        if (!version || version[0] < '2') return nullptr;
         return new SafeGL2();
     } catch (...) { return nullptr; }
 }

@@ -40,7 +40,7 @@ FetchContent_Declare(sdl3_image
 FetchContent_MakeAvailable(sdl3_image)
 set(BUILD_SHARED_LIBS ON)
 
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/sdlgpu_entry.cpp" "#include \"sdlgpu.hpp\"\n")
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/sdlgpu_entry.cpp" CONTENT "#include \"sdlgpu.hpp\"\n")
 add_library(rmlui_sdlgpu SHARED
     "${CMAKE_CURRENT_BINARY_DIR}/sdlgpu_entry.cpp"
     "${rmlui_SOURCE_DIR}/Backends/RmlUi_Renderer_SDL_GPU.cpp")
