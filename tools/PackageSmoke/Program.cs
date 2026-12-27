@@ -134,6 +134,23 @@ using (var manualView = context.LoadViewFromMemory("""
     if (manualView.Document["count"].TextContent != "17")
         throw new InvalidOperationException("The packaged manual row metadata was trimmed or did not bind.");
 }
+using (var nestedView = context.LoadViewFromMemory("""
+    <rml><body data-model="nested"><p id="nested-score">{{party.players[0].score}}</p>
+    <div data-alias-player="party.players[0]"><button id="nested-edit" data-event-click="player.score = 24"/></div></body></rml>
+    """, new NestedModel()).Show())
+{
+    context.Update();
+    if (nestedView.Document["nested-score"].TextContent != "7")
+        throw new InvalidOperationException("The generated nested schema was trimmed or did not bind.");
+    nestedView.Document["nested-edit"].Click();
+    context.Update();
+    if (nestedView.ViewModel.Party.Players[0].Score != 24 || nestedView.Document["nested-score"].TextContent != "24")
+        throw new InvalidOperationException("The packaged nested binding did not round-trip an RML edit.");
+    nestedView.ViewModel.Party = new();
+    context.Update();
+    if (nestedView.Document["nested-score"].TextContent != "7")
+        throw new InvalidOperationException("The packaged nested schema lost root replacement notifications.");
+}
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
     {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[
@@ -183,6 +200,23 @@ sealed class ManualModel
 sealed class ManualRow
 {
     [RmlBind] public int Count => 17;
+}
+
+[RmlModel("nested")]
+sealed partial class NestedModel
+{
+    [RmlBind] public partial NestedParty Party { get; set; } = new();
+}
+
+sealed class NestedParty
+{
+    [RmlBind] public ObservableCollection<NestedPlayer> Players { get; } = [new()];
+}
+
+sealed partial class NestedPlayer
+{
+    [RmlBind] public partial int Score { get; set; } = 7;
+    [RmlBind] public IReadOnlyList<int> Scores { get; } = [1, 2];
 }
 
 sealed class SmokeElement : IRmlCustomElement

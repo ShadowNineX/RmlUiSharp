@@ -142,12 +142,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(configure);
-        var tree = new RmlDataTree();
-        var schema = new RmlStructure<T>(tree);
-        configure(schema);
-        schema.Validate();
-        tree.Configure(schema.Definition, refresh => schema.Stage([source], refresh));
-        AttachProperty(RmlProperty.FromTree(name, tree));
+        AttachProperty(RmlProperty.FromStructure(name, "", () => source, configure));
         return this;
     }
 
@@ -163,22 +158,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(configure);
-        var tree = new RmlDataTree();
-        var schema = new RmlStructure<T>(tree);
-        configure(schema);
-        schema.Validate();
-        var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(values => values);
-        tree.OnDispose(layout.Clear);
-        var root = layout.CreateDefinition();
-        root.Children.Add(("", schema.Definition));
-        tree.Configure(root, refresh =>
-        {
-            var entries = layout.Stage([items], refresh);
-            var next = new T[entries.Count];
-            for (int i = 0; i < next.Length; i++) next[i] = entries[i].Value;
-            schema.Stage(next, refresh);
-        });
-        AttachProperty(RmlProperty.FromTree(name, tree));
+        AttachProperty(RmlProperty.FromStructures(name, "", () => items, configure));
         return this;
     }
 
@@ -212,9 +192,40 @@ public sealed partial class RmlDataModel
 internal sealed partial class RmlProperty
 {
     internal RmlDataTree? Tree { get; private init; }
-    internal static RmlProperty FromTree(string name, RmlDataTree tree)
+    internal static RmlProperty FromStructure<T>(string name, string member, Func<T> get,
+        Action<RmlStructure<T>> configure) where T : class
     {
-        var root = new RmlProperty(name, "", 0, null, null) { Collection = tree, Tree = tree };
+        var tree = new RmlDataTree();
+        var schema = new RmlStructure<T>(tree);
+        configure(schema);
+        schema.Validate();
+        tree.Configure(schema.Definition, refresh => schema.Stage([get()], refresh));
+        return FromTree(name, tree, member);
+    }
+
+    internal static RmlProperty FromStructures<T>(string name, string member, Func<IReadOnlyList<T>?> get,
+        Action<RmlStructure<T>> configure) where T : class
+    {
+        var tree = new RmlDataTree();
+        var schema = new RmlStructure<T>(tree);
+        configure(schema);
+        schema.Validate();
+        var layout = new TreeArrayLayout<Func<IReadOnlyList<T>?>, T>(values => values());
+        tree.OnDispose(layout.Clear);
+        var root = layout.CreateDefinition();
+        root.Children.Add(("", schema.Definition));
+        tree.Configure(root, refresh =>
+        {
+            var entries = layout.Stage([get], refresh);
+            var next = new T[entries.Count];
+            for (int i = 0; i < next.Length; i++) next[i] = entries[i].Value;
+            schema.Stage(next, refresh);
+        });
+        return FromTree(name, tree, member);
+    }
+    internal static RmlProperty FromTree(string name, RmlDataTree tree, string member)
+    {
+        var root = new RmlProperty(name, member, 0, null, null) { Collection = tree, Tree = tree };
         tree.Changed = () => Volatile.Write(ref root.Pending, 1);
         return root;
     }

@@ -221,6 +221,7 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
 
     internal static RmlProperty Create(object source, PropertyInfo property, string name)
     {
+        if (RmlGeneratedBindings.TryCreate(source, property, name) is { } generated) return generated;
         var get = property.GetMethod!;
         var set = WritableSetter(property);
         if (property.GetCustomAttributes(typeof(IRmlRowType), inherit: false) is [IRmlRowType rows])
@@ -243,6 +244,6 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
             if (typeof(IReadOnlyList<int>).IsAssignableFrom(type)) return List<int>();
             if (typeof(IReadOnlyList<bool>).IsAssignableFrom(type)) return List<bool>();
         }
-        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use a supported scalar, a scalar list, or declare the row type for an object list.");
+        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use a supported scalar, a scalar list, a generated nested schema, or declare the row type for an object list.");
     }
 }

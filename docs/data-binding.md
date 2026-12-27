@@ -224,15 +224,38 @@ public sealed class Cart : RmlObservableObject
 
 ## Source generator
 
-The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs/`. No analyzer reference or manual registration is needed for a normal NuGet consumer. Use C# 14 or newer, the defaults for .NET 10 and 11. The generator runs only on marked partial properties. It emits ordinary C# with typed setters and no runtime Roslyn dependency.
+The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs/`. No analyzer reference or manual registration is needed for a normal NuGet consumer. Use C# 14 or newer, the defaults for .NET 10 and 11. The generator implements marked partial properties and emits typed registrations for supported nested attributed graphs, including handwritten object and collection properties. It emits ordinary C# with no runtime Roslyn dependency.
 
 | Diagnostic | How to resolve it |
 | --- | --- |
 | RML001 | Use a public instance partial property with a public getter and a setter in a partial class. |
-| RML002 | Use a supported scalar, a scalar list, or a list of row classes with marked scalar properties. |
+| RML002 | Use a supported scalar, scalar list, flat row list, or an accessible, acyclic attributed object graph. |
 | RML003 | Derive from `RmlObservableObject`, omit the base class or supply your own change-notifying property implementation. |
 | RML004 | Keep the event from `RmlObservableObject` or implement the setter yourself using your existing event. |
+| RML005 | A handwritten nested graph is unsupported. Use accessible public instance members, a finite acyclic schema, non-null objects, and supported scalar or collection types, or use explicit `RmlStructure` binding. |
 
+### Automatic nested schemas
+
+Marked reference objects and collections can declare nested structures directly with attributes. The source generator registers typed getters, writable scalar setters and collection accessors. `CreateDataModel(model)` and `LoadViewFromMemory(rml, model)` use them without reflection over nested members or runtime generic code generation, including Native AOT.
+
+```csharp
+[RmlModel("party")]
+public sealed partial class PartyViewModel
+{
+    [RmlBind] public partial Party CurrentParty { get; set; } = new();
+}
+public sealed class Party
+{
+    [RmlBind] public ObservableCollection<Player> Players { get; } = [new()];
+}
+public sealed partial class Player
+{
+    [RmlBind] public partial int Score { get; set; } = 7;
+    [RmlBind] public ObservableCollection<int> History { get; } = [1, 2];
+}
+```
+
+RML can read `current_party.players[0].score` and `current_party.players[0].history[1]`. Use native RML aliases for assignment: `<div data-alias-player="current_party.players[0]"><button data-event-click="player.score = 27"/></div>`. Observable property and collection replacement refreshes the tree on update; call `DirtyVariable` after manual mutations of non-observable data. Null collection properties appear empty and cannot be assigned from RML as a whole; structure objects and object-list elements must be non-null. Generated schema graphs must be acyclic, at most 64 levels deep, with types accessible to generated application code. For private, open-generic or more specialized graph types, configure the existing explicit `RmlStructure<T>` API. Existing `[RmlRowType<T>]` and flat generated row bindings continue to work.
 ## Advanced control
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.
@@ -284,4 +307,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-The fluent nested schema covers managed reference objects and scalar or object lists. Automatic attributed nested schemas and general native custom type registration remain open. Consult the coverage inventory for the remaining upstream data model surface.
+The fluent and generated nested schemas cover managed reference objects and scalar or object lists. General native custom type registration remains open. Consult the coverage inventory for the remaining upstream data model surface.

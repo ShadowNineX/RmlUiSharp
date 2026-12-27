@@ -8,14 +8,14 @@ namespace RmlUiSharp.Generators;
 
 /// <summary>Implements setters for partial properties explicitly marked with RmlBind.</summary>
 [Generator(LanguageNames.CSharp)]
-public sealed class BindablePropertyGenerator : IIncrementalGenerator
+public sealed partial class BindablePropertyGenerator : IIncrementalGenerator
 {
     private static readonly DiagnosticDescriptor InvalidProperty = new("RML001", "Invalid binding declaration",
         "'{0}' must be a public instance partial property with a public getter and a setter in a partial class",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor UnsupportedType = new("RML002", "Unsupported property type",
-        "'{0}' must be a supported scalar or a list of scalars or reference-type rows with public [RmlBind] scalar properties and matching row metadata",
+        "'{0}' must be a supported scalar, a scalar list, a row list with matching metadata, or an accessible, acyclic [RmlBind] object graph",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor IncompatibleBase = new("RML003", "Binding requires change notifications",
@@ -33,6 +33,7 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
             static (node, _) => node is PropertyDeclarationSyntax p && p.Modifiers.Any(SyntaxKind.PartialKeyword),
             static (ctx, _) => ((IPropertySymbol)ctx.TargetSymbol, (PropertyDeclarationSyntax)ctx.TargetNode));
         context.RegisterSourceOutput(declarations, static (ctx, item) => Generate(ctx, item.Item1, item.Item2));
+        RegisterNestedBindings(context);
         // Handwritten properties cannot receive a generated accessor attribute. Root explicitly
         // declared row types from a generated module initializer instead.
         var explicitRows = context.SyntaxProvider.ForAttributeWithMetadataName("RmlUiSharp.RmlRowTypeAttribute`1",
@@ -89,7 +90,7 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
         var row = element is INamedTypeSymbol { TypeKind: TypeKind.Class } named && !IsScalar(named) && IsRow(named) ? named : null;
         var metadata = property.GetAttributes().Where(a => a.AttributeClass is { Name: "RmlRowTypeAttribute" } attribute &&
             attribute.ContainingNamespace.ToDisplayString() == "RmlUiSharp").ToArray();
-        if ((!IsScalar(property.Type) && (element is null || (!IsScalar(element) && row is null))) ||
+        if ((!IsScalar(property.Type) && (element is null || (!IsScalar(element) && row is null)) && !CanGenerateNested(property)) ||
             (metadata.Length > 0 && (metadata.Length != 1 || row is null ||
                 metadata[0].AttributeClass!.TypeArguments.Length != 1 ||
                 !SymbolEqualityComparer.Default.Equals(metadata[0].AttributeClass!.TypeArguments[0], row))))

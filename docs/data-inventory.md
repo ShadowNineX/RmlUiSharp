@@ -23,7 +23,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Explicit `RmlStructure<T>` schemas also support typed getters and setters, nested structures and collections. Native member pointers and automatic attributed nested schemas remain unavailable. |
+| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Explicit `RmlStructure<T>` schemas also support typed getters and setters, nested structures and collections. The source generator also emits typed schemas for accessible attributed object graphs. Native member pointers remain unavailable. |
 
 ## DataTypeRegister.h
 
@@ -42,7 +42,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Get`, `Set`, `Size`, `Child`, `Type` | Partial as model-level scalar and collection binding behavior. Managed getters, setters and row/list access are exposed through binding APIs, not through general `DataVariable` or `VariableDefinition` objects. Arbitrary native variants, child addresses and definitions remain unavailable. |
-| `ReflectMemberNames`, `AddMember` | Partial through discovery of marked public scalar row properties. Managed callers can also build a typed nested schema through `RmlStructure<T>`. Direct inspection or mutation of native `StructDefinition` instances is not exposed. |
+| `ReflectMemberNames`, `AddMember` | Partial through discovery of marked public scalar row properties. Managed callers can also build a typed nested schema through `RmlStructure<T>` or use generated attributed schemas. Direct inspection or mutation of native `StructDefinition` instances is not exposed. |
 | `GetDefinition` | Gap for direct access to an underlying native variable definition. |
 
 The free function `MakeLiteralIntVariable`, native definition constructors, pointer and member definition templates are not exposed as direct managed equivalents. The check does not inventory free functions in this header. [DataTypes.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) defines native callbacks, addresses and pointer traits rather than a corresponding managed registry API. Managed callback signatures and snapshots differ from those native aliases.

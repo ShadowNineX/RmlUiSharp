@@ -131,7 +131,7 @@ public sealed class BindingGeneratorTests
     [Theory]
     [InlineData("class Player { public int Score { get; set; } }", "Player[]", "")]
     [InlineData("class Player { [RmlBind] public decimal Score { get; set; } }", "Player[]", "")]
-    [InlineData("class Player { [RmlBind] public int[] Scores { get; set; } }", "Player[]", "")]
+    [InlineData("class Player { [RmlBind] public decimal[] Scores { get; set; } }", "Player[]", "")]
     [InlineData("class Player { [RmlBind] public int Score { get; set; } }", "Player[][]", "")]
     [InlineData("class Player { [RmlBind] public int Score { get; set; } } class Other {}", "Player[]", "[RmlRowType<Other>]")]
     [InlineData("class Player { [RmlBind] public int Score { get; set; } }", "Player[]", "[RmlRowType<int>]")]
@@ -155,6 +155,43 @@ public sealed class BindingGeneratorTests
             partial class Menu<T> { [RmlBind] public partial Row<T>[] Players { get; set; } }
             """);
         Assert.Equal("RML002", Assert.Single(result.Diagnostics).Id);
+        Assert.Empty(result.GeneratedSources);
+    }
+    [Fact]
+    public void NestedObjectsAndListsGenerateTypedSchemasAndPartialSetters()
+    {
+        var result = Generate("""
+            namespace Game;
+            class Player { [RmlBind("points")] public int Score { get; set; } [RmlBind] public string? Label { get; } }
+            class Party { [RmlBind] public Player[] Players { get; } [RmlBind] public int[] Scores { get; } }
+            partial class Menu { [RmlBind] public partial Party Current { get; set; } }
+            """);
+        Assert.Empty(result.Diagnostics);
+        var sources = result.GeneratedSources.Select(s => s.SourceText.ToString()).ToArray();
+        Assert.Contains(sources, text => text.Contains("RegisterStructure<global::Game.Menu, global::Game.Party>"));
+        Assert.Contains(sources, text => text.Contains("Collection<global::Game.Player>"));
+        Assert.Contains(sources, text => text.Contains("Member<int>(\"points\", static item => item.@Score, static (item, value) => item.@Score = value)"));
+        Assert.Contains(sources, text => text.Contains("Member<string?>"));
+        Assert.Contains(sources, text => text.Contains("this.SetProperty(ref field, value)"));
+        Assert.DoesNotContain(sources, text => text.Contains("DynamicDependency"));
+    }
+
+    [Theory]
+    [InlineData("class Node { [RmlBind] public Node Next { get; set; } }")]
+    [InlineData("class Node { [RmlBind] public decimal Amount { get; set; } }")]
+    public void InvalidHandwrittenGraphsProduceActionableDiagnostic(string nested)
+    {
+        var result = Generate(nested + " class Model { [RmlBind] public Node Root { get; set; } }");
+        Assert.All(result.Diagnostics, d => Assert.Equal("RML005", d.Id));
+        Assert.NotEmpty(result.Diagnostics);
+        Assert.Empty(result.GeneratedSources);
+    }
+
+    [Fact]
+    public void PartialObjectGraphWithCycleIsRejected()
+    {
+        var result = Generate("class Node { [RmlBind] public Node Next { get; set; } } partial class Model { [RmlBind] public partial Node Root { get; set; } }");
+        Assert.Contains(result.Diagnostics, d => d.Id == "RML002");
         Assert.Empty(result.GeneratedSources);
     }
 }
