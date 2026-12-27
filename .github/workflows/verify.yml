@@ -118,7 +118,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           SDL_AUDIODRIVER: dummy
-        run: xvfb-run -a dotnet test --solution RmlUiSharp.slnx -c Release --no-build
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" dotnet test --solution RmlUiSharp.slnx -c Release --no-build
       - name: Test managed projects
         if: runner.os != 'Linux'
         run: dotnet test --solution RmlUiSharp.slnx -c Release --no-build
@@ -134,7 +134,7 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           SDL_AUDIODRIVER: dummy
-        run: xvfb-run -a pwsh -NoProfile -File ./tools/coverage.ps1 -Coverlet "$RUNNER_TEMP/coverage-tools/coverlet"
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" pwsh -NoProfile -File ./tools/coverage.ps1 -Coverlet "$RUNNER_TEMP/coverage-tools/coverlet"
       - name: Save coverage for Sonda
         if: matrix.rid == 'win-x64' || matrix.rid == 'linux-x64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
