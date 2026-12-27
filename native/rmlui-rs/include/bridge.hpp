@@ -8,6 +8,7 @@
 #include "stylesheets.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
+#include "decorator_instancer.hpp"
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
@@ -76,6 +77,7 @@ class Engine {
     ParsedProperties parsed_properties;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
+    std::unordered_map<std::string, std::unique_ptr<ManagedDecoratorInstancer>> decorator_instancers;
     StyleSheets sheets;
     std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
@@ -203,6 +205,7 @@ public:
         managed_plugins.clear();
         style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
         element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
+        decorator_instancers.clear();
         models.clear();
     }
     bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
@@ -222,6 +225,20 @@ public:
         if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
         try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
         catch (...) { element_instancers.erase(entry.first); throw; }
+    }
+    void register_decorator_instancer(rust::Str name, int64_t token, size_t props, size_t count, int32_t shorthand,
+        size_t create, size_t release, size_t generate) {
+        const auto key = str(name);
+        if (key.empty() || Rml::Factory::GetDecoratorInstancer(key))
+            throw std::invalid_argument("Decorator instancer name is already registered or invalid.");
+        DecoratorCallbacks callbacks{reinterpret_cast<decltype(DecoratorCallbacks::create)>(create),
+            reinterpret_cast<decltype(DecoratorCallbacks::release)>(release),
+            reinterpret_cast<decltype(DecoratorCallbacks::generate)>(generate)};
+        auto entry = decorator_instancers.emplace(key, std::make_unique<ManagedDecoratorInstancer>(token, callbacks,
+            reinterpret_cast<const EffectPropertyDescriptor*>(props), count, shorthand));
+        if (!entry.second) throw std::invalid_argument("Decorator already registered.");
+        try { Rml::Factory::RegisterDecoratorInstancer(key, entry.first->second.get()); }
+        catch (...) { decorator_instancers.erase(entry.first); throw; }
     }
     void register_plugin(int64_t token, int events) {
         if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)

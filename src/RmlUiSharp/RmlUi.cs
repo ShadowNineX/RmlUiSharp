@@ -518,6 +518,8 @@ public sealed partial class RmlUi : IDisposable
             _styleParsers.Clear();
             _elementFactories.Clear();
             _customElements.Clear();
+            _decoratorFactories.Clear();
+            _customDecorators.Clear();
             _managedPlugins.Clear();
             _inputs.Clear();
             try

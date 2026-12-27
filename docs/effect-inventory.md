@@ -10,10 +10,10 @@ Each section covers public declarations in its own header, including multiple cl
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GenerateElementData`, `ReleaseElementData`, `RenderElement` | Gap as managed custom decorator extension callbacks and native decorator data handles. Built-in decorators can render through RmlUi's renderer callbacks, which are a different interface. |
-| `InstanceDecorator` | Gap for implementing and registering a custom native decorator instancer. `RmlUi.GetDecoratorSpecification` inspects a registered decorator's local specification without instancing one. |
+| `GenerateElementData`, `ReleaseElementData`, `RenderElement` | Partial through `IRmlCustomDecorator.GenerateGeometry`: retained native geometry is generated for each paint box, rendered by RmlUi and released automatically. Arbitrary per-element data handles remain native. |
+| `InstanceDecorator` | Available through `RmlUi.RegisterDecoratorInstancer`, with a local RCSS schema and immutable named property snapshots. |
 | `GetSprite` | Partial through `RmlStyleSheet.GetSprite`, which returns a managed `RmlSprite` snapshot rather than the instancer interface's native pointer. |
-| `GetTexture`, `GetRenderManager` | Gap as operations on a decorator instancer interface. Managed renderer texture callbacks do not expose that native interface or render manager. |
+| `GetTexture`, `GetRenderManager` | Partial: `RmlDecoratorGeometryContext.AddMesh` accepts a document-relative texture. Stylesheet-relative texture loading, sprites and direct render manager access in the instancer remain gaps. |
 
 The native invalid decorator-data handle constant and protected decorator texture helpers are not independent managed extension APIs.
 
@@ -57,7 +57,7 @@ Protected registration methods are not exposed to construct a custom font-effect
 | --- | --- |
 | `GetPropertySpecification` | Partial through `RmlUi.GetDecoratorSpecification` and `GetFilterSpecification`. The read-only managed view supports local property IDs, defaults and declaration parsing; it does not expose a native `PropertySpecification` object. |
 
-The native protected `RegisterProperty` and `RegisterShorthand` hooks are not managed custom-effect registration APIs.
+Custom decorator registration supports local properties with one registered parser each and an ordered fall-through or replicate shorthand. Filter and font-effect registration remains open.
 
 ## PropertySpecification.h
 

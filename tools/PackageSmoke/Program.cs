@@ -33,6 +33,22 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
 }
 context.Update();
 if (elementBehavior.Releases != 1) throw new InvalidOperationException("The packaged custom element did not release.");
+var decorator = new SmokeDecorator();
+ui.RegisterDecoratorInstancer("smoke-decorator", [new("tint", "red", "color")], properties =>
+{
+    if (!Equals(properties["tint"].Value, new RmlColor(0, 0, 255)))
+        throw new InvalidOperationException("The packaged decorator did not receive parsed properties.");
+    return decorator;
+});
+using (var decorated = context.LoadDocumentFromMemory("<rml><head><style>body{display:block;width:32px;height:16px;decorator:smoke-decorator(blue);}</style></head><body/></rml>").Show())
+{
+    var draws = renderer.Draws;
+    context.Update().Render();
+    if (renderer.Draws <= draws || decorator.Generates == 0)
+        throw new InvalidOperationException("The packaged decorator did not render retained geometry.");
+}
+context.Update();
+if (decorator.Releases != 1) throw new InvalidOperationException("The packaged decorator did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
     """, new Menu()).Show())
@@ -148,6 +164,18 @@ sealed class SmokeElement : IRmlCustomElement
     public void OnUpdate() => Updates++;
     public void OnRender(RmlElementRenderContext context) => context.Draw(
         [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))], [0, 1, 2]);
+    public void OnRelease() => Releases++;
+}
+
+sealed class SmokeDecorator : IRmlCustomDecorator
+{
+    public int Generates { get; private set; }
+    public int Releases { get; private set; }
+    public void GenerateGeometry(RmlDecoratorGeometryContext context)
+    {
+        Generates++;
+        context.AddMesh([new(new(0, 0), new(0, 0, 255)), new(new(8, 0), new(0, 0, 255)), new(new(0, 8), new(0, 0, 255))], [0, 1, 2]);
+    }
     public void OnRelease() => Releases++;
 }
 

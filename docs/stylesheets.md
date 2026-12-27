@@ -117,3 +117,29 @@ sealed class Gauge : IRmlCustomElement
 The tag can be used in markup, such as `<my-gauge id="speed"/>`, or created detached using `InstanceElement` or `CreateElement`. Initial and changed attributes are immutable managed snapshots. Returning null from the factory rejects creation; callback exceptions are reported by the calling managed operation. Lifecycle hooks observe update, layout, resize, render, density and stylesheet changes. Return null from the intrinsic-size callback to use ordinary layout. A replaced element can supply finite dimensions or the native -1 unspecified sentinel. Use the `OnRender(RmlElementRenderContext)` overload to submit indexed triangles with `context.Draw(vertices, indices, textureSource)`. Coordinates are relative to the content box; native RmlUi applies its transform and clipping and resolves optional file textures against the document. The immediate-mode geometry is copied and released by the native render manager during each call. The parameterless `OnRender()` remains an observation hook.
 
 Use `HasElementInstancer` to check explicit registration, rather than the wildcard fallback. Existing native registrations cannot be replaced. Registrations last for the session, and each instance receives one release notification upon destruction, including detached instances. Do not re-enter RmlUi during callbacks.
+
+## Custom decorators
+
+Register before loading sheets that use the decorator. Native RmlUi parses the arguments against the given ordered local schema (one registered parser per property), then calls the factory with named immutable property snapshots. Each decorator instance may serve several elements. Native RmlUi retains and releases the generated meshes. Callbacks run synchronously on the UI thread and must not re-enter RmlUi.
+
+```csharp
+ui.RegisterDecoratorInstancer("solid-quad", [new("tint", "red", "color")],
+    properties => new SolidQuad((RmlColor)properties["tint"].Value!));
+
+// RCSS: decorator: solid-quad(blue) content-box;
+sealed class SolidQuad(RmlColor color) : IRmlCustomDecorator
+{
+    public void GenerateGeometry(RmlDecoratorGeometryContext context)
+    {
+        // Premultiply the supplied color and include computed element opacity.
+        var alpha = color.Alpha / 255f * context.Opacity;
+        var tint = new RmlColor((byte)MathF.Round(color.Red * alpha),
+            (byte)MathF.Round(color.Green * alpha), (byte)MathF.Round(color.Blue * alpha),
+            (byte)MathF.Round(255 * alpha));
+        context.AddMesh([new(new(0, 0), tint), new(new(context.Size.X, 0), tint),
+            new(context.Size, tint), new(new(0, context.Size.Y), tint)], [0, 1, 2, 0, 2, 3]);
+    }
+}
+```
+
+Paint-box coordinates are translated through native RmlUi's border offset, transforms and clipping. Rounded corners must be represented by the submitted mesh. Optional texture filenames are resolved relative to the document, not the declaring stylesheet. Direct instancer sprite/render-manager access and arbitrary element data handles are not exposed. Override `OnRelease` for managed resources associated with the decorator instance.

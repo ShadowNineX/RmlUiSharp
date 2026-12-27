@@ -14,7 +14,7 @@ public sealed partial class RmlUi
     /// <summary>Registers a custom RCSS longhand using a registered native property parser.</summary>
     /// <param name="name">Unique lower-case RCSS identifier, not a CSS variable beginning with two hyphens.</param>
     /// <param name="defaultValue">Default value in the parser's syntax.</param>
-    /// <param name="parser">Registered parser name, for example <c>length</c>, <c>number</c>, <c>keyword</c> or <c>colour</c>.</param>
+    /// <param name="parser">Registered parser name, for example <c>length</c>, <c>number</c>, <c>keyword</c> or <c>color</c>.</param>
     /// <param name="parameters">Parser-specific comma-separated parameters.</param>
     /// <param name="inherited">Whether descendants inherit the property.</param>
     /// <param name="forcesLayout">Whether changes can invalidate layout.</param>
