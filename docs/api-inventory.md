@@ -4,7 +4,7 @@ This inventory compares the pinned 6.3 headers with the current managed source. 
 
 **Available** means a corresponding managed operation exists. **Partial** means the operation or overload family is narrower or differs in ownership, arguments, result or timing. **Gap** means no corresponding public managed operation was found. Equivalent operations are identified explicitly rather than assumed to have identical signatures.
 
-Run `dotnet run --file tools/inventory.cs` from the repository root after the pinned sources have been fetched. The check finds public declaration names missing from the appropriate section below. It is a lightweight line-based check, not a C++ parser or a semantic parity test. Review overloads, multiline declarations, templates, inherited members and managed behavior manually. On an upstream or API change, update this document and run the check, then verify the bridge, documentation and tests independently.
+See also the [interface and event inventory](interface-inventory.md). Run `dotnet run --file tools/inventory.cs` from the repository root after the pinned sources have been fetched. The check finds public declaration names missing from the appropriate section below. It is a lightweight line-based check, not a C++ parser or a semantic parity test. Review overloads, multiline declarations, templates, inherited members and managed behavior manually. On an upstream or API change, update this document and run the check, then verify the bridge, documentation and tests independently.
 
 If the NuGet audit service is unavailable during an offline check, add `-p:NuGetAudit=false`. The checker itself has no package dependencies.
 
@@ -38,7 +38,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. Text input currently takes a string. |
 | `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
 | `GetRenderManager`, `GetTextInputHandler`, `SetInstancer` | Gap. |
-| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel` binds supported managed models, and model disposal removes them. Lookup, enumeration, custom type registries and native creation options are not exposed. |
+| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
 ## ElementDocument.h

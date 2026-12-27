@@ -15,20 +15,32 @@ var includes = Directory.Exists(build)
         .FirstOrDefault(path => File.Exists(Path.Combine(path, "RmlUi", "Core", "Core.h")))
     : null;
 var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "upstream", "RmlUi-6.3", "Include"), "RmlUi", "Core");
-var inventoryPath = Path.Combine(root, "docs", "api-inventory.md");
-if (!Directory.Exists(headerDirectory) || !File.Exists(inventoryPath))
+var inventories = new[]
+{
+    (Path: Path.Combine(root, "docs", "api-inventory.md"), Headers: new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" }),
+    (Path: Path.Combine(root, "docs", "interface-inventory.md"), Headers: new[] { "SystemInterface.h", "FontEngineInterface.h", "RenderInterface.h", "FileInterface.h", "Event.h", "EventListener.h" })
+};
+if (!Directory.Exists(headerDirectory) || inventories.Any(item => !File.Exists(item.Path)))
 {
     Console.Error.WriteLine("Run from the repository root after building the release native bridge.");
     return 2;
 }
 
-var inventory = File.ReadAllText(inventoryPath);
-var headers = new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" };
 var namePattern = new Regex(@"(?<name>[A-Za-z_]\w*)\s*\(", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 var declarationPrefix = new Regex(@"^[A-Za-z_][\w\s:<>,*&]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 var missing = 0;
-foreach (var header in headers)
+var selfTest = args.Contains("--self-test", StringComparer.Ordinal);
+var injectedMissing = false;
+foreach (var item in inventories)
+foreach (var header in item.Headers)
 {
+    var inventory = File.ReadAllText(item.Path);
+    if (selfTest && header == "SystemInterface.h")
+    {
+        const string marker = "`GetElapsedTime`";
+        injectedMissing = inventory.Contains(marker, StringComparison.Ordinal);
+        inventory = inventory.Replace(marker, "`removed-for-self-test`", StringComparison.Ordinal);
+    }
     var title = $"## {header}";
     var start = inventory.IndexOf(title, StringComparison.Ordinal);
     if (start < 0) { Console.Error.WriteLine($"Missing section {title}"); missing++; continue; }
@@ -66,6 +78,11 @@ foreach (var header in headers)
             missing++;
         }
     Console.WriteLine($"{header}: checked {names.Count} distinct declaration names");
+}
+if (selfTest)
+{
+    Console.WriteLine(injectedMissing && missing == 1 ? "Missing-name detection self-test passed." : "Missing-name detection self-test failed.");
+    return injectedMissing && missing == 1 ? 0 : 1;
 }
 Console.WriteLine(missing == 0 ? "All detected names are recorded. Review overloads and behavior separately." : $"Missing {missing} detected names.");
 return missing == 0 ? 0 : 1;

@@ -1,0 +1,68 @@
+# RmlUi 6.3 interface and event inventory
+
+This page records distinct public declaration names in the pinned RmlUi 6.3 headers and compares them with managed source and the native callback bridge. Available means a corresponding managed operation exists. Partial means the contract, overloads, ownership or values differ. Gap means no public managed equivalent was found. These labels do not imply test coverage or complete behavioral parity. Constructors, destructors, operators, protected and private methods are outside the check. Inherited methods are listed under their declaring headers.
+
+Run `dotnet run --file tools/inventory.cs` from the repository root to check this page and [the core API inventory](api-inventory.md) together. The standard-library-only checker finds distinct public declaration names on individual lines. It is not a C++ parser or a managed parity test. Review overloads, multiline declarations, templates, inherited methods and implementation behavior manually. Run `dotnet run --file tools/inventory.cs -- --self-test` to check missing-name detection. For an offline NuGet audit failure use `-p:NuGetAudit=false`.
+
+## SystemInterface.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/SystemInterface.h) and [IRmlSystemInterface](../src/RmlUiSharp/IRmlSystemInterface.cs). `RmlUiBuilder.WithSystemInterface` installs a managed implementation for the session.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetElapsedTime`, `TranslateString`, `JoinPath`, `LogMessage` | Partial through corresponding callbacks. Nullable results select native fallback behavior, and translation returns text and replacement count rather than an output reference. |
+| `SetMouseCursor`, `SetClipboardText`, `GetClipboardText`, `ActivateKeyboard`, `DeactivateKeyboard` | Partial through corresponding callbacks. Clipboard reads can fall back to the managed in-process clipboard, with native callback timing and thread restrictions. |
+
+## FontEngineInterface.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontEngineInterface.h), [IRmlFontEngine and types](../src/RmlUiSharp/Fonts.cs), and the [native adapter](../native/rmlui-rs/include/host.hpp). `RmlUiBuilder.WithFontEngine` replaces the default font engine.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Initialize`, `Shutdown`, `ReleaseFontResources` | Available as same-named lifecycle callbacks. |
+| `LoadFontFace` | Partial. The three native path and memory overloads route to one callback using `RmlFontSource` and a temporary byte span. A memory source must be copied if retained. |
+| `GetFontFaceHandle`, `PrepareFontEffects`, `GetFontMetrics`, `GetVersion` | Partial as `ResolveFace`, `PrepareEffects`, `GetMetrics`, `GetVersion`. Handles are implementation-owned values, and effect data uses managed summaries. |
+| `GetStringWidth`, `GenerateString` | Partial as `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. Native render-manager access and arbitrary native mesh handles are not exposed. |
+
+## RenderInterface.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterface.h), [IRmlRenderer](../src/RmlUiSharp/Rendering.cs), [effect callbacks](../src/RmlUiSharp/Rendering.Effects.cs), and the [native adapter](../native/rmlui-rs/include/host.hpp). Implementations advertise `RmlRendererCapabilities`. Default interface methods can be no-ops, so callback availability does not establish support by every renderer.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `CompileGeometry`, `RenderGeometry`, `ReleaseGeometry` | Partial. The bridge owns compiled native geometry and calls `Draw` with borrowed vertex and index spans each time. Managed renderers do not receive compile or release callbacks for geometry. |
+| `LoadTexture`, `GenerateTexture`, `ReleaseTexture` | Partial through same-named callbacks using `RmlTexture`, borrowed RGBA bytes and managed integer handles. |
+| `EnableScissorRegion`, `SetScissorRegion` | Partial through nullable `SetScissor`, combining enablement and rectangle state. |
+| `EnableClipMask`, `RenderToClipMask`, `SetTransform` | Partial through same-named callbacks. Mask geometry arrives as borrowed spans and an identity matrix represents native reset. Support depends on renderer capabilities. |
+| `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsTexture`, `SaveLayerAsMaskImage` | Partial through same-named callbacks and managed handles. Availability and behavior depend on the renderer. |
+| `CompileFilter`, `ReleaseFilter`, `CompileShader`, `RenderShader`, `ReleaseShader` | Partial through same-named callbacks. Dictionaries are converted to `RmlFilterParameters` and `RmlShaderParameters`, so arbitrary custom parameters are not preserved. `RenderShader` receives borrowed geometry and an additional `elapsedTime` value from the RmlUi system clock at draw time. Concrete filter and shader support depends on the renderer. |
+
+## FileInterface.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FileInterface.h), [builder configuration](../src/RmlUiSharp/RmlUi.cs), and [stream callbacks](../src/RmlUiSharp/Interop/Callbacks.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Open`, `Close`, `Read`, `Seek`, `Tell`, `Length` | Partial through `RmlUiBuilder.WithFileInterface(Func<string, Stream?>)`. The bridge operates on returned streams and owns their callback lifetime. This is a stream contract rather than raw file handles or separately overridable methods. |
+| `LoadFile` | Partial. Native default whole-file loading uses the configured open and stream operations. There is no separate managed override for this method. |
+
+## Event.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Event.h), [RmlEvent and dispatch](../src/RmlUiSharp/RmlEvents.cs), and [event snapshot declaration](../src/RmlUiSharp/RmlUi.cs). Managed event values are snapshots rather than mutable native event objects.
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `GetPhase`, `GetType`, `GetId`, `IsInterruptible`, `IsPropagating`, `IsImmediatePropagating`, `GetUnprojectedMouseScreenPos` | Partial as snapshot properties `Phase`, `Type`, `Id`, `IsInterruptible`, `IsPropagating`, `IsImmediatePropagating`, `UnprojectedMousePosition`. Values describe the recorded dispatch point. |
+| `GetCurrentElement`, `GetTargetElement` | Partial as string `CurrentTargetId` and `TargetId`. Native element objects are not exposed through the snapshot and unnamed elements have empty identifiers. |
+| `SetPhase`, `SetCurrentElement` | Gap. Managed consumers cannot mutate native dispatch state. |
+| `StopPropagation`, `StopImmediatePropagation` | Partial through `Intercept` returning `RmlEventPropagation.Stop` or `StopImmediate` synchronously. Deferred `Subscribe` handlers cannot change the ongoing native dispatch. |
+| `GetParameter`, `GetParameters` | Partial through the `Parameters` snapshot dictionary and managed lookup. Unsupported native types and engine-owned handles appear as null, and typed native default conversion is not provided. |
+
+## EventListener.h
+
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListener.h), [event subscriptions](../src/RmlUiSharp/RmlEvents.cs), and [attributed handlers](../src/RmlUiSharp/RmlDocument.Events.cs).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `ProcessEvent` | Partial through context, document and element subscription or interception delegates. `Subscribe` delivers deferred snapshots, while `Intercept` runs synchronously and returns a propagation decision. |
+| `OnAttach`, `OnDetach` | Gap as managed listener lifecycle callbacks. Subscription disposal removes the managed registration but does not expose native attach or detach hooks. |
