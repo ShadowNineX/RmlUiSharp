@@ -64,6 +64,30 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         }
         """;
 
+    // RmlUi 6.3 DirectX 12 backend, "Creation" by Danilo Guanabara, based on https://www.shadertoy.com/view/XsXXDn.
+    private const string CreationShader = """
+        cbuffer Creation : register(b1) { float2 dimensions; float time; };
+        struct Input { float4 position : SV_Position; float4 color : COLOR; float2 uv : TEXCOORD; };
+        float4 PSCreation(Input input) : SV_Target {
+            float3 color;
+            float distanceFromCenter;
+            for (int i = 0; i < 3; i++) {
+                float2 p = input.uv;
+                float2 uv = p;
+                p -= .5;
+                p.x *= dimensions.x / dimensions.y;
+                float z = time + ((float)i) * .07;
+                distanceFromCenter = length(p);
+                uv += p / distanceFromCenter * (sin(z) + 1.) * abs(sin(distanceFromCenter * 9. - z - z));
+                float2 wrapped = uv - floor(uv);
+                color[i] = .01 / length(wrapped - .5);
+            }
+            return float4(color / distanceFromCenter, input.color.a);
+        }
+        """;
+
+    private sealed record CompiledShader(float[] Constants, bool IsCreation);
+
     private sealed class Texture(ID3D12Resource resource, ID3D12DescriptorHeap heap, int width, int height, byte[] pixels) : IDisposable
     {
         public readonly ID3D12Resource Resource = resource;
@@ -80,12 +104,14 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     private readonly ID3D12RootSignature root;
     private readonly ID3D12PipelineState pipeline;
     private readonly ID3D12PipelineState gradientPipeline;
+    private ID3D12PipelineState? creationPipeline;
     private ID3D12PipelineState? stencilPipeline;
     private ID3D12PipelineState? stencilGradientPipeline;
+    private ID3D12PipelineState? stencilCreationPipeline;
     private ID3D12PipelineState? stencilSetPipeline;
     private ID3D12PipelineState? stencilIntersectPipeline;
     private readonly Format stencilFormat;
-    private readonly Dictionary<nuint, float[]> shaders = [];
+    private readonly Dictionary<nuint, CompiledShader> shaders = [];
     private readonly Dictionary<nuint, Texture> textures = [];
     private readonly List<(ulong Fence, IDisposable Resource)> retired = [];
     private readonly Texture white;
@@ -179,10 +205,12 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
                 gradientPipeline = device.CreateGraphicsPipelineState(description);
                 try
                 {
+                    description.PixelShader = Compiler.Compile(CreationShader, "PSCreation", "rmlui-creation.hlsl", "ps_5_0", ShaderFlags.None, EffectFlags.None);
+                    creationPipeline = device.CreateGraphicsPipelineState(description);
                     if (stencilFormat != Format.Unknown) CreateStencilPipelines(description);
                     white = CreateTexture([255, 255, 255, 255], 1, 1);
                 }
-                catch { DisposeStencilPipelines(); gradientPipeline.Dispose(); throw; }
+                catch { DisposeStencilPipelines(); creationPipeline?.Dispose(); gradientPipeline.Dispose(); throw; }
             }
             catch { pipeline.Dispose(); throw; }
         }
@@ -207,6 +235,8 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     private void CreateStencilPipelines(GraphicsPipelineStateDescription description)
     {
         description.DepthStencilState = StencilState(ComparisonFunction.Equal, StencilOperation.Keep, 0);
+        stencilCreationPipeline = device.CreateGraphicsPipelineState(description);
+        description.PixelShader = Compiler.Compile(GradientShader, "PSGradient", "rmlui-gradient.hlsl", "ps_5_0", ShaderFlags.None, EffectFlags.None);
         stencilGradientPipeline = device.CreateGraphicsPipelineState(description);
         description.PixelShader = Compiler.Compile(Shader, "PS", "rmlui.hlsl", "ps_5_0", ShaderFlags.None, EffectFlags.None);
         stencilPipeline = device.CreateGraphicsPipelineState(description);
@@ -225,6 +255,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         stencilSetPipeline?.Dispose();
         stencilPipeline?.Dispose();
         stencilGradientPipeline?.Dispose();
+        stencilCreationPipeline?.Dispose();
     }
 
     /// <summary>Starts recording a frame using a host-owned, open direct command list.</summary>
@@ -291,7 +322,7 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
         => DrawGeometry(vertices, indices, translation, texture, null);
 
-    private void DrawGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, float[]? gradient,
+    private void DrawGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, CompiledShader? shader,
         ID3D12PipelineState? maskPipeline = null, uint maskWrite = 0)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -308,16 +339,16 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         MemoryMarshal.Write(MemoryMarshal.AsBytes(constants), in transform);
         constants[16] = translation.X; constants[17] = translation.Y; constants[18] = width; constants[19] = height;
         var constantBuffer = Upload(MemoryMarshal.AsBytes(constants), 256);
-        list.SetPipelineState(SelectPipeline(maskPipeline, gradient is not null));
+        list.SetPipelineState(SelectPipeline(maskPipeline, shader));
         if (clipEnabled || maskPipeline is not null) list.OMSetStencilRef(maskPipeline is null ? stencilReference : maskWrite);
         list.SetGraphicsRootSignature(root);
         list.SetDescriptorHeaps(image.Heap);
         list.SetGraphicsRootConstantBufferView(0, constantBuffer.GPUVirtualAddress);
         list.SetGraphicsRootDescriptorTable(1, image.Heap.GetGPUDescriptorHandleForHeapStart());
-        if (gradient is not null)
+        if (shader is not null)
         {
-            var gradientBuffer = Upload(MemoryMarshal.AsBytes(gradient.AsSpan()), 512);
-            list.SetGraphicsRootConstantBufferView(2, gradientBuffer.GPUVirtualAddress);
+            var shaderBuffer = Upload(MemoryMarshal.AsBytes(shader.Constants.AsSpan()), 512);
+            list.SetGraphicsRootConstantBufferView(2, shaderBuffer.GPUVirtualAddress);
         }
         list.RSSetViewport(0, 0, width, height, 0, 1);
         long left = Math.Clamp((long)(scissor?.X ?? 0), 0, width), top = Math.Clamp((long)(scissor?.Y ?? 0), 0, height);
@@ -427,24 +458,33 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         return white;
     }
 
-    private ID3D12PipelineState SelectPipeline(ID3D12PipelineState? maskPipeline, bool gradient)
+    private ID3D12PipelineState SelectPipeline(ID3D12PipelineState? maskPipeline, CompiledShader? shader)
     {
         if (maskPipeline is not null) return maskPipeline;
-        return (clipEnabled, gradient) switch
+        return (clipEnabled, shader?.IsCreation) switch
         {
-            (true, true) => stencilGradientPipeline!,
-            (true, false) => stencilPipeline!,
-            (false, true) => gradientPipeline,
+            (true, true) => stencilCreationPipeline!,
+            (true, false) => stencilGradientPipeline!,
+            (true, null) => stencilPipeline!,
+            (false, true) => creationPipeline!,
+            (false, false) => gradientPipeline,
             _ => pipeline,
         };
     }
 
-    /// <summary>Compiles a linear, radial or conic gradient into a renderer-owned handle.</summary>
+    /// <summary>Compiles a linear, radial or conic gradient, or the named creation shader, into a renderer-owned handle.</summary>
     /// <remarks>Stop colors must be premultiplied. At most the first 16 stops are used, matching the upstream renderer.</remarks>
     public nuint CompileShader(string name, RmlShaderParameters parameters)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         ArgumentNullException.ThrowIfNull(name);
+        if (name == "shader" && parameters.Value == "creation")
+        {
+            if (!float.IsFinite(parameters.Dimensions.X) || !float.IsFinite(parameters.Dimensions.Y) ||
+                parameters.Dimensions.X <= 0 || parameters.Dimensions.Y <= 0)
+                throw new ArgumentException("Creation shader dimensions must be finite and positive.", nameof(parameters));
+            return AddShader(new CompiledShader([parameters.Dimensions.X, parameters.Dimensions.Y, 0, 0], true));
+        }
         int kind = name switch { "linear-gradient" => 0, "radial-gradient" => 1, "conic-gradient" => 2, _ => -1 };
         if (kind < 0) return 0;
         ArgumentNullException.ThrowIfNull(parameters.ColorStops);
@@ -476,22 +516,32 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
             constants[color + 3] = stop.Color.Alpha / 255f;
             constants[72 + i] = stop.Position;
         }
+        return AddShader(new CompiledShader(constants, false));
+    }
+
+    private nuint AddShader(CompiledShader shader)
+    {
         if (nextShader == 0) throw new InvalidOperationException("Shader handles exhausted.");
         var handle = nextShader++;
-        shaders.Add(handle, constants);
+        shaders.Add(handle, shader);
         return handle;
     }
 
-    /// <summary>Draws geometry with a previously compiled gradient shader.</summary>
-    /// <remarks>The texture argument is ignored for gradients, matching the upstream renderer.</remarks>
-    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+    /// <summary>Draws geometry with a previously compiled gradient or creation shader.</summary>
+    /// <remarks>The texture argument is ignored, matching the upstream renderer. Creation uses the supplied elapsed time in seconds.</remarks>
+    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime = 0)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        if (!shaders.TryGetValue(shader, out var gradient)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
-        DrawGeometry(vertices, indices, translation, 0, gradient);
+        if (!shaders.TryGetValue(shader, out var compiled)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
+        if (compiled.IsCreation)
+        {
+            if (!double.IsFinite(elapsedTime) || !float.IsFinite((float)elapsedTime)) throw new ArgumentOutOfRangeException(nameof(elapsedTime));
+            compiled.Constants[2] = (float)elapsedTime;
+        }
+        DrawGeometry(vertices, indices, translation, 0, compiled);
     }
 
-    /// <summary>Releases a compiled gradient handle. Recorded draws retain their own fence-protected constants.</summary>
+    /// <summary>Releases a compiled shader handle. Recorded draws retain their own fence-protected constants.</summary>
     public void ReleaseShader(nuint shader)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -547,6 +597,6 @@ public sealed class Direct3D12Renderer : IRmlRenderer, IDisposable
         textures.Clear();
         foreach (var entry in retired) entry.Resource.Dispose();
         retired.Clear();
-        shaders.Clear(); white.Dispose(); DisposeStencilPipelines(); gradientPipeline.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
+        shaders.Clear(); white.Dispose(); DisposeStencilPipelines(); creationPipeline?.Dispose(); gradientPipeline.Dispose(); pipeline.Dispose(); root.Dispose(); disposed = true;
     }
 }

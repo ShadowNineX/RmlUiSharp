@@ -22,7 +22,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         private delegate* unmanaged[Cdecl]<byte*, RmlFilterParameters*, nuint> _compileFilter = &EffectCompileFilter;
         private delegate* unmanaged[Cdecl]<nuint, void> _releaseFilter = &EffectReleaseFilter;
         private delegate* unmanaged[Cdecl]<byte*, ShaderParameters*, nuint> _compileShader = &EffectCompileShader;
-        private delegate* unmanaged[Cdecl]<nuint, RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _renderShader = &EffectRenderShader;
+        private delegate* unmanaged[Cdecl]<nuint, RmlVertex*, nuint, int*, nuint, float, float, nuint, double, void> _renderShader = &EffectRenderShader;
         private delegate* unmanaged[Cdecl]<nuint, void> _releaseShader = &EffectReleaseShader;
         public EffectCallbacks() { }
     }
@@ -126,10 +126,10 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void EffectRenderShader(nuint shader, RmlVertex* vertices, nuint vertexCount, int* indices, nuint indexCount, float x, float y, nuint texture)
+    private static void EffectRenderShader(nuint shader, RmlVertex* vertices, nuint vertexCount, int* indices, nuint indexCount, float x, float y, nuint texture, double elapsedTime)
     {
         using var scope = Host.EnterCallback();
-        try { Host.Renderer?.RenderShader(shader, new(vertices, checked((int)vertexCount)), new(indices, checked((int)indexCount)), new(x, y), texture); }
+        try { Host.Renderer?.RenderShader(shader, new(vertices, checked((int)vertexCount)), new(indices, checked((int)indexCount)), new(x, y), texture, elapsedTime); }
         catch (Exception ex) { Host.Capture(ex); }
     }
 

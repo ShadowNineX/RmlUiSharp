@@ -44,7 +44,7 @@ public sealed class RmlContextRenderingTests
             (new byte[] { 0, 255, 0, 255 }, 1, 1));
         var recorder = new RecordingRenderer(renderer);
         renderer.BeginFrame(list, 96, 48, 1, 0, dsv);
-        using (var ui = RmlUi.CreateBuilder().WithRenderer(recorder).Build())
+        using (var ui = RmlUi.CreateBuilder().WithSystemInterface(new FixedClock()).WithRenderer(recorder).Build())
         using (var context = ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo").CreateContext("d3d12-integration", 96, 48))
         using (var document = context.LoadDocumentFromMemory("""
             <rml><head><style>
@@ -55,6 +55,8 @@ public sealed class RmlContextRenderingTests
               #text { position: absolute; left: 2px; top: 16px; font-family: demo; font-size: 12px; color: white; }
               #rounded { position:absolute; left:72px; top:2px; width:16px; height:16px; border-radius:8px; overflow:hidden; }
               #round-inner { display:block; width:16px; height:16px; decorator:linear-gradient(to right, red, blue); }
+              #creation-clip { position:absolute; left:48px; top:2px; width:16px; height:16px; border-radius:8px; overflow:hidden; }
+              #creation { display:block; width:16px; height:16px; decorator:shader("creation"); }
               .gradient { position:absolute; top:32px; width:16px; height:16px; }
               #linear { left:0; decorator:linear-gradient(to right, #f008, #00f8); }
               #radial { left:16px; decorator:radial-gradient(circle closest-side, #f008, #00f8); }
@@ -62,7 +64,7 @@ public sealed class RmlContextRenderingTests
               #repeat-linear { left:48px; decorator:repeating-linear-gradient(to right, #f008 0%, #00f8 25%, #f008 50%); }
               #repeat-radial { left:64px; decorator:repeating-radial-gradient(circle closest-side, #f008 0%, #00f8 25%, #f008 50%); }
               #repeat-conic { left:80px; decorator:repeating-conic-gradient(from 0deg, #f008 0deg, #00f8 90deg, #f008 180deg); }
-            </style></head><body><div id="clip"><div id="red"></div></div><img id="image" src="green" /><div id="text">Hi</div><div id="rounded"><div id="round-inner"/></div>
+            </style></head><body><div id="clip"><div id="red"></div></div><img id="image" src="green" /><div id="text">Hi</div><div id="rounded"><div id="round-inner"/></div><div id="creation-clip"><div id="creation"/></div>
             <div class="gradient" id="linear"/><div class="gradient" id="radial"/><div class="gradient" id="conic"/>
             <div class="gradient" id="repeat-linear"/><div class="gradient" id="repeat-radial"/><div class="gradient" id="repeat-conic"/></body></rml>
             """).Show())
@@ -76,6 +78,7 @@ public sealed class RmlContextRenderingTests
         Assert.True(recorder.Scissors > 0);
         Assert.True(recorder.Transforms > 0);
         Assert.True(recorder.ClipMasks > 0);
+        Assert.Equal(3.25, recorder.CreationTime);
         list.ResourceBarrierTransition(target, ResourceStates.RenderTarget, ResourceStates.CopySource);
         var footprints = new PlacedSubresourceFootPrint[1];
         device.GetCopyableFootprints(target.Description, 0, 1, 0, footprints, new uint[1], new ulong[1], out ulong size);
@@ -103,15 +106,25 @@ public sealed class RmlContextRenderingTests
             Assert.True(hasGlyphPixel, "Expected visible glyph atlas pixels in the text area.");
             Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 2 * pitch + 72 * 4, 4).ToArray());
             Assert.Equal((byte)255, data[10 * pitch + 79 * 4 + 3]);
+            Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 2 * pitch + 48 * 4, 4).ToArray());
+            Assert.Equal((byte)255, data[10 * pitch + 55 * 4 + 3]);
+            Assert.True(data[10 * pitch + 55 * 4] > 0);
             GradientRenderingTests.AssertGradientPixels(new ReadOnlySpan<byte>(data, checked((int)size)).ToArray(), pitch, 32);
         }
         finally { readback.Unmap(0); renderer.Dispose(); }
+    }
+
+    private sealed class FixedClock : IRmlSystemInterface
+    {
+        public double? GetElapsedTime() => 3.25;
     }
 
     [SupportedOSPlatform("windows")]
     private sealed class RecordingRenderer(Direct3D12Renderer inner) : IRmlRenderer
     {
         public int Loads, TexturedDraws, Generated, Scissors, Transforms, ClipMasks;
+        public double CreationTime = double.NaN;
+        private readonly HashSet<nuint> creationShaders = [];
         public RmlRendererCapabilities Capabilities => inner.Capabilities;
         public RmlTexture LoadTexture(string source) { Loads++; return inner.LoadTexture(source); }
         public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height) { Generated++; return inner.GenerateTexture(pixels, width, height); }
@@ -126,8 +139,17 @@ public sealed class RmlContextRenderingTests
         public void EnableClipMask(bool enable) => inner.EnableClipMask(enable);
         public void RenderToClipMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation)
         { ClipMasks++; inner.RenderToClipMask(operation, vertices, indices, translation); }
-        public nuint CompileShader(string name, RmlShaderParameters parameters) => inner.CompileShader(name, parameters);
-        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) => inner.RenderShader(shader, vertices, indices, translation, texture);
+        public nuint CompileShader(string name, RmlShaderParameters parameters)
+        {
+            var handle = inner.CompileShader(name, parameters);
+            if (name == "shader" && parameters.Value == "creation") creationShaders.Add(handle);
+            return handle;
+        }
+        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime = 0)
+        {
+            if (creationShaders.Contains(shader)) CreationTime = elapsedTime;
+            inner.RenderShader(shader, vertices, indices, translation, texture, elapsedTime);
+        }
         public void ReleaseShader(nuint shader) => inner.ReleaseShader(shader);
     }
 }

@@ -13,6 +13,8 @@ namespace RmlUiSharp.Interop;
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
+    // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
+    private readonly ulong _abiVersion = 1;
     private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
     private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _eventParameters = &EventParameters;
     private delegate* unmanaged[Cdecl]<long, EventData*, EventParameter*, nuint, int> _dataEvent = &DataEvent;

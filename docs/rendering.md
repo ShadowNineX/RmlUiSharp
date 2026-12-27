@@ -4,16 +4,16 @@ Choose a backend for the graphics API your application already uses. Pass the re
 
 | Backend | Clip masks | Layers | Filters | Shaders | Image source |
 | --- | --- | --- | --- | --- | --- |
-| [Vulkan](vulkan.md) | With stencil | No | No | Gradients | TGA or host loader |
-| [SkiaSharp](skiasharp.md) | Yes | With snapshot | With snapshot | Gradients | Skia codecs or host loader |
-| [Direct3D 12](direct3d12.md) | With stencil | No | No | Gradients | TGA or host loader |
+| [Vulkan](vulkan.md) | With stencil | No | No | Gradients and `creation` | TGA or host loader |
+| [SkiaSharp](skiasharp.md) | Yes | With snapshot | With snapshot | Gradients and `creation` | Skia codecs or host loader |
+| [Direct3D 12](direct3d12.md) | With stencil | No | No | Gradients and `creation` | TGA or host loader |
 | [MonoGame](monogame.md) | No | No | No | No | MonoGame or host loader |
 | [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
 | [OpenGL 2](opengl.md) | Yes | No | No | No | TGA |
 | [Direct3D 11](direct3d11.md) | Yes | Yes | Partial | Yes | TGA |
 | [SDL GPU](sdlgpu.md) | No | No | No | No | SDL3_image |
 
-The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders and opt-in clip masks with a host-provided stencil attachment. Filtered layers and named shaders remain open on those two backends. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
+The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders, `shader("creation")` and opt-in clip masks with a host-provided stencil attachment. Filtered layers remain open on those two backends. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
 
 ## Writing a managed renderer
 
@@ -24,5 +24,7 @@ The vertex and index spans are borrowed and valid only during the callback. Copy
 `LoadTexture` maps a source string to a nonzero application handle and dimensions, or returns `default` on failure. `GenerateTexture` receives premultiplied RGBA8 pixels, including the default FreeType glyph atlases. Upload or copy the borrowed pixel span before returning a nonzero handle, or return zero on failure. RmlUi calls `ReleaseTexture` when it no longer needs a texture. Keep handles valid until that callback and release associated GPU resources there. Keep the renderer alive through session disposal, which can release resources.
 
 The advanced callbacks mirror the 6.3 render interface. Implement clip mask enable and geometry rendering, layer push, composite and pop, capture as texture or mask, and filter and shader compilation, rendering and release. A handle of zero denotes the base layer or an unsupported resource. Only advertise capabilities you implement. See [SkiaSharp](skiasharp.md) for a working example and its canvas snapshot requirements. Never call back into RmlUi from a renderer callback.
+
+`IRmlRenderer.RenderShader` receives `double elapsedTime` as its last argument. Use this value in seconds to animate effects with the same clock as RmlUi. If you implemented an earlier five-argument version, add the time parameter so the interface calls your implementation. The `creation` effect is adapted from Danilo Guanabara’s [Creation](https://www.shadertoy.com/view/XsXXDn) as implemented in the pinned [GL3 renderer](https://github.com/mikke89/RmlUi/blob/6.3/Backends/RmlUi_Renderer_GL3.cpp).
 
 For decorators and mask images, load an RCSS stylesheet or add a nonempty `<head><style>body { margin: 0; }</style></head>`. Upstream 6.3 checks for a compiled stylesheet before instantiating those effects. A document containing only inline style attributes can return the property text without creating the effect.

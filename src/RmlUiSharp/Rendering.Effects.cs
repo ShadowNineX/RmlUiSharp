@@ -81,7 +81,8 @@ public partial interface IRmlRenderer
     nuint CompileShader(string name, RmlShaderParameters parameters) => 0;
 
     /// <summary>Draws transformed geometry with a compiled shader. Both spans are borrowed.</summary>
-    void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
+    /// <remarks><paramref name="elapsedTime"/> is the RmlUi system clock in seconds at draw time.</remarks>
+    void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime = 0) { }
 
     /// <summary>Releases a compiled shader.</summary>
     void ReleaseShader(nuint shader) { }

@@ -20,8 +20,8 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     internal readonly int Alignment;
     internal VkDescriptorSetLayout UniformLayout, ImageLayout;
     internal VkPipelineLayout Layout;
-    internal VkPipeline Solid, Textured, Gradient;
-    internal VkPipeline SolidClipped, TexturedClipped, GradientClipped, MaskReplace, MaskIncrement;
+    internal VkPipeline Solid, Textured, Gradient, Creation;
+    internal VkPipeline SolidClipped, TexturedClipped, GradientClipped, CreationClipped, MaskReplace, MaskIncrement;
     internal VkSampler Sampler;
 
     internal readonly Dictionary<nuint, VulkanImageData> Images = [];
@@ -29,6 +29,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     private nuint _next;
     private nuint _nextShader;
     private readonly Dictionary<nuint, GradientData> _gradients = [];
+    private readonly Dictionary<nuint, Vector2> _creations = [];
     private int _frames;
     private bool _disposed;
     private readonly bool _stencilClipMask;
@@ -65,11 +66,13 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
             Solid = CreatePipeline(renderPass, subpass, samples, "shader_frag_color");
             Textured = CreatePipeline(renderPass, subpass, samples, "shader_frag_texture");
             Gradient = CreatePipeline(renderPass, subpass, samples, "shader_frag_gradient");
+            Creation = CreatePipeline(renderPass, subpass, samples, "shader_frag_creation");
             if (_stencilClipMask)
             {
                 SolidClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Test);
                 TexturedClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_texture", StencilPipeline.Test);
                 GradientClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_gradient", StencilPipeline.Test);
+                CreationClipped = CreatePipeline(renderPass, subpass, samples, "shader_frag_creation", StencilPipeline.Test);
                 MaskReplace = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Replace);
                 MaskIncrement = CreatePipeline(renderPass, subpass, samples, "shader_frag_color", StencilPipeline.Increment);
             }
@@ -162,6 +165,14 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(name);
+        if (name == "shader" && parameters.Value == "creation")
+        {
+            var size = parameters.Dimensions;
+            if (!float.IsFinite(size.X) || !float.IsFinite(size.Y) || size.X <= 0 || size.Y <= 0) return 0;
+            var creation = checked(++_nextShader);
+            _creations.Add(creation, size);
+            return creation;
+        }
         int function = name switch { "linear-gradient" => 0, "radial-gradient" => 1, "conic-gradient" => 2, _ => -1 };
         if (function < 0 || parameters.ColorStops is not { Count: >= 2 } stops) return 0;
         int count = Math.Min(stops.Count, 16);
@@ -199,11 +210,28 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
 
     /// <inheritdoc />
     public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        => RenderShader(shader, vertices, indices, translation, texture, 0);
+
+    /// <summary>Captures a compiled shader draw using the supplied RmlUi elapsed time.</summary>
+    /// <param name="shader">Compiled shader handle.</param>
+    /// <param name="vertices">Borrowed vertex data.</param>
+    /// <param name="indices">Borrowed triangle indices.</param>
+    /// <param name="translation">Pixel translation.</param>
+    /// <param name="texture">Texture handle, ignored by the supported shaders.</param>
+    /// <param name="elapsedTime">Elapsed seconds from the active RmlUi system interface.</param>
+    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var frame = Active ?? throw new InvalidOperationException("Render shaders inside VulkanFrame.Prepare.");
-        if (!_gradients.TryGetValue(shader, out var gradient)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
-        frame.Capture(vertices, indices, translation, 0, _clip, _transform, gradient, _clipMaskEnabled);
+        if (_gradients.TryGetValue(shader, out var gradient))
+            frame.Capture(vertices, indices, translation, 0, _clip, _transform, gradient, _clipMaskEnabled);
+        else if (_creations.TryGetValue(shader, out var dimensions))
+        {
+            if (!double.IsFinite(elapsedTime) || !float.IsFinite((float)elapsedTime)) throw new ArgumentOutOfRangeException(nameof(elapsedTime));
+            frame.Capture(vertices, indices, translation, 0, _clip, _transform, clipMask: _clipMaskEnabled,
+                creation: new Vector3((float)elapsedTime, dimensions.X, dimensions.Y));
+        }
+        else throw new ArgumentException("Unknown shader handle.", nameof(shader));
     }
 
     /// <inheritdoc />
@@ -211,6 +239,7 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _gradients.Remove(shader);
+        _creations.Remove(shader);
     }
 
     internal static void Check(VkResult result, [CallerArgumentExpression(nameof(result))] string? operation = null)
@@ -240,10 +269,12 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         _disposed = true;
         Api.vkDestroyPipeline(MaskIncrement);
         Api.vkDestroyPipeline(MaskReplace);
+        Api.vkDestroyPipeline(CreationClipped);
         Api.vkDestroyPipeline(GradientClipped);
         Api.vkDestroyPipeline(TexturedClipped);
         Api.vkDestroyPipeline(SolidClipped);
         Api.vkDestroyPipeline(Gradient);
+        Api.vkDestroyPipeline(Creation);
         Api.vkDestroyPipeline(Textured);
         Api.vkDestroyPipeline(Solid);
         Api.vkDestroyPipelineLayout(Layout);
@@ -252,5 +283,6 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
         Api.vkDestroySampler(Sampler);
         Images.Clear();
         _gradients.Clear();
+        _creations.Clear();
     }
 }

@@ -102,6 +102,47 @@ public sealed class SkiaEffectsTests
     }
 
     [Fact]
+    public void CreationUsesTheNativeClockOnEveryDrawAndValidatesParameters()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(32, 16, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var renderer = new SkiaRenderer(surface.Canvas);
+        var clock = new ShaderClock();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("animation", 32, 16);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { margin: 0; width: 32px; height: 16px; decorator: shader("creation"); }</style></head>
+            <body/></rml>
+            """).Show();
+        surface.Canvas.Clear(SKColors.Transparent);
+        context.Update().Render();
+        var initial = Pixel(surface, 9, 3);
+        Assert.Equal((byte)255, initial.Alpha);
+        Assert.InRange(initial.Red, (byte)1, (byte)254);
+        surface.Canvas.Clear(SKColors.Transparent);
+        context.Render();
+        Assert.Equal(initial, Pixel(surface, 9, 3));
+        clock.Seconds = 1.25;
+        context.Update().Render();
+        Assert.NotEqual(initial, Pixel(surface, 9, 3));
+
+        var parameters = new RmlShaderParameters(false, default, default, default, default, 0, "creation", new(32, 16), []);
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Value = "unknown" }));
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Dimensions = new(1, 0) }));
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Dimensions = new(float.NaN, 1) }));
+        var shader = renderer.CompileShader("shader", parameters);
+        Assert.NotEqual((nuint)0, shader);
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderShader(shader, [], [], default, 0, double.NaN));
+        renderer.ReleaseShader(shader);
+        Assert.Throws<ArgumentException>(() => renderer.RenderShader(shader, [], [], default, 0));
+    }
+
+    private sealed class ShaderClock : IRmlSystemInterface
+    {
+        public double Seconds { get; set; }
+        public double? GetElapsedTime() => Seconds;
+    }
+
+    [Fact]
     public void RmlContextRendersGradientRoundedClipAndOpacityFilter()
     {
         using var surface = SKSurface.Create(new SKImageInfo(32, 24, SKColorType.Rgba8888, SKAlphaType.Premul));

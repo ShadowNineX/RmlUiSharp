@@ -28,6 +28,16 @@ public sealed class GradientRenderingTests
             new Vector2(8, 8), 0, "", new Vector2(16, 16),
             [new RmlColorStop(0, new RmlColor(128, 0, 0, 128)), new RmlColorStop(1, new RmlColor(0, 0, 128, 128))]);
         Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters));
+        Assert.Equal((nuint)0, renderer.CompileShader("creation", parameters with { Value = "creation" }));
+        var creation = parameters with { Value = "creation", Dimensions = new Vector2(16, 16), ColorStops = [] };
+        Assert.Throws<ArgumentException>(() => renderer.CompileShader("shader", creation with { Dimensions = Vector2.Zero }));
+        Assert.Throws<ArgumentException>(() => renderer.CompileShader("shader", creation with { Dimensions = new Vector2(float.NaN, 1) }));
+        var creationHandle = renderer.CompileShader("shader", creation);
+        Assert.NotEqual((nuint)0, creationHandle);
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderShader(creationHandle, [], [], Vector2.Zero, 0, double.NaN));
+        Assert.Throws<InvalidOperationException>(() => renderer.RenderShader(creationHandle, [], [], Vector2.Zero, 0, 3.25));
+        renderer.ReleaseShader(creationHandle);
+        Assert.Throws<ArgumentException>(() => renderer.RenderShader(creationHandle, [], [], Vector2.Zero, 0));
         Assert.Throws<ArgumentNullException>(() => renderer.CompileShader(null!, parameters));
         Assert.Throws<ArgumentNullException>(() => renderer.CompileShader(Linear, parameters with { ColorStops = null! }));
         Assert.Throws<ArgumentException>(() => renderer.CompileShader(Linear, parameters with { ColorStops = [] }));

@@ -61,7 +61,8 @@ public sealed class RenderEffectTests
     public void RepeatingGradientsAndNamedShadersCarryTheirOwnParameters()
     {
         var renderer = new EffectsRenderer();
-        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var clock = new LogServices { Time = 7.25 };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock).Build();
         using var context = ui.CreateContext("shader-parameters", 240, 160);
         using var doc = context.LoadDocumentFromMemory("""
             <rml><head><style>
@@ -78,6 +79,13 @@ public sealed class RenderEffectTests
         Assert.Equal("creation", custom.Parameters.Value);
         Assert.Equal(new Vector2(60, 30), custom.Parameters.Dimensions);
         Assert.Empty(custom.Parameters.ColorStops);
+        Assert.NotEmpty(renderer.DrawTimes);
+        Assert.All(renderer.DrawTimes, time => Assert.Equal(7.25, time));
+        renderer.DrawTimes.Clear();
+        clock.Time = 9.5;
+        context.Render();
+        Assert.NotEmpty(renderer.DrawTimes);
+        Assert.All(renderer.DrawTimes, time => Assert.Equal(9.5, time));
     }
 
     [Fact]
@@ -166,8 +174,10 @@ public sealed class RenderEffectTests
             Shaders.Add((name, parameters));
             var handle = ++_next; CreatedShaders.Add(handle); return handle;
         }
-        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        public List<double> DrawTimes { get; } = [];
+        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime = 0)
         {
+            DrawTimes.Add(elapsedTime);
             Assert.NotEmpty(vertices.ToArray());
             Assert.NotEmpty(indices.ToArray());
             ShaderDraws++;
@@ -177,6 +187,8 @@ public sealed class RenderEffectTests
 
     private sealed class LogServices : IRmlSystemInterface
     {
+        public double? Time { get; set; }
+        public double? GetElapsedTime() => Time;
         public List<string> Messages { get; } = [];
         public bool? LogMessage(RmlLogType type, string message) { Messages.Add(message); return true; }
     }

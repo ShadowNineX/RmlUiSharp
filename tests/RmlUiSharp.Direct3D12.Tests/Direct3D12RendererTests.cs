@@ -30,9 +30,9 @@ public class Direct3D12RendererTests
         using var list = device.CreateCommandList<ID3D12GraphicsCommandList>(CommandListType.Direct, allocator, null);
         using var fence = device.CreateFence(0, FenceFlags.None);
         using var target = device.CreateCommittedResource(HeapType.Default,
-            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 64, 16, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
+            ResourceDescription.Texture2D(Format.R8G8B8A8_UNorm, 96, 16, 1, 1, 1, 0, ResourceFlags.AllowRenderTarget), ResourceStates.RenderTarget);
         using var stencil = device.CreateCommittedResource(HeapType.Default,
-            ResourceDescription.Texture2D(Format.D24_UNorm_S8_UInt, 64, 16, 1, 1, 1, 0, ResourceFlags.AllowDepthStencil), ResourceStates.DepthWrite);
+            ResourceDescription.Texture2D(Format.D24_UNorm_S8_UInt, 96, 16, 1, 1, 1, 0, ResourceFlags.AllowDepthStencil), ResourceStates.DepthWrite);
         using var stencilHeap = device.CreateDescriptorHeap(new DescriptorHeapDescription { Type = DescriptorHeapType.DepthStencilView, DescriptorCount = 1 });
         var dsv = stencilHeap.GetCPUDescriptorHandleForHeapStart();
         device.CreateDepthStencilView(stencil, null, dsv);
@@ -75,13 +75,14 @@ public class Direct3D12RendererTests
         Assert.Throws<ArgumentException>(() => clipped.BeginFrame(list, 64, 16, 1, 0));
         Assert.Throws<ArgumentException>(() => clipped.BeginFrame(list, 64, 16, 1, 0, default));
         Assert.Throws<InvalidOperationException>(() => clipped.EnableClipMask(true));
-        clipped.BeginFrame(list, 64, 16, 1, 0, dsv);
+        clipped.BeginFrame(list, 96, 16, 1, 0, dsv);
         Assert.Throws<InvalidOperationException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, indices, Vector2.Zero));
         clipped.EnableClipMask(true);
         Assert.Throws<InvalidOperationException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Intersect, quad, indices, Vector2.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask((RmlClipMaskOperation)999, quad, indices, Vector2.Zero));
         Assert.Throws<ArgumentOutOfRangeException>(() => clipped.RenderToClipMask(RmlClipMaskOperation.Set, quad, [99], Vector2.Zero));
         DrawClipCases(clipped);
+        DrawCreationCases(clipped);
         clipped.EndFrame();
         list.ResourceBarrierTransition(target, ResourceStates.RenderTarget, ResourceStates.CopySource);
         var footprints = new PlacedSubresourceFootPrint[1];
@@ -110,8 +111,27 @@ public class Direct3D12RendererTests
             Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 50 * 4, 4).ToArray());
             Assert.Equal(new byte[] { 0, 0, 255, 255 }, new ReadOnlySpan<byte>(data + 4 * pitch + 54 * 4, 4).ToArray());
             Assert.Equal(new byte[] { 0, 0, 0, 0 }, new ReadOnlySpan<byte>(data + 4 * pitch + 62 * 4, 4).ToArray());
+            var firstCreation = new ReadOnlySpan<byte>(data + 4 * pitch + 68 * 4, 4).ToArray();
+            var secondCreation = new ReadOnlySpan<byte>(data + 4 * pitch + 84 * 4, 4).ToArray();
+            Assert.Equal((byte)255, firstCreation[3]);
+            Assert.Equal((byte)255, secondCreation[3]);
+            Assert.NotEqual(firstCreation, secondCreation);
         }
         finally { readback.Unmap(0); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void DrawCreationCases(Direct3D12Renderer renderer)
+    {
+        var parameters = new RmlShaderParameters(false, default, default, default, default, 0, "creation", new Vector2(16, 16), []);
+        var shader = renderer.CompileShader("shader", parameters);
+        RmlColor white = new(255, 255, 255, 255);
+        RmlVertex[] quad = [new(new(0, 0), white, new(0, 0)), new(new(16, 0), white, new(1, 0)),
+            new(new(16, 16), white, new(1, 1)), new(new(0, 16), white, new(0, 1))];
+        int[] indices = [0, 1, 2, 0, 2, 3];
+        renderer.RenderShader(shader, quad, indices, new Vector2(64, 0), 0, 0);
+        renderer.RenderShader(shader, quad, indices, new Vector2(80, 0), 0, 3.25);
+        renderer.ReleaseShader(shader);
     }
 
     [SupportedOSPlatform("windows")]

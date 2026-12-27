@@ -131,6 +131,106 @@ public sealed class VulkanTests
         Assert.Equal((nuint)0, renderer.CompileShader("unsupported", parameters));
     }
 
+    [Fact]
+    public void CreationShaderMatchesReferenceAndCapturesFrameState()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var parameters = new RmlShaderParameters(false, default, default, default, default, 0, "creation", new(16, 16), []);
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Value = "unknown" }));
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Dimensions = new(0, 16) }));
+        Assert.Equal((nuint)0, renderer.CompileShader("shader", parameters with { Dimensions = new(float.NaN, 16) }));
+        var shader = renderer.CompileShader("shader", parameters);
+        Assert.NotEqual((nuint)0, shader);
+        RmlVertex[] quad = [new(new(0, 0), new(0, 0, 0, 128), new(0, 0)), new(new(16, 0), new(0, 0, 0, 128), new(1, 0)),
+            new(new(16, 16), new(0, 0, 0, 128), new(1, 1)), new(new(0, 16), new(0, 0, 0, 128), new(0, 1))];
+        int[] indices = [0, 1, 2, 0, 2, 3];
+        Assert.Throws<InvalidOperationException>(() => renderer.RenderShader(shader, quad, indices, default, 0, 1.25));
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.SetScissor(new(0, 0, 12, 16));
+            renderer.RenderShader(shader, quad, indices, default, 0, 1.25);
+            renderer.ReleaseShader(shader);
+        });
+        var actual = Pixel(pixels, 3, 5);
+        var expected = CreationReference(new(3.5f / 16, 5.5f / 16), 1.25f, Vector2.One);
+        for (int i = 0; i < 3; i++) Assert.InRange(Math.Abs(actual[i] - expected[i]), 0, 3);
+        Assert.InRange(actual[3], (byte)127, (byte)129);
+        Assert.Equal(new byte[4], Pixel(pixels, 13, 5));
+        Assert.Throws<ArgumentException>(() => host.Submit(frame, () => renderer.RenderShader(shader, quad, indices, default, 0, 1)));
+    }
+
+    [Fact]
+    public void RmlCreationDecoratorUsesTheSystemClock()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        var clock = new TestClock();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("vulkan-creation", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { margin: 0; }
+            #effect { display: block; width: 16px; height: 16px; decorator: shader("creation"); }
+            </style></head><body><div id="effect"></div></body></rml>
+            """).Show();
+        clock.Seconds = 0;
+        context.Update();
+        var first = host.Submit(frame, () => context.Render());
+        clock.Seconds = 1.25;
+        context.Update();
+        var second = host.Submit(frame, () => context.Render());
+        Assert.Equal((byte)255, Pixel(first, 3, 5)[3]);
+        Assert.Equal((byte)255, Pixel(second, 3, 5)[3]);
+        Assert.NotEqual(Pixel(first, 3, 5), Pixel(second, 3, 5));
+        Assert.Equal(new byte[4], Pixel(second, 20, 5));
+    }
+
+    [Fact]
+    public void CreationShaderRespectsStencilClipMask()
+    {
+        using var host = new OffscreenHost(stencil: true);
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass, enableStencilClipMask: true);
+        using var frame = renderer.CreateFrame();
+        var shader = renderer.CompileShader("shader", new(false, default, default, default, default, 0, "creation", new(16, 16), []));
+        Assert.NotEqual((nuint)0, shader);
+        var white = new RmlColor(255, 255, 255);
+        var pixels = host.Submit(frame, () =>
+        {
+            renderer.EnableClipMask(true);
+            renderer.RenderToClipMask(RmlClipMaskOperation.Set, Quad(4, 4, 8, 8, white), QuadIndices, default);
+            renderer.RenderShader(shader, Quad(0, 0, 16, 16, white), QuadIndices, default, 0, .5);
+            renderer.EnableClipMask(false);
+        });
+        Assert.Equal((byte)255, Pixel(pixels, 6, 6)[3]);
+        Assert.Equal(new byte[4], Pixel(pixels, 2, 6));
+        renderer.ReleaseShader(shader);
+    }
+
+    private sealed class TestClock : IRmlSystemInterface
+    {
+        public double Seconds { get; set; }
+        public double? GetElapsedTime() => Seconds;
+    }
+
+    private static byte[] CreationReference(Vector2 uv, float time, Vector2 dimensions)
+    {
+        var p = uv - new Vector2(.5f);
+        p.X *= dimensions.X / dimensions.Y;
+        var length = MathF.Max(p.Length(), .000001f);
+        var result = new byte[3];
+        for (int i = 0; i < 3; i++)
+        {
+            float z = time + i * .07f;
+            var sample = uv + p / length * ((MathF.Sin(z) + 1) * MathF.Abs(MathF.Sin(length * 9 - z - z)));
+            sample = new(sample.X - MathF.Floor(sample.X) - .5f, sample.Y - MathF.Floor(sample.Y) - .5f);
+            var value = .01f / MathF.Max(sample.Length(), .000001f) / length;
+            result[i] = (byte)Math.Clamp((int)MathF.Round(value * 255), 0, 255);
+        }
+        return result;
+    }
+
     [Theory]
     [InlineData("radial-gradient")]
     [InlineData("conic-gradient")]

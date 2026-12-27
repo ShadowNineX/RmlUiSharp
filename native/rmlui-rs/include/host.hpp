@@ -94,11 +94,12 @@ struct EffectCallbacks {
     uintptr_t (*compile_filter)(const char*, const FilterParameters*);
     void (*release_filter)(uintptr_t);
     uintptr_t (*compile_shader)(const char*, const ShaderParameters*);
-    void (*render_shader)(uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
+    void (*render_shader)(uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t, double);
     void (*release_shader)(uintptr_t);
 };
 
 struct Callbacks {
+    uint64_t abi_version;
     int (*event)(uint64_t, const EventData*);
     int (*event_parameters)(uintptr_t, void*, decltype(&EventParameter::insert));
     int (*data_event)(int64_t, const EventData*, const EventParameter*, size_t);
@@ -216,7 +217,8 @@ public:
     }
     void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.render_effects.render_shader(shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y, texture);
+        cb.render_effects.render_shader(shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),
+                                        translation.x, translation.y, texture, Rml::GetSystemInterface()->GetElapsedTime());
     }
     void ReleaseShader(uintptr_t shader) override { cb.render_effects.release_shader(shader); }
 };

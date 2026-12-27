@@ -10,9 +10,29 @@ public sealed partial class SkiaRenderer
     private SKPath? _mask;
     private bool _maskEnabled;
     private readonly Dictionary<nuint, SKShader> _shaders = [];
+    private readonly Dictionary<nuint, SKRuntimeEffectUniforms> _creationUniforms = [];
+    private SKRuntimeEffect? _creation;
     private nuint _nextShader;
     private readonly List<SKSurface> _layers = [];
     private SKCanvas CurrentCanvas => _layers.Count == 0 ? Canvas : _layers[^1].Canvas;
+
+    // "Creation" by Danilo Guanabara, adapted from the RmlUi 6.3 GL3 backend.
+    // https://www.shadertoy.com/view/XsXXDn
+    private const string CreationSource = """
+        uniform float aspect;
+        uniform float seconds;
+        half4 main(float2 coord) {
+            float2 p = (coord - 0.5) * float2(aspect, 1.0);
+            float radius = max(length(p), 0.000001);
+            float3 color;
+            for (int i = 0; i < 3; ++i) {
+                float phase = seconds + float(i) * 0.07;
+                float2 uv = coord + (p / radius) * (sin(phase) + 1.0) * abs(sin(radius * 9.0 - 2.0 * phase));
+                color[i] = 0.01 / max(length(fract(uv) - 0.5), 0.000001);
+            }
+            return half4(color / radius, 1.0);
+        }
+        """;
 
     /// <inheritdoc />
     public void EnableClipMask(bool enable)
@@ -64,6 +84,18 @@ public sealed partial class SkiaRenderer
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(name);
+        if (name == "shader" && parameters.Value == "creation")
+        {
+            var width = parameters.Dimensions.X;
+            var height = parameters.Dimensions.Y;
+            if (width <= 0 || height <= 0 || !float.IsFinite(width) || !float.IsFinite(height) ||
+                !float.IsFinite(width / height)) return 0;
+            _creation ??= SKRuntimeEffect.CreateShader(CreationSource, out _);
+            if (_creation is null) return 0;
+            var handle = checked(++_nextShader);
+            _creationUniforms.Add(handle, new(_creation) { ["aspect"] = width / height });
+            return handle;
+        }
         if (name is not ("linear-gradient" or "radial-gradient" or "conic-gradient")) return 0;
         var stops = parameters.ColorStops;
         if (stops is null || stops.Count < 2) return 0;
@@ -120,9 +152,17 @@ public sealed partial class SkiaRenderer
     }
 
     /// <inheritdoc />
-    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+    public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, double elapsedTime = 0)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_creationUniforms.TryGetValue(shader, out var uniforms))
+        {
+            if (!float.IsFinite((float)elapsedTime)) throw new ArgumentOutOfRangeException(nameof(elapsedTime));
+            uniforms["seconds"] = (float)elapsedTime;
+            using var frame = _creation!.ToShader(uniforms) ?? throw new InvalidOperationException("Failed to create a Skia shader instance.");
+            DrawCore(vertices, indices, translation, 0, frame);
+            return;
+        }
         if (!_shaders.TryGetValue(shader, out var effect)) throw new ArgumentException("Unknown shader handle.", nameof(shader));
         DrawCore(vertices, indices, translation, 0, effect);
     }
@@ -132,6 +172,7 @@ public sealed partial class SkiaRenderer
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_shaders.Remove(shader, out var effect)) effect.Dispose();
+        if (_creationUniforms.Remove(shader, out var uniforms)) uniforms.Dispose();
     }
 
     private void DisposeEffects()
@@ -139,6 +180,9 @@ public sealed partial class SkiaRenderer
         _mask?.Dispose(); _mask = null;
         foreach (var shader in _shaders.Values) shader.Dispose();
         _shaders.Clear();
+        foreach (var uniforms in _creationUniforms.Values) uniforms.Dispose();
+        _creationUniforms.Clear();
+        _creation?.Dispose();
         foreach (var filter in _filters.Values) filter.Dispose();
         _filters.Clear();
         foreach (var layer in _layers) layer.Dispose();

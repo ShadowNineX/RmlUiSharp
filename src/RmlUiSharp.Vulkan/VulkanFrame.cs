@@ -30,7 +30,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
     private bool _disposed;
 
     private readonly record struct Batch(uint Vertices, uint Indices, uint Count, uint Uniform, nuint Texture,
-        bool Gradient, bool ClipMask, uint StencilReference, RmlClipMaskOperation? MaskOperation, VkRect2D Clip);
+        bool Gradient, bool Creation, bool ClipMask, uint StencilReference, RmlClipMaskOperation? MaskOperation, VkRect2D Clip);
 
     internal VulkanFrame(VulkanRenderer owner) => _owner = owner;
 
@@ -109,7 +109,7 @@ public sealed unsafe partial class VulkanFrame : IDisposable
 
     internal void Capture(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
         Vector2 translation, nuint texture, RmlClip? clip, Matrix4x4 transform, GradientData? gradient = null,
-        bool clipMask = false, RmlClipMaskOperation? maskOperation = null, uint maskReference = 0)
+        bool clipMask = false, RmlClipMaskOperation? maskOperation = null, uint maskReference = 0, Vector3? creation = null)
     {
         if (indices.IsEmpty && maskOperation is null) return;
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
@@ -160,9 +160,14 @@ public sealed unsafe partial class VulkanFrame : IDisposable
                 MemoryMarshal.Write(block[(176 + i * 16)..], in color);
             }
         }
+        if (creation is { } creationData)
+        {
+            var control = new Vector4(creationData, 0);
+            MemoryMarshal.Write(block[80..], in control);
+        }
         _data.Advance(UniformSize);
         _draws.Add(new(vertex, index, (uint)indices.Length, uniform, texture, gradient is not null,
-            clipMask, maskOperation is null ? _stencilReference : maskReference, maskOperation, region));
+            creation is not null, clipMask, maskOperation is null ? _stencilReference : maskReference, maskOperation, region));
     }
 
     internal void CaptureMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
@@ -209,8 +214,8 @@ public sealed unsafe partial class VulkanFrame : IDisposable
             bool textured = batch.Texture != 0;
             var pipeline = batch.MaskOperation is { } operation
                 ? operation == RmlClipMaskOperation.Intersect ? _owner.MaskIncrement : _owner.MaskReplace
-                : batch.ClipMask ? batch.Gradient ? _owner.GradientClipped : textured ? _owner.TexturedClipped : _owner.SolidClipped
-                : batch.Gradient ? _owner.Gradient : textured ? _owner.Textured : _owner.Solid;
+                : batch.ClipMask ? batch.Creation ? _owner.CreationClipped : batch.Gradient ? _owner.GradientClipped : textured ? _owner.TexturedClipped : _owner.SolidClipped
+                : batch.Creation ? _owner.Creation : batch.Gradient ? _owner.Gradient : textured ? _owner.Textured : _owner.Solid;
             Api.vkCmdBindPipeline(_command, VkPipelineBindPoint.Graphics, pipeline);
             if (batch.ClipMask || batch.MaskOperation is not null)
                 Api.vkCmdSetStencilReference(_command, VkStencilFaceFlags.FrontAndBack, batch.StencilReference);
