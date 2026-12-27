@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -60,48 +59,23 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(properties);
         ArgumentNullException.ThrowIfNull(factory);
         if (properties.Count is < 1 or > 127) throw new ArgumentOutOfRangeException(nameof(properties));
-        if (shorthand is not (RmlShorthandType.FallThrough or RmlShorthandType.Replicate))
-            throw new ArgumentOutOfRangeException(nameof(shorthand));
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var property in properties)
+        var schema = properties.Select(p =>
         {
-            ArgumentNullException.ThrowIfNull(property);
-            RequireStyleName(property.Name);
-            if (property.Name == "decorator" || !names.Add(property.Name))
-                throw new ArgumentException("Duplicate or reserved decorator property name.", nameof(properties));
-            Text(property.DefaultValue);
-            Name(property.Parser);
-            Text(property.Parameters);
-        }
-        var allocations = new List<nint>(properties.Count * 4);
-        var schema = new Native.EffectPropertyDescriptor[properties.Count];
-        nint Copy(string value)
-        {
-            var ptr = Marshal.StringToCoTaskMemUTF8(value);
-            allocations.Add(ptr);
-            return ptr;
-        }
+            ArgumentNullException.ThrowIfNull(p);
+            return new RmlEffectProperty(p.Name, p.DefaultValue, p.Parser, p.Parameters);
+        }).ToArray();
         var token = checked(++_nextDecoratorFactory);
         _decoratorFactories.Add(token, factory);
         try
         {
-            for (var i = 0; i < schema.Length; i++)
-            {
-                var p = properties[i];
-                schema[i] = new(Copy(p.Name), Copy(p.DefaultValue), Copy(p.Parser), Copy(p.Parameters));
-            }
-            fixed (Native.EffectPropertyDescriptor* ptr = schema)
-                Check(Native.RegisterDecoratorInstancer(name, token, (nuint)ptr, (nuint)schema.Length, shorthand,
-                    Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback));
+            RegisterEffectSchema("decorator", schema, shorthand, (ptr, count) =>
+                Check(Native.RegisterDecoratorInstancer(name, token, ptr, count, shorthand,
+                    Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback)));
         }
         catch
         {
             _decoratorFactories.Remove(token);
             throw;
-        }
-        finally
-        {
-            foreach (var ptr in allocations) Marshal.FreeCoTaskMem(ptr);
         }
         return this;
     }

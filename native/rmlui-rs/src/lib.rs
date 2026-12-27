@@ -378,6 +378,18 @@ mod ffi {
             release: usize,
             generate: usize,
         ) -> Result<()>;
+        fn register_filter_instancer(
+            self: Pin<&mut Engine>,
+            name: &str,
+            token: i64,
+            props: usize,
+            count: usize,
+            shorthand: i32,
+            create: usize,
+            release: usize,
+            compile: usize,
+            overflow: usize,
+        ) -> Result<()>;
         fn register_style_parser(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1466,6 +1478,19 @@ export!(
         generate: usize,
     )
 );
+export!(
+    register_filter_instancer(
+        name: str,
+        token: i64,
+        props: usize,
+        count: usize,
+        shorthand: i32,
+        create: usize,
+        release: usize,
+        compile: usize,
+        overflow: usize,
+    )
+);
 export!(register_style_parser(name: str, token: i64, callback: usize));
 export!(has_property_parser(name: str));
 export!(
@@ -1834,6 +1859,10 @@ mod tests {
     fn custom_element_exports_reject_missing_session() {
         let name = c"custom-element".as_ptr();
         assert_eq!(unsafe { has_element_instancer(name) }, -1);
+        assert_eq!(
+            unsafe { register_filter_instancer(name, 1, 0, 0, 0, 0, 0, 0, 0) },
+            -1
+        );
         assert_eq!(
             unsafe { register_decorator_instancer(name, 1, 0, 0, 0, 0, 0, 0) },
             -1

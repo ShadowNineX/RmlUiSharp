@@ -23,8 +23,8 @@ The native invalid decorator-data handle constant and protected decorator textur
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `CompileFilter` | Partial through `IRmlRenderer.CompileFilter`, which receives a filter name and resolved `RmlFilterParameters` and returns a renderer-owned handle. It is not a managed implementation of native `Filter::CompileFilter(Element*)`, and renderer support varies. |
-| `ExtendInkOverflow`, `InstanceFilter` | Gap for implementing a native filter's overflow extension or custom filter instancer. `RmlUi.GetFilterSpecification` provides inspection rather than custom instancing. |
+| `CompileFilter` | Partial through `IRmlCustomFilter.Compile`, which delegates to the native render manager with a renderer filter name and resolved `RmlFilterParameters`. Renderer support varies; arbitrary parameter dictionaries are not exposed. |
+| `ExtendInkOverflow`, `InstanceFilter` | Available through `RmlUi.RegisterFilterInstancer`, parsed named property snapshots and `IRmlCustomFilter.ExtendInkOverflow`. The native pipeline owns compiled handles and uses overflow only for ordinary filters. |
 
 ## FontEffect.h
 

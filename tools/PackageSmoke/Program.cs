@@ -49,6 +49,22 @@ using (var decorated = context.LoadDocumentFromMemory("<rml><head><style>body{di
 }
 context.Update();
 if (decorator.Releases != 1) throw new InvalidOperationException("The packaged decorator did not release.");
+var filter = new SmokeFilter();
+ui.RegisterFilterInstancer("smoke-filter", [new("amount", "1", "number")], properties =>
+{
+    if (properties["amount"].NumericValue.Number != 0.5f)
+        throw new InvalidOperationException("The packaged filter did not receive parsed properties.");
+    return filter;
+});
+using (var filtered = context.LoadDocumentFromMemory("<rml><head><style>body{display:block;width:32px;height:16px;background-color:red;filter:smoke-filter(0.5);}</style></head><body/></rml>").Show())
+{
+    context.Update().Render();
+    if (filter.Compiles == 0 || renderer.FilterComposites == 0)
+        throw new InvalidOperationException("The packaged filter was not compiled and applied.");
+}
+context.Update();
+if (filter.Releases != 1 || renderer.ReleasedFilters != 1)
+    throw new InvalidOperationException("The packaged filter did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
     """, new Menu()).Show())
@@ -179,11 +195,32 @@ sealed class SmokeDecorator : IRmlCustomDecorator
     public void OnRelease() => Releases++;
 }
 
+sealed class SmokeFilter : IRmlCustomFilter
+{
+    public int Compiles { get; private set; }
+    public int Releases { get; private set; }
+    public RmlCustomFilterPlan Compile(RmlFilterContext context)
+    {
+        Compiles++;
+        return new("opacity", new(0.5f, 0, default, default));
+    }
+    public void OnRelease() => Releases++;
+}
+
 sealed class SmokeRenderer : IRmlRenderer
 {
     public int Draws { get; private set; }
     public int GeneratedTextures { get; private set; }
-    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+    public int ReleasedFilters { get; private set; }
+    public int FilterComposites { get; private set; }
+    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters;
+    public nuint PushLayer() => 100;
+    public nuint CompileFilter(string name, RmlFilterParameters parameters) => name == "opacity" && parameters.Value == 0.5f ? 101u : 0u;
+    public void CompositeLayers(nuint source, nuint destination, RmlBlendMode mode, ReadOnlySpan<nuint> filters)
+    {
+        if (filters.Contains((nuint)101)) FilterComposites++;
+    }
+    public void ReleaseFilter(nuint filter) { if (filter == 101) ReleasedFilters++; }
     public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height)
     {
         if (width <= 0 || height <= 0 || pixels.Length != width * height * 4) throw new InvalidOperationException("Invalid generated texture.");

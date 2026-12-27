@@ -1,27 +1,12 @@
 #pragma once
 
-#include "effects.hpp"
+#include "effect_instancer.hpp"
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/RenderBox.h>
 
 namespace sharp {
-
-struct EffectPropertyDescriptor { const char* name; const char* value; const char* parser; const char* parameters; };
-struct EffectPropertyView {
-    const Rml::PropertyDictionary& properties;
-    const std::vector<std::pair<Rml::PropertyId, Rml::String>>& names;
-    static int read(const EffectPropertyView* view, uintptr_t destination, WriteProperty write) noexcept {
-        try {
-            for (const auto& pair : view->names) {
-                if (const auto* property = view->properties.GetProperty(pair.first))
-                    send_property(write, destination, pair.second, *property);
-            }
-            return 1;
-        } catch (...) { return 0; }
-    }
-};
 
 struct DecoratorMeshWriter {
     struct Entry { Rml::Geometry geometry; Rml::Texture texture; };
@@ -83,31 +68,14 @@ public:
     }
 };
 
-class ManagedDecoratorInstancer final : public Rml::DecoratorInstancer {
+class ManagedDecoratorInstancer final : public ManagedEffectInstancer<Rml::DecoratorInstancer> {
     const int64_t token;
     const DecoratorCallbacks cb;
-    std::vector<std::pair<Rml::PropertyId, Rml::String>> names;
 public:
     ManagedDecoratorInstancer(int64_t token, DecoratorCallbacks cb, const EffectPropertyDescriptor* props, size_t count,
-                              int shorthand) : token(token), cb(cb) {
-        if (token <= 0 || !cb.create || !cb.release || !cb.generate || !props || count == 0 || count >= size_t(Rml::PropertyId::MaxNumIds))
-            throw std::invalid_argument("Invalid managed decorator schema or callbacks.");
-        Rml::String members;
-        for (size_t i = 0; i < count; ++i) {
-            const auto& p = props[i];
-            if (!p.name || !p.value || !p.parser || !p.parameters || !*p.name || GetPropertySpecification().GetProperty(p.name)
-                || !Specification::GetParser(p.parser)) throw std::invalid_argument("Invalid or duplicate decorator property or parser.");
-            auto& property = RegisterProperty(p.name, p.value);
-            property.AddParser(p.parser, p.parameters);
-            if (property.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
-                throw std::invalid_argument("Decorator parser rejected its default value.");
-            names.emplace_back(property.GetId(), p.name);
-            if (!members.empty()) members += ',';
-            members += p.name;
-        }
-        if (shorthand < 0 || shorthand > int(Rml::ShorthandType::Replicate) ||
-            RegisterShorthand("decorator", members, Rml::ShorthandType(shorthand)) == Rml::ShorthandId::Invalid)
-            throw std::invalid_argument("Invalid decorator shorthand.");
+                              int shorthand) : ManagedEffectInstancer("decorator", props, count, shorthand), token(token), cb(cb) {
+        if (token <= 0 || !cb.create || !cb.release || !cb.generate)
+            throw std::invalid_argument("Invalid managed decorator callbacks.");
     }
     Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String&, const Rml::PropertyDictionary& properties,
         const Rml::DecoratorInstancerInterface&) override {

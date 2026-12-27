@@ -143,3 +143,27 @@ sealed class SolidQuad(RmlColor color) : IRmlCustomDecorator
 ```
 
 Paint-box coordinates are translated through native RmlUi's border offset, transforms and clipping. Rounded corners must be represented by the submitted mesh. Optional texture filenames are resolved relative to the document, not the declaring stylesheet. Direct instancer sprite/render-manager access and arbitrary element data handles are not exposed. Override `OnRelease` for managed resources associated with the decorator instance.
+
+## Custom filters
+
+Register a native RCSS filter schema before loading documents using it. The factory receives immutable named snapshots of parsed property values. Return a renderer request using a supported filter name and resolved parameters; native RmlUi compiles and releases the renderer handle. `RmlFilterContext` is borrowed for the synchronous callback and resolves CSS lengths using the element's actual metrics. Return null to decline compilation.
+
+```csharp
+ui.RegisterFilterInstancer("soft-blur", [new("radius", "2px", "length")],
+    properties => new SoftBlur(properties["radius"].NumericValue));
+
+// RCSS: filter: soft-blur(0.5em);
+sealed class SoftBlur(RmlNumericValue radius) : IRmlCustomFilter
+{
+    public RmlCustomFilterPlan Compile(RmlFilterContext context) =>
+        new("blur", new(1, context.ResolveLength(radius), default, default));
+
+    public RmlFilterInsets ExtendInkOverflow(RmlFilterContext context)
+    {
+        float extent = 3 * Math.Max(context.ResolveLength(radius), 1);
+        return new(extent, extent, extent, extent);
+    }
+}
+```
+
+The native render manager applies the filter and extends clipping for ordinary filters; backdrop filters do not use the overflow callback. Geometry stays in the renderer. The four supported renderer parameters are amount, sigma, straight-alpha color and offset. A custom renderer may recognize additional names with these parameters, but arbitrary dictionaries and custom shader compilation are not part of this filter API. Override `OnRelease` for managed resources. Like other native callbacks, do not re-enter RmlUi.
