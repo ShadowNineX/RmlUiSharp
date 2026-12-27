@@ -350,8 +350,14 @@ public:
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
-        model(id).bind_array(str(name), kind, cb, token);
+        model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
     }
+    void model_row_begin(int64_t id, int64_t token) { model(id).row_begin(token); }
+    void model_row_member(int64_t id, int64_t token, rust::Str name, int32_t kind, int64_t member, bool writable) {
+        model(id).row_member(cb, token, str(name), kind, member, writable);
+    }
+    void model_row_bind(int64_t id, int64_t token, rust::Str name) { model(id).row_bind(cb, token, str(name)); }
+    void model_row_cancel(int64_t id, int64_t token) { model(id).pending_rows.erase(token); }
     void model_bind_event(int64_t id, rust::Str name, int64_t token) {
         bool bound = model(id).constructor.BindEventCallback(str(name),
             [this, token](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments) {

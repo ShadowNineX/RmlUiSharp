@@ -41,9 +41,10 @@ internal interface IRmlCollection : IDisposable
     int Refresh();
 }
 
-internal sealed class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollection
+internal class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollection
 {
     private IReadOnlyList<T> _items = Array.Empty<T>();
+    private bool _membershipChanged;
     internal Action? Changed { get; set; }
 
     // Refresh on registration and invalidation only. The property can be replaced
@@ -51,7 +52,13 @@ internal sealed class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollec
     public int Refresh()
     {
         var next = get() ?? Array.Empty<T>();
-        if (!ReferenceEquals(next, _items))
+        bool replaced = !ReferenceEquals(next, _items);
+        if (replaced || _membershipChanged || next is not INotifyCollectionChanged)
+        {
+            RefreshItems(next);
+            _membershipChanged = false;
+        }
+        if (replaced)
         {
             if (_items is INotifyCollectionChanged previous) previous.CollectionChanged -= OnChanged;
             _items = next;
@@ -60,7 +67,13 @@ internal sealed class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollec
         return _items.Count;
     }
 
-    private void OnChanged(object? sender, NotifyCollectionChangedEventArgs args) => Changed?.Invoke();
+    protected virtual void RefreshItems(IReadOnlyList<T> items) { }
+
+    private void OnChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        _membershipChanged = true;
+        Changed?.Invoke();
+    }
 
     internal T Read(int index) => _items[index];
 
@@ -71,7 +84,7 @@ internal sealed class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollec
         return true;
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         if (_items is INotifyCollectionChanged observable) observable.CollectionChanged -= OnChanged;
         _items = Array.Empty<T>();

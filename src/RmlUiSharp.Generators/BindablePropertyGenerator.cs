@@ -15,7 +15,7 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor UnsupportedType = new("RML002", "Unsupported property type",
-        "'{0}' must be a string, bool, int, float, double or a list of these types",
+        "'{0}' must be a supported scalar or a list of scalars or reference-type rows with public [RmlBind] scalar properties and matching row metadata",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor IncompatibleBase = new("RML003", "Binding requires change notifications",
@@ -48,7 +48,14 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
             context.ReportDiagnostic(Diagnostic.Create(InvalidProperty, location, property.Name));
             return;
         }
-        if (!IsScalar(property.Type) && !IsList(property.Type))
+        var element = ListElement(property.Type);
+        var row = element is INamedTypeSymbol { TypeKind: TypeKind.Class } named && !IsScalar(named) && IsRow(named) ? named : null;
+        var metadata = property.GetAttributes().Where(a => a.AttributeClass is { Name: "RmlRowTypeAttribute" } attribute &&
+            attribute.ContainingNamespace.ToDisplayString() == "RmlUiSharp").ToArray();
+        if ((!IsScalar(property.Type) && (element is null || (!IsScalar(element) && row is null))) ||
+            (metadata.Length > 0 && (metadata.Length != 1 || row is null ||
+                metadata[0].AttributeClass!.TypeArguments.Length != 1 ||
+                !SymbolEqualityComparer.Default.Equals(metadata[0].AttributeClass!.TypeArguments[0], row))))
         {
             context.ReportDiagnostic(Diagnostic.Create(UnsupportedType, location, property.Name));
             return;
@@ -93,6 +100,10 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
             .WithMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier |
                                       SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers |
                                       SymbolDisplayMiscellaneousOptions.UseSpecialTypes));
+        if (row is not null && metadata.Length == 0)
+            Line().Append("[global::RmlUiSharp.RmlRowType<")
+                .Append(row.WithNullableAnnotation(NullableAnnotation.NotAnnotated).ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+                .AppendLine(">]");
         Line().Append(string.Join(" ", syntax.Modifiers.Select(token => token.Text))).Append(' ')
             .Append(type).Append(' ').Append(syntax.Identifier.Text).AppendLine();
         Line().AppendLine("{");
@@ -122,13 +133,40 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
     private static bool IsScalar(ITypeSymbol type) => type.SpecialType is SpecialType.System_String or
         SpecialType.System_Boolean or SpecialType.System_Int32 or SpecialType.System_Single or SpecialType.System_Double;
 
-    private static bool IsList(ITypeSymbol type)
+    private static ITypeSymbol? ListElement(ITypeSymbol type)
     {
         static bool IsSupported(INamedTypeSymbol list) =>
-            list.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IReadOnlyList_T &&
-            IsScalar(list.TypeArguments[0]);
-        return type.IsReferenceType && ((type is INamedTypeSymbol named && IsSupported(named)) || type.AllInterfaces.Any(IsSupported));
+            list.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IReadOnlyList_T;
+        if (!type.IsReferenceType) return null;
+        if (type is INamedTypeSymbol named && IsSupported(named)) return named.TypeArguments[0];
+        return type.AllInterfaces.FirstOrDefault(IsSupported)?.TypeArguments[0];
     }
+
+    private static bool IsRow(INamedTypeSymbol type)
+    {
+        if (HasTypeParameter(type)) return false;
+        bool found = false;
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (!member.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "RmlUiSharp.RmlBindAttribute")) continue;
+                if (member.DeclaredAccessibility != Accessibility.Public || member.IsStatic || member.IsIndexer ||
+                    member.GetMethod?.DeclaredAccessibility != Accessibility.Public || !IsScalar(member.Type)) return false;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private static bool HasTypeParameter(ITypeSymbol type) => type switch
+    {
+        ITypeParameterSymbol => true,
+        IArrayTypeSymbol array => HasTypeParameter(array.ElementType),
+        INamedTypeSymbol named => (named.ContainingType is not null && HasTypeParameter(named.ContainingType)) ||
+                                  named.TypeArguments.Any(HasTypeParameter),
+        _ => false
+    };
 
     private static bool IsObservable(INamedTypeSymbol type)
     {

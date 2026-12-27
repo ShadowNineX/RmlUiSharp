@@ -216,6 +216,18 @@ mod ffi {
         fn has_child_nodes(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn element_has_context(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn element_has_document(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn model_row_begin(self: Pin<&mut Engine>, id: i64, token: i64) -> Result<()>;
+        fn model_row_member(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            name: &str,
+            kind: i32,
+            member: i64,
+            writable: bool,
+        ) -> Result<()>;
+        fn model_row_bind(self: Pin<&mut Engine>, id: i64, token: i64, name: &str) -> Result<()>;
+        fn model_row_cancel(self: Pin<&mut Engine>, id: i64, token: i64) -> Result<()>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
         fn element_layout(self: Pin<&mut Engine>, id: i64, output: &mut [f32; 15]) -> Result<()>;
         fn intrinsic_dimensions(
@@ -770,6 +782,10 @@ export!(last_child(id: i64));
 export!(has_child_nodes(id: i64));
 export!(element_has_context(id: i64));
 export!(element_has_document(id: i64));
+export!(model_row_begin(id: i64, token: i64));
+export!(model_row_member(id: i64, token: i64, name: str, kind: i32, member: i64, writable: bool));
+export!(model_row_bind(id: i64, token: i64, name: str));
+export!(model_row_cancel(id: i64, token: i64));
 export!(version());
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32, renderer_id: i32, custom_input: bool));

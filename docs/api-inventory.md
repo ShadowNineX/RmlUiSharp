@@ -102,10 +102,11 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | --- | --- |
 | `IsVariableDirty`, `DirtyVariable`, `DirtyAllVariables` | Available as `IsDirty`, `DirtyVariable`, `DirtyAll`, with managed lifecycle checks. |
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed binding and handle roles without exposing the native constructor or handle. |
-| `Bind`, `BindFunc` | Partial through scalar and collection `Bind`, attributed properties and `BindFunc<T>` with managed getters and optional setters. Delegate bindings support the same scalar types as attributed properties. General native variants remain open. |
-| `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for a list of supported scalar values. General type registration and user-defined variables remain open. |
+| `Bind`, `BindFunc` | Partial through scalar and collection `Bind`, `BindRows`, attributed properties and `BindFunc<T>` with managed getters and optional setters. Delegate bindings support the same scalar types as attributed properties. General native variants remain open. |
+| `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for lists of scalars or objects with scalar members. General type registration and user-defined variables remain open. |
 | `BindEventCallback`, `RegisterTransformFunc` | Partial through [BindEventCallback, RmlCommand and RegisterTransform](data-binding.md#commands-and-transforms). Arguments and results are limited to supported variants and callbacks cannot re-enter RmlUi. |
-| `RegisterScalar`, `RegisterStruct`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. |
+| `RegisterStruct` | Partial through [collections of objects](data-binding.md#collections-of-objects). Each array binding owns an RmlUi `StructDefinition` for its row members. General context-wide structure registration is still open. |
+| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. |
 
 ## Verification limits
 

@@ -89,11 +89,11 @@ Save this as `menu.rml` in the working directory.
 </rml>
 ```
 
-See [data binding](docs/data-binding.md) for two-way input, observable collections, commands and transforms, and [event attributes](docs/event-attributes.md) for selector matching. The fluent API remains available for dynamic documents.
+See [data binding](docs/data-binding.md) for two-way input, [observable collections of objects](docs/data-binding.md#collections-of-objects), commands and transforms, and [event attributes](docs/event-attributes.md) for selector matching. The fluent API remains available for dynamic documents.
 
 ## Choose packages
 
-Install only the renderer and extensions you use. Each optional package references `RmlUiSharp`. Use matching package versions.
+Install only the renderers and extensions you use. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers). Each optional package references `RmlUiSharp`. Use matching package versions.
 
 | Package | What it provides |
 | --- | --- |

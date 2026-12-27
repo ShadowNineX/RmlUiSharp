@@ -46,15 +46,8 @@ public sealed partial class RmlContext
         Guard();
         ArgumentNullException.ThrowIfNull(source);
         var properties = new List<RmlProperty>();
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy))
-        {
-            if (property.GetCustomAttribute<RmlBindAttribute>() is not { } binding) continue;
-            var variable = RmlUi.Name(binding.Name ?? JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
-            if (!names.Add(variable))
-                throw new ArgumentException($"Several properties bind to '{variable}'.", nameof(source));
+        foreach (var (property, variable) in RmlProperty.FindBindings<T>())
             properties.Add(RmlProperty.Create(source, property, variable));
-        }
         var commands = RmlDataModel.FindCommands(source);
         if (properties.Count == 0 && commands.Count == 0)
             throw new ArgumentException($"No public [RmlBind] properties or [RmlCommand] methods found on {typeof(T).Name}.", nameof(source));
@@ -115,6 +108,11 @@ public sealed partial class RmlDataModel
         property.Token = _context.Ui.RegisterProperty(property);
         try
         {
+            if (property.Members is { } members)
+            {
+                AttachRows(property, members);
+                return;
+            }
             _context.Ui.Check(property.Collection is null
                 ? Native.ModelBindProperty(_id, property.Name, property.Kind, property.Token, property.Setter is not null)
                 : Native.ModelBindArray(_id, property.Name, property.Kind, property.Token));
@@ -122,10 +120,17 @@ public sealed partial class RmlDataModel
         catch
         {
             _properties.Remove(property);
-            _context.Ui.Properties.Remove(property.Token);
-            property.Collection?.Dispose();
+            DetachProperty(property);
             throw;
         }
+    }
+
+    private void DetachProperty(RmlProperty property)
+    {
+        _context.Ui.Properties.Remove(property.Token);
+        if (property.Members is { } members)
+            foreach (var member in members) _context.Ui.Properties.Remove(member.Token);
+        property.Collection?.Dispose();
     }
 
     private void OnPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -157,11 +162,7 @@ public sealed partial class RmlDataModel
     {
         DetachCommands();
         if (_properties is null) return;
-        foreach (var property in _properties)
-        {
-            _context.Ui.Properties.Remove(property.Token);
-            property.Collection?.Dispose();
-        }
+        foreach (var property in _properties) DetachProperty(property);
         _properties = null;
         if (_notifications is { } source) source.PropertyChanged -= OnPropertyChanged;
         _notifications = null;
@@ -178,12 +179,12 @@ public sealed partial class RmlDataModel
 }
 
 // Discover once during registration. Typed delegates avoid reflection and boxing in native callbacks.
-internal sealed partial class RmlProperty(string name, string member, int kind, Delegate getter, Delegate? setter)
+internal sealed partial class RmlProperty(string name, string member, int kind, Delegate? getter, Delegate? setter)
 {
     internal string Name => name;
     internal string Member => member;
     internal int Kind => kind;
-    internal Delegate Getter => getter;
+    internal Delegate? Getter => getter;
     internal Delegate? Setter => setter;
     internal long Token { get; set; }
     internal int Pending;
@@ -193,12 +194,32 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
         : typeof(T) == typeof(int) || typeof(T) == typeof(float) || typeof(T) == typeof(double) ? 1
         : throw new NotSupportedException($"Cannot bind an RML scalar of type {typeof(T)}.");
 
+    internal static IEnumerable<(PropertyInfo Property, string Variable)> FindBindings<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy))
+        {
+            if (property.GetCustomAttribute<RmlBindAttribute>() is not { } binding) continue;
+            var variable = RmlUi.Name(binding.Name ?? JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
+            if (!names.Add(variable))
+                throw new ArgumentException($"Several properties on {typeof(T).Name} bind to '{variable}'.");
+            if (property.GetMethod is not { IsPublic: true, IsStatic: false } || property.GetIndexParameters().Length != 0)
+                throw new ArgumentException($"'{property.Name}' must be a readable public instance property without index parameters.");
+            yield return (property, variable);
+        }
+    }
+
+    private static MethodInfo? WritableSetter(PropertyInfo property) =>
+        property.SetMethod is { IsPublic: true } set && !set.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit))
+            ? set : null;
+
     internal static RmlProperty Create(object source, PropertyInfo property, string name)
     {
-        if (property.GetMethod is not { IsPublic: true, IsStatic: false } get || property.GetIndexParameters().Length != 0)
-            throw new ArgumentException($"'{property.Name}' must be a readable public instance property without index parameters.", nameof(source));
-        var set = property.SetMethod;
-        if (set is not { IsPublic: true } || set.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit))) set = null;
+        var get = property.GetMethod!;
+        var set = WritableSetter(property);
+        if (property.GetCustomAttributes(typeof(IRmlRowType), inherit: false) is [IRmlRowType rows])
+            return rows.Create(source, property, name);
         RmlProperty Bind<T>() => new(name, property.Name, ScalarKind<T>(),
             get.CreateDelegate<Func<T>>(source), set?.CreateDelegate<Action<T>>(source));
 
@@ -217,6 +238,6 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
             if (typeof(IReadOnlyList<int>).IsAssignableFrom(type)) return List<int>();
             if (typeof(IReadOnlyList<bool>).IsAssignableFrom(type)) return List<bool>();
         }
-        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use string, bool, int, float, double or a list of these types.");
+        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use a supported scalar, a scalar list, or declare the row type for an object list.");
     }
 }

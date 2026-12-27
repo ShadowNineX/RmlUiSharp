@@ -3,6 +3,7 @@
 #include "services.hpp"
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/Variant.h>
+#include <algorithm>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
@@ -57,28 +58,39 @@ struct DataValue {
     }
 };
 
-// RmlUi's ArrayDefinition handles address resolution, bounds and the 'size' member.
-// Only indices live here. RmlUi reads and writes the actual values in the managed collection.
-class DataArray final : public Rml::VariableDefinition {
-    DataValue item;
-    std::vector<int> indices;
-    Rml::ArrayDefinition<std::vector<int>> array{this};
+// The same indexed callback handles scalar list entries and individual fields of a row.
+// RmlUi's StructDefinition resolves member names and ArrayDefinition handles indices and size.
+class IndexedValue final : public Rml::VariableDefinition {
+    DataValue value;
 public:
-    DataArray(const Callbacks& callbacks, int64_t token, int kind)
-        : VariableDefinition(Rml::DataVariableType::Scalar), item{kind, {}, 0, false, &callbacks, token} {
-        refresh();
+    IndexedValue(const Callbacks& callbacks, int64_t token, int kind, bool writable)
+        : VariableDefinition(Rml::DataVariableType::Scalar), value{kind, {}, 0, false, &callbacks, token, writable} {
+        if (kind < 0 || kind > 2) throw std::runtime_error("Invalid array member type.");
     }
+    bool Get(void* ptr, Rml::Variant& result) override { return value.get(result, *static_cast<int*>(ptr)); }
+    bool Set(void* ptr, const Rml::Variant& input) override {
+        return value.writable && value.set(input, *static_cast<int*>(ptr));
+    }
+};
+
+class DataArray {
+    const Callbacks& callbacks;
+    int64_t token;
+    Rml::UniquePtr<Rml::VariableDefinition> item;
+    Rml::ArrayDefinition<std::vector<int>> array{item.get()};
+    std::vector<int> indices;
+public:
+    DataArray(const Callbacks& callbacks, int64_t token, Rml::UniquePtr<Rml::VariableDefinition> item)
+        : callbacks(callbacks), token(token), item(std::move(item)) { refresh(); }
     Rml::DataVariable variable() { return {&array, &indices}; }
     void refresh() {
-        const int count = item.callbacks->list_size(item.token);
+        const int count = callbacks.list_size(token);
         if (count < 0) throw std::runtime_error("Could not read the bound collection.");
         const size_t previous = indices.size();
         indices.resize(size_t(count));
         if (indices.size() > previous)
             std::iota(indices.begin() + previous, indices.end(), int(previous));
     }
-    bool Get(void* ptr, Rml::Variant& result) override { return item.get(result, *static_cast<int*>(ptr)); }
-    bool Set(void* ptr, const Rml::Variant& input) override { return item.set(input, *static_cast<int*>(ptr)); }
 };
 
 struct DataModel {
@@ -88,16 +100,36 @@ struct DataModel {
     Rml::DataModelHandle handle;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
+    std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
 
     DataModel(std::string context, std::string name, Rml::DataModelConstructor model)
         : context_name(std::move(context)), model_name(std::move(name)), constructor(model), handle(model.GetModelHandle()) {}
 
     bool contains(const std::string& name) const { return values.count(name) || arrays.count(name); }
 
-    void bind_array(const std::string& name, int kind, const Callbacks& callbacks, int64_t token) {
-        if (kind < 0 || kind > 2) throw std::runtime_error("Invalid array element type.");
+    void row_begin(int64_t token) {
+        if (!pending_rows.emplace(token, Rml::MakeUnique<Rml::StructDefinition>()).second)
+            throw std::runtime_error("Data row definition is already pending.");
+    }
+
+    void row_member(const Callbacks& cb, int64_t token, const std::string& name, int kind, int64_t member, bool writable) {
+        auto& row = pending_rows.at(token);
+        const auto names = row->ReflectMemberNames();
+        if (name.empty() || std::find(names.begin(), names.end(), name) != names.end())
+            throw std::runtime_error("Invalid or duplicate data row member: " + name);
+        row->AddMember(name, Rml::MakeUnique<IndexedValue>(cb, member, kind, writable));
+    }
+
+    void row_bind(const Callbacks& cb, int64_t token, const std::string& name) {
+        auto row = pending_rows.extract(token);
+        if (!row || row.mapped()->ReflectMemberNames().empty())
+            throw std::runtime_error("A data row definition must have members.");
+        bind_array(name, cb, token, std::move(row.mapped()));
+    }
+
+    void bind_array(const std::string& name, const Callbacks& callbacks, int64_t token, Rml::UniquePtr<Rml::VariableDefinition> item) {
         if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
-        auto it = arrays.emplace(name, std::make_unique<DataArray>(callbacks, token, kind)).first;
+        auto it = arrays.emplace(name, std::make_unique<DataArray>(callbacks, token, std::move(item))).first;
         try {
             if (!constructor.BindCustomDataVariable(name, it->second->variable()))
                 throw std::runtime_error("Could not bind data array: " + name);

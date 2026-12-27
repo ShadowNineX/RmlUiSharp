@@ -73,4 +73,68 @@ public sealed class BindingGeneratorTests
         Assert.Contains(result.GeneratedSources, item => item.SourceText.ToString().Contains("private set => this.SetProperty(ref field, value);"));
         Assert.Contains(result.GeneratedSources, item => item.SourceText.ToString().Contains("init => this.SetProperty(ref field, value);"));
     }
+
+    [Theory]
+    [InlineData("System.Collections.ObjectModel.ObservableCollection<Player>")]
+    [InlineData("System.Collections.ObjectModel.ObservableCollection<Player>?")]
+    [InlineData("System.Collections.Generic.IReadOnlyList<Player>")]
+    [InlineData("System.Collections.Generic.IReadOnlyList<Player>?")]
+    [InlineData("Player[]")]
+    [InlineData("Player[]?")]
+    public void RowCollectionsEmitMetadataForTheElementType(string collection)
+    {
+        var result = Generate($$"""
+            namespace Game;
+            class BasePlayer { [RmlBind("display_name")] public string Name { get; set; } }
+            class Player : BasePlayer { }
+            partial class Menu { [RmlBind("players")] public partial {{collection}} Players { get; set; } }
+            """);
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("[global::RmlUiSharp.RmlRowType<global::Game.Player>]", source);
+        Assert.Contains("partial", source);
+        Assert.Contains("this.SetProperty(ref field, value)", source);
+    }
+
+    [Fact]
+    public void ExplicitAliasedRowMetadataIsNotDuplicated()
+    {
+        var result = Generate("""
+            using PlayerRow = RmlUiSharp.RmlRowTypeAttribute<Player>;
+            class Player { [RmlBind] public int Score { get; set; } }
+            partial class Menu { [RmlBind, PlayerRow] public partial Player[] Players { get; set; } }
+            """);
+        Assert.Empty(result.Diagnostics);
+        Assert.DoesNotContain("RmlRowType", Assert.Single(result.GeneratedSources).SourceText.ToString());
+    }
+
+    [Theory]
+    [InlineData("class Player { public int Score { get; set; } }", "Player[]", "")]
+    [InlineData("class Player { [RmlBind] public decimal Score { get; set; } }", "Player[]", "")]
+    [InlineData("class Player { [RmlBind] public int[] Scores { get; set; } }", "Player[]", "")]
+    [InlineData("class Player { [RmlBind] public int Score { get; set; } }", "Player[][]", "")]
+    [InlineData("class Player { [RmlBind] public int Score { get; set; } } class Other {}", "Player[]", "[RmlRowType<Other>]")]
+    [InlineData("class Player { [RmlBind] public int Score { get; set; } }", "Player[]", "[RmlRowType<int>]")]
+    [InlineData("", "int[]", "[RmlRowType<string>]")]
+    public void InvalidRowsAndMetadataReportUnsupportedType(string rows, string type, string metadata)
+    {
+        var result = Generate($$"""
+            {{rows}}
+            partial class Menu { [RmlBind] {{metadata}} public partial {{type}} Players { get; set; } }
+            """);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal("RML002", diagnostic.Id);
+        Assert.Empty(result.GeneratedSources);
+    }
+
+    [Fact]
+    public void OpenGenericRowsCannotBeUsedAsAttributeTypeArguments()
+    {
+        var result = Generate("""
+            class Row<T> { [RmlBind] public string Value { get; set; } }
+            partial class Menu<T> { [RmlBind] public partial Row<T>[] Players { get; set; } }
+            """);
+        Assert.Equal("RML002", Assert.Single(result.Diagnostics).Id);
+        Assert.Empty(result.GeneratedSources);
+    }
 }

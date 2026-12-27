@@ -84,6 +84,46 @@ public sealed partial class Menu
 - An array or writable `IList<T>` accepts item assignments, even if the collection property has only a getter. Wrap the list with `AsReadOnly()` to prevent this. In RmlUi 6.3, use a loop variable or `data-alias` on the left of an event assignment. The parser accepts brackets for reads but rejects them on the left of `=`.
 - Change the collection on the UI thread. `INotifyCollectionChanged` triggers updates automatically. After modifying a plain array or list from C#, call `model.DirtyVariable("items")` or replace the property through a generated setter. Replacing a collection moves the subscription at the next update. Disposing the model detaches it.
 
+## Collections of objects
+
+Expose an array of structures to RML by marking the collection and the scalar properties on each row. Here the page observes both a new player and a score change. Both appear on the next update.
+
+```csharp
+using System.Collections.ObjectModel;
+using RmlUiSharp;
+
+using var ui = RmlUi.Create();
+using var context = ui.CreateContext("hud", 800, 600);
+using var view = context.LoadViewFromMemory("""
+    <rml><body data-model="team">
+      <p>{{players.size}} players</p>
+      <p data-for="player : players">{{player.name}} — {{player.score}}</p>
+    </body></rml>
+    """, new Team()).Show();
+
+var player = new Player { Name = "Miles" };
+view.ViewModel.Players.Add(player);
+player.Score += 10;
+context.Update();
+
+[RmlModel("team")]
+public sealed partial class Team
+{
+    [RmlBind] public partial ObservableCollection<Player> Players { get; set; } = [];
+}
+
+public sealed partial class Player
+{
+    [RmlBind] public partial string Name { get; set; } = "";
+    [RmlBind] public partial int Score { get; set; }
+}
+```
+
+- The source generator supplies row type metadata on a partial property. For an ordinary getter, declare `[RmlBind, RmlRowType<Player>] public ObservableCollection<Player> Players { get; } = [];`. The fluent equivalent is `model.BindRows("players", players)`.
+- The native array and structure definitions handle `players[0].name`, `players.size` and loop variables. To edit a row from RML, use a loop variable or alias, such as `data-alias-player="players[0]"` with `data-event-click="player.score = 10"` on a child button. Row properties with getter-only, private or init-only setters are read-only to RML. A read-only list can still contain editable objects.
+- Each distinct object that implements `INotifyPropertyChanged` gets one subscription per bound collection. Removing its last occurrence detaches it on the next update. Disposing the model detaches all subscriptions. Use `ObservableCollection<T>` to observe list changes. You can also bind a plain list or array and call `DirtyVariable` after changing its membership.
+- A null list is empty. Individual rows must be non-null reference objects. Use a closed row class with public, marked scalar properties. Nested lists and object-valued members inside rows are unsupported.
+
 ## Commands and transforms
 
 Use `[RmlCommand]` for actions invoked from RML expressions. RmlUi resolves the arguments in each row, including rows added after the document loads. This works independently of [selector-based events](event-attributes.md).
@@ -158,7 +198,7 @@ The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs
 | Diagnostic | How to resolve it |
 | --- | --- |
 | RML001 | Use a public instance partial property with a public getter and a setter in a partial class. |
-| RML002 | Use a supported scalar type or a list of supported scalars. |
+| RML002 | Use a supported scalar, a scalar list, or a list of row classes with marked scalar properties. |
 | RML003 | Derive from `RmlObservableObject`, omit the base class or supply your own change-notifying property implementation. |
 | RML004 | Keep the event from `RmlObservableObject` or implement the setter yourself using your existing event. |
 
@@ -213,4 +253,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-Nested collections and structures remain open. Consult the coverage inventory for the remaining upstream data model surface.
+Arbitrary nested structures and nested arrays remain open. Consult the coverage inventory for the remaining upstream data model surface.
