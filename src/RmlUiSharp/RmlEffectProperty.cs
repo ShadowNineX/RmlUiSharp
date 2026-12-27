@@ -8,7 +8,8 @@ public sealed record RmlEffectProperty(string Name, string DefaultValue, string 
 
 public sealed partial class RmlUi
 {
-    private static unsafe void RegisterEffectSchema(string kind, IReadOnlyList<RmlEffectProperty> properties,
+    // The pinned descriptor array and UTF-8 allocations live through synchronous native schema registration only.
+    private static unsafe void RegisterEffectSchema(string kind, IReadOnlyList<RmlEffectProperty> properties, // sonda-ignore: cs/unsafe-code
         RmlShorthandType shorthand, Action<nuint, nuint> register)
     {
         ArgumentNullException.ThrowIfNull(properties);

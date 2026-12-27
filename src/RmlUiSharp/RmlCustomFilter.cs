@@ -21,7 +21,8 @@ public readonly record struct RmlFilterInsets(float Left, float Top, float Right
 }
 
 /// <summary>Borrowed native context for resolving CSS lengths against the filtered element.</summary>
-public readonly unsafe ref struct RmlFilterContext
+// The borrowed native element and resolver cannot escape the synchronous ref-struct callback.
+public readonly unsafe ref struct RmlFilterContext // sonda-ignore: cs/unsafe-code
 {
     private readonly nint _element;
     private readonly delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float> _resolve;

@@ -70,7 +70,7 @@ public sealed class CustomFilterTests
             Assert.True(filter.Compiles > 0);
             Assert.True(filter.Extends > 0);
             Assert.Equal(new Vector2(16, 12), filter.Size);
-            Assert.Contains(renderer.Compiles, p => p.Name == "blur" && p.Parameters.Sigma == 8f);
+            Assert.Contains(renderer.Compiles, p => p.Name == "blur" && MathF.Abs(p.Parameters.Sigma - 8f) < 1e-6f);
             Assert.NotEmpty(renderer.Composites);
         }
         Assert.All(filters, f => Assert.Equal(1, f.Releases));

@@ -167,3 +167,22 @@ sealed class SoftBlur(RmlNumericValue radius) : IRmlCustomFilter
 ```
 
 The native render manager applies the filter and extends clipping for ordinary filters; backdrop filters do not use the overflow callback. Geometry stays in the renderer. The four supported renderer parameters are amount, sigma, straight-alpha color and offset. A custom renderer may recognize additional names with these parameters, but arbitrary dictionaries and custom shader compilation are not part of this filter API. Override `OnRelease` for managed resources. Like other native callbacks, do not re-enter RmlUi.
+
+## Custom font effects
+
+`RegisterFontEffectInstancer` creates effects for anonymous native `font-effect` declarations. The default FreeType font engine uses the managed metrics and texture hooks. The color and layer are captured at creation; the native parser computes a property fingerprint, so equivalent property values must produce equivalent effects. Shared textures support offsets without generating new glyph bitmaps.
+
+```csharp
+ui.RegisterFontEffectInstancer("offset-text", [new("offset", "2px", "length"), new("tint", "red", "color")],
+    properties => new OffsetText((int)properties["offset"].NumericValue.Number, (RmlColor)properties["tint"].Value!));
+
+// RCSS: font-effect: offset-text(2px blue);
+sealed class OffsetText(int offset, RmlColor tint) : IRmlCustomFontEffect
+{
+    public RmlColor Color => tint;
+    public RmlGlyphEffectMetrics? GetGlyphMetrics(RmlGlyphBitmap glyph, RmlGlyphEffectMetrics original) =>
+        glyph.Format == RmlGlyphBitmapFormat.A8 ? original with { OriginX = original.OriginX + offset } : null;
+}
+```
+
+Set `HasUniqueTexture` to true to generate a new glyph atlas. Adjust dimensions and origin in `GetGlyphMetrics`, then use `GenerateGlyphTexture` to write premultiplied RGBA8 pixels with `texture.GetRow(y)`. Rows exclude adjacent glyphs and padding. Source bitmap data is read-only and both views are borrowed only during callbacks. The original bitmap may be absent. Generated metrics are bounded to 4096 pixels per side. The native engine controls texture packing, cache and lifetime; custom font engines receive the effect descriptions instead of the default glyph-generation hooks.

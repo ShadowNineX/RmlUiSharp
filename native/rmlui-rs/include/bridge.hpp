@@ -10,6 +10,7 @@
 #include "element_instancer.hpp"
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
+#include "font_effect_instancer.hpp"
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
@@ -80,6 +81,7 @@ class Engine {
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedDecoratorInstancer>> decorator_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedFilterInstancer>> filter_instancers;
+    std::unordered_map<std::string, std::unique_ptr<ManagedFontEffectInstancer>> font_effect_instancers;
     StyleSheets sheets;
     std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
@@ -209,6 +211,7 @@ public:
         element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
         decorator_instancers.clear();
         filter_instancers.clear();
+        font_effect_instancers.clear();
         models.clear();
     }
     bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
@@ -257,6 +260,21 @@ public:
         if (!entry.second) throw std::invalid_argument("Filter already registered.");
         try { Rml::Factory::RegisterFilterInstancer(key, entry.first->second.get()); }
         catch (...) { filter_instancers.erase(entry.first); throw; }
+    }
+    void register_font_effect_instancer(rust::Str name, int64_t token, size_t props, size_t count, int32_t shorthand,
+        size_t create, size_t release, size_t metrics, size_t generate) {
+        const auto key = str(name);
+        if (key.empty() || Rml::Factory::GetFontEffectInstancer(key))
+            throw std::invalid_argument("Font effect instancer name is already registered or invalid.");
+        CustomFontEffectCallbacks callbacks{reinterpret_cast<decltype(CustomFontEffectCallbacks::create)>(create),
+            reinterpret_cast<decltype(CustomFontEffectCallbacks::release)>(release),
+            reinterpret_cast<decltype(CustomFontEffectCallbacks::metrics)>(metrics),
+            reinterpret_cast<decltype(CustomFontEffectCallbacks::generate)>(generate)};
+        auto entry = font_effect_instancers.emplace(key, std::make_unique<ManagedFontEffectInstancer>(token, callbacks,
+            reinterpret_cast<const EffectPropertyDescriptor*>(props), count, shorthand));
+        if (!entry.second) throw std::invalid_argument("Font effect already registered.");
+        try { Rml::Factory::RegisterFontEffectInstancer(key, entry.first->second.get()); }
+        catch (...) { font_effect_instancers.erase(entry.first); throw; }
     }
     void register_plugin(int64_t token, int events) {
         if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)

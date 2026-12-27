@@ -522,6 +522,8 @@ public sealed partial class RmlUi : IDisposable
             _customDecorators.Clear();
             _filterFactories.Clear();
             _customFilters.Clear();
+            _fontEffectFactories.Clear();
+            _customFontEffects.Clear();
             _managedPlugins.Clear();
             _inputs.Clear();
             try

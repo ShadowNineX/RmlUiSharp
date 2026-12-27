@@ -18,7 +18,8 @@ public interface IRmlCustomDecorator
 }
 
 /// <summary>Temporary writer for a decorator's native retained geometry.</summary>
-public readonly unsafe ref struct RmlDecoratorGeometryContext
+// The same bounded native drawing writer is borrowed only during geometry generation.
+public readonly unsafe ref struct RmlDecoratorGeometryContext // sonda-ignore: cs/unsafe-code
 {
     private readonly RmlElementRenderContext _writer;
     internal RmlDecoratorGeometryContext(RmlBoxArea area, Vector2 size, float opacity, nint writer,
@@ -50,7 +51,7 @@ public sealed partial class RmlUi
     /// <summary>Registers a custom decorator with a native RCSS property schema and an ordered shorthand.</summary>
     /// <remarks>Register before loading sheets using the effect. Each property uses a registered native or managed parser.
     /// The shorthand uses the declared property order. Registration lasts until session shutdown.</remarks>
-    public unsafe RmlUi RegisterDecoratorInstancer(string name, IReadOnlyList<RmlDecoratorProperty> properties,
+    public RmlUi RegisterDecoratorInstancer(string name, IReadOnlyList<RmlDecoratorProperty> properties,
         Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomDecorator?> factory,
         RmlShorthandType shorthand = RmlShorthandType.FallThrough)
     {

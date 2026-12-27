@@ -9,4 +9,14 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <Target Name="CopyUpstreamTestFont" AfterTargets="Build" Condition="'$(TargetFramework)' != ''">
+    <PropertyGroup>
+      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' == ''">../../native/rmlui-rs/target</NativeTarget>
+      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
+    </PropertyGroup>
+    <ItemGroup>
+      <TestFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/LatoLatin-Regular.ttf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(TestFont)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

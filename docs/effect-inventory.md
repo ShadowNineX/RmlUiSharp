@@ -32,9 +32,9 @@ The native invalid decorator-data handle constant and protected decorator textur
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `HasUniqueTexture`, `GetGlyphMetrics`, `GenerateGlyphTexture` | Gap for custom native font-effect subclass callbacks. `IRmlFontEngine.GenerateText` and `RmlMeshWriter` let a replacement font engine emit meshes, but do not expose native `FontEffect` glyph generation. |
-| `GetColour`, `GetLayer`, `GetFingerprint` | Partial through the `Color`, `Layer`, and `Fingerprint` values in `RmlFontEffect` summaries passed to `IRmlFontEngine.PrepareEffects`. These are snapshots, not mutable native effect objects. |
-| `SetColour`, `SetLayer`, `SetFingerprint` | Gap for mutating a native font-effect object. |
+| `HasUniqueTexture`, `GetGlyphMetrics`, `GenerateGlyphTexture` | Available through `IRmlCustomFontEffect` selection of shared or unique textures, native glyph metrics, read-only bitmap view and bounded writable RGBA8 glyph rows. The default FreeType engine invokes these callbacks. |
+| `GetColour`, `GetLayer`, `GetFingerprint` | Partial through the `Color`, `Layer`, and `Fingerprint` values in `RmlFontEffect` summaries passed to `IRmlFontEngine.PrepareEffects`; custom effects also configure their color and layer at creation. |
+| `SetColour`, `SetLayer`, `SetFingerprint` | Partial: custom managed effects set color and layer at construction; the native RCSS parser calculates the fingerprint. Direct mutation of a cached native effect is not exposed. |
 
 `RmlEffectLayer` represents the native front and back layers. The protected alpha-to-color helper and native effect ownership are not exposed.
 
@@ -44,10 +44,10 @@ The native invalid decorator-data handle constant and protected decorator textur
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceFontEffect` | Gap for managed native font-effect instancer implementation and registration. |
+| `InstanceFontEffect` | Available through `RmlUi.RegisterFontEffectInstancer` with parsed property snapshots and native instance ownership. |
 | `GetPropertySpecification` | Partial through `RmlUi.GetFontEffectSpecification`, returning a session-guarded `RmlEffectSpecification` view for a named registered effect. Local property IDs and snapshots replace direct native specification access. |
 
-Protected registration methods are not exposed to construct a custom font-effect specification.
+Custom font effect registration accepts ordered properties with one registered parser per property. Native fingerprints use all parsed property values.
 
 ## EffectSpecification.h
 
@@ -57,7 +57,7 @@ Protected registration methods are not exposed to construct a custom font-effect
 | --- | --- |
 | `GetPropertySpecification` | Partial through `RmlUi.GetDecoratorSpecification` and `GetFilterSpecification`. The read-only managed view supports local property IDs, defaults and declaration parsing; it does not expose a native `PropertySpecification` object. |
 
-Custom decorator registration supports local properties with one registered parser each and an ordered fall-through or replicate shorthand. Filter and font-effect registration remains open.
+Custom decorator, filter and font-effect registration supports local properties with one registered parser each and an ordered fall-through or replicate shorthand.
 
 ## PropertySpecification.h
 

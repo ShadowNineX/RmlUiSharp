@@ -1,0 +1,159 @@
+using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Native glyph bitmap format.</summary>
+public enum RmlGlyphBitmapFormat
+{
+    /// <summary>Four RGBA channels per pixel.</summary>
+    Rgba8,
+    /// <summary>One alpha channel per pixel.</summary>
+    A8
+}
+
+/// <summary>Borrowed glyph bitmap and metrics supplied by the active native font engine.</summary>
+public readonly ref struct RmlGlyphBitmap
+{
+    internal RmlGlyphBitmap(int bearingX, int bearingY, int advance, int width, int height, RmlGlyphBitmapFormat format, ReadOnlySpan<byte> pixels)
+    {
+        BearingX = bearingX;
+        BearingY = bearingY;
+        Advance = advance;
+        Width = width;
+        Height = height;
+        Format = format;
+        Pixels = pixels;
+    }
+    /// <summary>Horizontal bearing in pixels.</summary>
+    public int BearingX { get; }
+    /// <summary>Vertical bearing in pixels.</summary>
+    public int BearingY { get; }
+    /// <summary>Horizontal advance in pixels.</summary>
+    public int Advance { get; }
+    /// <summary>Bitmap width in pixels.</summary>
+    public int Width { get; }
+    /// <summary>Bitmap height in pixels.</summary>
+    public int Height { get; }
+    /// <summary>Native bitmap format; A8 has one byte per pixel and Rgba8 has four.</summary>
+    public RmlGlyphBitmapFormat Format { get; }
+    /// <summary>Packed bitmap bytes, empty if the native glyph has no bitmap.</summary>
+    public ReadOnlySpan<byte> Pixels { get; }
+    /// <summary>Returns the alpha coverage of a glyph bitmap pixel.</summary>
+    public byte GetAlpha(int x, int y)
+    {
+        if ((uint)x >= (uint)Width || (uint)y >= (uint)Height) throw new ArgumentOutOfRangeException(nameof(x));
+        if (Pixels.IsEmpty) return 0;
+        var index = checked(y * Width + x);
+        return Format == RmlGlyphBitmapFormat.A8 ? Pixels[index] : Pixels[checked(index * 4 + 3)];
+    }
+}
+
+/// <summary>Pixel origin and dimensions of a glyph's effect bitmap, as used by native RmlUi.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct RmlGlyphEffectMetrics(int OriginX, int OriginY, int Width, int Height)
+{
+    internal void Validate()
+    {
+        if (Width is < 0 or > 4096 || Height is < 0 or > 4096 || OriginX is < -1000000 or > 1000000 || OriginY is < -1000000 or > 1000000)
+            throw new ArgumentOutOfRangeException(nameof(RmlGlyphEffectMetrics), "Invalid glyph effect bounds.");
+    }
+}
+
+/// <summary>Borrowed writable glyph rectangle in the native font atlas.</summary>
+/// <remarks>Each row is tightly bounded to this glyph only, although the native atlas has a wider stride.
+/// Write RGBA8 premultiplied bytes. Pixels initially contain zero.</remarks>
+// Only the checked width of one atlas row is exposed; the ref struct borrows native memory during generation.
+public readonly unsafe ref struct RmlGlyphEffectTexture // sonda-ignore: cs/unsafe-code
+{
+    private readonly byte* _data;
+    private readonly int _stride;
+    internal RmlGlyphEffectTexture(byte* data, int width, int height, int stride)
+    {
+        _data = data;
+        Width = width;
+        Height = height;
+        _stride = stride;
+    }
+    /// <summary>Glyph rectangle width in pixels.</summary>
+    public int Width { get; }
+    /// <summary>Glyph rectangle height in pixels.</summary>
+    public int Height { get; }
+    /// <summary>Returns the writable RGBA8 bytes of one row, excluding atlas padding and neighboring glyphs.</summary>
+    public Span<byte> GetRow(int row)
+    {
+        if ((uint)row >= (uint)Height || _data == null) throw new ArgumentOutOfRangeException(nameof(row));
+        return new(_data + checked((nint)row * _stride), checked(Width * 4));
+    }
+}
+
+/// <summary>Managed implementation of a native RCSS font effect such as a custom outline or shadow.</summary>
+/// <remarks>All callbacks are synchronous and must not re-enter RmlUi. Effects must be deterministic for their RCSS
+/// properties: RmlUi may reuse the texture for effects with the same native property fingerprint.</remarks>
+public interface IRmlCustomFontEffect
+{
+    /// <summary>Effect geometry color, in straight-alpha RGBA8.</summary>
+    RmlColor Color => new(255, 255, 255);
+    /// <summary>Layer behind or in front of the base glyphs.</summary>
+    RmlEffectLayer Layer => RmlEffectLayer.Back;
+    /// <summary>Whether this effect generates a separate native glyph atlas instead of sharing the base texture.</summary>
+    bool HasUniqueTexture => false;
+    /// <summary>Returns the updated glyph metrics, or null to omit this glyph. Dimensions are ignored for shared textures.</summary>
+    RmlGlyphEffectMetrics? GetGlyphMetrics(RmlGlyphBitmap glyph, RmlGlyphEffectMetrics original) => original;
+    /// <summary>Writes pixels of a unique glyph texture. Called only for effects that generate a unique texture.</summary>
+    void GenerateGlyphTexture(RmlGlyphBitmap glyph, RmlGlyphEffectTexture texture) { }
+    /// <summary>Called when RmlUi releases the font effect instance.</summary>
+    void OnRelease() { }
+}
+
+public sealed partial class RmlUi
+{
+    private readonly Dictionary<long, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?>> _fontEffectFactories = [];
+    private readonly Dictionary<long, IRmlCustomFontEffect> _customFontEffects = [];
+    private long _nextFontEffectFactory, _nextCustomFontEffect;
+
+    /// <summary>Registers a custom native font effect and its ordered RCSS shorthand.</summary>
+    /// <remarks>Register before loading sheets using the effect. All properties contribute to the native effect fingerprint.
+    /// The default native font engine calls the glyph hooks; custom font engines receive effect descriptions instead.</remarks>
+    public RmlUi RegisterFontEffectInstancer(string name, IReadOnlyList<RmlEffectProperty> properties,
+        Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?> factory,
+        RmlShorthandType shorthand = RmlShorthandType.FallThrough)
+    {
+        Guard();
+        RequireStyleName(name);
+        ArgumentNullException.ThrowIfNull(factory);
+        var token = checked(++_nextFontEffectFactory);
+        _fontEffectFactories.Add(token, factory);
+        try
+        {
+            RegisterEffectSchema("font-effect", properties, shorthand, (ptr, count) =>
+                Check(Native.RegisterFontEffectInstancer(name, token, ptr, count, shorthand,
+                    Callbacks.FontEffectCreateCallback, Callbacks.FontEffectReleaseCallback, Callbacks.FontEffectMetricsCallback, Callbacks.FontEffectGenerateCallback)));
+        }
+        catch
+        {
+            _fontEffectFactories.Remove(token);
+            throw;
+        }
+        return this;
+    }
+
+    internal long CreateCustomFontEffect(long factory, IReadOnlyDictionary<string, RmlStyleProperty> properties,
+        out Callbacks.FontEffectConfiguration configuration)
+    {
+        configuration = default;
+        var effect = _fontEffectFactories[factory](properties);
+        if (effect is null) return 0;
+        var layer = effect.Layer;
+        if (!Enum.IsDefined(layer)) throw new ArgumentOutOfRangeException(nameof(layer));
+        configuration = new(effect.Color, layer, effect.HasUniqueTexture ? 1 : 0);
+        var token = checked(++_nextCustomFontEffect);
+        _customFontEffects.Add(token, effect);
+        return token;
+    }
+    internal IRmlCustomFontEffect GetCustomFontEffect(long token) => _customFontEffects[token];
+    internal void ReleaseCustomFontEffect(long token)
+    {
+        if (_customFontEffects.Remove(token, out var effect)) effect.OnRelease();
+    }
+}

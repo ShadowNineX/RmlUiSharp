@@ -53,7 +53,8 @@ public interface IRmlCustomElement
 /// <summary>Temporary drawing context for a custom element. The native renderer owns submitted geometry.</summary>
 /// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
 /// The native render manager applies the element's current transform and clipping state. Geometry is immediate-mode.</remarks>
-public readonly unsafe ref struct RmlElementRenderContext
+// Native callback pointers are borrowed in this ref struct; Draw pins validated spans only for the call.
+public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
 {
     private readonly nint _writer;
     private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;

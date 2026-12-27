@@ -52,7 +52,7 @@ if (decorator.Releases != 1) throw new InvalidOperationException("The packaged d
 var filter = new SmokeFilter();
 ui.RegisterFilterInstancer("smoke-filter", [new("amount", "1", "number")], properties =>
 {
-    if (properties["amount"].NumericValue.Number != 0.5f)
+    if (!(MathF.Abs(properties["amount"].NumericValue.Number - 0.5f) < 1e-6f))
         throw new InvalidOperationException("The packaged filter did not receive parsed properties.");
     return filter;
 });
@@ -65,6 +65,19 @@ using (var filtered = context.LoadDocumentFromMemory("<rml><head><style>body{dis
 context.Update();
 if (filter.Releases != 1 || renderer.ReleasedFilters != 1)
     throw new InvalidOperationException("The packaged filter did not release.");
+var fontEffect = new SmokeFontEffect();
+ui.RegisterFontEffectInstancer("smoke-font-effect", [new("tint", "red", "color")], properties =>
+{
+    if (!Equals(properties["tint"].Value, new RmlColor(0, 0, 255)))
+        throw new InvalidOperationException("The packaged font effect did not receive parsed properties.");
+    return fontEffect;
+});
+if (!ui.TryParseProperty(RmlPropertyId.FontEffect, "smoke-font-effect(blue)", out var fontEffectProperty))
+    throw new InvalidOperationException("The packaged native font effect did not parse.");
+using (fontEffectProperty)
+    if (fontEffectProperty.Value.Unit != RmlUnit.FontEffect)
+        throw new InvalidOperationException("The packaged font effect did not preserve its native unit.");
+if (fontEffect.Releases != 1) throw new InvalidOperationException("The packaged font effect did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
     """, new Menu()).Show())
@@ -207,6 +220,13 @@ sealed class SmokeFilter : IRmlCustomFilter
     public void OnRelease() => Releases++;
 }
 
+sealed class SmokeFontEffect : IRmlCustomFontEffect
+{
+    public RmlColor Color => new(0, 0, 255);
+    public int Releases { get; private set; }
+    public void OnRelease() => Releases++;
+}
+
 sealed class SmokeRenderer : IRmlRenderer
 {
     public int Draws { get; private set; }
@@ -215,7 +235,7 @@ sealed class SmokeRenderer : IRmlRenderer
     public int FilterComposites { get; private set; }
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters;
     public nuint PushLayer() => 100;
-    public nuint CompileFilter(string name, RmlFilterParameters parameters) => name == "opacity" && parameters.Value == 0.5f ? 101u : 0u;
+    public nuint CompileFilter(string name, RmlFilterParameters parameters) => name == "opacity" && MathF.Abs(parameters.Value - 0.5f) < 1e-6f ? 101u : 0u;
     public void CompositeLayers(nuint source, nuint destination, RmlBlendMode mode, ReadOnlySpan<nuint> filters)
     {
         if (filters.Contains((nuint)101)) FilterComposites++;
