@@ -5,6 +5,64 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed partial class DataFunctionTests
 {
+    [Fact]
+    public void FunctionBindingsReadLiveValuesAndReceiveNativeAssignments()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-bindings", 320, 200);
+        var points = 3;
+        var title = "Pilot";
+        var active = true;
+        using var model = context.CreateDataModel("hud")
+            .BindFunc("points", () => points, value => points = value)
+            .BindFunc("title", () => title, value => title = value)
+            .BindFunc("active", () => active, value => active = value)
+            .BindFunc("doubled", () => points * 2)
+            .BindFunc("ratio", () => 1.25f)
+            .BindFunc("speed", () => 2.5);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body data-model="hud">
+              <p id="output">{{title}} {{points}} / {{doubled}}</p>
+              <button id="award" data-event-click="points = points + 2"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("Pilot 3 / 6", doc["output"].TextContent);
+        doc["award"].Click();
+        Assert.Equal(5, points);
+        model.Set("title", "Ace").Set("active", false).DirtyVariable("doubled");
+        context.Update();
+        Assert.Equal("Ace", title);
+        Assert.False(active);
+        Assert.Equal("Ace 5 / 10", doc["output"].TextContent);
+        Assert.Equal(1.25, model.GetNumber("ratio"));
+        Assert.Equal(2.5, model.GetNumber("speed"));
+        Assert.Throws<RmlException>(() => model.Set("doubled", 10));
+        Assert.Throws<OverflowException>(() => model.Set("points", 1.5));
+        Assert.Equal(5, points);
+    }
+
+    [Fact]
+    public void FunctionBindingsValidateDelegatesAndRecoverFromHostErrors()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-errors", 320, 200);
+        using var model = context.CreateDataModel("hud");
+        Assert.Throws<ArgumentNullException>(() => model.BindFunc<string>("title", null!));
+        Assert.Throws<NotSupportedException>(() => model.BindFunc("time", () => TimeSpan.Zero));
+        Assert.Throws<ArgumentException>(() => model.BindFunc("", () => true));
+        var error = new FormatException("not ready");
+        var ready = false;
+        model.BindFunc("title", () => ready ? "Ready" : throw error, _ => throw error);
+        Assert.Throws<RmlException>(() => model.BindFunc("title", () => "duplicate"));
+        Assert.Same(error, Assert.Throws<FormatException>(() => model.GetString("title")));
+        ready = true;
+        Assert.Same(error, Assert.Throws<FormatException>(() => model.Set("title", "failed")));
+        Assert.Equal("Ready", model.GetString("title"));
+        model.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => model.BindFunc("title", () => "late"));
+    }
+
     [RmlModel("menu")]
     private sealed partial class Menu
     {

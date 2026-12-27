@@ -166,6 +166,23 @@ The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.
 
+### Bind getters and setters
+
+Use `BindFunc` when an engine already owns the data and exposes callbacks. The delegates run synchronously on the session thread. The getter is evaluated when RmlUi needs the value. Omit the setter for a read-only expression.
+
+```csharp
+int lives = 3;
+using var model = context.CreateDataModel("hud")
+    .BindFunc("lives", () => lives, value => lives = value)
+    .BindFunc("can_respawn", () => lives > 0);
+
+model.Set("lives", 0); // Calls the setter and refreshes the lives binding.
+model.DirtyVariable("can_respawn"); // A separate expression depends on the same variable.
+context.Update();
+```
+
+Changing the captured variable directly does not send a notification. Use observable properties for automatic updates. Callbacks support the same scalar types as attributed properties. Avoid calling RmlUi from a getter or setter.
+
 ### Bind individual values
 
 ```csharp

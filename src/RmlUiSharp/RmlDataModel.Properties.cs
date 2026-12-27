@@ -188,21 +188,26 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
     internal long Token { get; set; }
     internal int Pending;
 
+    internal static int ScalarKind<T>() => typeof(T) == typeof(string) ? 0
+        : typeof(T) == typeof(bool) ? 2
+        : typeof(T) == typeof(int) || typeof(T) == typeof(float) || typeof(T) == typeof(double) ? 1
+        : throw new NotSupportedException($"Cannot bind an RML scalar of type {typeof(T)}.");
+
     internal static RmlProperty Create(object source, PropertyInfo property, string name)
     {
         if (property.GetMethod is not { IsPublic: true, IsStatic: false } get || property.GetIndexParameters().Length != 0)
             throw new ArgumentException($"'{property.Name}' must be a readable public instance property without index parameters.", nameof(source));
         var set = property.SetMethod;
         if (set is not { IsPublic: true } || set.ReturnParameter.GetRequiredCustomModifiers().Contains(typeof(IsExternalInit))) set = null;
-        RmlProperty Bind<T>(int kind) => new(name, property.Name, kind,
+        RmlProperty Bind<T>() => new(name, property.Name, ScalarKind<T>(),
             get.CreateDelegate<Func<T>>(source), set?.CreateDelegate<Action<T>>(source));
 
         var type = property.PropertyType;
-        if (type == typeof(string)) return Bind<string>(0);
-        if (type == typeof(double)) return Bind<double>(1);
-        if (type == typeof(float)) return Bind<float>(1);
-        if (type == typeof(int)) return Bind<int>(1);
-        if (type == typeof(bool)) return Bind<bool>(2);
+        if (type == typeof(string)) return Bind<string>();
+        if (type == typeof(double)) return Bind<double>();
+        if (type == typeof(float)) return Bind<float>();
+        if (type == typeof(int)) return Bind<int>();
+        if (type == typeof(bool)) return Bind<bool>();
         RmlProperty List<T>() => FromList(name, property.Name, get.CreateDelegate<Func<IReadOnlyList<T>>>(source));
         if (!type.IsValueType)
         {

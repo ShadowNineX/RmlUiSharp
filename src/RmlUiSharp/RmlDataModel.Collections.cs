@@ -28,10 +28,7 @@ internal sealed partial class RmlProperty
 
     internal static RmlProperty FromList<T>(string name, string member, Func<IReadOnlyList<T>?> get)
     {
-        var kind = typeof(T) == typeof(string) ? 0
-            : typeof(T) == typeof(bool) ? 2
-            : typeof(T) == typeof(int) || typeof(T) == typeof(float) || typeof(T) == typeof(double) ? 1
-            : throw new NotSupportedException($"Cannot bind a collection of {typeof(T)} to an RML array.");
+        var kind = ScalarKind<T>();
         var items = new RmlCollection<T>(get);
         var property = new RmlProperty(name, member, kind, items.Read, items.Write) { Collection = items };
         items.Changed = () => Volatile.Write(ref property.Pending, 1);
