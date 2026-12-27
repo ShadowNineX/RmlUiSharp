@@ -16,6 +16,10 @@ internal static unsafe partial class Native
     internal static partial long ControlOption(long id, int index);
     [LibraryImport(Library, EntryPoint = "rml_control_add_option", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ControlAddOption(long id, string rml, string value, int before, [MarshalAs(UnmanagedType.U1)] bool selectable, out int result);
+    [LibraryImport(Library, EntryPoint = "rml_control_add_option_element")]
+    internal static partial long ControlAddOptionElement(long id, long element, int before, out int result);
+    [LibraryImport(Library, EntryPoint = "rml_control_set_tab_element")]
+    internal static partial long ControlSetTabElement(long id, int index, long element, [MarshalAs(UnmanagedType.U1)] bool panel);
     [LibraryImport(Library, EntryPoint = "rml_control_set_float")]
     internal static partial long ControlSetFloat(long id, int op, float value);
     [LibraryImport(Library, EntryPoint = "rml_control_set", StringMarshalling = StringMarshalling.Utf8)]

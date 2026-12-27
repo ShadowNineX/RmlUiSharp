@@ -14,19 +14,19 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 1;
+    private readonly ulong _abiVersion = 2;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
     private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
     private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _eventParameters = &EventParameters;
     private delegate* unmanaged[Cdecl]<long, EventData*, EventParameter*, nuint, int> _dataEvent = &DataEvent;
     private delegate* unmanaged[Cdecl]<long, EventParameter*, nuint, nint, delegate* unmanaged[Cdecl]<nint, EventParameter*, int>, int> _dataTransform = &DataTransform;
-    private delegate* unmanaged[Cdecl]<RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _draw = &Draw;
-    private delegate* unmanaged[Cdecl]<byte*, int*, int*, nuint> _loadTexture = &LoadTexture;
-    private delegate* unmanaged[Cdecl]<byte*, nuint, int, int, nuint> _generateTexture = &GenerateTexture;
-    private delegate* unmanaged[Cdecl]<nuint, void> _releaseTexture = &ReleaseTexture;
-    private delegate* unmanaged[Cdecl]<int, int, int, int, int, void> _scissor = &Scissor;
-    private delegate* unmanaged[Cdecl]<float*, void> _transform = &Transform;
+    private delegate* unmanaged[Cdecl]<int, RmlVertex*, nuint, int*, nuint, float, float, nuint, void> _draw = &Draw;
+    private delegate* unmanaged[Cdecl]<int, byte*, int*, int*, nuint> _loadTexture = &LoadTexture;
+    private delegate* unmanaged[Cdecl]<int, byte*, nuint, int, int, nuint> _generateTexture = &GenerateTexture;
+    private delegate* unmanaged[Cdecl]<int, nuint, void> _releaseTexture = &ReleaseTexture;
+    private delegate* unmanaged[Cdecl]<int, int, int, int, int, int, void> _scissor = &Scissor;
+    private delegate* unmanaged[Cdecl]<int, float*, void> _transform = &Transform;
     private delegate* unmanaged[Cdecl]<int, void> _fontLifecycle = &FontLifecycle;
     private delegate* unmanaged[Cdecl]<byte*, byte*, nuint, int, byte*, int, int, int, int> _loadFont = &LoadFont;
     private delegate* unmanaged[Cdecl]<byte*, int, int, int, nuint> _resolve = &Resolve;
@@ -36,7 +36,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, int> _generate = &Generate;
     private delegate* unmanaged[Cdecl]<nuint, int> _version = &Version;
 
-    private delegate* unmanaged[Cdecl]<nint> _createRenderer;
+    private delegate* unmanaged[Cdecl]<int, nint*, int> _createRenderer = &CreateRenderer;
 
     private delegate* unmanaged[Cdecl]<byte*, nuint> _openFile;
     private delegate* unmanaged[Cdecl]<nuint, void> _closeFile = &CloseFile;
@@ -60,7 +60,6 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     internal Callbacks(RmlUi ui)
     {
         _useTextInput = ui.TextInputHandler is null ? 0UL : 1UL;
-        if (ui.NativeRenderer is not null) _createRenderer = &CreateRenderer;
         if (ui.FileInterface is not null) _openFile = &OpenFile;
         if (ui.SystemInterface is not null) _elapsedTime = &ElapsedTime;
     }
@@ -268,10 +267,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nint CreateRenderer()
+    private static int CreateRenderer(int rendererId, nint* result)
     {
         using var scope = Host.EnterCallback();
-        try { return Host.NativeRenderer!.Attach(Host); }
+        try
+        {
+            *result = Host.AttachRenderer(rendererId);
+            return 1;
+        }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
@@ -469,12 +472,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Draw(RmlVertex* vertices, nuint count, int* indices, nuint indexCount, float x, float y, nuint texture)
+    private static void Draw(int rendererId, RmlVertex* vertices, nuint count, int* indices, nuint indexCount, float x, float y, nuint texture)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            Host.Renderer?.Draw(new(vertices, checked((int)count)), new(indices, checked((int)indexCount)), new(x, y), texture);
+            Host.RendererFor(rendererId)?.Draw(new(vertices, checked((int)count)), new(indices, checked((int)indexCount)), new(x, y), texture);
         }
         catch (Exception ex)
         {
@@ -483,12 +486,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nuint LoadTexture(byte* source, int* width, int* height)
+    private static nuint LoadTexture(int rendererId, byte* source, int* width, int* height)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            var result = Host.Renderer?.LoadTexture(Utf8(source)) ?? default;
+            var result = Host.RendererFor(rendererId)?.LoadTexture(Utf8(source)) ?? default;
             *width = result.Width;
             *height = result.Height;
             return result.Handle;
@@ -501,12 +504,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nuint GenerateTexture(byte* pixels, nuint count, int width, int height)
+    private static nuint GenerateTexture(int rendererId, byte* pixels, nuint count, int width, int height)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            return Host.Renderer?.GenerateTexture(new(pixels, checked((int)count)), width, height) ?? 0;
+            return Host.RendererFor(rendererId)?.GenerateTexture(new(pixels, checked((int)count)), width, height) ?? 0;
         }
         catch (Exception ex)
         {
@@ -516,12 +519,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ReleaseTexture(nuint texture)
+    private static void ReleaseTexture(int rendererId, nuint texture)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            Host.Renderer?.ReleaseTexture(texture);
+            Host.RendererFor(rendererId)?.ReleaseTexture(texture);
         }
         catch (Exception ex)
         {
@@ -530,12 +533,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Scissor(int enabled, int x, int y, int width, int height)
+    private static void Scissor(int rendererId, int enabled, int x, int y, int width, int height)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            Host.Renderer?.SetScissor(enabled != 0 ? new RmlClip(x, y, width, height) : null);
+            Host.RendererFor(rendererId)?.SetScissor(enabled != 0 ? new RmlClip(x, y, width, height) : null);
         }
         catch (Exception ex)
         {
@@ -544,13 +547,13 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void Transform(float* matrix)
+    private static void Transform(int rendererId, float* matrix)
     {
         using var scope = Host.EnterCallback();
         try
         {
             // RmlUi column-major storage corresponds to System.Numerics row-vector multiplication.
-            Host.Renderer?.SetTransform(matrix == null ? Matrix4x4.Identity : Unsafe.ReadUnaligned<Matrix4x4>(matrix));
+            Host.RendererFor(rendererId)?.SetTransform(matrix == null ? Matrix4x4.Identity : Unsafe.ReadUnaligned<Matrix4x4>(matrix));
         }
         catch (Exception ex)
         {

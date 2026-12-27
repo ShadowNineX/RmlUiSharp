@@ -2,7 +2,7 @@ namespace RmlUiSharp;
 
 /// <summary>A renderer supplied by an optional native backend. Its resources are owned by the active session.</summary>
 /// <remarks>Keep the host graphics device and context alive until after you dispose the UI session.</remarks>
-public abstract class RmlNativeRenderer
+public abstract class RmlNativeRenderer : IRmlRenderBackend
 {
     private nint _handle;
     private RmlUi? _session;

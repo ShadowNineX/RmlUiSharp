@@ -79,7 +79,7 @@ internal static unsafe partial class Native
     internal static partial long ReleaseFonts();
 
     [LibraryImport(Library, EntryPoint = "rml_create", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial long Create(string name, int width, int height, [MarshalAs(UnmanagedType.U1)] bool customInput);
+    internal static partial long Create(string name, int width, int height, int rendererId, [MarshalAs(UnmanagedType.U1)] bool customInput);
 
     [LibraryImport(Library, EntryPoint = "rml_remove", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long Remove(string name);

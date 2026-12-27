@@ -4,7 +4,7 @@ This inventory compares the pinned 6.3 headers with the current managed source. 
 
 **Available** means a corresponding managed operation exists. **Partial** means the operation or overload family is narrower or differs in ownership, arguments, result or timing. **Gap** means no corresponding public managed operation was found. Equivalent operations are identified explicitly rather than assumed to have identical signatures.
 
-See also the [interface and event inventory](interface-inventory.md). Run `dotnet run --file tools/inventory.cs` from the repository root after the pinned sources have been fetched. The check finds public declaration names missing from the appropriate section below. It is a lightweight line-based check, not a C++ parser or a semantic parity test. Review overloads, multiline declarations, templates, inherited members and managed behavior manually. On an upstream or API change, update this document and run the check, then verify the bridge, documentation and tests independently.
+See also the [interface and event inventory](interface-inventory.md) and [control inventory](control-inventory.md). Run `dotnet run --file tools/inventory.cs` from the repository root after the pinned sources have been fetched. The check finds public declaration names missing from the appropriate section below. It is a lightweight line-based check, not a C++ parser or a semantic parity test. Review overloads, multiline declarations, templates, inherited members and managed behavior manually. On an upstream or API change, update this document and run the check, then verify the bridge, documentation and tests independently.
 
 If the NuGet audit service is unavailable during an offline check, add `-p:NuGetAudit=false`. The checker itself has no package dependencies.
 
@@ -18,11 +18,11 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `SetSystemInterface`, `SetRenderInterface`, `SetFileInterface`, `SetFontEngineInterface` | Partial through builder configuration. Managed callbacks and native renderer adapters have their own contracts and are installed at session creation. |
 | `GetSystemInterface`, `GetRenderInterface`, `GetFileInterface`, `GetFontEngineInterface` | Partial through `SystemInterface`, `Renderer`, `NativeRenderer`, `FileInterface` and `FontEngine`. The managed host instances are exposed. A null value means no managed instance was supplied. |
 | `SetTextInputHandler`, `GetTextInputHandler` | Available at session creation through `WithTextInputHandler` and the `TextInputHandler` property. |
-| `CreateContext`, `RemoveContext`, `GetContext`, `GetNumContexts` | Partial through `CreateContext`, `RemoveContext`, `GetContext`, `ContextCount`. Text input handlers can be overridden per context. Per-context renderer overrides remain open. An invalid index throws in C# and returns null in C++. |
+| `CreateContext`, `RemoveContext`, `GetContext`, `GetNumContexts` | Partial through `CreateContext`, `RemoveContext`, `GetContext`, `ContextCount`. Each context can override the default renderer and text input handler. An invalid index throws in C# and returns null in C++. |
 | `LoadFontFace` | Partial through `LoadFont` path, bytes and stream overloads. Managed validation and ownership differ. |
 | `RegisterPlugin`, `UnregisterPlugin` | Gap for arbitrary native plugins. Named optional packages expose selected plugins. |
 | `RegisterEventType` | Available through `RegisterEventType`. |
-| `GetTextureSourceList`, `ReleaseTextures`, `ReleaseTexture`, `ReleaseCompiledGeometry`, `ReleaseFontResources`, `ReleaseRenderManagers` | Partial through same-named managed operations. Renderer-specific release selectors are not exposed. |
+| `GetTextureSourceList`, `ReleaseTextures`, `ReleaseTexture`, `ReleaseCompiledGeometry`, `ReleaseFontResources`, `ReleaseRenderManagers` | Available through same-named managed operations. Texture and geometry release can target one renderer or all renderers. |
 
 ## Context.h
 
@@ -39,7 +39,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. `TextInput` accepts strings, Unicode scalars, non-surrogate characters and ASCII bytes. |
 | `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
 | `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
-| `GetRenderManager`, `SetInstancer` | Gap. |
+| `GetRenderManager` | Partial. `RmlContext.Renderer` exposes the configured backend. The native render manager itself is internal. |
+| `SetInstancer` | Gap. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 

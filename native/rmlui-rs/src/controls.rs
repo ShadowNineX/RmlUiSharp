@@ -23,6 +23,19 @@ mod ffi {
             before: i32,
             selectable: bool,
         ) -> Result<i32>;
+        fn control_add_option_element(
+            engine: Pin<&mut Engine>,
+            id: i64,
+            element: i64,
+            before: i32,
+        ) -> Result<i32>;
+        fn control_set_tab_element(
+            engine: Pin<&mut Engine>,
+            id: i64,
+            index: i32,
+            element: i64,
+            panel: bool,
+        ) -> Result<()>;
         fn control_set_float(engine: Pin<&mut Engine>, id: i64, op: i32, value: f32) -> Result<()>;
         fn control_set(
             engine: Pin<&mut Engine>,
@@ -115,6 +128,31 @@ unsafe extern "C" fn rml_control_add_option(
     })
 }
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_control_add_option_element(
+    id: i64,
+    element: i64,
+    before: i32,
+    result: *mut i32,
+) -> i64 {
+    with_engine(|engine| {
+        let Some(result) = (unsafe { result.as_mut() }) else {
+            return Err("Missing output".into());
+        };
+        // Negative one is a valid RmlUi return for a non-option tag.
+        *result = ffi::control_add_option_element(engine, id, element, before)
+            .map_err(|e| e.to_string())?;
+        Ok(0)
+    })
+}
+#[unsafe(no_mangle)]
+extern "C" fn rml_control_set_tab_element(id: i64, index: i32, element: i64, panel: u8) -> i64 {
+    with_engine(|engine| {
+        ffi::control_set_tab_element(engine, id, index, element, panel != 0)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+#[unsafe(no_mangle)]
 extern "C" fn rml_control_set_float(id: i64, op: i32, value: f32) -> i64 {
     with_engine(|engine| {
         ffi::control_set_float(engine, id, op, value)
@@ -138,4 +176,20 @@ unsafe extern "C" fn rml_control_set(
         .map(|_| 0)
         .map_err(|e| e.to_string())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_control_transfers_preserve_output() {
+        let mut option = 42;
+        assert_eq!(
+            unsafe { rml_control_add_option_element(1, 2, -1, &mut option) },
+            -1
+        );
+        assert_eq!(option, 42);
+        assert_eq!(rml_control_set_tab_element(1, -1, 2, 1), -1);
+    }
 }

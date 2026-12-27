@@ -38,7 +38,25 @@ public:
 
 class Engine {
     Callbacks cb;
-    Renderer renderer;
+    // RmlUi keys its render managers by interface address. The adapters must stay
+    // stable through shutdown even after the last context using one has gone.
+    struct Backend {
+        std::unique_ptr<Renderer> managed;
+        Rml::RenderInterface* interface_ptr = nullptr;
+
+        Backend(const Callbacks& cb, int id) {
+            if (!cb.create_renderer(id, &interface_ptr))
+                throw std::runtime_error("Could not initialize the host renderer.");
+            if (!interface_ptr) {
+                managed = std::make_unique<Renderer>(cb, id);
+                interface_ptr = managed.get();
+            }
+        }
+    };
+    std::vector<Backend> renderers;
+    Rml::RenderInterface* match_renderer(int id) {
+        return id == -1 ? nullptr : renderers.at(id).interface_ptr;
+    }
     Fonts fonts;
     Files files{cb};
     System system{cb};
@@ -143,11 +161,9 @@ class Engine {
     }
 
 public:
-    Engine(const Callbacks& callbacks, bool custom_fonts) : cb(callbacks), renderer(cb), fonts(cb) {
-        auto* active_renderer = cb.create_renderer ? cb.create_renderer() : &renderer;
-        if (!active_renderer)
-            throw std::runtime_error("Could not initialize the host renderer.");
-        Rml::SetRenderInterface(active_renderer);
+    Engine(const Callbacks& callbacks, bool custom_fonts) : cb(callbacks), fonts(cb) {
+        register_renderer(0);
+        Rml::SetRenderInterface(renderers.front().interface_ptr);
         if (cb.open_file)
             Rml::SetFileInterface(&files);
         if (cb.elapsed_time)
@@ -161,6 +177,9 @@ public:
 
     Rml::Element& element_for_controls(int64_t id) { return node(id); }
     int64_t remember_control(Rml::Element* el) { return remember(el); }
+    Rml::ElementPtr take_control_child(int64_t id, Rml::Element& parent) {
+        return tree.take(id, node(id), parent);
+    }
     void shutdown() {
         tree.clear();
         nodes.clear();
@@ -204,9 +223,14 @@ public:
         if (!doc || element.GetContext() != &ctx) throw std::runtime_error("The element is not attached to this context.");
         return remember(doc);
     }
-    void release_textures() { Rml::ReleaseTextures(); }
-    bool release_texture(rust::Str source) { return Rml::ReleaseTexture(str(source)); }
-    void release_compiled_geometry() { Rml::ReleaseCompiledGeometry(); }
+    void register_renderer(int id) {
+        if (id < 0 || size_t(id) != renderers.size())
+            throw std::runtime_error("Invalid renderer index.");
+        renderers.emplace_back(cb, id);
+    }
+    void release_textures(int id) { Rml::ReleaseTextures(match_renderer(id)); }
+    bool release_texture(rust::Str source, int id) { return Rml::ReleaseTexture(str(source), match_renderer(id)); }
+    void release_compiled_geometry(int id) { Rml::ReleaseCompiledGeometry(match_renderer(id)); }
     void release_render_managers() { Rml::ReleaseRenderManagers(); }
     int64_t snapshot_textures() {
         texture_sources = Rml::GetTextureSourceList();
@@ -256,8 +280,8 @@ public:
             throw std::runtime_error("Could not load font face: " + (family.empty() && path.empty() ? std::string("memory") : str(family.empty() ? path : family)));
     }
 
-    void create(rust::Str name, int width, int height, bool custom_input) {
-        inputs.create(str(name), {width, height}, custom_input);
+    void create(rust::Str name, int width, int height, int renderer_id, bool custom_input) {
+        inputs.create(str(name), {width, height}, renderers.at(renderer_id).interface_ptr, custom_input);
     }
     bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
         Rml::Rectanglef box;
@@ -763,7 +787,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 1)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 2)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

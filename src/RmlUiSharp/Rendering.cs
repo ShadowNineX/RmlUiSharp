@@ -36,12 +36,17 @@ public readonly record struct RmlClip(int X, int Y, int Width, int Height);
 /// <param name="Height">Height.</param>
 public readonly record struct RmlBounds(float X, float Y, float Width, float Height);
 
-/// <summary>Receives synchronous draw calls on the UI thread. Spans are valid only during each callback.</summary>
-public partial interface IRmlRenderer
+/// <summary>Common capabilities of managed and native renderers used by an RmlUi context.</summary>
+/// <remarks>Implement <see cref="IRmlRenderer"/> to supply a managed renderer.</remarks>
+public interface IRmlRenderBackend
 {
     /// <summary>Rendering features supported by this implementation.</summary>
     RmlRendererCapabilities Capabilities => RmlRendererCapabilities.None;
+}
 
+/// <summary>Receives synchronous draw calls on the UI thread. Spans are valid only during each callback.</summary>
+public partial interface IRmlRenderer : IRmlRenderBackend
+{
     /// <summary>Draws indexed triangles synchronously on the UI thread.</summary>
     /// <param name="vertices">Temporary vertex span valid only during this call.</param>
     /// <param name="indices">Temporary triangle index span valid only during this call.</param>

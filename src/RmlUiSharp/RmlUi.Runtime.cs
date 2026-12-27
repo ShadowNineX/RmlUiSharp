@@ -17,10 +17,10 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<string, RmlContext> _contexts = [];
 
-    private RmlContext TrackContext(string name)
+    private RmlContext TrackContext(string name, IRmlRenderBackend? renderer = null)
     {
         if (!_contexts.TryGetValue(name, out var context))
-            _contexts.Add(name, context = new(this, name));
+            _contexts.Add(name, context = new(this, name, renderer));
         return context;
     }
 
@@ -66,25 +66,29 @@ public sealed partial class RmlUi
     }
 
     /// <summary>Releases a matching texture. Returns false if no matching texture was released.</summary>
-    public bool ReleaseTexture(string source)
+    /// <param name="source">The resolved texture source reported by <see cref="GetTextureSourceList"/>.</param>
+    /// <param name="renderer">A renderer used by this session, or null to target all renderers.</param>
+    public bool ReleaseTexture(string source, IRmlRenderBackend? renderer = null)
     {
         Guard();
-        return Check(Native.ReleaseTexture(Name(source))) != 0;
+        return Check(Native.ReleaseTexture(Name(source), MatchRenderer(renderer))) != 0;
     }
 
-    /// <summary>Releases loaded and generated textures for all render managers.</summary>
-    public RmlUi ReleaseTextures()
+    /// <summary>Releases loaded and generated textures.</summary>
+    /// <param name="renderer">A renderer used by this session, or null to target all renderers.</param>
+    public RmlUi ReleaseTextures(IRmlRenderBackend? renderer = null)
     {
         Guard();
-        Check(Native.ReleaseTextures());
+        Check(Native.ReleaseTextures(MatchRenderer(renderer)));
         return this;
     }
 
     /// <summary>Releases compiled geometry so it can be rebuilt on demand.</summary>
-    public RmlUi ReleaseCompiledGeometry()
+    /// <param name="renderer">A renderer used by this session, or null to target all renderers.</param>
+    public RmlUi ReleaseCompiledGeometry(IRmlRenderBackend? renderer = null)
     {
         Guard();
-        Check(Native.ReleaseCompiledGeometry());
+        Check(Native.ReleaseCompiledGeometry(MatchRenderer(renderer)));
         return this;
     }
 

@@ -13,14 +13,17 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_context_exists", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ContextExists(string name);
 
+    [LibraryImport(Library, EntryPoint = "rml_register_renderer")]
+    internal static partial long RegisterRenderer(int rendererId);
+
     [LibraryImport(Library, EntryPoint = "rml_release_textures")]
-    internal static partial long ReleaseTextures();
+    internal static partial long ReleaseTextures(int rendererId);
 
     [LibraryImport(Library, EntryPoint = "rml_release_texture", StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial long ReleaseTexture(string source);
+    internal static partial long ReleaseTexture(string source, int rendererId);
 
     [LibraryImport(Library, EntryPoint = "rml_release_compiled_geometry")]
-    internal static partial long ReleaseCompiledGeometry();
+    internal static partial long ReleaseCompiledGeometry(int rendererId);
 
     [LibraryImport(Library, EntryPoint = "rml_release_render_managers")]
     internal static partial long ReleaseRenderManagers();

@@ -15,6 +15,23 @@ Choose a backend for the graphics API your application already uses. Pass the re
 
 The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders, `shader("creation")` and opt-in clip masks with a host-provided stencil attachment. Filtered layers remain open on those two backends. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
 
+## Using multiple renderers
+
+Choose a session default with `WithRenderer` or pass a renderer to each context. Both managed renderers and native adapters implement `IRmlRenderBackend`. The session's `Renderer` property reports the default. Each context's `Renderer` property reports the backend it actually uses.
+
+```csharp
+using var ui = RmlUi.CreateBuilder().WithRenderer(gameRenderer).Build();
+using var hud = ui.CreateContext("hud", 1920, 1080);
+using var inventory = ui.CreateContext("inventory", 800, 600, renderer: previewRenderer);
+
+// After replacing the preview assets
+ui.ReleaseTextures(previewRenderer);
+```
+
+Use the same renderer instance to share a native render manager and its texture cache across contexts. Distinct instances have independent caches, even if they implement value equality. Pass a renderer to `ReleaseTexture`, `ReleaseTextures` or `ReleaseCompiledGeometry` to target that instance. Omitting the argument or passing null targets **all** renderers. `GetTextureSourceList()` reports sources across the whole session.
+
+Run each backend's frame setup and teardown around the appropriate context's `Render()`. Finish a frame before switching backends. RmlUi can release cached resources after the last context using them closes. Keep every renderer and its graphics device alive until the session is disposed. `ReleaseRenderManagers()` frees unused native managers and also invalidates cached font faces. A subsequent context can reuse the same renderer.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.

@@ -55,6 +55,16 @@ inline int64_t control_option(Engine& engine, int64_t id, int32_t index) {
 inline int32_t control_add_option(Engine& engine, int64_t id, rust::Str rml, rust::Str value, int32_t before, bool selectable) {
     return control_as<Rml::ElementFormControlSelect>(engine, id).Add(str(rml), str(value), before, selectable);
 }
+inline int32_t control_add_option_element(Engine& engine, int64_t id, int64_t element, int32_t before) {
+    auto& select = control_as<Rml::ElementFormControlSelect>(engine, id);
+    return select.Add(engine.take_control_child(element, select), before);
+}
+inline void control_set_tab_element(Engine& engine, int64_t id, int32_t index, int64_t element, bool panel) {
+    auto& tabs = control_as<Rml::ElementTabSet>(engine, id);
+    auto child = engine.take_control_child(element, tabs);
+    if (panel) tabs.SetPanel(index, std::move(child));
+    else tabs.SetTab(index, std::move(child));
+}
 inline void control_set_float(Engine& engine, int64_t id, int32_t op, float value) {
     auto& progress = control_as<Rml::ElementProgress>(engine, id);
     if (op == 0) progress.SetValue(value);
@@ -84,8 +94,8 @@ inline void control_set(Engine& engine, int64_t id, int32_t op, int32_t a, int32
     case 12: control_as<Rml::ElementFormControlTextArea>(engine, id).SetNumRows(a); break;
     case 13: control_as<Rml::ElementFormControlTextArea>(engine, id).SetMaxLength(a); break;
     case 14: control_as<Rml::ElementFormControlTextArea>(engine, id).SetWordWrap(a != 0); break;
-    case 15: if (a < 0) throw std::runtime_error("Negative tab index."); else control_as<Rml::ElementTabSet>(engine, id).SetTab(a, str(text)); break;
-    case 16: if (a < 0) throw std::runtime_error("Negative tab index."); else control_as<Rml::ElementTabSet>(engine, id).SetPanel(a, str(text)); break;
+    case 15: control_as<Rml::ElementTabSet>(engine, id).SetTab(a, str(text)); break;
+    case 16: control_as<Rml::ElementTabSet>(engine, id).SetPanel(a, str(text)); break;
     case 17: control_as<Rml::ElementTabSet>(engine, id).RemoveTab(a); break;
     case 18: control_as<Rml::ElementTabSet>(engine, id).SetActiveTab(a); break;
     default: throw std::runtime_error("Unknown control operation.");

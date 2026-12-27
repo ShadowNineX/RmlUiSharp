@@ -74,6 +74,18 @@ public sealed partial class RmlElement
         Ui.DispatchEvents();
         return index;
     }
+    /// <summary>Adds a detached option element to a select control, transferring its ownership.</summary>
+    /// <param name="option">A detached root from the same document.</param>
+    /// <param name="before">Insertion index, or an out-of-range value to append.</param>
+    /// <returns>The inserted index, or -1 if the element is not an option.</returns>
+    /// <remarks>An invalid tag is consumed and its references become invalid. Rejected ownership or control types do not consume the element.</remarks>
+    public int AddOption(RmlElement option, int before = -1)
+    {
+        ArgumentNullException.ThrowIfNull(option);
+        Ui.Check(Native.ControlAddOptionElement(Id, option.Id, before, out var index));
+        Ui.DispatchEvents();
+        return index;
+    }
     /// <summary>Removes the option at the given index if present.</summary>
     public RmlElement RemoveOption(int index) => ControlSet(7, index);
     /// <summary>Removes all options from a select control.</summary>
@@ -120,14 +132,31 @@ public sealed partial class RmlElement
     /// <summary>Sets the title RML for a tab, appending one if needed.</summary>
     public RmlElement SetTab(int index, string rml)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
         return ControlSet(15, index, text: RmlUi.Text(rml));
     }
     /// <summary>Sets the panel RML for a tab, appending one if needed.</summary>
     public RmlElement SetTabPanel(int index, string rml)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(index);
         return ControlSet(16, index, text: RmlUi.Text(rml));
+    }
+    /// <summary>Sets a tab title from a detached element, transferring its ownership.</summary>
+    /// <param name="index">Tab index, or an out-of-range value to append.</param>
+    /// <param name="tab">A detached root from the same document.</param>
+    /// <returns>This tab set.</returns>
+    public RmlElement SetTab(int index, RmlElement tab) => SetTabElement(index, tab, false);
+
+    /// <summary>Sets a tab panel from a detached element, transferring its ownership.</summary>
+    /// <param name="index">Tab index, or an out-of-range value to append.</param>
+    /// <param name="panel">A detached root from the same document.</param>
+    /// <returns>This tab set.</returns>
+    public RmlElement SetTabPanel(int index, RmlElement panel) => SetTabElement(index, panel, true);
+
+    private RmlElement SetTabElement(int index, RmlElement element, bool panel)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        Ui.Check(Native.ControlSetTabElement(Id, index, element.Id, panel));
+        Ui.DispatchEvents();
+        return this;
     }
     /// <summary>Removes a tab and its panel if present.</summary>
     public RmlElement RemoveTab(int index) => ControlSet(17, index);

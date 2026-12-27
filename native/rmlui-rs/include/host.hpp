@@ -84,18 +84,18 @@ struct ShaderParameters {
     size_t stop_count;
 };
 struct EffectCallbacks {
-    void (*clip_enable)(int);
-    void (*clip_render)(int, const Rml::Vertex*, size_t, const int*, size_t, float, float);
-    uintptr_t (*push_layer)();
-    void (*composite_layers)(uintptr_t, uintptr_t, int, const uintptr_t*, size_t);
-    void (*pop_layer)();
-    uintptr_t (*save_texture)();
-    uintptr_t (*save_mask)();
-    uintptr_t (*compile_filter)(const char*, const FilterParameters*);
-    void (*release_filter)(uintptr_t);
-    uintptr_t (*compile_shader)(const char*, const ShaderParameters*);
-    void (*render_shader)(uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t, double);
-    void (*release_shader)(uintptr_t);
+    void (*clip_enable)(int, int);
+    void (*clip_render)(int, int, const Rml::Vertex*, size_t, const int*, size_t, float, float);
+    uintptr_t (*push_layer)(int);
+    void (*composite_layers)(int, uintptr_t, uintptr_t, int, const uintptr_t*, size_t);
+    void (*pop_layer)(int);
+    uintptr_t (*save_texture)(int);
+    uintptr_t (*save_mask)(int);
+    uintptr_t (*compile_filter)(int, const char*, const FilterParameters*);
+    void (*release_filter)(int, uintptr_t);
+    uintptr_t (*compile_shader)(int, const char*, const ShaderParameters*);
+    void (*render_shader)(int, uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t, double);
+    void (*release_shader)(int, uintptr_t);
 };
 
 struct Callbacks {
@@ -106,12 +106,12 @@ struct Callbacks {
     int (*event_parameters)(uintptr_t, void*, decltype(&EventParameter::insert));
     int (*data_event)(int64_t, const EventData*, const EventParameter*, size_t);
     int (*data_transform)(int64_t, const EventParameter*, size_t, void*, decltype(&EventParameter::assign));
-    void (*draw)(const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
-    uintptr_t (*load_texture)(const char*, int*, int*);
-    uintptr_t (*generate_texture)(const uint8_t*, size_t, int, int);
-    void (*release_texture)(uintptr_t);
-    void (*scissor)(int, int, int, int, int);
-    void (*transform)(const float*);
+    void (*draw)(int, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t);
+    uintptr_t (*load_texture)(int, const char*, int*, int*);
+    uintptr_t (*generate_texture)(int, const uint8_t*, size_t, int, int);
+    void (*release_texture)(int, uintptr_t);
+    void (*scissor)(int, int, int, int, int, int);
+    void (*transform)(int, const float*);
     void (*font_lifecycle)(int);
     int (*load_font)(const char*, const uint8_t*, size_t, int, const char*, int, int, int);
     uintptr_t (*resolve)(const char*, int, int, int);
@@ -121,7 +121,7 @@ struct Callbacks {
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
                     MeshWriter*, decltype(&MeshWriter::submit));
     int (*version)(uintptr_t);
-    Rml::RenderInterface* (*create_renderer)();
+    int (*create_renderer)(int, Rml::RenderInterface**);
     using WriteBytes = int (*)(void*, const uint8_t*, size_t);
     uintptr_t (*open_file)(const char*);
     void (*close_file)(uintptr_t);
@@ -150,31 +150,32 @@ class Renderer final : public Rml::RenderInterface {
         Rml::Span<const int> indices;
     };
     const Callbacks& cb;
+    const int id;
     Rml::Rectanglei clip = Rml::Rectanglei::FromSize({0, 0});
     bool enabled = false;
 
 public:
-    explicit Renderer(const Callbacks& cb) : cb(cb) {}
+    Renderer(const Callbacks& cb, int id) : cb(cb), id(id) {}
 
     uintptr_t CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> i) override {
         return reinterpret_cast<uintptr_t>(new Geometry{v, i});
     }
     void RenderGeometry(uintptr_t geometry, Rml::Vector2f offset, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.draw(g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), offset.x, offset.y, texture);
+        cb.draw(id, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), offset.x, offset.y, texture);
     }
     void ReleaseGeometry(uintptr_t geometry) override { delete reinterpret_cast<Geometry*>(geometry); }
 
     uintptr_t LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
-        return cb.load_texture(source.c_str(), &size.x, &size.y);
+        return cb.load_texture(id, source.c_str(), &size.x, &size.y);
     }
     uintptr_t GenerateTexture(Rml::Span<const Rml::byte> data, Rml::Vector2i size) override {
-        return cb.generate_texture(data.data(), data.size(), size.x, size.y);
+        return cb.generate_texture(id, data.data(), data.size(), size.x, size.y);
     }
-    void ReleaseTexture(uintptr_t texture) override { cb.release_texture(texture); }
+    void ReleaseTexture(uintptr_t texture) override { cb.release_texture(id, texture); }
     void EnableScissorRegion(bool enable) override {
         enabled = enable;
-        cb.scissor(enabled, clip.Left(), clip.Top(), clip.Width(), clip.Height());
+        cb.scissor(id, enabled, clip.Left(), clip.Top(), clip.Width(), clip.Height());
     }
     void SetScissorRegion(Rml::Rectanglei region) override {
         clip = region;
@@ -182,26 +183,26 @@ public:
             EnableScissorRegion(true);
     }
     void SetTransform(const Rml::Matrix4f* transform) override {
-        cb.transform(transform ? transform->data() : nullptr);
+        cb.transform(id, transform ? transform->data() : nullptr);
     }
-    void EnableClipMask(bool enable) override { cb.render_effects.clip_enable(enable); }
+    void EnableClipMask(bool enable) override { cb.render_effects.clip_enable(id, enable); }
     void RenderToClipMask(Rml::ClipMaskOperation operation, uintptr_t geometry, Rml::Vector2f translation) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.render_effects.clip_render(int(operation), g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y);
+        cb.render_effects.clip_render(id, int(operation), g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y);
     }
-    uintptr_t PushLayer() override { return cb.render_effects.push_layer(); }
+    uintptr_t PushLayer() override { return cb.render_effects.push_layer(id); }
     void CompositeLayers(uintptr_t source, uintptr_t destination, Rml::BlendMode blend, Rml::Span<const Rml::CompiledFilterHandle> filters) override {
-        cb.render_effects.composite_layers(source, destination, int(blend), filters.data(), filters.size());
+        cb.render_effects.composite_layers(id, source, destination, int(blend), filters.data(), filters.size());
     }
-    void PopLayer() override { cb.render_effects.pop_layer(); }
-    uintptr_t SaveLayerAsTexture() override { return cb.render_effects.save_texture(); }
-    uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(); }
+    void PopLayer() override { cb.render_effects.pop_layer(id); }
+    uintptr_t SaveLayerAsTexture() override { return cb.render_effects.save_texture(id); }
+    uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(id); }
     uintptr_t CompileFilter(const Rml::String& name, const Rml::Dictionary& values) override {
         FilterParameters p{Rml::Get(values, "value", 1.f), Rml::Get(values, "sigma", name == "blur" ? 1.f : 0.f),
                            Rml::Get(values, "color", Rml::Colourb()), Rml::Get(values, "offset", Rml::Vector2f(0.f))};
-        return cb.render_effects.compile_filter(name.c_str(), &p);
+        return cb.render_effects.compile_filter(id, name.c_str(), &p);
     }
-    void ReleaseFilter(uintptr_t filter) override { cb.render_effects.release_filter(filter); }
+    void ReleaseFilter(uintptr_t filter) override { cb.render_effects.release_filter(id, filter); }
     uintptr_t CompileShader(const Rml::String& name, const Rml::Dictionary& values) override {
         auto value = Rml::Get(values, "value", Rml::String());
         std::vector<ColorStop> stops;
@@ -215,14 +216,14 @@ public:
             Rml::Get(values, "p1", Rml::Vector2f(0.f)), Rml::Get(values, "center", Rml::Vector2f(0.f)),
             Rml::Get(values, "radius", Rml::Vector2f(1.f)), Rml::Get(values, "angle", 0.f), value.c_str(),
             Rml::Get(values, "dimensions", Rml::Vector2f(0.f)), stops.data(), stops.size()};
-        return cb.render_effects.compile_shader(name.c_str(), &p);
+        return cb.render_effects.compile_shader(id, name.c_str(), &p);
     }
     void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.render_effects.render_shader(shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),
+        cb.render_effects.render_shader(id, shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),
                                         translation.x, translation.y, texture, Rml::GetSystemInterface()->GetElapsedTime());
     }
-    void ReleaseShader(uintptr_t shader) override { cb.render_effects.release_shader(shader); }
+    void ReleaseShader(uintptr_t shader) override { cb.render_effects.release_shader(id, shader); }
 };
 
 class Fonts final : public Rml::FontEngineInterface {

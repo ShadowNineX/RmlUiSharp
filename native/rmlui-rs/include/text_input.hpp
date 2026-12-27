@@ -52,7 +52,7 @@ public:
     void install() {
         if (cb.use_text_input) Rml::SetTextInputHandler(&global);
     }
-    void create(const Rml::String& name, Rml::Vector2i dimensions, bool custom) {
+    void create(const Rml::String& name, Rml::Vector2i dimensions, Rml::RenderInterface* renderer, bool custom) {
         Rml::TextInputHandler* handler = nullptr;
         if (custom) {
             auto [it, added] = overrides.try_emplace(name, *this, name);
@@ -60,7 +60,7 @@ public:
             handler = &it->second;
         }
         try {
-            if (!Rml::CreateContext(name, dimensions, nullptr, handler))
+            if (!Rml::CreateContext(name, dimensions, renderer, handler))
                 throw std::runtime_error("Could not create context: " + name);
         } catch (...) {
             if (custom) overrides.erase(name);

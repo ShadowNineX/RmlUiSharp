@@ -18,7 +18,8 @@ var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "
 var inventories = new[]
 {
     (Path: Path.Combine(root, "docs", "api-inventory.md"), Headers: new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" }),
-    (Path: Path.Combine(root, "docs", "interface-inventory.md"), Headers: new[] { "SystemInterface.h", "FontEngineInterface.h", "RenderInterface.h", "FileInterface.h", "Event.h", "EventListener.h", "TextInputContext.h", "TextInputHandler.h" })
+    (Path: Path.Combine(root, "docs", "interface-inventory.md"), Headers: new[] { "SystemInterface.h", "FontEngineInterface.h", "RenderInterface.h", "FileInterface.h", "Event.h", "EventListener.h", "TextInputContext.h", "TextInputHandler.h" }),
+    (Path: Path.Combine(root, "docs", "control-inventory.md"), Headers: new[] { "Elements/ElementForm.h", "Elements/ElementFormControl.h", "Elements/ElementFormControlInput.h", "Elements/ElementFormControlSelect.h", "Elements/ElementFormControlTextArea.h", "Elements/ElementProgress.h", "Elements/ElementTabSet.h" })
 };
 if (!Directory.Exists(headerDirectory) || inventories.Any(item => !File.Exists(item.Path)))
 {
@@ -30,15 +31,15 @@ var namePattern = new Regex(@"(?<name>[A-Za-z_]\w*)\s*\(", RegexOptions.CultureI
 var declarationPrefix = new Regex(@"^[A-Za-z_][\w\s:<>,*&]*$", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 var missing = 0;
 var selfTest = args.Contains("--self-test", StringComparer.Ordinal);
-var injectedMissing = false;
+var injectedMissing = 0;
 foreach (var item in inventories)
 foreach (var header in item.Headers)
 {
     var inventory = File.ReadAllText(item.Path);
-    if (selfTest && header == "SystemInterface.h")
+    if (selfTest && header is "SystemInterface.h" or "Elements/ElementForm.h")
     {
-        const string marker = "`GetElapsedTime`";
-        injectedMissing = inventory.Contains(marker, StringComparison.Ordinal);
+        var marker = header == "SystemInterface.h" ? "`GetElapsedTime`" : "`Submit`";
+        if (inventory.Contains(marker, StringComparison.Ordinal)) injectedMissing++;
         inventory = inventory.Replace(marker, "`removed-for-self-test`", StringComparison.Ordinal);
     }
     var title = $"## {header}";
@@ -81,8 +82,8 @@ foreach (var header in item.Headers)
 }
 if (selfTest)
 {
-    Console.WriteLine(injectedMissing && missing == 1 ? "Missing-name detection self-test passed." : "Missing-name detection self-test failed.");
-    return injectedMissing && missing == 1 ? 0 : 1;
+    Console.WriteLine(injectedMissing == 2 && missing == 2 ? "Missing-name detection self-test passed." : "Missing-name detection self-test failed.");
+    return injectedMissing == 2 && missing == 2 ? 0 : 1;
 }
 Console.WriteLine(missing == 0 ? "All detected names are recorded. Review overloads and behavior separately." : $"Missing {missing} detected names.");
 return missing == 0 ? 0 : 1;

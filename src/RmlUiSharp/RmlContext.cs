@@ -10,10 +10,13 @@ public sealed partial class RmlContext : IDisposable
     internal RmlUi Ui { get; }
     /// <summary>Gets the native context name.</summary>
     public string Name { get; }
+    /// <summary>Gets the effective renderer, or null when this context has no drawing backend.</summary>
+    public IRmlRenderBackend? Renderer { get; }
     /// <summary>Gets whether this context or its owning session has been disposed.</summary>
     public bool IsDisposed { get => field || Ui.IsDisposed; private set; }
 
-    internal RmlContext(RmlUi ui, string name) => (Ui, Name) = (ui, name);
+    internal RmlContext(RmlUi ui, string name, IRmlRenderBackend? renderer) =>
+        (Ui, Name, Renderer) = (ui, name, renderer ?? ui.Renderer);
 
     /// <summary>Creates a named data model owned by this context.</summary>
     /// <remarks>Bind variables before loading documents that reference the model.</remarks>
@@ -189,8 +192,8 @@ public sealed partial class RmlContext : IDisposable
     public RmlContext Render()
     {
         Guard();
-        if (Ui.Renderer is null && Ui.NativeRenderer is null)
-            throw new InvalidOperationException("Configure a renderer with WithRenderer before rendering.");
+        if (Renderer is null)
+            throw new InvalidOperationException("Configure a renderer with WithRenderer or pass one to CreateContext before rendering.");
         Ui.Check(Native.Render(Name));
         return this;
     }

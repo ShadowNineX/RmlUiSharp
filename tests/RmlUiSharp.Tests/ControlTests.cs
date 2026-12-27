@@ -112,9 +112,88 @@ public sealed class ControlTests
         Assert.Equal(1, changes);
         tabs.RemoveTab(0);
         Assert.Equal(1, tabs.TabCount);
-        Assert.Throws<ArgumentOutOfRangeException>(() => tabs.SetTab(-1, "bad"));
+        tabs.SetTab(-1, "Appended").SetTabPanel(-1, "Appended panel");
+        Assert.Equal(2, tabs.TabCount);
         Assert.Throws<RmlException>(() => progress.SetActiveTab(0));
         document.Dispose();
         Assert.Throws<ObjectDisposedException>(() => tabs.TabCount);
+    }
+
+    [Fact]
+    public void OptionElementTransferPreservesOwnedReferencesAndRejectsInvalidOwnership()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-option-transfer", 400, 300);
+        using var document = context.LoadDocumentFromMemory("<rml><body><select id='select'/><div id='attached'/></body></rml>").Show();
+        using var other = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+        var select = document["select"];
+        var option = document.CreateElement("option").SetAttribute("value", "first").SetText("First");
+        var child = option.Append("span").SetText(" child");
+        Assert.Equal(0, select.AddOption(option));
+        Assert.False(option.IsDetached);
+        Assert.Equal("First child", option.TextContent);
+        Assert.Equal(" child", child.TextContent);
+        Assert.Equal(0, select.AddOption(document.CreateElement("option").SetText("Inserted"), 0));
+        Assert.Equal(2, select.AddOption(document.CreateElement("option").SetText("Appended"), 99));
+        Assert.Equal("First child", select.GetOption(1)!.TextContent);
+        var foreign = other.CreateElement("option");
+        Assert.Throws<RmlException>(() => select.AddOption(foreign));
+        Assert.True(foreign.IsDetached);
+        var attached = document["attached"];
+        Assert.Throws<RmlException>(() => select.AddOption(attached));
+        Assert.False(attached.IsDetached);
+        var wrongControlOption = document.CreateElement("option");
+        Assert.Throws<RmlException>(() => attached.AddOption(wrongControlOption));
+        Assert.True(wrongControlOption.IsDetached);
+        Assert.Throws<ArgumentNullException>(() => select.AddOption(null!));
+        var invalid = document.CreateElement("div");
+        var invalidChild = invalid.Append("span");
+        Assert.Equal(-1, select.AddOption(invalid));
+        Assert.Throws<RmlException>(() => invalid.TagName);
+        Assert.Throws<RmlException>(() => invalidChild.TagName);
+        select.RemoveOption(1);
+        Assert.Throws<RmlException>(() => option.TagName);
+        Assert.Throws<RmlException>(() => child.TagName);
+    }
+
+    [Fact]
+    public void TabElementTransferReplacesAndInvalidatesPreviousSubtrees()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-tab-transfer", 400, 300);
+        using var document = context.LoadDocumentFromMemory("<rml><body><tabset id='tabs'/><div id='attached'/></body></rml>").Show();
+        using var other = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+        var tabs = document["tabs"];
+        var title = document.CreateElement("tab").SetText("Title");
+        var child = title.Append("span").SetText(" child");
+        var panel = document.CreateElement("panel").SetText("Panel");
+        Assert.Same(tabs, tabs.SetTab(-1, title).SetTabPanel(-1, panel));
+        Assert.Equal(1, tabs.TabCount);
+        Assert.False(title.IsDetached);
+        Assert.Equal("Title child", title.TextContent);
+        Assert.Equal("Panel", panel.TextContent);
+        var replacement = document.CreateElement("tab").SetText("Replacement");
+        tabs.SetTab(0, replacement);
+        Assert.Throws<RmlException>(() => title.TagName);
+        Assert.Throws<RmlException>(() => child.TagName);
+        Assert.False(replacement.IsDetached);
+        var replacementPanel = document.CreateElement("panel");
+        tabs.SetTabPanel(0, replacementPanel);
+        Assert.Throws<RmlException>(() => panel.TagName);
+        tabs.SetTab(99, document.CreateElement("tab")).SetTabPanel(99, document.CreateElement("panel"));
+        Assert.Equal(2, tabs.TabCount);
+        var foreign = other.CreateElement("tab");
+        Assert.Throws<RmlException>(() => tabs.SetTab(0, foreign));
+        Assert.True(foreign.IsDetached);
+        var attached = document["attached"];
+        Assert.Throws<RmlException>(() => tabs.SetTabPanel(0, attached));
+        Assert.False(attached.IsDetached);
+        var wrongControlTitle = document.CreateElement("tab");
+        Assert.Throws<RmlException>(() => attached.SetTab(0, wrongControlTitle));
+        Assert.True(wrongControlTitle.IsDetached);
+        Assert.Throws<ArgumentNullException>(() => tabs.SetTab(0, (RmlElement)null!));
+        Assert.Throws<ArgumentNullException>(() => tabs.SetTabPanel(0, (RmlElement)null!));
     }
 }

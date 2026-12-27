@@ -57,8 +57,8 @@ public sealed class TextInputContextTests
         var global = new RecordingHandler();
         var local = new RecordingHandler();
         using var ui = RmlUi.CreateBuilder().WithTextInputHandler(global).Build();
-        using var overridden = ui.CreateContext("ime-local", 320, 160, local);
-        using var fallback = ui.CreateContext("ime-global", 320, 160, null);
+        using var overridden = ui.CreateContext("ime-local", 320, 160, textInputHandler: local);
+        using var fallback = ui.CreateContext("ime-global", 320, 160, textInputHandler: null);
         using var localDocument = overridden.LoadDocumentFromMemory(Markup).Show();
         using var globalDocument = fallback.LoadDocumentFromMemory(Markup).Show();
         overridden.Update();
@@ -83,7 +83,7 @@ public sealed class TextInputContextTests
     {
         var handler = new RecordingHandler();
         using var ui = RmlUi.Create();
-        var context = ui.CreateContext("ime-detached", 320, 160, handler);
+        var context = ui.CreateContext("ime-detached", 320, 160, textInputHandler: handler);
         using var document = context.LoadDocumentFromMemory("<rml><body><div id='host'><input id='field' type='text'/></div></body></rml>").Show();
         context.Update();
         Assert.Null(ui.TextInputHandler);

@@ -83,9 +83,10 @@ mod ffi {
         fn context_count(self: Pin<&mut Engine>) -> Result<i64>;
         fn context_at(self: Pin<&mut Engine>, index: i32) -> Result<String>;
         fn context_exists(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
-        fn release_textures(self: Pin<&mut Engine>) -> Result<()>;
-        fn release_texture(self: Pin<&mut Engine>, source: &str) -> Result<bool>;
-        fn release_compiled_geometry(self: Pin<&mut Engine>) -> Result<()>;
+        fn register_renderer(self: Pin<&mut Engine>, id: i32) -> Result<()>;
+        fn release_textures(self: Pin<&mut Engine>, id: i32) -> Result<()>;
+        fn release_texture(self: Pin<&mut Engine>, source: &str, id: i32) -> Result<bool>;
+        fn release_compiled_geometry(self: Pin<&mut Engine>, id: i32) -> Result<()>;
         fn release_render_managers(self: Pin<&mut Engine>) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
@@ -230,6 +231,7 @@ mod ffi {
             name: &str,
             width: i32,
             height: i32,
+            renderer_id: i32,
             custom_input: bool,
         ) -> Result<()>;
         fn input_bounds(
@@ -713,9 +715,10 @@ export!(
 export!(context_count());
 export!(context_at(index: i32));
 export!(context_exists(name: str));
-export!(release_textures());
-export!(release_texture(source: str));
-export!(release_compiled_geometry());
+export!(register_renderer(id: i32));
+export!(release_textures(id: i32));
+export!(release_texture(source: str, id: i32));
+export!(release_compiled_geometry(id: i32));
 export!(release_render_managers());
 export!(snapshot_textures());
 export!(texture_source(index: i32));
@@ -769,7 +772,7 @@ export!(element_has_context(id: i64));
 export!(element_has_document(id: i64));
 export!(version());
 export!(release_fonts());
-export!(create(name: str, width: i32, height: i32, custom_input: bool));
+export!(create(name: str, width: i32, height: i32, renderer_id: i32, custom_input: bool));
 export!(remove(name: str));
 export!(model_create(context_name: str, name: str));
 export!(model_remove(id: i64));
@@ -948,6 +951,17 @@ mod tests {
         assert_eq!(unsafe { update(c"missing".as_ptr()) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
         assert_eq!(rml_stop(), -1);
+    }
+
+    #[test]
+    fn renderer_calls_require_the_owning_session() {
+        assert_eq!(unsafe { register_renderer(1) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
+        assert_eq!(unsafe { create(c"hud".as_ptr(), 80, 60, 1, 0) }, -1);
+        assert_eq!(unsafe { release_textures(-1) }, -1);
+        assert_eq!(unsafe { release_texture(c"hud.tga".as_ptr(), 1) }, -1);
+        assert_eq!(unsafe { release_compiled_geometry(0) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
     }
 
     #[test]
