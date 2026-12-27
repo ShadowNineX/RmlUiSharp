@@ -156,6 +156,34 @@ public:
         return ctx->GetName();
     }
     bool context_exists(rust::Str name) { return Rml::GetContext(str(name)) != nullptr; }
+    int64_t context_element(rust::Str name, bool focus) {
+        auto& ctx = context(name);
+        auto* element = focus ? ctx.GetFocusElement() : ctx.GetHoverElement();
+        return element && element->GetOwnerDocument() ? remember(element) : 0;
+    }
+    int64_t element_at_point(rust::Str name, float x, float y, int64_t ignore_id, int64_t root_id) {
+        auto& ctx = context(name);
+        auto resolve = [&](int64_t id) -> Rml::Element* {
+            if (!id) return nullptr;
+            auto& element = node(id);
+            if (element.GetContext() != &ctx || !element.GetOwnerDocument())
+                throw std::runtime_error("The element is not attached to this context.");
+            return &element;
+        };
+        auto* ignore = resolve(ignore_id);
+        auto* root = resolve(root_id);
+        for (auto* current = root; current; current = current->GetParentNode())
+            if (current == ignore) return 0;
+        auto* result = ctx.GetElementAtPoint({x, y}, ignore, root);
+        return result && result->GetOwnerDocument() ? remember(result) : 0;
+    }
+    int64_t element_document(rust::Str name, int64_t id) {
+        auto& ctx = context(name);
+        auto& element = node(id);
+        auto* doc = element.GetOwnerDocument();
+        if (!doc || element.GetContext() != &ctx) throw std::runtime_error("The element is not attached to this context.");
+        return remember(doc);
+    }
     void release_textures() { Rml::ReleaseTextures(); }
     bool release_texture(rust::Str source) { return Rml::ReleaseTexture(str(source)); }
     void release_compiled_geometry() { Rml::ReleaseCompiledGeometry(); }

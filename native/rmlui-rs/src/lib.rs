@@ -176,6 +176,16 @@ mod ffi {
         fn theme_active(self: Pin<&mut Engine>, name: &str, theme: &str) -> Result<bool>;
         fn cursor(self: Pin<&mut Engine>, name: &str, enabled: bool) -> Result<()>;
         fn mouse_interacting(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn context_element(self: Pin<&mut Engine>, name: &str, focus: bool) -> Result<i64>;
+        fn element_at_point(
+            self: Pin<&mut Engine>,
+            name: &str,
+            x: f32,
+            y: f32,
+            ignore: i64,
+            root: i64,
+        ) -> Result<i64>;
+        fn element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
         fn request_update(self: Pin<&mut Engine>, name: &str, delay: f64) -> Result<()>;
         fn touch(
             self: Pin<&mut Engine>,
@@ -568,6 +578,9 @@ export!(theme(name: str, theme: str, active: bool));
 export!(theme_active(name: str, theme: str));
 export!(cursor(name: str, enabled: bool));
 export!(mouse_interacting(name: str));
+export!(context_element(name: str, focus: bool));
+export!(element_at_point(name: str, x: f32, y: f32, ignore: i64, root: i64));
+export!(element_document(name: str, id: i64));
 export!(request_update(name: str, delay: f64));
 export!(relative(id: i64, relation: i32, index: i32));
 export!(child_count(id: i64));

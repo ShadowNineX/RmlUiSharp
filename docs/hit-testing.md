@@ -1,0 +1,14 @@
+# Hit testing
+
+`RmlContext.HoverElement` and `FocusElement` return the currently hovered and focused document elements. `GetElementAtPoint` tests a point in context pixel coordinates against the current layout. Update the context after layout changes before querying it.
+
+```csharp
+context.Update();
+var hit = context.GetElementAtPoint(new System.Numerics.Vector2(mouseX, mouseY));
+if (hit is not null)
+    Console.WriteLine(hit.ElementId);
+```
+
+Pass `ignoreElement` to exclude an attached element and its descendants. Pass `searchRoot` to limit the search to an attached subtree. Both must belong to this context. Hit testing follows RmlUi stacking, clipping, transforms and pointer-event rules. The optional search root is passed to the upstream internal traversal, so its stacking context affects the result.
+
+These APIs return null when no document element matches and also when RmlUi reports its synthetic context root. They return elements associated with their actual document, even when a context contains several documents. Like other element references, results become invalid when their element is removed or their document or context closes.
