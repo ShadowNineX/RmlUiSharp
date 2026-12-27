@@ -16,7 +16,7 @@ public class MonoGameInputTests
     public void MapsSupportedKeys(Keys input, RmlKey expected) => Assert.Equal(expected, MonoGameInput.MapKey(input));
 
     [Fact]
-    public void IgnoresUnmappedKeys() => Assert.Null(MonoGameInput.MapKey(Keys.OemTilde));
+    public void IgnoresUnmappedKeys() => Assert.Null(MonoGameInput.MapKey(Keys.ChatPadGreen));
 
     [Fact]
     public void MapsModifierState()

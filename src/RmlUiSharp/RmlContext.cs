@@ -181,14 +181,28 @@ public sealed partial class RmlContext : IDisposable
     /// <param name="modifiers">Active keyboard modifiers.</param>
     /// <returns>Whether the event propagated.</returns>
     public bool MouseDown(RmlMouseButton button = RmlMouseButton.Left, RmlModifiers modifiers = default) =>
-        Process(Native.MouseButton(InputTarget, (int)button, true, (int)modifiers));
+        MouseDown((int)button, modifiers);
+
+    /// <summary>Reports a pointer button press using a native RmlUi button index.</summary>
+    /// <param name="button">Button index. RmlUi uses 0 for left, 1 for right and 2 for middle.</param>
+    /// <param name="modifiers">Active keyboard modifiers.</param>
+    /// <returns>Whether the event propagated.</returns>
+    public bool MouseDown(int button, RmlModifiers modifiers = default) =>
+        Process(Native.MouseButton(InputTarget, button, true, (int)modifiers));
 
     /// <summary>Reports a pointer button release.</summary>
     /// <param name="button">Released button.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
     /// <returns>Whether the event propagated.</returns>
     public bool MouseUp(RmlMouseButton button = RmlMouseButton.Left, RmlModifiers modifiers = default) =>
-        Process(Native.MouseButton(InputTarget, (int)button, false, (int)modifiers));
+        MouseUp((int)button, modifiers);
+
+    /// <summary>Reports a pointer button release using a native RmlUi button index.</summary>
+    /// <param name="button">Button index. RmlUi uses 0 for left, 1 for right and 2 for middle.</param>
+    /// <param name="modifiers">Active keyboard modifiers.</param>
+    /// <returns>Whether the event propagated.</returns>
+    public bool MouseUp(int button, RmlModifiers modifiers = default) =>
+        Process(Native.MouseButton(InputTarget, button, false, (int)modifiers));
 
     /// <summary>Reports wheel motion.</summary>
     /// <param name="y">Vertical wheel delta.</param>
@@ -241,7 +255,7 @@ public sealed partial class RmlContext : IDisposable
 /// <summary>A touch identifier and position in context coordinates.</summary>
 public readonly record struct RmlTouch(nuint Id, float X, float Y);
 
-/// <summary>Pointer buttons understood by RmlUi.</summary>
+/// <summary>Common RmlUi pointer button indices. Other native button indices can be passed as integers.</summary>
 public enum RmlMouseButton
 {
     /// <summary>Primary or left button.</summary>
@@ -249,7 +263,11 @@ public enum RmlMouseButton
     /// <summary>Secondary or right button.</summary>
     Right,
     /// <summary>Middle button.</summary>
-    Middle
+    Middle,
+    /// <summary>First extra pointer button, conventionally index 3.</summary>
+    Extra1,
+    /// <summary>Second extra pointer button, conventionally index 4.</summary>
+    Extra2
 }
 
 /// <summary>Bit flags describing active keyboard modifiers and lock keys.</summary>
