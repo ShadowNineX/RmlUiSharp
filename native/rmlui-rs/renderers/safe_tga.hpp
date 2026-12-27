@@ -4,6 +4,7 @@
 #include <RmlUi/Core/RenderInterface.h>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 namespace sharp {
@@ -41,8 +42,8 @@ inline Rml::TextureHandle load_tga(Rml::RenderInterface& renderer, Rml::Vector2i
     constexpr uint64_t max_rgba_bytes = 256ull * 1024 * 1024;
     const uint64_t count = uint64_t(width) * height;
     if (count * 4 > max_rgba_bytes) return {};
-    Rml::byte id[255];
-    if (!read_exact(id, header[0])) return {};
+    // The optional image ID is metadata. Skip it on the already validated stream.
+    if (header[0] && !files->Seek(file, header[0], SEEK_CUR)) return {};
     const size_t channels = bits / 8;
     std::vector<Rml::byte> encoded(size_t(count) * channels);
     if (!read_exact(encoded.data(), encoded.size())) return {};
