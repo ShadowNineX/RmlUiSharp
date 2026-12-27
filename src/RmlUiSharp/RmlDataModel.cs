@@ -2,7 +2,7 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
-/// <summary>A context-owned RmlUi data model containing two-way scalar bindings.</summary>
+/// <summary>A context-owned RmlUi data model with scalar and collection bindings.</summary>
 /// <remarks>All access belongs to the creating RmlUi thread. Disposing this model detaches it from documents.</remarks>
 public sealed partial class RmlDataModel : IDisposable
 {

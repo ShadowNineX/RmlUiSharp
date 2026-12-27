@@ -74,6 +74,7 @@ public sealed partial class RmlContext
         }
     }
 
+    internal void TrackModel(RmlDataModel model) => _propertyModels.Add(model);
     internal void ForgetModel(RmlDataModel model) => _propertyModels.Remove(model);
 
     internal void DetachProperties()
@@ -103,14 +104,29 @@ public sealed partial class RmlDataModel
 
     internal void AttachProperties(List<RmlProperty> properties, INotifyPropertyChanged? source)
     {
-        _properties = properties;
-        foreach (var property in properties)
-        {
-            property.Token = _context.Ui.RegisterProperty(property);
-            _context.Ui.Check(Native.ModelBindProperty(_id, property.Name, property.Kind, property.Token, property.Setter is not null));
-        }
+        foreach (var property in properties) AttachProperty(property);
         _notifications = source;
         if (source is not null) source.PropertyChanged += OnPropertyChanged;
+    }
+
+    private void AttachProperty(RmlProperty property)
+    {
+        _properties ??= [];
+        _properties.Add(property);
+        property.Token = _context.Ui.RegisterProperty(property);
+        try
+        {
+            _context.Ui.Check(property.Collection is null
+                ? Native.ModelBindProperty(_id, property.Name, property.Kind, property.Token, property.Setter is not null)
+                : Native.ModelBindArray(_id, property.Name, property.Kind, property.Token));
+        }
+        catch
+        {
+            _properties.Remove(property);
+            _context.Ui.Properties.Remove(property.Token);
+            property.Collection?.Dispose();
+            throw;
+        }
     }
 
     private void OnPropertyChanged(object? sender, PropertyChangedEventArgs args)
@@ -124,16 +140,28 @@ public sealed partial class RmlDataModel
 
     internal void ApplyNotifications()
     {
-        if (_notifications is null || _properties is null) return;
+        if (_properties is null) return;
         foreach (var property in _properties)
-            if (Interlocked.Exchange(ref property.Pending, 0) != 0)
-                DirtyVariable(property.Name);
+        {
+            if (Volatile.Read(ref property.Pending) == 0) continue;
+            Interlocked.Exchange(ref property.Pending, 0);
+            try { DirtyVariable(property.Name); }
+            catch
+            {
+                Volatile.Write(ref property.Pending, 1);
+                throw;
+            }
+        }
     }
 
     internal void DetachProperties()
     {
         if (_properties is null) return;
-        foreach (var property in _properties) _context.Ui.Properties.Remove(property.Token);
+        foreach (var property in _properties)
+        {
+            _context.Ui.Properties.Remove(property.Token);
+            property.Collection?.Dispose();
+        }
         _properties = null;
         if (_notifications is { } source) source.PropertyChanged -= OnPropertyChanged;
         _notifications = null;
@@ -150,7 +178,7 @@ public sealed partial class RmlDataModel
 }
 
 // Discover once during registration. Typed delegates avoid reflection and boxing in native callbacks.
-internal sealed class RmlProperty(string name, string member, int kind, Delegate getter, Delegate? setter)
+internal sealed partial class RmlProperty(string name, string member, int kind, Delegate getter, Delegate? setter)
 {
     internal string Name => name;
     internal string Member => member;
@@ -175,6 +203,15 @@ internal sealed class RmlProperty(string name, string member, int kind, Delegate
         if (type == typeof(float)) return Bind<float>(1);
         if (type == typeof(int)) return Bind<int>(1);
         if (type == typeof(bool)) return Bind<bool>(2);
-        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use string, bool, int, float or double.");
+        RmlProperty List<T>() => FromList(name, property.Name, get.CreateDelegate<Func<IReadOnlyList<T>>>(source));
+        if (!type.IsValueType)
+        {
+            if (typeof(IReadOnlyList<string>).IsAssignableFrom(type)) return List<string>();
+            if (typeof(IReadOnlyList<double>).IsAssignableFrom(type)) return List<double>();
+            if (typeof(IReadOnlyList<float>).IsAssignableFrom(type)) return List<float>();
+            if (typeof(IReadOnlyList<int>).IsAssignableFrom(type)) return List<int>();
+            if (typeof(IReadOnlyList<bool>).IsAssignableFrom(type)) return List<bool>();
+        }
+        throw new NotSupportedException($"Property '{property.Name}' has unsupported type '{type}'. Use string, bool, int, float, double or a list of these types.");
     }
 }

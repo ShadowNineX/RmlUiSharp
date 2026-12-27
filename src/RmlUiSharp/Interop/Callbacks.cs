@@ -43,8 +43,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<byte*, void> _copyText = &CopyText;
     private delegate* unmanaged[Cdecl]<nint, WriteBytes, int> _pasteText = &PasteText;
     private delegate* unmanaged[Cdecl]<int, float, float, float, void> _keyboard = &Keyboard;
-    private delegate* unmanaged[Cdecl]<long, nint, WriteBytes, double*, int*, int> _readProperty = &ReadProperty;
-    private delegate* unmanaged[Cdecl]<long, byte*, double, int, int> _writeProperty = &WriteProperty;
+    private delegate* unmanaged[Cdecl]<long, int, nint, WriteBytes, double*, int*, int> _readProperty = &ReadProperty;
+    private delegate* unmanaged[Cdecl]<long, int, byte*, double, int, int> _writeProperty = &WriteProperty;
+    private delegate* unmanaged[Cdecl]<long, int> _listSize = &ListSize;
     private EffectCallbacks _effectsTable = new();
 
     internal Callbacks(RmlUi ui)
@@ -57,7 +58,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private static IRmlSystemInterface Services => Host.SystemInterface!;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int ReadProperty(long token, nint text, WriteBytes write, double* number, int* flag)
+    private static int ListSize(long token)
+    {
+        using var scope = Host.EnterCallback();
+        try { return Host.Properties[token].Collection!.Refresh(); }
+        catch (Exception ex) { Host.Capture(ex); return -1; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ReadProperty(long token, int index, nint text, WriteBytes write, double* number, int* flag)
     {
         using var scope = Host.EnterCallback();
         try
@@ -69,6 +78,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 case Func<int> get: *number = get(); break;
                 case Func<float> get: *number = get(); break;
                 case Func<double> get: *number = get(); break;
+                case Func<int, string> get: return Send(get(index) ?? "", text, write);
+                case Func<int, bool> get: *flag = get(index) ? 1 : 0; break;
+                case Func<int, int> get: *number = get(index); break;
+                case Func<int, float> get: *number = get(index); break;
+                case Func<int, double> get: *number = get(index); break;
                 default: throw new InvalidOperationException("Unsupported property getter.");
             }
             if (!double.IsFinite(*number)) throw new InvalidOperationException("A bound number must be finite.");
@@ -78,7 +92,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int WriteProperty(long token, byte* text, double number, int flag)
+    private static int WriteProperty(long token, int index, byte* text, double number, int flag)
     {
         using var scope = Host.EnterCallback();
         try
@@ -91,6 +105,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 case Action<double> set: set(number); break;
                 case Action<float> set when float.IsFinite((float)number): set((float)number); break;
                 case Action<int> set when double.IsInteger(number): set(checked((int)number)); break;
+                case Func<int, string, bool> set: return set(index, Utf8(text)) ? 1 : 0;
+                case Func<int, bool, bool> set: return set(index, flag != 0) ? 1 : 0;
+                case Func<int, double, bool> set: return set(index, number) ? 1 : 0;
+                case Func<int, float, bool> set when float.IsFinite((float)number): return set(index, (float)number) ? 1 : 0;
+                case Func<int, int, bool> set when double.IsInteger(number): return set(index, checked((int)number)) ? 1 : 0;
                 case null: throw new InvalidOperationException("The bound property is read-only.");
                 default: throw new OverflowException("The value cannot be represented by this property.");
             }

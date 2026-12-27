@@ -15,11 +15,15 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor UnsupportedType = new("RML002", "Unsupported property type",
-        "'{0}' must be a string, bool, int, float or double to bind to an RML scalar",
+        "'{0}' must be a string, bool, int, float, double or a list of these types",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static readonly DiagnosticDescriptor IncompatibleBase = new("RML003", "Binding requires change notifications",
         "'{0}' must have no base class or derive from RmlObservableObject. To use another base, implement the property yourself.",
+        "RmlUiSharp", DiagnosticSeverity.Error, true);
+
+    private static readonly DiagnosticDescriptor ConflictingNotifications = new("RML004", "Conflicting change notifications",
+        "'{0}' already implements PropertyChanged. Supply your own property implementation or use RmlObservableObject's event.",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     /// <inheritdoc />
@@ -44,8 +48,7 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
             context.ReportDiagnostic(Diagnostic.Create(InvalidProperty, location, property.Name));
             return;
         }
-        if (property.Type.SpecialType is not (SpecialType.System_String or SpecialType.System_Boolean or
-            SpecialType.System_Int32 or SpecialType.System_Single or SpecialType.System_Double))
+        if (!IsScalar(property.Type) && !IsList(property.Type))
         {
             context.ReportDiagnostic(Diagnostic.Create(UnsupportedType, location, property.Name));
             return;
@@ -55,6 +58,13 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
         if (!addBase && !IsObservable(owner))
         {
             context.ReportDiagnostic(Diagnostic.Create(IncompatibleBase, location, owner.Name));
+            return;
+        }
+        // A second event would disconnect INotifyPropertyChanged subscribers from generated setters.
+        if (owner.GetMembers().OfType<IEventSymbol>().Any(e => !e.IsStatic &&
+            (e.Name == "PropertyChanged" || e.ExplicitInterfaceImplementations.Any(i => i.Name == "PropertyChanged"))))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(ConflictingNotifications, location, owner.Name));
             return;
         }
 
@@ -107,6 +117,17 @@ public sealed class BindablePropertyGenerator : IIncrementalGenerator
             hint.Insert(0, owner.ContainingNamespace.ToDisplayString() + ".");
         hint.Append(property.Name).Append(".RmlBind.g.cs");
         context.AddSource(hint.ToString(), SourceText.From(source.ToString(), Encoding.UTF8));
+    }
+
+    private static bool IsScalar(ITypeSymbol type) => type.SpecialType is SpecialType.System_String or
+        SpecialType.System_Boolean or SpecialType.System_Int32 or SpecialType.System_Single or SpecialType.System_Double;
+
+    private static bool IsList(ITypeSymbol type)
+    {
+        static bool IsSupported(INamedTypeSymbol list) =>
+            list.OriginalDefinition.SpecialType == SpecialType.System_Collections_Generic_IReadOnlyList_T &&
+            IsScalar(list.TypeArguments[0]);
+        return type.IsReferenceType && ((type is INamedTypeSymbol named && IsSupported(named)) || type.AllInterfaces.Any(IsSupported));
     }
 
     private static bool IsObservable(INamedTypeSymbol type)

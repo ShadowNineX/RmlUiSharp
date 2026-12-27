@@ -32,6 +32,8 @@ public sealed class BindingGeneratorTests
     [InlineData("class Container { partial class A { [RmlBind] public partial int X { get; set; } } }", "RML001")]
     [InlineData("partial class A { [RmlBind] public partial decimal X { get; set; } }", "RML002")]
     [InlineData("class Parent {} partial class A : Parent { [RmlBind] public partial int X { get; set; } }", "RML003")]
+    [InlineData("partial class A : System.ComponentModel.INotifyPropertyChanged { public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged; [RmlBind] public partial int X { get; set; } }", "RML004")]
+    [InlineData("partial class A { [RmlBind] public partial decimal[] X { get; set; } }", "RML002")]
     public void ReportsUnsupportedDeclarationsAtTheirProperty(string source, string id)
     {
         var result = Generate(source);

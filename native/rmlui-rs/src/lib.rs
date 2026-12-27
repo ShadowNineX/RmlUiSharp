@@ -132,6 +132,13 @@ mod ffi {
             writable: bool,
         ) -> Result<()>;
         fn model_dirty_variable(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
+        fn model_bind_array(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            kind: i32,
+            token: i64,
+        ) -> Result<()>;
         fn version(self: Pin<&mut Engine>) -> Result<String>;
         fn release_fonts(self: Pin<&mut Engine>) -> Result<()>;
         fn create(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
@@ -556,6 +563,7 @@ export!(release_detached(id: i64));
 export!(get_text(id: i64));
 export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
+export!(model_bind_array(id: i64, name: str, kind: i32, token: i64));
 export!(version());
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32));

@@ -278,10 +278,15 @@ public:
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
     }
+    void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
+        model(id).bind_array(str(name), kind, cb, token);
+    }
     void model_dirty_variable(int64_t id, rust::Str name) {
         auto& m = model(id);
-        if (m.values.find(str(name)) == m.values.end()) throw std::runtime_error("Unknown data variable: " + str(name));
-        m.handle.DirtyVariable(str(name));
+        const auto key = str(name);
+        if (!m.contains(key)) throw std::runtime_error("Unknown data variable: " + key);
+        if (auto it = m.arrays.find(key); it != m.arrays.end()) it->second->refresh();
+        m.handle.DirtyVariable(key);
     }
     void model_set(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
         model(id).set(str(name), kind, str(text), number, boolean);
@@ -291,10 +296,14 @@ public:
     bool model_bool(int64_t id, rust::Str name) { return model(id).get(str(name), 2).boolean; }
     bool model_dirty(int64_t id, rust::Str name) {
         auto& m = model(id);
-        if (m.values.find(str(name)) == m.values.end()) throw std::runtime_error("Unknown data variable: " + str(name));
+        if (!m.contains(str(name))) throw std::runtime_error("Unknown data variable: " + str(name));
         return m.handle.IsVariableDirty(str(name));
     }
-    void model_dirty_all(int64_t id) { model(id).handle.DirtyAllVariables(); }
+    void model_dirty_all(int64_t id) {
+        auto& m = model(id);
+        for (auto& pair : m.arrays) pair.second->refresh();
+        m.handle.DirtyAllVariables();
+    }
     int64_t debugger_init(rust::Str name) {
         if (debugger_active)
             throw std::runtime_error("The debugger is already active.");

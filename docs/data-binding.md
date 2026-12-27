@@ -38,13 +38,49 @@ Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream,
 
 - Only public instance properties marked with `[RmlBind]` are exposed. A name such as `DisplayName` becomes `display_name`. Pass an explicit alias to override it.
 - `context.CreateDataModel("menu", player)` supplies the model name directly. This also works without `[RmlModel]`.
-- Supported property types are `string`, `bool`, `int`, `float` and `double`. A null string reads as empty. Numbers must be finite. Fractional or out-of-range values cannot be written to an integer.
+- Supported scalar types are `string`, `bool`, `int`, `float` and `double`. A null string reads as empty. Numbers must be finite. Fractional or out-of-range values cannot be written to an integer.
 - A public setter enables two-way binding. Editing the input calls `PlayerName`'s setter. A getter-only property, an init-only property or a property with a private setter is read-only. Property exceptions propagate to the calling managed operation.
 - Use a partial class, including any containing classes. With no explicit base, the generator supplies `RmlObservableObject`. It also supports classes already derived from that base. A handwritten auto-property with no `partial` keyword remains untouched.
 - The same mechanism works on classes implementing `INotifyPropertyChanged`. Raise the event with the C# property name. Null or empty names refresh all marked properties. RmlUiSharp maps names to RML aliases and delivers the pending changes before the next update.
 - Registration inspects the public properties of the declared generic type once and creates typed delegates. Pass the concrete type when attributes live on a derived class. No assembly scanning or dynamic code generation is required. Keep accessors free of calls back into RmlUi, since they run inside a native callback.
 
 A view automatically connects [attributed event handlers](event-attributes.md). Loading a document independently lets you bind a separate controller instead.
+
+## Collections
+
+Use `ObservableCollection<T>` for lists that change while the view is open. An ordinary getter is enough for a collection you keep. Use a generated partial property when you replace the entire collection as well.
+
+```csharp
+using System.Collections.ObjectModel;
+using RmlUiSharp;
+
+using var ui = RmlUi.Create();
+using var context = ui.CreateContext("menu", 800, 600);
+var menu = new Menu();
+using var view = context.LoadViewFromMemory("""
+    <rml><body data-model="menu">
+      <p>{{items.size}} actions</p>
+      <button data-for="action : items">{{action}}</button>
+      <div data-alias-first="items[0]">
+        <button data-event-click="first = 'Taxi'">Rename first action</button>
+      </div>
+    </body></rml>
+    """, menu).Show();
+
+menu.Items.Add("Land");
+context.Update();
+
+[RmlModel("menu")]
+public sealed partial class Menu
+{
+    [RmlBind] public partial ObservableCollection<string> Items { get; set; } = ["Fly"];
+}
+```
+
+- A one-dimensional array, `List<T>` or another reference type implementing `IReadOnlyList<T>` works for each supported scalar. A null collection appears empty. The fluent equivalent is `model.Bind("items", menu.Items)`.
+- RmlUi evaluates `data-for`, `items.size` and `items[0]` using its native array definition. Only indices are stored in the native bridge. Reads come from your collection.
+- An array or writable `IList<T>` accepts item assignments, even if the collection property has only a getter. Wrap the list with `AsReadOnly()` to prevent this. In RmlUi 6.3, use a loop variable or `data-alias` on the left of an event assignment. The parser accepts brackets for reads but rejects them on the left of `=`.
+- Change the collection on the UI thread. `INotifyCollectionChanged` triggers updates automatically. After modifying a plain array or list from C#, call `model.DirtyVariable("items")` or replace the property through a generated setter. Replacing a collection moves the subscription at the next update. Disposing the model detaches it.
 
 ## Computed properties and custom setters
 
@@ -76,8 +112,9 @@ The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs
 | Diagnostic | How to resolve it |
 | --- | --- |
 | RML001 | Use a public instance partial property with a public getter and a setter in a partial class. |
-| RML002 | Use a supported scalar type. |
+| RML002 | Use a supported scalar type or a list of supported scalars. |
 | RML003 | Derive from `RmlObservableObject`, omit the base class or supply your own change-notifying property implementation. |
+| RML004 | Keep the event from `RmlObservableObject` or implement the setter yourself using your existing event. |
 
 ## Advanced control
 
@@ -113,4 +150,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-Arrays, nested structures, native data-event callbacks and custom transform functions remain open. RmlUi expressions and built-in views operate on the exposed scalar values. Consult the coverage inventory for the remaining upstream data model surface.
+Nested collections, structures, native data-event callbacks and custom transform functions remain open. Consult the coverage inventory for the remaining upstream data model surface.

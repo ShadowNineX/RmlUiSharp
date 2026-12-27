@@ -130,8 +130,9 @@ struct Callbacks {
     void (*copy_text)(const char*);
     int (*paste_text)(void*, WriteBytes);
     void (*keyboard)(int, float, float, float);
-    int (*read_property)(int64_t, void*, WriteBytes, double*, int*);
-    int (*write_property)(int64_t, const char*, double, int);
+    int (*read_property)(int64_t, int, void*, WriteBytes, double*, int*);
+    int (*write_property)(int64_t, int, const char*, double, int);
+    int (*list_size)(int64_t);
     EffectCallbacks render_effects;
 };
 
