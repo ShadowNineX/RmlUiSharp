@@ -20,6 +20,8 @@ dotnet run tools/verify.cs -- smoke artifacts/packages
 
 The repository workflow tests Windows x64, Linux x64 and arm64, and macOS x64 and arm64, then combines their native artifacts and packs on Windows. Each runner packs its own binaries and runs isolated .NET 10 and 11 consumers. Linux uses Xvfb and Mesa for graphics checks. Tests requiring a specific OS or graphics device can report a skip. The final job checks the combined packages again on Windows. Download the `packages` artifact from a successful [Verify and package run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml), extract it, and use that folder as a local NuGet feed. The workflow never publishes to NuGet.org.
 
+To build the packages in a fresh checkout with only the staged native assets, run `dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages`. This builds the libraries and their generator. A full solution build also builds the MonoGame demo, which needs the sample font from the pinned upstream source tree.
+
 ## Quality gate
 
 [Verify and package](../.github/workflows/verify.yml) runs [Sonda 0.4.1](https://github.com/lvaoliveira/sonda/releases/tag/v0.4.1) on an Ubuntu runner with read-only repository access. The workflow verifies the binary's SHA-256 digest and uses the default change gate. The pull request base supplies the configuration. Reports stay in the workflow artifacts. No Sonda account or external server is required.
