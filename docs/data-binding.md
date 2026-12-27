@@ -119,7 +119,7 @@ public sealed partial class Player
 }
 ```
 
-- The source generator supplies row type metadata on a partial property. For an ordinary getter, declare `[RmlBind, RmlRowType<Player>] public ObservableCollection<Player> Players { get; } = [];`. The fluent equivalent is `model.BindRows("players", players)`.
+- The source generator supplies row type metadata on a partial property, including trimming roots for Native AOT. For an ordinary getter, declare `[RmlBind, RmlRowType<Player>] public ObservableCollection<Player> Players { get; } = [];`. The fluent equivalent is `model.BindRows("players", players)`. Explicit handwritten row metadata is also rooted by the generator for Native AOT.
 - The native array and structure definitions handle `players[0].name`, `players.size` and loop variables. To edit a row from RML, use a loop variable or alias, such as `data-alias-player="players[0]"` with `data-event-click="player.score = 10"` on a child button. Row properties with getter-only, private or init-only setters are read-only to RML. A read-only list can still contain editable objects.
 - Each distinct object that implements `INotifyPropertyChanged` gets one subscription per bound collection. Removing its last occurrence detaches it on the next update. Disposing the model detaches all subscriptions. Use `ObservableCollection<T>` to observe list changes. You can also bind a plain list or array and call `DirtyVariable` after changing its membership.
 - A null list is empty. Individual rows must be non-null reference objects. Use a closed row class with public, marked scalar properties. For nested lists and object-valued members use the fluent schema below; the attributed row shortcut remains scalar-only.

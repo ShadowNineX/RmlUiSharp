@@ -98,6 +98,21 @@ void Smoke(string packages)
                 throw new InvalidOperationException($"{package} contains an unexpected runtime asset {entry.FullName}.");
     }
     Console.WriteLine($"Verified {packageModules.Count} packages for {string.Join(", ", stagedRids)}.");
+    var (temporary, configPath) = PrepareSmokeWorkspace(packages);
+    foreach (var tfm in new[] { "net10.0", "net11.0" })
+    foreach (var extensions in new[] { false, true })
+    {
+        var consumer = PrepareConsumer(temporary, tfm, extensions);
+        var properties = new[] { $"-p:TargetFramework={tfm}", $"-p:SmokeExtensions={extensions.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}" };
+        Run("dotnet", consumer, ["restore", "PackageSmoke.csproj", "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), .. properties]);
+        Run("dotnet", consumer, ["run", "--project", "PackageSmoke.csproj", "--no-restore", "-c", "Release", .. properties]);
+    }
+    Console.WriteLine($"Clean consumer and package layout passed. Temporary workspace: {temporary}");
+}
+
+(string Temporary, string ConfigPath) PrepareSmokeWorkspace(string packages)
+{
+    packages = Path.GetFullPath(packages);
     var temporary = Path.Combine(Path.GetTempPath(), "rmlui-package-smoke-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(temporary);
     var configPath = Path.Combine(temporary, "NuGet.Config");
@@ -108,30 +123,42 @@ void Smoke(string packages)
         new XElement("packageSourceMapping",
             new XElement("packageSource", new XAttribute("key", "local"), new XElement("package", new XAttribute("pattern", "RmlUiSharp*"))),
             new XElement("packageSource", new XAttribute("key", "nuget.org"), new XElement("package", new XAttribute("pattern", "*")))))).Save(configPath);
-    foreach (var tfm in new[] { "net10.0", "net11.0" })
-    foreach (var extensions in new[] { false, true })
-    {
-        var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : "-core"));
-        Directory.CreateDirectory(consumer);
-        // Exercise the matching C# compiler, including the oldest supported SDK.
-        var sdk = tfm == "net10.0" ? "10.0.100" : "11.0.100";
-        File.WriteAllText(Path.Combine(consumer, "global.json"), $$"""
-            { "sdk": { "version": "{{sdk}}", "rollForward": "latestFeature" } }
-            """);
-        Run("dotnet", consumer, "--version");
-        foreach (var name in new[] { "PackageSmoke.csproj", "Program.cs" })
-            File.Copy(Path.Combine(root, "tools", "PackageSmoke", name), Path.Combine(consumer, name));
-        var properties = new[] { $"-p:TargetFramework={tfm}", $"-p:SmokeExtensions={extensions.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}" };
-        Run("dotnet", consumer, ["restore", "PackageSmoke.csproj", "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), .. properties]);
-        Run("dotnet", consumer, ["run", "--project", "PackageSmoke.csproj", "--no-restore", "-c", "Release", .. properties]);
-    }
-    Console.WriteLine($"Clean consumer and package layout passed. Temporary workspace: {temporary}");
+    return (temporary, configPath);
+}
+
+string PrepareConsumer(string temporary, string tfm, bool extensions)
+{
+    var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : "-core"));
+    Directory.CreateDirectory(consumer);
+    // Exercise the matching C# compiler, including the oldest supported SDK.
+    var sdk = tfm == "net10.0" ? "10.0.100" : "11.0.100";
+    File.WriteAllText(Path.Combine(consumer, "global.json"), $$"""
+        { "sdk": { "version": "{{sdk}}", "rollForward": "latestFeature" } }
+        """);
+    Run("dotnet", consumer, "--version");
+    foreach (var name in new[] { "PackageSmoke.csproj", "Program.cs" })
+        File.Copy(Path.Combine(root, "tools", "PackageSmoke", name), Path.Combine(consumer, name));
+    return consumer;
+}
+
+void AotSmoke(string packages)
+{
+    var (temporary, configPath) = PrepareSmokeWorkspace(packages);
+    var consumer = PrepareConsumer(temporary, "net11.0", false);
+    var output = Path.Combine(temporary, "published");
+    Run("dotnet", consumer, "publish", "PackageSmoke.csproj", "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier,
+        "-p:PublishAot=true", "-p:TargetFramework=net11.0", "-p:SmokeExtensions=false", $"-p:RmlPackageVersion={version}",
+        "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), "-o", output);
+    var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "PackageSmoke.exe" : "PackageSmoke");
+    Run(executable, output);
+    Console.WriteLine($"Native AOT package consumer passed. Temporary workspace: {temporary}");
 }
 
 switch (command)
 {
     case "stage": Stage(); break;
     case "smoke" when args.Length == 2: Smoke(args[1]); break;
+    case "aot-smoke" when args.Length == 2: AotSmoke(args[1]); break;
     case "verify":
         Run("cargo", root, "test", "--release", "--locked", "--manifest-path", "native/rmlui-rs/Cargo.toml");
         Run("dotnet", root, "build", "RmlUiSharp.slnx", "-c", "Release");
@@ -142,5 +169,5 @@ switch (command)
         Run("dotnet", root, "pack", "RmlUiSharp.slnx", "-c", "Release", "--no-build", "-p:RmlUiPrebuilt=true", "-o", packages);
         Smoke(packages);
         break;
-    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>]");
+    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>|aot-smoke <package-directory>]");
 }

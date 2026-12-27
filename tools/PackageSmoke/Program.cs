@@ -57,6 +57,14 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     if (treeDocument["score"].TextContent != "27")
         throw new InvalidOperationException("The packaged native tree binding did not round-trip an RML edit.");
 }
+using (var manualView = context.LoadViewFromMemory("""
+    <rml><body data-model="manual"><p id="count">{{rows[0].count}}</p></body></rml>
+    """, new ManualModel()).Show())
+{
+    context.Update();
+    if (manualView.Document["count"].TextContent != "17")
+        throw new InvalidOperationException("The packaged manual row metadata was trimmed or did not bind.");
+}
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
     {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[
@@ -94,6 +102,17 @@ sealed partial class Menu
 sealed partial class Player
 {
     [RmlBind] public partial int Score { get; set; }
+}
+
+[RmlModel("manual")]
+sealed class ManualModel
+{
+    [RmlBind, RmlRowType<ManualRow>] public IReadOnlyList<ManualRow> Rows { get; } = [new()];
+}
+
+sealed class ManualRow
+{
+    [RmlBind] public int Count => 17;
 }
 
 sealed class SmokeRenderer : IRmlRenderer

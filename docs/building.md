@@ -15,6 +15,7 @@ dotnet test --solution RmlUiSharp.slnx -c Release --no-build
 dotnet run tools/verify.cs -- stage
 dotnet pack RmlUiSharp.slnx -c Release --no-build -p:RmlUiPrebuilt=true -o artifacts/packages
 dotnet run tools/verify.cs -- smoke artifacts/packages
+dotnet run tools/verify.cs -- aot-smoke artifacts/packages
 ```
 
 `stage` copies the host RID's release libraries into `artifacts/runtimes/<rid>/native/`. Build the full set first, including all interpreter variants, OpenGL, SDL GPU, SDL3 and, on Windows, Direct3D 11. For a multi-platform package, build and test each target on its own architecture, then collect each RID directory under `artifacts/runtimes` before packing. Use the same revision and build configuration throughout. A mismatch can fail the callback ABI check. Keep unrelated staged builds out of this directory.
@@ -22,6 +23,8 @@ dotnet run tools/verify.cs -- smoke artifacts/packages
 `smoke` requires all 16 packages. It checks for a README, managed assemblies and XML documentation for both frameworks, the core binding generator in the analyzer directory, and the expected native modules for every staged RID. An unexpected native asset also fails verification, so optional extensions cannot silently end up in the core package.
 
 The repository workflow tests Windows x64, Linux x64 and arm64, and macOS x64 and arm64, then combines their native artifacts and packs on Windows. Each runner packs its own binaries and runs isolated .NET 10 and 11 consumers. Linux uses Xvfb and Mesa for graphics checks. Tests requiring a specific OS or graphics device can report a skip. The final job checks the combined packages again on Windows. Download the `packages` artifact from a successful [Verify and package run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml), extract it, and use that folder as a local NuGet feed. The workflow never publishes to NuGet.org.
+
+The optional `aot-smoke` command publishes the same core-only consumer as a self-contained .NET 11 Native AOT executable for the current host RID and runs it from the publish directory. It exercises attributed and handwritten row metadata, nested schemas, callbacks, and native assets without project references or a JIT runtime. It requires the platform's Native AOT compiler and linker prerequisites; on Windows, use an x64 Visual Studio developer shell with the Windows SDK libraries visible if automatic toolchain discovery fails. This command is separate from the standard JIT package checks.
 
 To build the packages in a fresh checkout with only the staged native assets, run `dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages`. This builds the libraries and their generator. A full solution build also builds the MonoGame demo, which needs the sample font from the pinned upstream source tree.
 

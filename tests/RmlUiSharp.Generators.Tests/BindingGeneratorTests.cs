@@ -92,6 +92,7 @@ public sealed class BindingGeneratorTests
         Assert.Empty(result.Diagnostics);
         var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
         Assert.Contains("[global::RmlUiSharp.RmlRowType<global::Game.Player>]", source);
+        Assert.Contains("DynamicallyAccessedMemberTypes.PublicProperties, typeof(global::Game.Player)", source);
         Assert.Contains("partial", source);
         Assert.Contains("this.SetProperty(ref field, value)", source);
     }
@@ -106,6 +107,25 @@ public sealed class BindingGeneratorTests
             """);
         Assert.Empty(result.Diagnostics);
         Assert.DoesNotContain("RmlRowType", Assert.Single(result.GeneratedSources).SourceText.ToString());
+    }
+
+    [Fact]
+    public void HandwrittenExplicitRowMetadataRootsPrivateNestedType()
+    {
+        var result = Generate("""
+            namespace Game;
+            class Menu
+            {
+                private class Player { [RmlBind] public int Score { get; set; } }
+                [RmlBind, RmlRowType<Player>] private Player[] Players => [];
+                [RmlBind, RmlRowType<Player>] private Player[] Reserves => [];
+            }
+            """);
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("ModuleInitializer", source);
+        Assert.Contains("\"Game.Menu+Player\", \"Game\"", source);
+        Assert.Equal(1, source.Split("DynamicDependency").Length - 1);
     }
 
     [Theory]
