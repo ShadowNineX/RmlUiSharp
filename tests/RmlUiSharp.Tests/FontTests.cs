@@ -170,6 +170,27 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void CustomFontReceivesKerningAndEffectFingerprintFromRml()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        ui.LoadFont([1, 2, 3], "demo");
+        using var context = ui.CreateContext("font-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { font-family: demo; font-size: 16px; font-kerning: none; font-effect: shadow(1px 1px #ff0000); }
+            </style></head><body><div>Airship</div></body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Contains(RmlKerning.None, engine.Kernings);
+        var effect = Assert.Single(engine.Effects);
+        Assert.NotEqual((nuint)0, effect.Fingerprint);
+        Assert.Equal(new RmlColor(255, 0, 0), effect.Color);
+        Assert.Equal(RmlEffectLayer.Back, effect.Layer);
+    }
+
+    [Fact]
     public void CallbackFailuresAreRethrownOnTheManagedSideAndSessionCanRestart()
     {
         var error = Assert.Throws<ApplicationException>(() =>
@@ -229,6 +250,8 @@ public sealed class FontTests
         public byte[] Bytes { get; private set; } = [];
         public List<RmlFontSource> Sources { get; } = [];
         public List<string> Runs { get; } = [];
+        public List<RmlKerning> Kernings { get; } = [];
+        public List<RmlFontEffect> Effects { get; } = [];
 
         public void Initialize()
         {
@@ -251,15 +274,23 @@ public sealed class FontTests
 
         public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
 
+        public nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects)
+        {
+            Effects.AddRange(effects.ToArray());
+            return effects.IsEmpty ? 0u : 22u;
+        }
+
         public int MeasureText(in RmlTextRun run, int previousCharacter)
         {
             Measured = true;
+            Kernings.Add(run.Kerning);
             return run.Text.Length * 8;
         }
 
         public int GenerateText(in RmlTextRun run, in RmlTextStyle style, RmlMeshWriter meshes)
         {
             Runs.Add(run.Text);
+            Kernings.Add(run.Kerning);
             var p = style.Baseline;
             meshes.Add([new(p, style.Color), new(p + new Vector2(8, 0), style.Color),
                 new(p - new Vector2(0, 12), style.Color)], [0, 1, 2], "box-font-atlas");
