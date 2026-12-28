@@ -159,7 +159,7 @@ public partial class GraphicsTests
             GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.Stencil, Color.Transparent, 1, 0);
             renderer.EnableClipMask(true);
             var geometry = Box(0, 0, 16, 16, default);
-            renderer.SetTransform(Matrix4x4.CreateTranslation(2, 3, 0));
+            renderer.SetTransform(Matrix4x4.CreateTranslation(2, 3, 100));
             renderer.RenderToClipMask(RmlClipMaskOperation.Set, geometry, QuadIndices, default);
             var layer = renderer.PushLayer();
             renderer.SetTransform(Matrix4x4.Identity);

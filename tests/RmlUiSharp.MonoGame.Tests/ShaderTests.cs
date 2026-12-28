@@ -24,6 +24,7 @@ public partial class GraphicsTests
             CheckGradientClipping(renderer, target);
             CheckCreation(renderer, target);
             CheckCssGradientDecorator(renderer, target);
+            CheckCssDepthTransforms(renderer, target);
         }
 
         private void CheckGradientShapes(MonoGameRenderer renderer, RenderTarget2D target)
@@ -168,6 +169,27 @@ public partial class GraphicsTests
         private static void AssertGradientDirection(Color red, Color blue)
         {
             Assert.True(red.R > red.B && blue.B > blue.R, $"Expected a red-to-blue gradient, got {red} then {blue}.");
+        }
+
+        private void CheckCssDepthTransforms(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            GraphicsDevice.Clear(Color.Transparent);
+            using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+            using var context = ui.CreateContext("mono-game-depth", 32, 32);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                body { margin: 0; }
+                div { display: block; position: absolute; left: 2px; height: 8px; }
+                #solid { top: 2px; width: 8px; background-color: red; transform: translate(4px, 3px) translateZ(100px); }
+                #gradient { top: 17px; width: 16px; decorator: linear-gradient(to right, red, blue);
+                            transform: translate3d(4px, 1px, -100px); }
+                </style></head><body><div id="solid"/><div id="gradient"/></body></rml>
+                """).Show();
+            context.Update().Render();
+            AssertPixel(target, 7, 6, Color.Red);
+            AssertPixel(target, 3, 3, Color.Transparent);
+            AssertGradientDirection(Pixel(target, 7, 22), Pixel(target, 20, 22));
+            AssertPixel(target, 3, 22, Color.Transparent);
         }
 
         private static RmlVertex[] ShaderBox(float uvSize, RmlColor color) =>

@@ -110,7 +110,8 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
             _device.SamplerStates[0] = sampling;
             if (clip is not null) _device.ScissorRectangle = region;
 
-            var projection = Matrix.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, 0, 1);
+            // Match RmlUi's orthographic camera depth range, including RCSS transforms with positive and negative Z.
+            var projection = Matrix.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, -10_000, 10_000);
             if (effect is null)
             {
                 _effect.World = world;
