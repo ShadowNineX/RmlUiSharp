@@ -31,8 +31,8 @@ public sealed partial class BindablePropertyGenerator : IIncrementalGenerator
     {
         var declarations = context.SyntaxProvider.ForAttributeWithMetadataName("RmlUiSharp.RmlBindAttribute",
             static (node, _) => node is PropertyDeclarationSyntax p && p.Modifiers.Any(SyntaxKind.PartialKeyword),
-            static (ctx, _) => ((IPropertySymbol)ctx.TargetSymbol, (PropertyDeclarationSyntax)ctx.TargetNode));
-        context.RegisterSourceOutput(declarations, static (ctx, item) => Generate(ctx, item.Item1, item.Item2));
+            static (ctx, _) => (Property: (IPropertySymbol)ctx.TargetSymbol, Syntax: (PropertyDeclarationSyntax)ctx.TargetNode, ctx.SemanticModel.Compilation));
+        context.RegisterSourceOutput(declarations, static (ctx, item) => Generate(ctx, item.Property, item.Syntax, item.Compilation));
         RegisterNestedBindings(context);
         // Handwritten properties cannot receive a generated accessor attribute. Root explicitly
         // declared row types from a generated module initializer instead.
@@ -73,7 +73,7 @@ public sealed partial class BindablePropertyGenerator : IIncrementalGenerator
         return (definition.ContainingAssembly.Identity.Name, name.ToString());
     }
 
-    private static void Generate(SourceProductionContext context, IPropertySymbol property, PropertyDeclarationSyntax syntax)
+    private static void Generate(SourceProductionContext context, IPropertySymbol property, PropertyDeclarationSyntax syntax, Compilation compilation)
     {
         if (!property.IsPartialDefinition || property.PartialImplementationPart is not null) return;
         var owner = property.ContainingType;
@@ -90,7 +90,7 @@ public sealed partial class BindablePropertyGenerator : IIncrementalGenerator
         var row = element is INamedTypeSymbol { TypeKind: TypeKind.Class } named && !IsScalar(named) && IsRow(named) ? named : null;
         var metadata = property.GetAttributes().Where(a => a.AttributeClass is { Name: "RmlRowTypeAttribute" } attribute &&
             attribute.ContainingNamespace.ToDisplayString() == "RmlUiSharp").ToArray();
-        if ((!IsScalar(property.Type) && (element is null || (!IsScalar(element) && row is null)) && !CanGenerateNested(property)) ||
+        if ((!IsScalar(property.Type) && (element is null || (!IsScalar(element) && row is null)) && !CanGenerateNested(property, syntax, compilation)) ||
             (metadata.Length > 0 && (metadata.Length != 1 || row is null ||
                 metadata[0].AttributeClass!.TypeArguments.Length != 1 ||
                 !SymbolEqualityComparer.Default.Equals(metadata[0].AttributeClass!.TypeArguments[0], row))))

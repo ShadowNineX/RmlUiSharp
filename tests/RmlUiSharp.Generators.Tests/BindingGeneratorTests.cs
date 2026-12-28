@@ -188,6 +188,48 @@ public sealed class BindingGeneratorTests
     }
 
     [Fact]
+    public void PrivateNestedModelsRegisterTypesInsideTheirPartialContainer()
+    {
+        var result = Generate("""
+            namespace Game;
+            partial class Screen
+            {
+                private sealed partial class Menu
+                {
+                    [RmlBind] public partial Party Current { get; set; } = new();
+                    [RmlBind] public Party[] Parties { get; } = [];
+                }
+                private sealed class Party
+                {
+                    [RmlBind] public Person Captain { get; } = new();
+                }
+                private sealed class Person { [RmlBind] public int Score { get; set; } }
+            }
+            """);
+        Assert.Empty(result.Diagnostics);
+        var sources = result.GeneratedSources.Select(source => source.SourceText.ToString()).ToArray();
+        Assert.Contains(sources, text => text.Contains("namespace Game;") && text.Contains("partial class Screen") &&
+            text.Contains("RegisterStructure<global::Game.Screen.Menu, global::Game.Screen.Party>"));
+        Assert.Contains(sources, text => text.Contains("namespace Game;") && text.Contains("partial class Screen") &&
+            text.Contains("RegisterCollection<global::Game.Screen.Menu, global::Game.Screen.Party>"));
+        Assert.DoesNotContain(sources, text => text.Contains("DynamicDependency"));
+    }
+
+    [Fact]
+    public void PrivateNestedGraphInGenericContainerStillRequiresExplicitSchema()
+    {
+        var result = Generate("""
+            partial class Screen<T>
+            {
+                private sealed partial class Menu { [RmlBind] public partial Party Current { get; set; } = new(); }
+                private sealed class Party { [RmlBind] public int Score { get; set; } }
+            }
+            """);
+        Assert.Equal("RML002", Assert.Single(result.Diagnostics).Id);
+        Assert.Empty(result.GeneratedSources);
+    }
+
+    [Fact]
     public void PartialObjectGraphWithCycleIsRejected()
     {
         var result = Generate("class Node { [RmlBind] public Node Next { get; set; } } partial class Model { [RmlBind] public partial Node Root { get; set; } }");

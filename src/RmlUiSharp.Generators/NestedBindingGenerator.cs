@@ -16,8 +16,8 @@ public sealed partial class BindablePropertyGenerator
     {
         var candidates = context.SyntaxProvider.ForAttributeWithMetadataName("RmlUiSharp.RmlBindAttribute",
             static (node, _) => node is PropertyDeclarationSyntax,
-            static (ctx, _) => ((IPropertySymbol)ctx.TargetSymbol, (PropertyDeclarationSyntax)ctx.TargetNode));
-        context.RegisterSourceOutput(candidates, static (ctx, item) => GenerateNested(ctx, item.Item1, item.Item2));
+            static (ctx, _) => (Property: (IPropertySymbol)ctx.TargetSymbol, Syntax: (PropertyDeclarationSyntax)ctx.TargetNode, ctx.SemanticModel.Compilation));
+        context.RegisterSourceOutput(candidates, static (ctx, item) => GenerateNested(ctx, item.Property, item.Syntax, item.Compilation));
     }
 
     private static bool IsReadable(IPropertySymbol property) => !property.IsStatic && !property.IsIndexer &&
@@ -29,12 +29,27 @@ public sealed partial class BindablePropertyGenerator
     private static bool HasBind(IPropertySymbol property) => property.GetAttributes().Any(a =>
         a.AttributeClass?.ToDisplayString() == "RmlUiSharp.RmlBindAttribute");
 
-    private static bool IsAccessible(INamedTypeSymbol type)
+    private static bool IsAccessible(ITypeSymbol type, Compilation compilation, ISymbol scope) => type switch
     {
-        if (HasTypeParameter(type) || type.IsFileLocal) return false;
-        for (var current = type; current is not null; current = current.ContainingType)
-            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal)) return false;
-        return true;
+        IArrayTypeSymbol array => IsAccessible(array.ElementType, compilation, scope),
+        INamedTypeSymbol named => !named.IsFileLocal && !named.IsUnboundGenericType &&
+            compilation.IsSymbolAccessibleWithin(named, scope) &&
+            (named.ContainingType is null || IsAccessible(named.ContainingType, compilation, scope)) &&
+            named.TypeArguments.All(argument => IsAccessible(argument, compilation, scope)),
+        _ => type.TypeKind == TypeKind.Dynamic
+    };
+
+    private static (ISymbol Scope, ClassDeclarationSyntax? Anchor)? RegistrationPlacement(
+        INamedTypeSymbol owner, PropertyDeclarationSyntax syntax, Compilation compilation)
+    {
+        if (IsAccessible(owner, compilation, compilation.Assembly)) return (compilation.Assembly, null);
+        if (syntax.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is not ClassDeclarationSyntax { TypeParameterList: null } anchor ||
+            !anchor.Modifiers.Any(SyntaxKind.PartialKeyword) || anchor.Modifiers.Any(SyntaxKind.FileKeyword)) return null;
+
+        // An internal module initializer in an accessible top-level partial class can refer to its private model types.
+        var scope = owner;
+        while (scope.ContainingType is { } parent) scope = parent;
+        return IsAccessible(owner, compilation, scope) ? (scope, anchor) : null;
     }
 
     private static INamedTypeSymbol? GraphType(ITypeSymbol type) =>
@@ -48,9 +63,9 @@ public sealed partial class BindablePropertyGenerator
                 if (names.Add(member.Name) && HasBind(member)) yield return member;
     }
 
-    private static bool ValidSchema(INamedTypeSymbol type, HashSet<INamedTypeSymbol> active)
+    private static bool ValidSchema(INamedTypeSymbol type, HashSet<INamedTypeSymbol> active, Compilation compilation, ISymbol scope)
     {
-        if (!IsAccessible(type) || active.Count >= 64 || !active.Add(type)) return false;
+        if (!IsAccessible(type, compilation, scope) || active.Count >= 64 || !active.Add(type)) return false;
         var found = false;
         try
         {
@@ -59,7 +74,7 @@ public sealed partial class BindablePropertyGenerator
                 if (!IsReadable(member)) return false;
                 found = true;
                 if (IsScalar(member.Type) || (ListElement(member.Type) is { } scalar && IsScalar(scalar))) continue;
-                if (GraphType(member.Type) is not { } child || !ValidSchema(child, active)) return false;
+                if (GraphType(member.Type) is not { } child || !ValidSchema(child, active, compilation, scope)) return false;
                 if ((ListElement(member.Type) ?? member.Type).NullableAnnotation == NullableAnnotation.Annotated) return false;
             }
             return found;
@@ -67,13 +82,17 @@ public sealed partial class BindablePropertyGenerator
         finally { active.Remove(type); }
     }
 
-    private static bool CanGenerateNested(IPropertySymbol property)
+    private static bool CanGenerateNested(IPropertySymbol property, PropertyDeclarationSyntax syntax, Compilation compilation)
     {
-        if (!IsAccessible(property.ContainingType) || HasRowMetadata(property) || GraphType(property.Type) is not { } child)
+        if (HasRowMetadata(property) || GraphType(property.Type) is not { } child ||
+            RegistrationPlacement(property.ContainingType, syntax, compilation) is not { } placement)
             return false;
-        if ((ListElement(property.Type) ?? property.Type).NullableAnnotation == NullableAnnotation.Annotated) return false;
-        return ValidSchema(child, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default));
+        return CanGenerateNested(property, child, compilation, placement.Scope);
     }
+
+    private static bool CanGenerateNested(IPropertySymbol property, INamedTypeSymbol child, Compilation compilation, ISymbol scope) =>
+        (ListElement(property.Type) ?? property.Type).NullableAnnotation != NullableAnnotation.Annotated &&
+        ValidSchema(child, new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default), compilation, scope);
 
     private static bool CanImplementPartial(IPropertySymbol property, PropertyDeclarationSyntax syntax)
     {
@@ -85,34 +104,49 @@ public sealed partial class BindablePropertyGenerator
                 (e.Name == "PropertyChanged" || e.ExplicitInterfaceImplementations.Any(i => i.Name == "PropertyChanged")));
     }
 
-    private static void GenerateNested(SourceProductionContext context, IPropertySymbol property, PropertyDeclarationSyntax syntax)
+    private static void GenerateNested(SourceProductionContext context, IPropertySymbol property, PropertyDeclarationSyntax syntax,
+        Compilation compilation)
     {
         if (!IsReadable(property) || property.PartialDefinitionPart is not null || HasRowMetadata(property) || GraphType(property.Type) is not { } child)
             return;
         // The existing scalar-row attribute continues to serve generated flat list properties.
-        if (property.IsPartialDefinition && property.PartialImplementationPart is null)
+        bool needsImplementation = property.IsPartialDefinition && property.PartialImplementationPart is null;
+        if (needsImplementation && (!CanImplementPartial(property, syntax) || (ListElement(property.Type) is not null && IsRow(child)))) return;
+        if (RegistrationPlacement(property.ContainingType, syntax, compilation) is not { } placement) return;
+        if (!CanGenerateNested(property, child, compilation, placement.Scope))
         {
-            if (!CanImplementPartial(property, syntax) || (ListElement(property.Type) is not null && IsRow(child))) return;
-            if (!CanGenerateNested(property)) return; // RML002 from the partial-property generator.
-        }
-        else if (!CanGenerateNested(property))
-        {
-            // Legacy handwritten unsupported types used to fail at runtime. Diagnose actual
-            // accessible, attributed graphs now, without changing unrelated scalar/opaque types.
-            if (IsAccessible(property.ContainingType) && BoundMembers(child).Any())
+            // The partial-property generator reports RML002 for this case. Report handwritten attributed graphs here.
+            if (!needsImplementation && BoundMembers(child).Any())
                 context.ReportDiagnostic(Diagnostic.Create(InvalidGraph, syntax.Identifier.GetLocation(), property.Name));
             return;
         }
         var owner = TypeName(property.ContainingType);
         var id = StableId(owner + "." + property.Name);
-        var source = new StringBuilder("// <auto-generated/>\n#nullable enable\n#pragma warning disable CA2255 // Static schema registration.\nnamespace RmlUiSharp.Generated;\ninternal static class NestedBinding_");
-        source.Append(id).AppendLine("\n{").AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]")
-            .AppendLine("    internal static void Register()").AppendLine("    {")
-            .Append("        global::RmlUiSharp.RmlGeneratedBindings.Register").Append(ListElement(property.Type) is null ? "Structure" : "Collection")
+        var source = new StringBuilder("// <auto-generated/>\n#nullable enable\n#pragma warning disable CA2255 // Static schema registration.\n");
+        int indent = 0;
+        if (placement.Anchor is { } anchor)
+        {
+            var ns = property.ContainingType.ContainingNamespace;
+            if (!ns.IsGlobalNamespace) source.Append("namespace ").Append(ns.ToDisplayString()).AppendLine(";");
+            source.Append("partial class ").AppendLine(anchor.Identifier.Text).AppendLine("{");
+            indent = 1;
+        }
+        else source.AppendLine("namespace RmlUiSharp.Generated;");
+
+        StringBuilder Line(int offset) => source.Append(' ', (indent + offset) * 4);
+        Line(0).Append("internal static class NestedBinding_").AppendLine(id);
+        Line(0).AppendLine("{");
+        Line(1).AppendLine("[global::System.Runtime.CompilerServices.ModuleInitializer]");
+        Line(1).AppendLine("internal static void Register()");
+        Line(1).AppendLine("{");
+        Line(2).Append("global::RmlUiSharp.RmlGeneratedBindings.Register").Append(ListElement(property.Type) is null ? "Structure" : "Collection")
             .Append('<').Append(owner).Append(", ").Append(TypeName(child)).Append(">(")
             .Append(Literal(property.Name)).Append(", static owner => owner.@").Append(property.Name).AppendLine(",");
-        AppendSchema(source, child, 0, 3);
-        source.AppendLine(");").AppendLine("    }").AppendLine("}");
+        AppendSchema(source, child, 0, indent + 3);
+        source.AppendLine(");");
+        Line(1).AppendLine("}");
+        Line(0).AppendLine("}");
+        if (placement.Anchor is not null) source.AppendLine("}");
         context.AddSource("NestedBinding_" + id + ".g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
     }
 

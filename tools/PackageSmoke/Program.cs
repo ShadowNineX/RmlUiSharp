@@ -153,6 +153,7 @@ using (var nestedView = context.LoadViewFromMemory("""
     if (nestedView.Document["nested-score"].TextContent != "7")
         throw new InvalidOperationException("The packaged nested schema lost root replacement notifications.");
 }
+PrivateNestedModelSmoke.Verify(context);
 context.RegisterDataStructure<NestedPlayer>(schema => schema.Member("score", player => player.Score, (player, score) => player.Score = score));
 context.RegisterDataStructure<NestedParty>(schema => schema.CollectionOfStructures("players", party => party.Players));
 using (var registered = context.CreateDataModel("registered").BindStructure("party", new NestedParty()))
@@ -234,6 +235,48 @@ sealed partial class NestedPlayer
 {
     [RmlBind] public partial int Score { get; set; } = 7;
     [RmlBind] public IReadOnlyList<int> Scores { get; } = [1, 2];
+}
+
+static partial class PrivateNestedModelSmoke
+{
+    public static void Verify(RmlContext context)
+    {
+        var model = new PrivateModel();
+        using var view = context.LoadViewFromMemory("""
+            <rml><body data-model="private_nested"><p id="score">{{party.captain.points}}/{{reserves[0].captain.points}}</p>
+              <div data-alias-captain="party.captain"><button id="edit" data-event-click="captain.points = 21"/></div>
+            </body></rml>
+            """, model).Show();
+        context.Update();
+        if (view.Document["score"].TextContent != "4/6")
+            throw new InvalidOperationException("The packaged private nested schemas did not bind.");
+        view.Document["edit"].Click();
+        context.Update();
+        if (model.Party.Captain.Score != 21 || view.Document["score"].TextContent != "21/6")
+            throw new InvalidOperationException("The packaged private nested binding did not round-trip an RML edit.");
+        model.Party = new();
+        model.Reserves[0].Captain.Score = 8;
+        context.Update();
+        if (view.Document["score"].TextContent != "4/8")
+            throw new InvalidOperationException("The packaged private nested binding lost change notifications.");
+    }
+
+    [RmlModel("private_nested")]
+    private sealed partial class PrivateModel
+    {
+        [RmlBind] public partial PrivateParty Party { get; set; } = new();
+        [RmlBind] public PrivateParty[] Reserves { get; } = [new() { Captain = new PrivatePlayer { Score = 6 } }];
+    }
+
+    private sealed class PrivateParty
+    {
+        [RmlBind] public PrivatePlayer Captain { get; init; } = new();
+    }
+
+    private sealed partial class PrivatePlayer
+    {
+        [RmlBind("points")] public partial int Score { get; set; } = 4;
+    }
 }
 
 sealed class SmokeElement : IRmlCustomElement
