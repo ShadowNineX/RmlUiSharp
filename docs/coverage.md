@@ -76,6 +76,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Scoped custom backdrop filters with separate read and write clipping. Recorder and Skia pixel tests cover two-pass compositing and clip restoration. See the [rendering guide](rendering.md#composite-a-filtered-backdrop).
 - [x] Native document header processing, guarded template cycles, and RML entity handling, splitting, ASCII case operations, decimal zero trimming and UTF-8 offsets and seeking.
 - [x] [Math and pixel-grid helpers](value-inventory.md#mathh), including distinct midpoint rules and native random functions.
+- [x] [Pinned vector math and matrix construction](value-inventory.md#matrix4h), including native shear composition and the managed renderer's row-vector layout.
+- [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
 - [x] MonoGame DesktopGL advanced effects and pixel tests on Windows x64 and macOS arm64. See [MonoGame support](monogame.md#offscreen-layers-and-filters) for the qualified host target and effect behavior.

@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "2b82593e7390faa4a0fad844cd93fd1f8253220f",
+    "sourceRevision": "08c1a2e4ad6ac2ee6f7a5f4f6694627cdbddcbf9",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v35.log",
-    "result": "Windows x64 passed 2,062 managed tests without skips, 16 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. Sonda passed.",
-    "platformQualification": "On Linux x64 under WSL revision 2b82593 passed 1,988 managed tests with 74 skips, 16 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 17 revision 02c9371 passed hosted verification on all five RIDs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52387471439."
+    "log": "artifacts/verify-swarm-v37.log",
+    "result": "Windows x64 passed all 2,106 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. The core and Lua Native AOT consumers passed on both frameworks. After a test-only change at 507f9d2, 40 targeted tests and Sonda passed, with 99.1% changed-code line coverage.",
+    "platformQualification": "ABI 21 revision 08c1a2e passed 2,032 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 19 revision 9f4dc30 passed all five hosted RID jobs, Sonda, and combined packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52391258815."
   },
   "entries": [
     {
@@ -62,15 +62,19 @@
       "signatures": [
         "virtual CompiledFilterHandle CompileFilter(const String& name, const Dictionary& parameters)",
         "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void EnableScissorRegion(bool enable) = 0",
         "virtual void PopLayer()",
         "virtual LayerHandle PushLayer()",
         "virtual void ReleaseFilter(CompiledFilterHandle filter)",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)",
         "virtual CompiledFilterHandle SaveLayerAsMaskImage()",
-        "virtual TextureHandle SaveLayerAsTexture()"
+        "virtual TextureHandle SaveLayerAsTexture()",
+        "virtual void SetScissorRegion(Rectanglei region) = 0"
       ],
       "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
       "testMethod": "RendersLayersCapturesAndFiltersOnDevice",
-      "scope": "DesktopGL pixels from nested and in-place composites, scissored captures, masks, filter chains and backdrop sampling on supported host targets. Exercises selected built-in filters and renderer handle release."
+      "scope": "DesktopGL pixels from nested and in-place composites, scissored captures, masks and filter chains. Custom backdrop blur reads the current target and enclosing layers beyond the final scissor, clips output to the scissor and stencil, and restores host device state. The test also checks filter handle release."
     },
     {
       "header": "Core/RenderInterface.h",
@@ -2038,6 +2042,687 @@
       "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
       "testMethod": "RejectedGlyphTextureIsReleasedOnItsRendererAndTheDrawCanRetry",
       "scope": "An invalid transferred glyph handle is released without drawing it, and renderer resource release later frees the valid replacement. The default renderer receives neither release."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)",
+        "DataModelConstructor GetDataModel(const String& name)",
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const",
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelRegistryTests.cs",
+      "testMethod": "RegistryTracksAllModelsAndReturnsIndependentSnapshots",
+      "scope": "Native model creation and removal back the managed context registry. For managed models, duplicate names are rejected, lookup preserves wrapper identity per context, and removal detaches observers while earlier registry snapshots retain their contents."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "void DirtyAllVariables()",
+        "bool IsVariableDirty(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "ScalarBindingsUpdateRmlAndEnforceTypes",
+      "scope": "Scalar changes mark the root dirty. DirtyAll marks it again, and context updates clear the flag after processing."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindFunc(const String& name, DataGetFunc get_func, DataSetFunc set_func = {})"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "FunctionBindingsReadLiveValuesAndReceiveNativeAssignments",
+      "scope": "The managed scalar equivalent backed by custom data variables reads live getter results and receives native RML assignments through the setter. The test also checks read-only bindings and rejects fractional assignments to an integer binding."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindEventCallback(const String& name, DataEventFunc event_func)",
+        "void RegisterTransformFunc(const String& name, DataTransformFunc transform_func)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "TransformsLiveForTheContextAndCommandsLiveForTheirModel",
+      "scope": "A registered callback observes a native click with no arguments, and disposing its model removes the callback. A transform survives its registrar model and resolves in another model from the same context. Duplicate transform names are rejected and a second context can register its own."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "ControlInputUpdatesBoundValueAndRemovalInvalidatesOwner",
+      "scope": "Editing an input through native text processing updates the custom-bound model scalar. Disposing the model invalidates the wrapper and permits a replacement model with the same name."
+    },
+    {
+      "header": "Core/DataStructHandle.h",
+      "signatures": [
+        "bool RegisterMember(const String& name, ReturnType (Object::*member_get_func_ptr)(), void (Object::*member_set_func_ptr)(AssignType))"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredStructureTests.cs",
+      "testMethod": "RegisteredSchemaReusesTypedMembersAcrossIndependentNativeModels",
+      "scope": "A managed delegate schema covers typed getter and setter behavior. Native expressions read the bound member in two models and write through one object setter without changing the other."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool Contains(Element* element) const",
+        "String GetAddress(bool include_pseudo_classes = false, bool include_parents = true) const",
+        "String GetClassNames() const",
+        "Context* GetContext() const",
+        "Element* GetFirstChild() const",
+        "Element* GetFocusLeafNode()",
+        "const String& GetId() const",
+        "Element* GetLastChild() const",
+        "int GetNumAttributes() const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const",
+        "ElementDocument* GetOwnerDocument() const",
+        "bool HasChildNodes() const",
+        "bool IsClassSet(const String& class_name) const",
+        "void SetClassNames(const String& class_names)",
+        "void SetId(const String& id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
+      "testMethod": "InspectsAndChangesRealElementTree",
+      "scope": "Tree inspection checks context and owner document, class names and membership, ID changes, addresses with and without parents, descendant containment, child and attribute counts, first and last children and the focused descendant."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void GetElementsByClassName(ElementList& elements, const String& class_name)",
+        "void GetElementsByTagName(ElementList& elements, const String& tag)",
+        "void SetClass(const String& class_name, bool activate)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "DirectQueriesUseExactNamesAndBreadthFirstDescendants",
+      "scope": "Tag and class queries return matching descendants in breadth-first order using exact case-sensitive names. A manually assigned class containing a colon participates in the class query."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetElementById(const String& id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "LiteralIdsAndDensityUseNativeSubtreeAndContextRules",
+      "scope": "The ID lookup recognizes the native #self token and returns the element on which it is invoked."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool ArePseudoClassesSet(const StringList& pseudo_classes) const",
+        "StringList GetActivePseudoClasses() const",
+        "void SetPseudoClass(const String& pseudo_class, bool activate)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "PseudoClassesAreSnapshotsAndAllNamesAreValidated",
+      "scope": "Pseudo-classes can be activated and removed. An older snapshot is unmodified. Membership checks handle duplicate names and reject case changes or malformed inputs."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "T GetAttribute(const String& name, const T& default_value) const",
+        "const ElementAttributes& GetAttributes() const",
+        "void SetAttribute(const String& name, const T& value)",
+        "void SetAttributes(const ElementAttributes& attributes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementAttributeTests.cs",
+      "testMethod": "TypedAndBulkValuesRoundTripAsIndependentSnapshots",
+      "scope": "Typed single and bulk writes round-trip scalar, vector and color variants. An older attribute snapshot keeps its original values after later writes."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool HasAttribute(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementAttributeTests.cs",
+      "testMethod": "BulkValidationIsAtomicAndIdAndClassUpdateNormally",
+      "scope": "After the managed bulk validator rejects an unsupported value, the previously absent attribute stays absent."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementPtr Clone() const",
+        "Element* GetChild(int index) const",
+        "Element* InsertBefore(ElementPtr element, Element* adjacent_element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TreeTests.cs",
+      "testMethod": "InsertReplaceCloneAndDetachedConvenienceMethodsPreserveOwnership",
+      "scope": "The clone is detached and retains its descendant text. Inserting a child before an existing sibling places it at index zero."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "ElementPtr CreateElement(const String& name)",
+        "ElementPtr CreateTextNode(const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TreeTests.cs",
+      "testMethod": "DetachedSubtreeCanBeBuiltAttachedRemovedAndReleased",
+      "scope": "Document creation helpers build owned detached elements and text nodes. The nodes attach to the native tree and are invalidated after detached release."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "Element* FindNextTabElement(Element* current_element, bool forward, bool wrap_around = true)",
+        "bool IsModal() const",
+        "void PullToFront()",
+        "void PushToBack()",
+        "void Show(ModalFlag modal_flag = ModalFlag::None, FocusFlag focus_flag = FocusFlag::Auto, ScrollFlag scroll_flag = ScrollFlag::Auto)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentLoadingTests.cs",
+      "testMethod": "DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity",
+      "scope": "Showing a document applies modal flags. Front and back ordering change context document indices. Forward navigation follows tab order."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "ElementDocument* CreateDocument(const String& instancer_name = \"body\")",
+        "ElementDocument* GetDocument(const String& id)",
+        "ElementDocument* GetDocument(int index)",
+        "const String& GetDocumentsBaseTag()",
+        "int GetNumDocuments() const",
+        "void PullDocumentToFront(ElementDocument* document)",
+        "void PushDocumentToBack(ElementDocument* document)",
+        "void SetDocumentsBaseTag(const String& tag)",
+        "void UnloadAllDocuments()",
+        "void UnloadDocument(ElementDocument* document)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentLoadingTests.cs",
+      "testMethod": "DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity",
+      "scope": "Index and ID lookups preserve managed document identity. The configured body tag reads back, and creation, ordering and unloading update context indices and invalidate removed documents."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "const String& GetTitle() const",
+        "void ReloadStyleSheet()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleReloadTests.cs",
+      "testMethod": "ReloadReopensDocumentAndStylesWithoutReplacingTheLiveDom",
+      "scope": "Stylesheet reload refreshes computed layout using new inline and linked styles without replacing DOM content or document title."
+    },
+    {
+      "header": "Core/Box.h",
+      "signatures": [
+        "Vector2f GetFrameSize(BoxArea area) const",
+        "Vector2f GetPosition(BoxArea area = BoxArea::Content) const",
+        "Vector2f GetSize() const",
+        "Vector2f GetSize(BoxArea area) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BoxTests.cs",
+      "testMethod": "SizesAndPositionsMatchRmlUiBoxAreas",
+      "scope": "Managed value operations return expected sizes, positions and frame sizes for the content, padding, border and margin areas."
+    },
+    {
+      "header": "Core/Box.h",
+      "signatures": [
+        "float GetCumulativeEdge(BoxArea area, BoxEdge edge) const",
+        "float GetEdge(BoxArea area, BoxEdge edge) const",
+        "float GetSizeAcross(BoxDirection direction, BoxArea area, BoxArea area_end = BoxArea::Content) const",
+        "void SetEdge(BoxArea area, BoxEdge edge, float size)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BoxTests.cs",
+      "testMethod": "EdgeAndAcrossOperationsAreImmutableAndAllowNegativeValues",
+      "scope": "Managed box operations preserve edge values and cumulative distances, compute axis sizes and return a changed copy for a negative margin edge."
+    },
+    {
+      "header": "Core/URL.h",
+      "signatures": [
+        "const String& GetExtension() const",
+        "const String& GetFileName() const",
+        "const String& GetHost() const",
+        "const Parameters& GetParameters() const",
+        "const String& GetPath() const",
+        "String GetPathedFileName() const",
+        "int GetPort() const",
+        "const String& GetProtocol() const",
+        "bool SetURL(const String& url)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlTests.cs",
+      "testMethod": "RelativeAssetUsesNativePathAndQueryRulesAndOutlivesSession",
+      "scope": "Parsing a relative asset yields the file protocol, empty host, zero port, normalized path, file name and extension. The owned snapshot survives session disposal and retains the last value for duplicate query keys."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static void GetElementsByTagName(ElementList& elements, Element* root_element, const String& tag, const String& stop_tag = \"\")",
+        "static void GetElementsByClassName(ElementList& elements, Element* root_element, const String& class_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "DirectQueriesUseExactNamesAndBreadthFirstDescendants",
+      "scope": "Tag and class searches return case-sensitive matches in breadth-first order. Tag search stops descending when it reaches the supplied stop tag."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static Element* GetElementById(Element* root_element, const String& id)",
+        "static float GetDensityIndependentPixelRatio(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "LiteralIdsAndDensityUseNativeSubtreeAndContextRules",
+      "scope": "Literal ID lookup includes the search root and accepts selector-like IDs. Density follows the attached context and defaults to one while the element is detached."
+    },
+    {
+      "header": "Core/Vector2.h",
+      "signatures": [
+        "inline Vector2 Normalise() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "NormalizationPreservesNearZeroVectorsAndDividesAtTheThreshold",
+      "scope": "Managed floating-point normalization preserves the zero vector and samples shorter than 0.0001. At the threshold the result has unit length."
+    },
+    {
+      "header": "Core/Vector3.h",
+      "signatures": [
+        "inline Vector3 Normalise() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "NormalizationPreservesNearZeroVectorsAndDividesAtTheThreshold",
+      "scope": "Managed floating-point normalization preserves the sample shorter than 0.0001 and divides a longer vector by its magnitude."
+    },
+    {
+      "header": "Core/Vector4.h",
+      "signatures": [
+        "inline Vector4 Normalise() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "NormalizationPreservesNearZeroVectorsAndDividesAtTheThreshold",
+      "scope": "Managed floating-point normalization preserves the sample shorter than 0.0001 and divides a longer vector by its magnitude."
+    },
+    {
+      "header": "Core/Vector2.h",
+      "signatures": [
+        "inline Type DotProduct(Vector2 rhs) const",
+        "inline float Magnitude() const",
+        "inline Type SquaredMagnitude() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "LengthAndProductsUseAllComponentsInOrder",
+      "scope": "Managed vector and integer tuple cases verify magnitude, squared magnitude and dot product. The managed integer squared magnitude uses checked arithmetic."
+    },
+    {
+      "header": "Core/Vector3.h",
+      "signatures": [
+        "inline Type DotProduct(const Vector3& rhs) const",
+        "inline float Magnitude() const",
+        "inline Type SquaredMagnitude() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "LengthAndProductsUseAllComponentsInOrder",
+      "scope": "Managed vector and integer tuple cases verify magnitude, squared magnitude and dot product with signed components. The managed integer dot product uses checked arithmetic."
+    },
+    {
+      "header": "Core/Vector4.h",
+      "signatures": [
+        "inline Type DotProduct(const Vector4& rhs) const",
+        "inline float Magnitude() const",
+        "inline Type SquaredMagnitude() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "LengthAndProductsUseAllComponentsInOrder",
+      "scope": "Managed vector and integer tuple cases verify magnitude, squared magnitude and dot product. The floating-point dot product accumulates left to right in the cancellation case."
+    },
+    {
+      "header": "Core/Vector2.h",
+      "signatures": [
+        "inline Vector2 Rotate(float theta) const",
+        "inline Vector2 Round() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "TwoComponentRoundingAndRotationFollowThePinnedConventions",
+      "scope": "Managed rounding moves half-integers toward positive infinity and preserves integer components. Rotation covers a positive quarter turn and a negative angle with integer truncation. The managed integer rotation rejects a NaN result."
+    },
+    {
+      "header": "Core/Vector3.h",
+      "signatures": [
+        "inline Vector3 CrossProduct(const Vector3& rhs) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "CrossProductPreservesOperandOrderAndPerspectiveDivideUsesW",
+      "scope": "Reversing the operand order reverses the floating-point cross product. The integer overload yields the expected signed components and checks for overflow."
+    },
+    {
+      "header": "Core/Vector4.h",
+      "signatures": [
+        "inline Vector3<Type> PerspectiveDivide() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VectorMathTests.cs",
+      "testMethod": "CrossProductPreservesOperandOrderAndPerspectiveDivideUsesW",
+      "scope": "Perspective division scales all three coordinates by the fourth component. The tests cover signed integer truncation, floating-point zero division and managed integer exceptions."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "const ShorthandDefinition* GetShorthand(ShorthandId id) const",
+        "const ShorthandDefinition* GetShorthand(const String& shorthand_name) const",
+        "PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout, PropertyId id = PropertyId::Invalid)",
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalShorthandTraversalTests.cs",
+      "testMethod": "LocalShorthandsExpandToDistinctOrderedIdsThroughNestedOptionalItems",
+      "scope": "Explicit local IDs register properties and nested shorthands. Name and ID definition lookups support traversal that collects distinct longhand IDs in ascending order, including optional items. The managed collection remains readable after session disposal."
+    },
+    {
+      "header": "Core/EffectSpecification.h",
+      "signatures": [
+        "const PropertySpecification& GetPropertySpecification() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalShorthandTraversalTests.cs",
+      "testMethod": "NativeEffectShorthandsUseTheirOwnLonghandIds",
+      "scope": "The native shadow font effect exposes its own property specification. The expanded offset shorthand yields the effect's local X and Y property IDs."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "const ShorthandDefinition* GetShorthand(ShorthandId id) const",
+        "const ShorthandDefinition* GetShorthand(const String& shorthand_name) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalShorthandTraversalTests.cs",
+      "testMethod": "NativeEffectShorthandsUseTheirOwnLonghandIds",
+      "scope": "Shorthand lookup by name and ID identifies the shadow effect's offset shorthand. The effect's parsed properties agree with its two underlying longhands."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "void DisableClipMask()",
+        "const RenderState& GetState() const",
+        "void PopLayer()",
+        "LayerHandle PushLayer()",
+        "void SetScissorRegion(Rectanglei region)",
+        "void SetState(const RenderState& next)",
+        "void SetTransform(const Matrix4f* new_transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BackdropDrawingTests.cs",
+      "testMethod": "SameTargetUsesATemporaryLayerAndSeparatesReadRegionFromFinalClipping",
+      "scope": "A same-target backdrop pushes a temporary layer, composites the viewport-clipped read through a filter with the mask disabled, then applies the original scissor, transform and mask for the final composite. Draw state and the layer stack are restored."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledFilterHandle CompileFilter(const String& name, const Dictionary& parameters)",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void EnableScissorRegion(bool enable) = 0",
+        "virtual void PopLayer()",
+        "virtual LayerHandle PushLayer()",
+        "virtual void SetScissorRegion(Rectanglei region) = 0",
+        "virtual void SetTransform(const Matrix4f* transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BackdropDrawingTests.cs",
+      "testMethod": "SameTargetUsesATemporaryLayerAndSeparatesReadRegionFromFinalClipping",
+      "scope": "Renderer callbacks receive the temporary layer and filter handles. The read and output callbacks observe different scissor and mask states. The output observes the original transform, and the layer and scissor are cleared afterward."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "LayerHandle GetTopLayer() const",
+        "void PopLayer()",
+        "LayerHandle PushLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BackdropDrawingTests.cs",
+      "testMethod": "EnclosingLayerCanSupplyBackdropButAPartiallyClearedSourceCannot",
+      "scope": "The backdrop reads from the enclosing layer when drawing into a partially cleared child layer. The observed composite sequence follows the nested targets, and all layers are popped."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void EnableScissorRegion(bool enable) = 0",
+        "virtual void PopLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/BackdropDrawingTests.cs",
+      "testMethod": "FailedReadPassSkipsFinalCompositeAndRestoresState",
+      "scope": "A renderer exception in the read composite reaches the render caller after layer cleanup and scissor and mask restoration. Only the read composite reaches the renderer."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void SetScissorRegion(Rectanglei region) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
+      "testMethod": "CustomBackdropFiltersPreviouslyDrawnPixelsWithinOnlyTheFinalClip",
+      "scope": "Skia's backdrop composite samples existing blue pixels, inverts the pixel inside the final scissor to yellow and preserves blue pixels on both sides."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyId GetPropertyId(const String& property_name)",
+        "static const String& GetPropertyName(PropertyId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyIdTests.cs",
+      "testMethod": "PropertyIdsMatchEveryNativeNameAndByteValue",
+      "scope": "Each pinned built-in property ID round-trips its native name and expected byte value. The managed lookup exposes the invalid ID and missing name distinctly."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static ShorthandId GetShorthandId(const String& shorthand_name)",
+        "static const String& GetShorthandName(ShorthandId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyIdTests.cs",
+      "testMethod": "ShorthandIdsMatchEveryNativeNameAndByteValue",
+      "scope": "Each pinned built-in shorthand ID round-trips its native name and expected byte value. The managed lookup exposes the invalid ID and missing name distinctly."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static const PropertyDefinition* GetProperty(PropertyId id)",
+        "static const PropertyIdSet& GetRegisteredInheritedProperties()",
+        "static const PropertyIdSet& GetRegisteredProperties()",
+        "static const PropertyIdSet& GetRegisteredPropertiesForcingLayout()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "RegisteredDefinitionsAndShorthandExposeNativeMetadata",
+      "scope": "Built-in property definitions expose default values and relative targets. Membership in the registered, inherited and layout-affecting sets matches the tested property flags."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static const ShorthandDefinition* GetShorthand(ShorthandId id)",
+        "static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "ShorthandDefinitionsRetainOrderAndNestedRulesForAllBuiltIns",
+      "scope": "Built-in shorthand definitions expose their ordered direct items. Their expanded property IDs match the union of direct and nested members. The tests cover the box, recursive, font and flex shorthands."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyParser* GetParser(const String& parser_name)",
+        "static bool RegisterParser(const String& parser_name, PropertyParser* parser)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "ManagedParserReceivesParametersAndReturnsNativeTypedValues",
+      "scope": "A registered managed parser is discoverable by name. Native declaration parsing invokes it for a property and preserves numeric lengths, string values, colors and keywords."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "RegistersLonghandsWithNativeParsersAndMetadata",
+      "scope": "A custom longhand registers a default length, inheritance and layout flags. An authored child inherits the root's configured value and can override it locally."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)",
+        "static ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "CustomShorthandExpandsToRegisteredProperties",
+      "scope": "Custom box and nested shorthands resolve to the four registered longhands. The named parser yields the expected vertical and horizontal length pairs."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "const PropertyDefinition* GetProperty(PropertyId id) const",
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EffectParserChainTests.cs",
+      "testMethod": "EffectPropertyChainUsesFirstMatchForDefaultsAndDeclarations",
+      "scope": "Effect-local property metadata resolves by ID and agrees with name lookup. Named effect declarations use the registered parser chain and preserve the winning parser index."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "DataTypeRegister* GetDataTypeRegister() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes",
+      "scope": "The native model constructor's type registry resolves transforms from the same context after the registrar model is disposed. A different context cannot resolve the registered name."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "bool Call(const String& name, const VariantList& arguments, Variant& out_result) const",
+        "inline TransformFuncRegister* GetTransformFuncRegister()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes",
+      "scope": "Direct calls through the context's native transform registry agree with RML pipes. Calls distinguish missing functions from empty results and preserve an unsigned 32-bit argument and result."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Diag(Component a, Component b, Component c, Component d = 1) noexcept",
+        "static ThisType Scale(Component x, Component y, Component z) noexcept",
+        "static ThisType ScaleX(Component x) noexcept",
+        "static ThisType ScaleY(Component y) noexcept",
+        "static ThisType ScaleZ(Component z) noexcept",
+        "static ThisType Translate(Component x, Component y, Component z) noexcept",
+        "static ThisType Translate(const Vector3<Component>& v) noexcept",
+        "static ThisType TranslateX(Component x) noexcept",
+        "static ThisType TranslateY(Component y) noexcept",
+        "static ThisType TranslateZ(Component z) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "DiagonalTranslationAndScaleFollowTheHomogeneousAxes",
+      "scope": "A transformed point checks the four diagonal components. Vector and scalar translation overloads and the per-axis translations and scales agree in the managed renderer matrix layout."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Rotate(const Vector3<Component>& v, Component angle) noexcept",
+        "static ThisType RotateX(Component angle) noexcept",
+        "static ThisType RotateY(Component angle) noexcept",
+        "static ThisType RotateZ(Component angle) noexcept",
+        "static ThisType Skew(Component angle_x, Component angle_y) noexcept",
+        "static ThisType SkewX(Component angle) noexcept",
+        "static ThisType SkewY(Component angle) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates",
+      "scope": "Quarter turns check rotation around each principal axis and normalization of a non-unit axis. Simultaneous and single-axis skews use the input point coordinates."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Rotate(const Vector3<Component>& v, Component angle) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "RotationUsesThePinnedFormulaForDegenerateAxes",
+      "scope": "Rotation uses the pinned cosine diagonal for the zero axis and checks axis normalization below and at the native threshold."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Perspective(Component d) noexcept",
+        "static ThisType ProjectOrtho(Component l, Component r, Component b, Component t, Component n, Component f) noexcept",
+        "static ThisType ProjectPerspective(Component l, Component r, Component b, Component t, Component n, Component f) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "NativeProjectionDepthAndCssPerspectiveMatchThePinnedMatrices",
+      "scope": "Orthographic and frustum projections place the two depth bounds at minus one and one. CSS perspective changes W, and zero depth or plane separation yields the asserted infinities."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Compose(const Vector3<Component>& translation, const Vector3<Component>& scale, const Vector3<Component>& skew, const Vector4<Component>& perspective, const Vector4<Component>& quaternion) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "CompositionUsesRawSkewAndAppliesPerspectiveAfterTranslation",
+      "scope": "A transformed point checks the combined scale, three raw shear factors, rotation, translation and perspective in RmlUi order."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Compose(const Vector3<Component>& translation, const Vector3<Component>& scale, const Vector3<Component>& skew, const Vector4<Component>& perspective, const Vector4<Component>& quaternion) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "CompositionAccumulatesTranslationFromTheOriginalPerspectiveW",
+      "scope": "Large opposing translations verify the component accumulation order for the initial perspective W."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Compose(const Vector3<Component>& translation, const Vector3<Component>& scale, const Vector3<Component>& skew, const Vector4<Component>& perspective, const Vector4<Component>& quaternion) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "CompositionUsesQuaternionComponentsWithoutNormalizing",
+      "scope": "A transformed point checks the native formula with a non-unit quaternion."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static ThisType Compose(const Vector3<Component>& translation, const Vector3<Component>& scale, const Vector3<Component>& skew, const Vector4<Component>& perspective, const Vector4<Component>& quaternion) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "CompositionReusesTheYzShearWhenTheXzShearIsZero",
+      "scope": "With zero XZ shear and nonzero XY and YZ shear, the XY step reuses the YZ entry in the native temporary matrix."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "const RenderState& GetState() const",
+        "void SetTransform(const Matrix4f* new_transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "NativeRcssOrderAndCustomDrawUseTheSameRendererMatrixLayout",
+      "scope": "The custom draw state observes the native RCSS transform order, then reflects the explicitly set managed matrix."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void SetTransform(const Matrix4f* transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "NativeRcssOrderAndCustomDrawUseTheSameRendererMatrixLayout",
+      "scope": "Renderer draws observe the equivalent RCSS and managed transforms, and the renderer transform returns to identity afterward."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "const String& GetText() const",
+        "void SetText(const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
+      "testMethod": "RawTextUsesOnlyTheNativeNodeAndPreservesItsChildren",
+      "scope": "Raw text preserves whitespace, UTF-8 and literal entity syntax. Mutating or clearing the node text preserves its child text, and a released node rejects both operations."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "const String& GetText() const",
+        "void SetText(const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
+      "testMethod": "ChangedRawTextInvalidatesLayoutAndIdenticalTextKeepsStoredLines",
+      "scope": "Setting identical raw text preserves a manually stored line. Changed text invalidates layout and regenerates the line on update."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "const String& GetText() const",
+        "void SetText(const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
+      "testMethod": "InvalidReceiversOffsetsAndWidthsFailWithoutChangingLayout",
+      "scope": "Managed raw text access rejects non-text elements. Text replacement rejects null and embedded NUL and preserves the original text."
     }
   ]
 }

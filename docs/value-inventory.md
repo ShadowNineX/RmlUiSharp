@@ -46,12 +46,15 @@ The inline `Colour` constructors and arithmetic/operator implementations back th
 | --- | --- |
 | `Diag` | Available through `CreateDiagonal`. |
 | `ProjectOrtho`, `ProjectPerspective`, `Perspective` | Available through `CreateOrthographicOffCenter`, `CreatePerspectiveOffCenter` and `CreatePerspective`. Orthographic and frustum depth map to [−1, 1]. CSS perspective subtracts z divided by distance from w. |
-| `Translate`, `Scale`, `Rotate`, `Skew` and their axis variants | Available through the corresponding `CreateTranslation`, `CreateScale`, `CreateFromAxisAngle`, `CreateRotationX/Y/Z` and `CreateSkew` factories. Trigonometric angles are in radians. Axis-angle rotation preserves axis components below the native normalization threshold. |
+| `Translate`, `TranslateX`, `TranslateY`, `TranslateZ` | Available through `CreateTranslation` and its axis-specific factories. |
+| `Scale`, `ScaleX`, `ScaleY`, `ScaleZ` | Available through `CreateScale` and its axis-specific factories. |
+| `Rotate`, `RotateX`, `RotateY`, `RotateZ` | Available through `CreateFromAxisAngle` and `CreateRotationX/Y/Z`. Angles are in radians. Axis-angle rotation preserves axis components below the native normalization threshold. |
+| `Skew`, `SkewX`, `SkewY` | Available through `CreateSkew` and its axis-specific factories. Angles are in radians. |
 | `Compose` | Available through `Compose` using component arguments or an `RmlDecomposedTransform` snapshot. It preserves the native translation accumulation, quaternion and shear coefficients. In 6.3, the xy step also reapplies the yz shear if the xz step was skipped. |
-| `Transpose`, `Invert`, `Determinant`, `Identity` | The managed type supplies `Matrix4x4.Transpose`, `Matrix4x4.Invert`, `GetDeterminant` and `Matrix4x4.Identity`. Inversion and determinant use .NET's numerical implementation. |
-| `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, row and column access | Partial. Managed construction and indexing use the row-vector layout. Native storage views, raw pointers and storage conversions have no direct binding. |
+| `Transpose`, `Invert`, `Determinant`, `Identity` | Partial through `Matrix4x4.Transpose`, `Matrix4x4.Invert`, `GetDeterminant` and `Matrix4x4.Identity`. Inversion and determinant use .NET's numerical implementation. |
+| `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns` | Partial. Managed construction and indexing use the row-vector layout. Native storage views, raw pointers and storage conversions have no direct binding. |
 
-Generic component types, the row-major and column-major storage strategies, and native packed and strided access helpers remain outside the managed API.
+Generic component types, the row-major and column-major storage strategies, and the native access helpers `StrideVector`, `StrideAccess`, `ConstStrideVector`, `ConstStrideAccess`, `PackedVector`, `PackedAccess` and `ConstPackedAccess` remain outside the managed API.
 
 ## Matrix4.inl
 
