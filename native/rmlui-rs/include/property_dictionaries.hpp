@@ -46,6 +46,25 @@ public:
         return store(std::move(result));
     }
 
+    int64_t prepare_parse_id(int64_t id, int key, bool shorthand, const Rml::String& value) {
+        const auto& specification = Specification::GetPropertySpecification();
+        auto result = at(id);
+        if (shorthand) {
+            if (!shorthand_definition(key) || !specification.ParseShorthandDeclaration(result, Rml::ShorthandId(key), value))
+                return 0;
+        } else if (!property_definition(key) || !specification.ParsePropertyDeclaration(result, Rml::PropertyId(key), value)) {
+            return 0;
+        }
+        return store(std::move(result));
+    }
+
+    void set_defaults(int64_t id) {
+        auto& current = at(id);
+        auto result = current;
+        Specification::GetPropertySpecification().SetPropertyDefaults(result);
+        current = std::move(result);
+    }
+
     void replace(int64_t target, int64_t source) {
         if (target != source) at(target) = std::move(at(source));
     }

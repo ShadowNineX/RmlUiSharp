@@ -30,7 +30,39 @@ public sealed class RmlPropertyDictionary : IDisposable
     public bool TryParseDeclaration(string name, string value)
     {
         var target = GetHandle(_owner);
-        var prepared = Native.PropertyDictionaryPrepareParse(target, RmlUi.Name(name), RmlUi.Text(value));
+        return CommitParse(target, Native.PropertyDictionaryPrepareParse(target, RmlUi.Name(name), RmlUi.Text(value)));
+    }
+
+    /// <summary>Parses a global longhand by ID, preserving variable references for later resolution.</summary>
+    /// <param name="property">A built-in or session-registered property ID.</param>
+    /// <param name="value">RCSS declaration value without the property name.</param>
+    /// <returns>False for unknown IDs or rejected values. Failed parses preserve the dictionary.</returns>
+    public bool TryParseDeclaration(RmlPropertyId property, string value)
+    {
+        var target = GetHandle(_owner);
+        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)property, false, RmlUi.Text(value)));
+    }
+
+    /// <summary>Expands a global shorthand by ID into this dictionary in a single operation.</summary>
+    /// <param name="shorthand">A built-in or session-registered shorthand ID.</param>
+    /// <param name="value">RCSS value to expand, including any variable references.</param>
+    /// <returns>False for unknown IDs or rejected values. Failed parses preserve all longhands.</returns>
+    public bool TryParseShorthand(RmlShorthandId shorthand, string value)
+    {
+        var target = GetHandle(_owner);
+        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)shorthand, true, RmlUi.Text(value)));
+    }
+
+    /// <summary>Fills missing longhands from the current global specification, including registered defaults.</summary>
+    /// <returns>This dictionary with existing declarations and their source information preserved.</returns>
+    public RmlPropertyDictionary SetPropertyDefaults()
+    {
+        _owner.Check(Native.PropertyDictionarySetDefaults(GetHandle(_owner)));
+        return this;
+    }
+
+    private bool CommitParse(long target, long prepared)
+    {
         try
         {
             if (_owner.Check(prepared) == 0) return false;

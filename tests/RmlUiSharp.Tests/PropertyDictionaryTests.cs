@@ -4,6 +4,34 @@ namespace RmlUiSharp.Tests;
 public sealed class PropertyDictionaryTests
 {
     [Fact]
+    public void TypedDeclarationsAndDefaultsPreserveExplicitValuesAndVariableShorthands()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterStyleProperty("panel-gap", "7px", "length");
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Width, "32px"));
+        Assert.True(dictionary.TryParseShorthand(RmlShorthandId.Margin, "1px 3px"));
+        Assert.False(dictionary.TryParseShorthand(RmlShorthandId.Margin, "9px invalid"));
+        Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), dictionary.Get("margin-left")?.NumericValue);
+        Assert.False(dictionary.TryParseDeclaration((RmlPropertyId)255, "0px"));
+        Assert.False(dictionary.TryParseShorthand(RmlShorthandId.Invalid, "2px"));
+        Assert.True(dictionary.TryParseShorthand(RmlShorthandId.Margin, "var(--gap)"));
+        Assert.True(dictionary.TryParseDeclaration("--gap", "4px"));
+        var source = new RmlPropertySource("layout.rcss", 4, ".panel");
+        dictionary.SetSource(source);
+        Assert.Same(dictionary, dictionary.SetPropertyDefaults());
+        Assert.Equal(ui.GetRegisteredProperties().Count, dictionary.PropertyCount);
+        Assert.Equal(new RmlNumericValue(32, RmlUnit.Px), dictionary.Get("width")?.NumericValue);
+        Assert.Equal(source, dictionary.Get("width")?.Source);
+        Assert.Equal("var(--gap)", dictionary.Get("margin")?.Value);
+        Assert.Equal("4px", dictionary.Get("--gap")?.Value);
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), dictionary.Get("panel-gap")?.NumericValue);
+        Assert.True(dictionary.TryParseDeclaration(ui.GetPropertyId("panel-gap"), "11px"));
+        dictionary.SetPropertyDefaults();
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), dictionary.Get("panel-gap")?.NumericValue);
+    }
+
+    [Fact]
     public void CopiesAndOverridesAllThreeKindsWithNativeSpecificity()
     {
         using var ui = RmlUi.Create();

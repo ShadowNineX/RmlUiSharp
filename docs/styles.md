@@ -42,13 +42,17 @@ Use a session-owned `RmlPropertyDictionary` to collect declarations before inspe
 ```csharp
 using var defaults = ui.CreatePropertyDictionary();
 using var overrides = ui.CreatePropertyDictionary();
-defaults.TryParseDeclaration("margin", "4px");
-overrides.TryParseDeclaration("margin-left", "12px");
+defaults.TryParseShorthand(RmlShorthandId.Margin, "4px");
+overrides.TryParseDeclaration(RmlPropertyId.MarginLeft, "12px");
 overrides.SetSource(new RmlPropertySource("styles/layout.rcss", 27, ".layout"));
 defaults.Import(overrides, specificity: 10);
 var left = defaults.Get("margin-left");
 var declarations = defaults.Format();
 ```
+
+Use `TryParseDeclaration(name, value)` when the name comes from an RCSS source. The ID overloads accept global IDs, including properties and shorthands registered in the current session. A shorthand with a variable reference retains its expression and pending longhands.
+
+Call `SetPropertyDefaults()` on the merged dictionary when you need every registered longhand. It fills only missing entries, so explicit declarations keep their source and specificity. Calling it before merging can introduce default values that compete with another dictionary's declarations.
 
 `Get`, `Remove`, and `CopyFrom` accept ordinary names, custom property names such as `--spacing`, and unresolved variable shorthand names. `Set` copies an ordinary `RmlParsedProperty`. `CopyFrom` overwrites regardless of specificity, while `Import` and `Merge` overwrite only when the incoming specificity is at least equal. A positive import specificity replaces the incoming specificity. Nonpositive import values keep it. `Merge` adds a signed offset, and an offset that would overflow is rejected before modification.
 

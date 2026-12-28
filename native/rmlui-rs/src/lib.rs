@@ -12,6 +12,7 @@ use std::{
 mod ffi {
     unsafe extern "C++" {
         include!("bridge.hpp");
+        include!("math_utilities.hpp");
         type Engine;
         type Callbacks;
         // The visitor and its destination are borrowed for this call only.
@@ -34,6 +35,9 @@ mod ffi {
         fn rml_transform_string(utf8: &str, operation: u8) -> Result<String>;
         fn rml_compare_ascii_ignore_case(left: &str, right: &str) -> bool;
         fn rml_seek_utf8_boundary(text: &str, offset: i32, forward: bool) -> i32;
+        fn rml_random_real(maximum: f32) -> f32;
+        fn rml_random_integer(maximum: i32) -> i32;
+        fn rml_random_bool() -> bool;
         unsafe fn start(
             cb: *const Callbacks,
             size: usize,
@@ -428,6 +432,14 @@ mod ffi {
         fn property_dictionary_release(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn property_dictionary_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn property_dictionary_empty(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn property_dictionary_prepare_parse_id(
+            self: Pin<&mut Engine>,
+            id: i64,
+            key: i32,
+            shorthand: bool,
+            value: &str,
+        ) -> Result<i64>;
+        fn property_dictionary_set_defaults(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn property_dictionary_prepare_parse(
             self: Pin<&mut Engine>,
             id: i64,
@@ -983,6 +995,14 @@ mod ffi {
             view: usize,
             controller: usize,
         ) -> Result<()>;
+        fn register_structural_data_view(
+            self: Pin<&mut Engine>,
+            type_: &str,
+            registration: u64,
+            create: usize,
+            release: usize,
+            view: usize,
+        ) -> Result<()>;
         fn model_create(self: Pin<&mut Engine>, context_name: &str, name: &str) -> Result<i64>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn model_bind(
@@ -1407,6 +1427,21 @@ unsafe extern "C" fn rml_seek_utf8_boundary(
             forward != 0,
         )))
     })
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn rml_random_real(maximum: f32) -> f32 {
+    ffi::rml_random_real(maximum)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn rml_random_integer(maximum: i32) -> i32 {
+    ffi::rml_random_integer(maximum)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn rml_random_bool() -> u8 {
+    u8::from(ffi::rml_random_bool())
 }
 
 #[unsafe(no_mangle)]
@@ -2082,6 +2117,8 @@ export!(property_dictionary_release(id: i64));
 export!(property_dictionary_count(id: i64));
 export!(property_dictionary_empty(id: i64));
 export!(property_dictionary_prepare_parse(id: i64, name: str, value: str));
+export!(property_dictionary_prepare_parse_id(id: i64, key: i32, shorthand: bool, value: str));
+export!(property_dictionary_set_defaults(id: i64));
 export!(property_dictionary_replace(target: i64, source: i64));
 export!(property_dictionary_set(id: i64, property: i64));
 export!(property_dictionary_read(id: i64, name: str, destination: usize));
@@ -2366,6 +2403,15 @@ export!(
         release: usize,
         view: usize,
         controller: usize,
+    )
+);
+export!(
+    register_structural_data_view(
+        type_: str,
+        registration: u64,
+        create: usize,
+        release: usize,
+        view: usize,
     )
 );
 export!(model_create(context_name: str, name: str));

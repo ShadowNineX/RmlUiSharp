@@ -14,6 +14,10 @@ internal static partial class Native
     internal static partial long PropertyDictionaryEmpty(long id);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_prepare_parse", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long PropertyDictionaryPrepareParse(long id, string name, string value);
+    [LibraryImport(Library, EntryPoint = "rml_property_dictionary_prepare_parse_id", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long PropertyDictionaryPrepareParseId(long id, int key, [MarshalAs(UnmanagedType.U1)] bool shorthand, string value);
+    [LibraryImport(Library, EntryPoint = "rml_property_dictionary_set_defaults")]
+    internal static partial long PropertyDictionarySetDefaults(long id);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_replace")]
     internal static partial long PropertyDictionaryReplace(long target, long source);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_set")]

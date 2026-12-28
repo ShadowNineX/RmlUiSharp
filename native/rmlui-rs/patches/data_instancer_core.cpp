@@ -102,6 +102,87 @@ public:
     }
 };
 
+class ManagedStructuralView final : public Rml::DataView {
+    const StructuralDataViewCallbacks callbacks;
+    Rml::UniquePtr<Rml::DataExpression> expression;
+    Rml::String source, last_rml;
+    uint64_t token = 0;
+    bool factory_called = false, rendered = false;
+
+    static int write_rml(void* destination, const char* text, size_t size) noexcept {
+        try {
+            if (size != 0) static_cast<Rml::String*>(destination)->assign(text, size);
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static bool within_depth_limit(Rml::Element* element) {
+        // A renderer can generate another element using the same view. Bound nesting
+        // across update passes as well as within a single native update.
+        constexpr int max_structural_depth = 64;
+        int remaining = max_structural_depth;
+        const auto& names = Rml::Factory::GetStructuralDataViewAttributeNames();
+        for (auto* parent = element->GetParentNode(); parent; parent = parent->GetParentNode()) {
+            const bool structural = std::any_of(names.begin(), names.end(),
+                [parent](const auto& name) { return parent->HasAttribute(name); });
+            if (structural && --remaining == 0) return false;
+        }
+        return true;
+    }
+
+public:
+    ManagedStructuralView(Rml::Element* element, StructuralDataViewCallbacks callbacks)
+        : DataView(element, -1), callbacks(callbacks) {}
+    ~ManagedStructuralView() override {
+        if (token) callbacks.release(token);
+    }
+    void Release() override { delete this; }
+
+    bool Initialize(Rml::DataModel& model, Rml::Element* element,
+        const Rml::String& value, const Rml::String& modifier) override {
+        if (!modifier.empty() || !within_depth_limit(element)) return false;
+        source = value;
+        expression = Rml::MakeUnique<Rml::DataExpression>(source);
+        return expression->Parse(Rml::DataExpressionInterface(&model, element), false);
+    }
+
+    Rml::StringList GetVariableNameList() const override {
+        return expression->GetVariableNameList();
+    }
+
+    bool Update(Rml::DataModel& model) override {
+        auto* element = GetElement();
+        if (!element || element->GetDataModel() != &model) return false;
+        if (!factory_called) {
+            // XML captures this attribute after attachment has initialized the view.
+            constexpr auto template_attribute = "rmlui-inner-rml";
+            Rml::String original;
+            if (const auto* captured = element->GetAttribute(template_attribute))
+                original = captured->Get<Rml::String>();
+            else {
+                original = element->GetInnerRML();
+                element->SetAttribute(template_attribute, original);
+            }
+            factory_called = true;
+            token = callbacks.create(callbacks.registration, source.c_str(), element->GetTagName().c_str(),
+                element->GetId().c_str(), original.c_str());
+        }
+        if (!token) return false;
+
+        Rml::Variant result;
+        if (!expression->Run(Rml::DataExpressionInterface(&model, element), result)) return false;
+        const auto snapshot = VariantData::from(result, nullptr);
+        Rml::String rml;
+        if (!callbacks.view(token, &snapshot, &rml, write_rml) || (rendered && rml == last_rml))
+            return false;
+
+        element->SetInnerRML(rml);
+        last_rml = std::move(rml);
+        rendered = true;
+        return true;
+    }
+};
+
 // ResolveAddress accepts integer prefixes and skips text after closing brackets.
 // Validate the full destination before resolving aliases or creating a writer.
 bool valid_destination(std::string_view source) {
@@ -181,6 +262,19 @@ struct ViewInstancer final : Rml::DataViewInstancer {
     }
 };
 
+struct StructuralViewInstancer final : Rml::DataViewInstancer {
+    const StructuralDataViewCallbacks callbacks;
+    const Rml::String attribute;
+    StructuralViewInstancer(StructuralDataViewCallbacks callbacks, const Rml::String& type)
+        : callbacks(callbacks), attribute("data-" + type) {}
+    Rml::DataViewPtr InstanceView(Rml::Element* element) override {
+        // Core parses a trailing '-' as an empty modifier. Only exact structural
+        // attributes participate in template capture and the ancestor depth check.
+        if (!element->HasAttribute(attribute) || element->HasAttribute(attribute + "-")) return nullptr;
+        return Rml::DataViewPtr(new ManagedStructuralView(element, callbacks));
+    }
+};
+
 struct ControllerInstancer final : Rml::DataControllerInstancer {
     const DataBindingCallbacks callbacks;
     explicit ControllerInstancer(DataBindingCallbacks callbacks) : callbacks(callbacks) {}
@@ -201,12 +295,23 @@ bool valid_type(const Rml::String& type) {
 } // namespace
 
 struct DataBindingRegistry {
-    Rml::UnorderedMap<Rml::String, std::unique_ptr<ViewInstancer>> views;
+    Rml::UnorderedMap<Rml::String, std::unique_ptr<Rml::DataViewInstancer>> views;
     Rml::UnorderedMap<Rml::String, std::unique_ptr<ControllerInstancer>> controllers;
 };
 
 DataBindingRegistry* create_data_binding_registry() { return new DataBindingRegistry(); }
 void destroy_data_binding_registry(DataBindingRegistry* registry) noexcept { delete registry; }
+
+void register_structural_data_view(DataBindingRegistry& registry, const Rml::String& type, StructuralDataViewCallbacks callbacks) {
+    if (!valid_type(type) || !callbacks.registration || !callbacks.create || !callbacks.release || !callbacks.view)
+        throw std::invalid_argument("Invalid managed structural data view or reserved XML type.");
+    if (registry.controllers.find(type) != registry.controllers.end())
+        throw std::invalid_argument("The structural data view type is already used by a controller.");
+    const auto inserted = registry.views.emplace(type, std::make_unique<StructuralViewInstancer>(callbacks, type));
+    if (!inserted.second) throw std::invalid_argument("The data view type is already registered.");
+    // Keep ownership even if Core throws after inserting its borrowed instancer.
+    Rml::Factory::RegisterDataViewInstancer(inserted.first->second.get(), type, true);
+}
 
 void register_data_binding(DataBindingRegistry& registry, const Rml::String& type, DataBindingCallbacks callbacks) {
     if (!valid_type(type) || !callbacks.registration || !callbacks.create || !callbacks.release ||
@@ -218,6 +323,8 @@ void register_data_binding(DataBindingRegistry& registry, const Rml::String& typ
         try { Rml::Factory::RegisterDataViewInstancer(inserted.first->second.get(), type); }
         catch (...) { registry.views.erase(inserted.first); throw; }
     } else {
+        if (Rml::Factory::IsStructuralDataView(type))
+            throw std::invalid_argument("The controller type is already used by a structural data view.");
         const auto inserted = registry.controllers.emplace(type, std::make_unique<ControllerInstancer>(callbacks));
         if (!inserted.second) throw std::invalid_argument("The data controller type is already registered.");
         try { Rml::Factory::RegisterDataControllerInstancer(inserted.first->second.get(), type); }

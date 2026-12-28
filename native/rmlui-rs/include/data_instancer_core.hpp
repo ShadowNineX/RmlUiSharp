@@ -19,9 +19,22 @@ struct DataBindingCallbacks {
     Controller controller;
 };
 
+struct StructuralDataViewCallbacks {
+    using Create = uint64_t (*)(uint64_t, const char*, const char*, const char*, const char*);
+    using Release = DataBindingCallbacks::Release;
+    using WriteRml = int (*)(void*, const char*, size_t);
+    using View = int (*)(uint64_t, const VariantData*, void*, WriteRml);
+
+    uint64_t registration;
+    Create create;
+    Release release;
+    View view;
+};
+
 struct DataBindingRegistry;
 RMLUICORE_API DataBindingRegistry* create_data_binding_registry();
 RMLUICORE_API void destroy_data_binding_registry(DataBindingRegistry*) noexcept;
 RMLUICORE_API void register_data_binding(DataBindingRegistry&, const Rml::String&, DataBindingCallbacks);
+RMLUICORE_API void register_structural_data_view(DataBindingRegistry&, const Rml::String&, StructuralDataViewCallbacks);
 
 } // namespace sharp

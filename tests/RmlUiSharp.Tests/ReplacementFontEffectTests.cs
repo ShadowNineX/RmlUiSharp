@@ -29,6 +29,7 @@ public sealed class ReplacementFontEffectTests
                 Assert.Equal("Shadow", shadow.Text);
                 Assert.Equal((nuint)51, shadow.ManagedId);
                 Assert.Equal(new RmlColor(255, 0, 0), shadow.Effect.Color);
+                Assert.False(shadow.Effect.HasUniqueTexture);
                 Assert.Equal(new RmlGlyphEffectPlacement(new(5, 1, 3, 3), true), shadow.Placement);
                 Assert.Empty(shadow.Pixels);
             },
@@ -37,6 +38,7 @@ public sealed class ReplacementFontEffectTests
                 Assert.Equal("Outline", outline.Text);
                 Assert.Equal((nuint)51, outline.ManagedId);
                 Assert.Equal(new RmlColor(0, 255, 0), outline.Effect.Color);
+                Assert.True(outline.Effect.HasUniqueTexture);
                 Assert.Equal(new RmlGlyphEffectPlacement(new(2, -3, 5, 5), false), outline.Placement);
                 Assert.Equal([255, 255, 255, 255], Pixel(outline.Pixels, 5, 2, 1));
                 Assert.Equal([0, 0, 0, 0], Pixel(outline.Pixels, 5, 0, 0));
@@ -99,6 +101,7 @@ public sealed class ReplacementFontEffectTests
         context.Render();
         Assert.Equal(new RmlGlyphEffectMetrics(0, 0, 3, 3), effect.OriginalMetrics);
         Assert.Equal(new RmlGlyphEffectPlacement(new(1, -1, 5, 4), false), font.Samples[^1].Placement);
+        Assert.True(font.Samples[^1].Effect.HasUniqueTexture);
         Assert.Equal([255, 255, 255, 255], Pixel(font.Samples[^1].Pixels, 5, 2, 0));
         Assert.Equal([0, 0, 0, 0], Pixel(font.Samples[^1].Pixels, 5, 2, 1));
         Assert.Equal([new RmlColor(0, 0, 255), new(255, 255, 255)], renderer.Draws.Select(draw => draw.Color));

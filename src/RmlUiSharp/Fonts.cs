@@ -78,7 +78,21 @@ public readonly record struct RmlFontMetrics(int Size, float Ascent, float Desce
 /// <param name="Color">Effect color in straight-alpha RGBA.</param>
 /// <param name="Layer">Effect layer.</param>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct RmlFontEffect(nuint Fingerprint, RmlColor Color, RmlEffectLayer Layer);
+public readonly record struct RmlFontEffect(nuint Fingerprint, RmlColor Color, RmlEffectLayer Layer)
+{
+    private readonly int _hasUniqueTexture;
+
+    /// <summary>Creates an effect summary with its glyph texture requirement.</summary>
+    /// <param name="fingerprint">Native effect fingerprint.</param>
+    /// <param name="color">Straight-alpha RGBA color.</param>
+    /// <param name="layer">Layer relative to the base glyph.</param>
+    /// <param name="hasUniqueTexture">Whether the effect needs a separate glyph texture.</param>
+    public RmlFontEffect(nuint fingerprint, RmlColor color, RmlEffectLayer layer, bool hasUniqueTexture)
+        : this(fingerprint, color, layer) => _hasUniqueTexture = hasUniqueTexture ? 1 : 0;
+
+    /// <summary>Gets whether the effect needs a separate glyph texture.</summary>
+    public bool HasUniqueTexture => _hasUniqueTexture != 0;
+}
 
 /// <summary>Placement of a native font effect's bitmap relative to the glyph baseline.</summary>
 /// <param name="Bounds">Pixel origin and dimensions for the effect quad.</param>
@@ -187,12 +201,57 @@ public sealed class RmlGlyphAtlas
     internal ReadOnlySpan<byte> Pixels => _pixels;
 }
 
+/// <summary>Supplies a lazily created glyph texture that RmlUi caches per render manager.</summary>
+/// <remarks>Reuse an instance across lines and frames. The session retains sources until font resources are released or the session shuts down.</remarks>
+public sealed class RmlGlyphTexture
+{
+    private static long _nextId;
+
+    /// <summary>Creates a source that transfers a renderer texture to RmlUi on first use.</summary>
+    /// <param name="createTexture">Receives the renderer for the current text draw and returns a fresh handle from that renderer with positive dimensions, or a zero handle to retry on a subsequent draw.</param>
+    /// <remarks>The callback runs synchronously on the session's thread during rendering. It may use the renderer directly and must not re-enter RmlUi.
+    /// RmlUi owns every valid handle returned and releases it through that renderer. Return a distinct handle for each upload, renderer and source.</remarks>
+    public RmlGlyphTexture(Func<IRmlRenderBackend, RmlTexture> createTexture)
+    {
+        ArgumentNullException.ThrowIfNull(createTexture);
+        CreateTexture = createTexture;
+    }
+
+    private RmlGlyphTexture() { }
+
+    /// <summary>Creates a source that captures the current layer within the active scissor region when first sampled.</summary>
+    /// <returns>A source cached separately for each renderer.</returns>
+    /// <remarks>The renderer must support capture of the current layer. Draw the text with a nonempty scissor.
+    /// A later draw may retry an unavailable capture. Releasing textures allows a fresh capture.</remarks>
+    public static RmlGlyphTexture CaptureLayer() => new();
+
+    internal ulong Id { get; } = unchecked((ulong)Interlocked.Increment(ref _nextId));
+    internal Func<IRmlRenderBackend, RmlTexture>? CreateTexture { get; }
+}
+
+public sealed partial class RmlUi
+{
+    private readonly Dictionary<ulong, Func<IRmlRenderBackend, RmlTexture>> _fontTextureFactories = [];
+
+    internal void RememberFontTexture(RmlGlyphTexture source)
+    {
+        if (source.CreateTexture is { } create) _fontTextureFactories.TryAdd(source.Id, create);
+    }
+
+    internal RmlTexture CreateFontTexture(int rendererId, ulong source) =>
+        _renderers[rendererId] is { } renderer ? _fontTextureFactories[source](renderer) : default;
+
+    internal void ClearFontTextureFactories() => _fontTextureFactories.Clear();
+}
+
 /// <summary>Writes glyph meshes during GenerateText. RmlUi copies the supplied buffers synchronously.</summary>
 public readonly unsafe ref struct RmlMeshWriter
 {
+    private readonly RmlUi _owner;
     private readonly nint _writer;
     private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _submit;
     private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> _submitAtlas;
+    private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, int, int> _submitCallbackTexture;
     private readonly delegate* unmanaged[Cdecl]<nint, nuint, GlyphInput*, GlyphPlacement*, GlyphPlacement*, byte*, nuint, int> _evaluateGlyph;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -211,14 +270,17 @@ public readonly unsafe ref struct RmlMeshWriter
     [StructLayout(LayoutKind.Sequential)]
     internal readonly record struct GlyphPlacement(RmlGlyphEffectMetrics Bounds, int UsesBaseTexture);
 
-    internal RmlMeshWriter(nint writer, delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> submit,
+    internal RmlMeshWriter(RmlUi owner, nint writer, delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> submit,
         delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> submitAtlas,
+        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, int, int> submitCallbackTexture,
         delegate* unmanaged[Cdecl]<nint, nuint, GlyphInput*, GlyphPlacement*, GlyphPlacement*, byte*, nuint, int> evaluateGlyph,
         ReadOnlySpan<RmlFontEffect> fontEffects)
     {
+        _owner = owner;
         _writer = writer;
         _submit = submit;
         _submitAtlas = submitAtlas;
+        _submitCallbackTexture = submitCallbackTexture;
         _evaluateGlyph = evaluateGlyph;
         FontEffects = fontEffects;
     }
@@ -302,6 +364,22 @@ public readonly unsafe ref struct RmlMeshWriter
             if (_submitAtlas(_writer, v, (nuint)vertices.Length, i, (nuint)indices.Length,
                 atlas.Id, pixels, (nuint)atlas.Pixels.Length, atlas.Width, atlas.Height) == 0)
                 throw new RmlException("RmlUi rejected the glyph atlas mesh.");
+    }
+
+    /// <summary>Emits triangles sampling a lazily transferred renderer texture or layer capture.</summary>
+    /// <param name="vertices">Temporary vertex data copied before this method returns.</param>
+    /// <param name="indices">Triangle indices in groups of three.</param>
+    /// <param name="texture">Source shared across draws and cached independently per renderer.</param>
+    public void AddWithTexture(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, RmlGlyphTexture texture)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        ValidateMesh(vertices, indices);
+        _owner.RememberFontTexture(texture);
+        fixed (RmlVertex* v = vertices)
+        fixed (int* i = indices)
+            if (_submitCallbackTexture(_writer, v, (nuint)vertices.Length, i, (nuint)indices.Length,
+                texture.Id, texture.CreateTexture is null ? 1 : 0) == 0)
+                throw new RmlException("RmlUi rejected the glyph texture mesh.");
     }
 
     private void ValidateMesh(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)

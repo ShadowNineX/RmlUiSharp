@@ -132,6 +132,7 @@ public sealed class SessionTests
     {
         Assert.Equal(4, Marshal.SizeOf<RmlColor>());
         Assert.Equal(20, Marshal.SizeOf<RmlVertex>());
-        Assert.Equal(IntPtr.Size + 8, Marshal.SizeOf<RmlFontEffect>());
+        Assert.Equal(IntPtr.Size == 8 ? 24 : 16, Marshal.SizeOf<RmlFontEffect>());
+        Assert.Equal((nint)(IntPtr.Size + 8), Marshal.OffsetOf<RmlFontEffect>("_hasUniqueTexture"));
     }
 }

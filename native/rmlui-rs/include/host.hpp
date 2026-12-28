@@ -13,6 +13,7 @@
 #include "filter_parameters.hpp"
 #include "shader_parameters.hpp"
 #include "styles.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -37,8 +38,11 @@ struct Metrics {
 struct Effect {
     size_t fingerprint;
     Rml::Colourb colour;
-    int layer;
+    int layer, unique_texture;
 };
+static_assert(offsetof(Effect, unique_texture) == sizeof(size_t) + 8);
+
+using AdoptFontTexture = uintptr_t (*)(int, uint64_t, int*, int*);
 
 struct EffectGlyphInput {
     static constexpr int max_size = 4096;
@@ -105,10 +109,13 @@ struct TextRun {
 };
 
 struct MeshWriter {
-    using Atlases = std::unordered_map<uint64_t, Rml::CallbackTextureSource>;
+    using TextureSources = std::unordered_map<uint64_t, Rml::CallbackTextureSource>;
     Rml::RenderManager& renderer;
     Rml::TexturedMeshList& meshes;
-    Atlases& atlases;
+    TextureSources& atlases;
+    TextureSources& callback_textures;
+    AdoptFontTexture adopt_texture;
+    const std::vector<Rml::RenderManager*>& renderer_managers;
     const Rml::FontEffectList* font_effects;
     bool discard = false;
 
@@ -150,6 +157,37 @@ struct MeshWriter {
                 }).first;
             }
             writer->append(vertices, count, indices, index_count, atlas->second.GetTexture(writer->renderer));
+            return 1;
+        } catch (...) {
+            return 0;
+        }
+    }
+
+    static int submit_callback_texture(MeshWriter* writer, const Rml::Vertex* vertices, size_t count, const int* indices,
+                                       size_t index_count, uint64_t id, int capture_layer) noexcept {
+        try {
+            const auto create = writer->adopt_texture;
+            const auto* renderer_managers = &writer->renderer_managers;
+            // Return success with an empty handle on a transient failure. The upstream database
+            // otherwise marks the source permanently failed, including across ReleaseTextures.
+            auto source = writer->callback_textures.try_emplace(id, [create, renderer_managers, id, capture_layer](const Rml::CallbackTextureInterface& texture) {
+                auto& manager = texture.GetRenderManager();
+                if (capture_layer) {
+                    const auto clip = manager.GetScissorRegion();
+                    if (clip.Valid() && clip.Width() > 0 && clip.Height() > 0)
+                        texture.SaveLayerAsTexture();
+                } else {
+                    const auto renderer = std::find(renderer_managers->begin(), renderer_managers->end(), &manager);
+                    if (renderer != renderer_managers->end()) {
+                        const int renderer_id = int(renderer - renderer_managers->begin());
+                        Rml::Vector2i dimensions(0, 0);
+                        if (const auto handle = create(renderer_id, id, &dimensions.x, &dimensions.y))
+                            texture.SetTextureHandle(handle, dimensions);
+                    }
+                }
+                return true;
+            }).first;
+            writer->append(vertices, count, indices, index_count, source->second.GetTexture(writer->renderer));
             return 1;
         } catch (...) {
             return 0;
@@ -241,7 +279,9 @@ struct Callbacks {
     int (*measure)(const TextRun*, uint32_t);
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
                     MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas),
+                    decltype(&MeshWriter::submit_callback_texture),
                     const Effect*, size_t, decltype(&MeshWriter::evaluate_glyph));
+    AdoptFontTexture adopt_font_texture;
     int (*version)(uintptr_t);
     int (*create_renderer)(int, Rml::RenderInterface**, int*);
     using WriteBytes = int (*)(void*, const uint8_t*, size_t);
@@ -376,20 +416,47 @@ class Fonts final : public Rml::FontEngineInterface {
     std::unordered_map<uintptr_t, FaceData> faces;
     std::unordered_map<uintptr_t, PreparedEffects> prepared_effects;
     uintptr_t next_effect_configuration = 0;
-    MeshWriter::Atlases atlases;
+    std::vector<Rml::RenderManager*> renderer_managers;
+    MeshWriter::TextureSources atlases, callback_textures;
     int next_geometry_version = 0;
 
 public:
     explicit Fonts(const Callbacks& cb) : cb(cb) {}
+    void prepare_renderer(int id) {
+        if (size_t(id) >= renderer_managers.size()) renderer_managers.resize(size_t(id) + 1);
+    }
+    void associate_renderer(int id, Rml::RenderManager& manager) {
+        // A newly created manager can reuse a previous manager's address.
+        for (auto& previous : renderer_managers) {
+            if (previous == &manager) previous = nullptr;
+        }
+        renderer_managers[size_t(id)] = &manager;
+    }
+    void forget_unused_renderers() {
+        for (auto& manager : renderer_managers) {
+            if (!manager) continue;
+            bool used = false;
+            for (int i = 0; i < Rml::GetNumContexts(); ++i) {
+                if (&Rml::GetContext(i)->GetRenderManager() == manager) {
+                    used = true;
+                    break;
+                }
+            }
+            if (!used) manager = nullptr;
+        }
+    }
     void Initialize() override { cb.font_lifecycle(0); }
     void Shutdown() override {
         // RmlUi destroys the render managers after this callback.
         atlases.clear();
+        callback_textures.clear();
+        renderer_managers.clear();
         prepared_effects.clear();
         cb.font_lifecycle(1);
     }
     void ReleaseFontResources() override {
         atlases.clear();
+        callback_textures.clear();
         prepared_effects.clear();
         faces.clear();
         cb.font_lifecycle(2);
@@ -412,7 +479,7 @@ public:
         std::vector<Effect> result;
         result.reserve(effects.size());
         for (const auto& effect : effects)
-            result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer())});
+            result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer()), effect->HasUniqueTexture()});
         const auto managed_handle = cb.effects(face, result.data(), result.size());
         if (!managed_handle) return 0;
 
@@ -453,9 +520,10 @@ public:
         const auto* config = found != prepared_effects.end() && found->second.face == face ? &found->second : nullptr;
         // ElementText passes one mesh list across all lines. Keep previous successful runs intact.
         const auto first_mesh = meshes.size();
-        MeshWriter writer{manager, meshes, atlases, config ? &config->effects : nullptr};
+        MeshWriter writer{manager, meshes, atlases, callback_textures, cb.adopt_font_texture, renderer_managers, config ? &config->effects : nullptr};
         const int width = cb.generate(&run, config ? config->managed_handle : 0, position.x, position.y, &colour, opacity, &writer,
-                                      MeshWriter::submit, MeshWriter::submit_atlas, config ? config->summaries.data() : nullptr,
+                                      MeshWriter::submit, MeshWriter::submit_atlas, MeshWriter::submit_callback_texture,
+                                      config ? config->summaries.data() : nullptr,
                                       config ? config->summaries.size() : 0, MeshWriter::evaluate_glyph);
         if (writer.discard) {
             meshes.resize(first_mesh);

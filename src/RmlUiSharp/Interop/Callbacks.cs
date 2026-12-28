@@ -7,6 +7,7 @@ using System.Text;
 using unsafe WriteBytes = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
 using unsafe SubmitMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
 using unsafe SubmitAtlas = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int>;
+using unsafe SubmitFontTexture = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, ulong, int, int>;
 using unsafe EvaluateGlyph = delegate* unmanaged[Cdecl]<nint, nuint, RmlUiSharp.RmlMeshWriter.GlyphInput*,
     RmlUiSharp.RmlMeshWriter.GlyphPlacement*, RmlUiSharp.RmlMeshWriter.GlyphPlacement*, byte*, nuint, int>;
 
@@ -17,7 +18,7 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 11;
+    private readonly ulong _abiVersion = 12;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -40,8 +41,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<nuint, RmlFontEffect*, nuint, nuint> _effects = &Effects;
     private delegate* unmanaged[Cdecl]<nuint, FontMetrics*, void> _metrics = &Metrics;
     private delegate* unmanaged[Cdecl]<TextRun*, uint, int> _measure = &Measure;
-    private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas,
+    private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas, SubmitFontTexture,
         RmlFontEffect*, nuint, EvaluateGlyph, int> _generate = &Generate;
+    private delegate* unmanaged[Cdecl]<int, ulong, int*, int*, nuint> _adoptFontTexture = &AdoptFontTexture;
     private delegate* unmanaged[Cdecl]<nuint, int> _version = &Version;
 
     private delegate* unmanaged[Cdecl]<int, nint*, int*, int> _createRenderer = &CreateRenderer;
@@ -682,8 +684,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             switch (operation)
             {
                 case 0: Fonts.Initialize(); break;
-                case 1: Fonts.Shutdown(); break;
-                case 2: Fonts.ReleaseFontResources(); break;
+                case 1:
+                    Host.ClearFontTextureFactories();
+                    Fonts.Shutdown();
+                    break;
+                case 2:
+                    Host.ClearFontTextureFactories();
+                    Fonts.ReleaseFontResources();
+                    break;
             }
         }
         catch (Exception ex)
@@ -770,14 +778,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int Generate(TextRun* run, nuint effects, float x, float y, RmlColor* color, float opacity, nint writer,
-        SubmitMesh submit, SubmitAtlas submitAtlas, RmlFontEffect* fontEffects, nuint effectCount, EvaluateGlyph evaluateGlyph)
+        SubmitMesh submit, SubmitAtlas submitAtlas, SubmitFontTexture submitFontTexture, RmlFontEffect* fontEffects,
+        nuint effectCount, EvaluateGlyph evaluateGlyph)
     {
         using var scope = Host.EnterCallback();
         uint initialFailure = Host.CallbackFailureVersion;
         try
         {
             int width = Fonts.GenerateText(run->ToManaged(), new(effects, new(x, y), *color, opacity),
-                new(writer, submit, submitAtlas, evaluateGlyph, new(fontEffects, checked((int)effectCount))));
+                new(Host, writer, submit, submitAtlas, submitFontTexture, evaluateGlyph, new(fontEffects, checked((int)effectCount))));
             if (initialFailure == Host.CallbackFailureVersion) return width;
         }
         catch (Exception ex)
@@ -790,6 +799,23 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         int unusedIndex = 0;
         _ = submit(writer, &unusedVertex, 0, &unusedIndex, 0, null, 0);
         return 0;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static nuint AdoptFontTexture(int rendererId, ulong source, int* width, int* height)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var texture = Host.CreateFontTexture(rendererId, source);
+            if (texture.Handle == 0) return 0;
+            if (texture.Width <= 0 || texture.Height <= 0)
+                throw new RmlException("A glyph texture with a nonzero handle needs positive dimensions.");
+            *width = texture.Width;
+            *height = texture.Height;
+            return texture.Handle;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

@@ -21,11 +21,20 @@ The inline `Colour` constructors and arithmetic/operator implementations back th
 
 ## Math.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Math.h).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Math.h) · [managed helpers](../src/RmlUiSharp/RmlMath.cs) · [behavior tests](../tests/RmlUiSharp.Tests/MathTests.cs).
 
-**Gap**
-
-RmlUi's `Max`, `Min`, `Clamp`, `Lerp`, `RoundedLerp`, `IsCloseToZero` and `Absolute` are not exposed as native utility bindings. Gap: `Cos`, `ACos`, `Sin`, `ASin`, `Tan`, `ATan2`, `Exp`, `Log2`, `SquareRoot`, `RadiansToDegrees`, `DegreesToRadians` and `NormaliseAngle` are not exposed as native functions. Gap: `Round`, `RoundUp`, `RoundDown`, `RoundToInteger`, `RoundUpToInteger`, `RoundDownToInteger`, `DecomposeFractionalIntegral`, `SnapToPixelGrid` and `ExpandToPixelGrid`, including scalar, vector and rectangle overloads, are not bound. Gap: `ToPowerOfTwo`, `HexToDecimal`, `RandomReal`, `RandomInteger` and `RandomBool` are not bound. .NET `Math`, `MathF`, `Vector2` and `Random` offer related operations. Do not assume identical rounding, near-zero, random or pixel-grid behavior.
+| Upstream function or constant | Status and managed mapping |
+| --- | --- |
+| `RMLUI_PI` | Available through `RmlMath.Pi`. |
+| `Max`, `Min`, `Clamp` | Available through same-named managed comparison templates, plus `Vector2` and `(int X, int Y)` specializations. Ordered comparisons preserve native operand selection for unordered values and reversed bounds. |
+| `Lerp`, `RoundedLerp` | Partial. The weighted sum is available for `float`, `double`, `int`, floating-point vectors and `RmlColorF`. `RoundedLerp` interpolates premultiplied byte colors over weights in [0, 1]. Other C++ template instantiations and byte extrapolation remain outside the managed contract. |
+| `IsCloseToZero`, `Absolute` | Available. Near-zero comparison uses the exclusive 0.0001 threshold. Integer absolute value throws when the magnitude is unrepresentable. |
+| `Cos`, `ACos`, `Sin`, `ASin`, `Tan`, `ATan2`, `Exp`, `SquareRoot` | Available through managed single-precision math. Transcendental results use the platform runtime's precision. |
+| `Log2`, `RadiansToDegrees`, `DegreesToRadians`, `NormaliseAngle` | Available. Integer logarithm returns zero for inputs less than two. Angle conversion and normalization use RmlUi's single-precision constants. |
+| `Round`, `RoundUp`, `RoundDown`, `RoundToInteger`, `RoundUpToInteger`, `RoundDownToInteger`, `DecomposeFractionalIntegral` | Available. Floating-point nearest rounding uses floor of the value plus one half. Nearest integer conversion rounds halfway values away from zero and checks the result range. Decomposition returns signed fractional and integral parts. |
+| `SnapToPixelGrid`, `ExpandToPixelGrid` | Available for the native line segment, position-and-size, and rectangle overloads. Managed methods return tuples or `RmlBounds`. Both algorithms determine size from the rounded edges. |
+| `ToPowerOfTwo`, `HexToDecimal` | Available. Power-of-two rounding preserves zero and validates the range [0, 2³⁰]. Hex conversion returns minus one for non-ASCII hexadecimal digits and other characters. |
+| `RandomReal`, `RandomInteger`, `RandomBool` | Available through the pinned native functions and their C runtime random sequence. The integer maximum is exclusive and must be positive. The real maximum is finite and nonnegative, and can be returned. |
 
 ## Matrix4.h
 

@@ -356,6 +356,113 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TransferredGlyphTextureRetriesAndRoutesEachHandleToItsRenderer()
+    {
+        var firstRenderer = new RecordingRenderer();
+        var secondRenderer = new RecordingRenderer();
+        var requests = new List<IRmlRenderBackend>();
+        var error = new InvalidOperationException("texture allocation failed");
+        var texture = new RmlGlyphTexture(renderer =>
+        {
+            requests.Add(renderer);
+            return requests.Count switch
+            {
+                1 => throw error,
+                2 => new(41, 2, 1),
+                3 => new(42, 3, 1),
+                _ => new(43, 2, 1)
+            };
+        });
+        var font = new DemoFont { Texture = texture };
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).WithFontEngine(font).Build())
+        {
+            using var first = ui.CreateContext("callback-texture-first", 180, 90);
+            using var second = ui.CreateContext("callback-texture-second", 180, 90, secondRenderer);
+            using var firstDoc = first.LoadDocumentFromMemory("<rml><body style='font-family:demo'>One</body></rml>").Show();
+            using var secondDoc = second.LoadDocumentFromMemory("<rml><body style='font-family:demo'>Two</body></rml>").Show();
+            first.Update();
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => first.Render()));
+            first.Render().Render();
+            second.Update().Render().Render();
+            Assert.Equal(new IRmlRenderBackend[] { firstRenderer, firstRenderer, secondRenderer }, requests);
+            Assert.Equal([(nuint)0, 41, 41], firstRenderer.Draws);
+            Assert.Equal([(nuint)42, 42], secondRenderer.Draws);
+            Assert.Empty(firstRenderer.Uploads);
+            Assert.Empty(secondRenderer.Uploads);
+
+            ui.ReleaseTextures(firstRenderer);
+            Assert.Equal([(nuint)41], firstRenderer.Released);
+            Assert.Empty(secondRenderer.Released);
+            first.Render();
+            Assert.Same(firstRenderer, requests[^1]);
+            Assert.Equal((nuint)43, firstRenderer.Draws[^1]);
+        }
+        Assert.Equal([(nuint)41, 43], firstRenderer.Released);
+        Assert.Equal([(nuint)42], secondRenderer.Released);
+    }
+
+    [Fact]
+    public void GlyphTextureFactoriesSurviveResourceReleaseAndRendererReplacement()
+    {
+        var first = new RecordingRenderer();
+        var replacement = new RecordingRenderer();
+        var requests = new List<IRmlRenderBackend>();
+        var font = new DemoFont
+        {
+            Texture = new RmlGlyphTexture(renderer =>
+            {
+                requests.Add(renderer);
+                return new((nuint)requests.Count, 2, 1);
+            })
+        };
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(font).Build();
+        using (var original = ui.CreateContext("original", 180, 90, first))
+        using (var doc = original.LoadDocumentFromMemory(MultilineMarkup).Show())
+        {
+            original.Update().Render();
+            ui.ReleaseFontResources();
+            original.Update().Render();
+            Assert.Equal([first, first], requests);
+        }
+        ui.ReleaseRenderManagers();
+        Assert.Equal([(nuint)1, 2], first.Released);
+        using var next = ui.CreateContext("replacement", 180, 90, replacement);
+        using var nextDoc = next.LoadDocumentFromMemory(MultilineMarkup).Show();
+        next.Update().Render();
+        Assert.Equal([first, first, replacement], requests);
+        Assert.Equal((nuint)3, replacement.Draws[^1]);
+    }
+
+    [Fact]
+    public void CapturedGlyphTextureSamplesItsLayerAndReleasesTheCapture()
+    {
+        var renderer = new RecordingRenderer { EnableLayers = true, FailFirstCapture = true };
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer)
+            .WithFontEngine(new DemoFont { Texture = RmlGlyphTexture.CaptureLayer() }).Build())
+        {
+            using var context = ui.CreateContext("font-layer-capture", 180, 90);
+            using var doc = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                body { font-family: demo; font-size: 16px; }
+                #clip { display: block; width: 70px; height: 24px; overflow: hidden; }
+                #layer { display: block; width: 100px; height: 32px; filter: opacity(0.5); }
+                </style></head>
+                <body><div id="clip"><div id="layer">Capture</div></div></body></rml>
+                """).Show();
+            context.Update().Render().Render().Render();
+            Assert.Equal(2, renderer.Captures.Count);
+            Assert.All(renderer.Captures, clip => Assert.True(clip.Width > 0 && clip.Height > 0));
+            Assert.Equal([(nuint)0, 51, 51], renderer.Draws);
+            ui.ReleaseTextures();
+            Assert.Equal([(nuint)51], renderer.Released);
+            context.Render();
+            Assert.Equal(3, renderer.Captures.Count);
+            Assert.Equal((nuint)52, renderer.Draws[^1]);
+        }
+        Assert.Equal([(nuint)51, 52], renderer.Released);
+    }
+
+    [Fact]
     public void GlyphAtlasRejectsNonpositiveDimensionsAndMismatchedBuffers()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new RmlGlyphAtlas(0, 1, []));
@@ -413,6 +520,14 @@ public sealed class FontTests
 
     private sealed class RecordingRenderer : IRmlRenderer
     {
+        private RmlClip? _clip;
+        private int _layerDepth;
+        public bool EnableLayers { get; init; }
+        public bool FailFirstCapture { get; init; }
+        public RmlRendererCapabilities Capabilities => EnableLayers
+            ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters | RmlRendererCapabilities.Scissor
+            : RmlRendererCapabilities.None;
+        public List<RmlClip> Captures { get; } = [];
         public bool Uploaded => Uploads.Count > 0;
         public List<(int Width, int Height, byte[] Pixels)> Uploads { get; } = [];
         public nuint UploadHandle { get; init; } = 42;
@@ -435,6 +550,17 @@ public sealed class FontTests
         }
 
         public void ReleaseTexture(nuint texture) => Released.Add(texture);
+
+        public void SetScissor(RmlClip? clip) => _clip = clip;
+        public nuint PushLayer() => (nuint)(++_layerDepth);
+        public void PopLayer() => _layerDepth--;
+        public nuint CompileFilter(string name, RmlFilterParameters parameters) => (nuint)1;
+        public nuint SaveLayerAsTexture()
+        {
+            Assert.True(_layerDepth > 0);
+            Captures.Add(Assert.IsType<RmlClip>(_clip));
+            return FailFirstCapture && Captures.Count == 1 ? 0 : (nuint)(49 + Captures.Count);
+        }
 
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
         {
@@ -463,6 +589,7 @@ public sealed class FontTests
         public int Version { get; set; }
         public Action<RmlTextRun>? AfterGlyphMesh { get; set; }
         public RmlGlyphAtlas? Atlas { get; init; }
+        public RmlGlyphTexture? Texture { get; init; }
 
         public void Initialize()
         {
@@ -516,6 +643,8 @@ public sealed class FontTests
                 new(p - new Vector2(0, 12), style.Color, new(0, 1))];
             if (Atlas is { } atlas)
                 meshes.AddWithAtlas(vertices, [0, 1, 2], atlas);
+            else if (Texture is { } texture)
+                meshes.AddWithTexture(vertices, [0, 1, 2], texture);
             else
                 meshes.Add(vertices, [0, 1, 2], "box-font-atlas");
             AfterGlyphMesh?.Invoke(run);

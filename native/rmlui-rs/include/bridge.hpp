@@ -406,6 +406,7 @@ public:
     void release_render_managers() {
         // A detached element can outlive the context and render manager it last drew to.
         for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
+        fonts.forget_unused_renderers();
         Rml::ReleaseRenderManagers();
     }
     int64_t snapshot_textures() {
@@ -457,7 +458,12 @@ public:
     }
 
     void create(rust::Str name, int width, int height, int renderer_id, bool custom_input) {
-        inputs.create(str(name), {width, height}, renderers.at(renderer_id).interface_ptr, custom_input);
+        auto* render_interface = renderers.at(renderer_id).interface_ptr;
+        const bool custom_fonts = Rml::GetFontEngineInterface() == &fonts;
+        if (custom_fonts) fonts.prepare_renderer(renderer_id);
+        const auto context_name = str(name);
+        inputs.create(context_name, {width, height}, render_interface, custom_input);
+        if (custom_fonts) fonts.associate_renderer(renderer_id, Rml::GetContext(context_name)->GetRenderManager());
     }
     bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
         Rml::Rectanglef box;
@@ -507,6 +513,14 @@ public:
             reinterpret_cast<DataBindingCallbacks::Release>(release),
             reinterpret_cast<DataBindingCallbacks::View>(view),
             reinterpret_cast<DataBindingCallbacks::Controller>(controller)});
+    }
+
+    void register_structural_data_view(rust::Str type, uint64_t registration, size_t create, size_t release, size_t view) {
+        if (!data_binding_registry) data_binding_registry.reset(create_data_binding_registry());
+        sharp::register_structural_data_view(*data_binding_registry, str(type), {registration,
+            reinterpret_cast<StructuralDataViewCallbacks::Create>(create),
+            reinterpret_cast<StructuralDataViewCallbacks::Release>(release),
+            reinterpret_cast<StructuralDataViewCallbacks::View>(view)});
     }
 
     int64_t model_create(rust::Str context_name, rust::Str name) {
@@ -1095,6 +1109,10 @@ public:
     int64_t property_dictionary_prepare_parse(int64_t id, rust::Str name, rust::Str value) {
         return property_dictionaries.prepare_parse(id, str(name), str(value));
     }
+    int64_t property_dictionary_prepare_parse_id(int64_t id, int32_t key, bool shorthand, rust::Str value) {
+        return property_dictionaries.prepare_parse_id(id, key, shorthand, str(value));
+    }
+    void property_dictionary_set_defaults(int64_t id) { property_dictionaries.set_defaults(id); }
     void property_dictionary_replace(int64_t target, int64_t source) { property_dictionaries.replace(target, source); }
     void property_dictionary_set(int64_t id, int64_t property) { property_dictionaries.set(id, parsed_properties.value(property)); }
     void property_dictionary_read(int64_t id, rust::Str name, size_t destination) {
@@ -1602,7 +1620,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 11)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 12)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

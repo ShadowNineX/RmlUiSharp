@@ -375,6 +375,27 @@ The factories, views, and controllers run synchronously on the session's thread.
 
 Controller addresses must have nonempty path segments and complete, nonnegative integer indices. Invalid destinations are rejected before the factory runs. A failed scalar getter prevents the dependent view or controller from applying a change. A failed setter leaves a previously clean variable clean.
 
+#### Structural views
+
+Use `RegisterStructuralDataViewInstancer` for a view that owns the children of its bound element. Register it before loading RML. On ordinary containers such as `div`, the default XML handler captures the raw contents and supplies that template to the factory as `OriginalInnerRml` at the first scheduled update. Programmatic elements and specialized handlers without a raw template use the initial child markup. Use the exact `data-type="expression"` attribute without a modifier or trailing hyphen.
+
+```csharp
+ui.RegisterStructuralDataViewInstancer("conditional", binding => new Conditional(binding.OriginalInnerRml));
+
+sealed class Conditional(string template) : IRmlStructuralDataView
+{
+    public string? Render(object? value) => value is true ? template : "";
+}
+```
+
+```xml
+<div data-model="hud">
+  <div data-conditional="visible"><span>{{status}}</span></div>
+</div>
+```
+
+Return trusted RML from `Render` to replace the DOM children. The new children inherit the element's data model and may declare their own bindings. Returning null keeps the existing children, an empty string clears them, and identical output keeps the existing child instances. Like native `data-for`, a structural binding takes precedence over other data bindings on that same element. Use a distinct type name from any controller. Reattaching the element creates a new view with the original template. Generated structural views can nest to a depth of 64.
+
 ### Bind individual values
 
 ```csharp
