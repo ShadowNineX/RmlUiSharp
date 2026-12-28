@@ -43,6 +43,7 @@ public partial class GraphicsTests
                 CheckSpatialFilters(renderer, target);
                 CheckLayerStencil(renderer, target);
                 CheckContextOpacity(renderer, target);
+                CheckCustomBackdropBlur(renderer, target);
                 CheckShaderEffects(renderer, target);
 
                 renderer.PushLayer();
@@ -55,9 +56,8 @@ public partial class GraphicsTests
             finally { GraphicsDevice.SetRenderTarget(null); }
         }
 
-        private void CheckNestedComposite(MonoGameRenderer renderer, RenderTarget2D target)
+        private (Viewport Viewport, Rectangle Scissor) SetHostState()
         {
-            GraphicsDevice.Clear(Color.Blue);
             GraphicsDevice.BlendState = BlendState.Additive;
             GraphicsDevice.BlendFactor = HostBlendFactor;
             GraphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -68,7 +68,13 @@ public partial class GraphicsTests
             var viewport = GraphicsDevice.Viewport;
             viewport.MinDepth = .125f;
             GraphicsDevice.Viewport = viewport;
+            return (viewport, scissor);
+        }
 
+        private void CheckNestedComposite(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            GraphicsDevice.Clear(Color.Blue);
+            var (viewport, scissor) = SetHostState();
             var outer = renderer.PushLayer();
             var outerTarget = Assert.Single(GraphicsDevice.GetRenderTargets()).RenderTarget;
             CheckDeviceState(outerTarget, viewport, scissor);
@@ -288,6 +294,50 @@ public partial class GraphicsTests
             AssertPixel(target, 3, 12, Color.Blue);
             AssertPixel(target, 20, 3, new(27, 27, 154));
             AssertPixel(target, 20, 15, new(255, 255, 0));
+        }
+
+        private void CheckCustomBackdropBlur(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+            using var context = ui.CreateContext("custom-backdrop", 32, 32);
+            using var blur = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("blur",
+                new Dictionary<string, object?> { ["sigma"] = 1f }));
+            ui.RegisterElementInstancer("backdrop-box", _ => new BackdropBox(blur));
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><body style="margin:0"><backdrop-box style="display:block;width:32px;height:32px;clip:none"/></body></rml>
+                """).Show();
+
+            GraphicsDevice.Clear(Color.Blue);
+            DrawBox(renderer, 0, 0, 12, 32, new(255, 0, 0));
+            var (viewport, scissor) = SetHostState();
+            context.Update().Render();
+            CheckDeviceState(target, viewport, scissor);
+
+            // At sigma 1 the three taps left of the scissor contribute about 30% red.
+            AssertPixel(target, 12, 8, new(77, 0, 178));
+            AssertPixel(target, 11, 8, Color.Red);
+            AssertPixel(target, 12, 12, Color.Blue); // Inside the scissor, outside the stencil mask.
+            AssertPixel(target, 12, 22, new(77, 0, 178));
+            AssertPixel(target, 11, 22, Color.Red);
+            AssertPixel(target, 12, 18, Color.Blue);
+        }
+
+        private sealed class BackdropBox(RmlCompiledFilter blur) : IRmlCustomElement
+        {
+            public void OnRender(RmlElementRenderContext draw)
+            {
+                draw.SetScissor(new(12, 20, 8, 6));
+                Assert.True(draw.TryDrawLayer(layer =>
+                {
+                    Assert.True(layer.TryCompositeBackdrop(new(8, 16, 16, 14), [blur], RmlBackdropSource.EnclosingLayer));
+                }));
+
+                draw.SetScissor(new(12, 4, 8, 10));
+                draw.ApplyClipMask(RmlClipMaskOperation.Set, Box(8, 6, 16, 4, default), QuadIndices);
+                var before = draw.State;
+                Assert.True(draw.TryCompositeBackdrop(new(8, 0, 16, 16), [blur]));
+                Assert.Equal(before, draw.State);
+            }
         }
 
         private static void DrawBox(MonoGameRenderer renderer, float x, float y, float width, float height, RmlColor color) =>
