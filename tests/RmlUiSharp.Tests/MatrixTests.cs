@@ -33,6 +33,25 @@ public sealed class MatrixTests
     }
 
     [Fact]
+    public void MatrixRowAndColumnReplacementsPreserveTheOriginalValue()
+    {
+        var matrix = RmlMatrix.FromRows(new(1, 2, 3, 4), new(5, 6, 7, 8), new(9, 10, 11, 12), Vector4.UnitW);
+
+        Assert.Equal(new Vector4(5, 6, 7, 8), RmlMatrix.GetRow(matrix, 1));
+        Assert.Equal(new Vector4(2, 6, 10, 0), RmlMatrix.GetColumn(matrix, 1));
+        var newRow = RmlMatrix.WithRow(matrix, 1, new(80, 90, 100, 110));
+        var newColumn = RmlMatrix.WithColumn(matrix, 1, new(10, 20, 30, 40));
+
+        Assert.Equal(new Vector4(5, 6, 7, 8), RmlMatrix.GetRow(matrix, 1));
+        Assert.Equal(new Vector4(80, 90, 100, 110), RmlMatrix.GetRow(newRow, 1));
+        Assert.Equal(new Vector4(2, 90, 10, 0), RmlMatrix.GetColumn(newRow, 1));
+        Assert.Equal(new Vector4(10, 20, 30, 40), RmlMatrix.GetColumn(newColumn, 1));
+        Assert.Equal(new Vector4(5, 20, 7, 8), RmlMatrix.GetRow(newColumn, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RmlMatrix.GetRow(matrix, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RmlMatrix.WithColumn(matrix, -1, Vector4.Zero));
+    }
+
+    [Fact]
     public void DiagonalTranslationAndScaleFollowTheHomogeneousAxes()
     {
         var point = new Vector4(2, 3, 5, 1);

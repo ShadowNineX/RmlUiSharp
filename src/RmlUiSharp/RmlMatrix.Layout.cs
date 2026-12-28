@@ -34,6 +34,37 @@ public static partial class RmlMatrix
         return FromColumns(new(components), new(components[4..]), new(components[8..]), new(components[12..]));
     }
 
+    /// <summary>Reads one mathematical row in RmlUi order from a matrix in the managed renderer layout.</summary>
+    /// <param name="matrix">A matrix in the managed renderer layout.</param>
+    /// <param name="index">Zero-based index of the native mathematical row.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside zero through three.</exception>
+    public static Vector4 GetRow(Matrix4x4 matrix, int index) => Matrix4x4.Transpose(matrix)[index];
+
+    /// <summary>Reads one mathematical column in RmlUi order from a matrix in the managed renderer layout.</summary>
+    /// <param name="matrix">A matrix in the managed renderer layout.</param>
+    /// <param name="index">Zero-based index of the native mathematical column.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside zero through three.</exception>
+    public static Vector4 GetColumn(Matrix4x4 matrix, int index) => matrix[index];
+
+    /// <summary>Copies a renderer-compatible matrix with one mathematical RmlUi row replaced.</summary>
+    /// <param name="matrix">A matrix in the managed renderer layout.</param>
+    /// <param name="index">Zero-based index of the native mathematical row.</param>
+    /// <param name="row">Replacement row, in RmlUi column order.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside zero through three.</exception>
+    public static Matrix4x4 WithRow(Matrix4x4 matrix, int index, Vector4 row) =>
+        Matrix4x4.Transpose(WithColumn(Matrix4x4.Transpose(matrix), index, row));
+
+    /// <summary>Copies a renderer-compatible matrix with one mathematical RmlUi column replaced.</summary>
+    /// <param name="matrix">A matrix in the managed renderer layout.</param>
+    /// <param name="index">Zero-based index of the native mathematical column.</param>
+    /// <param name="column">Replacement column, in RmlUi row order.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside zero through three.</exception>
+    public static Matrix4x4 WithColumn(Matrix4x4 matrix, int index, Vector4 column)
+    {
+        matrix[index] = column;
+        return matrix;
+    }
+
     /// <summary>Writes the mathematical rows of the RmlUi matrix to the first 16 values of a span.</summary>
     /// <param name="matrix">A matrix in the managed renderer layout.</param>
     /// <param name="destination">At least 16 entries to receive the values in row order.</param>
