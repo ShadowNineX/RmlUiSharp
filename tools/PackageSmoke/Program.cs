@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Numerics;
 using RmlUiSharp;
 
+[assembly: RmlGenerateSchema<GenericSmokeModel<int>>]
+
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
@@ -154,6 +156,24 @@ using (var nestedView = context.LoadViewFromMemory("""
         throw new InvalidOperationException("The packaged nested schema lost root replacement notifications.");
 }
 PrivateNestedModelSmoke.Verify(context);
+using (var genericView = context.LoadViewFromMemory("""
+    <rml><body data-model="closed_generic"><p id="generic-value">{{current.value}}</p>
+      <div data-alias-selected="current"><button id="generic-edit" data-event-click="selected.value = 23"/></div>
+    </body></rml>
+    """, new GenericSmokeModel<int> { Current = new() { Value = 9 } }).Show())
+{
+    context.Update();
+    if (genericView.Document["generic-value"].TextContent != "9")
+        throw new InvalidOperationException("The packaged closed generic schema did not bind.");
+    genericView.Document["generic-edit"].Click();
+    context.Update();
+    if (genericView.ViewModel.Current.Value != 23 || genericView.Document["generic-value"].TextContent != "23")
+        throw new InvalidOperationException("The packaged generic binding did not round-trip an RML edit.");
+    genericView.ViewModel.Current = new() { Value = 12 };
+    context.Update();
+    if (genericView.Document["generic-value"].TextContent != "12")
+        throw new InvalidOperationException("The packaged generic binding lost change notifications.");
+}
 context.RegisterDataStructure<NestedPlayer>(schema => schema.Member("score", player => player.Score, (player, score) => player.Score = score));
 context.RegisterDataStructure<NestedParty>(schema => schema.CollectionOfStructures("players", party => party.Players));
 using (var registered = context.CreateDataModel("registered").BindStructure("party", new NestedParty()))
@@ -277,6 +297,17 @@ static partial class PrivateNestedModelSmoke
     {
         [RmlBind("points")] public partial int Score { get; set; } = 4;
     }
+}
+
+[RmlModel("closed_generic")]
+sealed partial class GenericSmokeModel<T>
+{
+    [RmlBind] public partial GenericSmokeRow<T> Current { get; set; } = new();
+}
+
+sealed class GenericSmokeRow<T>
+{
+    [RmlBind] public T Value { get; set; } = default!;
 }
 
 sealed class SmokeElement : IRmlCustomElement

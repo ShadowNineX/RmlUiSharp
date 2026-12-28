@@ -233,6 +233,7 @@ The `RmlUiSharp` package includes the compiler component in `analyzers/dotnet/cs
 | RML003 | Derive from `RmlObservableObject`, omit the base class or supply your own change-notifying property implementation. |
 | RML004 | Keep the event from `RmlObservableObject` or implement the setter yourself using your existing event. |
 | RML005 | A handwritten nested graph is unsupported. Use accessible public instance members, a finite acyclic schema, non-null objects, and supported scalar or collection types, or use explicit `RmlStructure` binding. |
+| RML006 | Select an accessible closed generic model class declared in the same assembly and use supported binding types in that form. |
 
 ### Automatic nested schemas
 
@@ -257,7 +258,29 @@ public sealed partial class Player
 
 RML can read `current_party.players[0].score` and `current_party.players[0].history[1]`. Use native RML aliases for assignment: `<div data-alias-player="current_party.players[0]"><button data-event-click="player.score = 27"/></div>`. Observable property and collection replacement refreshes the tree on update. Call `DirtyVariable` after manual mutations of non-observable data. Null collection properties appear empty and cannot be assigned from RML as a whole. Structure objects and object-list elements must be non-null.
 
-Generated schema graphs must be acyclic and at most 64 levels deep. A private nested model can use the same attributes when its outermost class is non-generic, accessible within the assembly, and declared `partial`. The generator registers the schema from inside that outer class, so it can name private graph types visible there. Bound properties still need public getters. Use explicit `RmlStructure<T>` schemas for open-generic models, types inaccessible from the generated registration, and other specialized graphs. Existing `[RmlRowType<T>]` and flat generated row bindings continue to work.
+Generated schema graphs must be acyclic and at most 64 levels deep. A private nested model can use the same attributes when its outermost class is non-generic, accessible within the assembly, and declared `partial`. The generator registers the schema from inside that outer class, so it can name private graph types visible there. Bound properties still need public getters. Use explicit `RmlStructure<T>` schemas for types inaccessible from the generated registration and other specialized graphs. Existing `[RmlRowType<T>]` and flat generated row bindings continue to work.
+
+#### Closed forms of generic models
+
+Use an assembly attribute to select each closed form that needs a generated nested schema. This works with public and internal generic models whose bound types are accessible from the assembly. For example, `Menu<int>` exposes `current.value` as a number, while `Menu<string>` exposes it as a string.
+
+```csharp
+[assembly: RmlGenerateSchema<Menu<int>>]
+[assembly: RmlGenerateSchema<Menu<string>>]
+
+[RmlModel("menu")]
+internal sealed partial class Menu<T>
+{
+    [RmlBind] public partial Row<T> Current { get; set; } = new();
+}
+
+internal sealed class Row<T>
+{
+    [RmlBind] public T Value { get; set; } = default!;
+}
+```
+
+The model must be defined in the assembly that selects it, so different consumers cannot register competing schemas for the same type. The generator substitutes the closed type arguments before checking the graph and emits ordinary typed accessors. Select a generic base class separately if its declared properties supply a nested schema inherited by another model. Unselected forms, private generic models inaccessible from an assembly-level initializer, and unsupported member types require explicit schemas.
 ## Advanced control
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.

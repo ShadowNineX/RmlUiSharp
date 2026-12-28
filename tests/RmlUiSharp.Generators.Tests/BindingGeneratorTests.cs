@@ -230,6 +230,36 @@ public sealed class BindingGeneratorTests
     }
 
     [Fact]
+    public void ClosedGenericOptInsSubstituteScalarTypesAndRegisterEachFormOnce()
+    {
+        var result = Generate("""
+            [assembly: RmlGenerateSchema<Game.Menu<int>>]
+            [assembly: RmlGenerateSchema<Game.Menu<string>>]
+            [assembly: RmlGenerateSchema<Game.Menu<int>>]
+            namespace Game;
+            partial class Menu<T> { [RmlBind] public partial Row<T> Current { get; set; } = new(); }
+            class Row<T> { [RmlBind] public T Value { get; set; } = default!; }
+            """);
+        Assert.Empty(result.Diagnostics);
+        var sources = result.GeneratedSources.Select(source => source.SourceText.ToString()).ToArray();
+        Assert.Equal(3, sources.Length);
+        Assert.Contains(sources, text => text.Contains("RegisterStructure<global::Game.Menu<int>, global::Game.Row<int>>") && text.Contains("Member<int>"));
+        Assert.Contains(sources, text => text.Contains("RegisterStructure<global::Game.Menu<string>, global::Game.Row<string>>") && text.Contains("Member<string>"));
+        Assert.DoesNotContain(sources, text => text.Contains("DynamicDependency"));
+    }
+
+    [Theory]
+    [InlineData("[assembly: RmlGenerateSchema<Menu<decimal>>] class Menu<T> { [RmlBind] public Row<T> Current { get; } } class Row<T> { [RmlBind] public T Value { get; } }")]
+    [InlineData("[assembly: RmlGenerateSchema<System.Collections.Generic.List<int>>]")]
+    [InlineData("[assembly: RmlGenerateSchema<int[]>]")]
+    public void ClosedSchemaOptInReportsUnsupportedGraphsAndForeignModels(string source)
+    {
+        var result = Generate(source);
+        Assert.Equal("RML006", Assert.Single(result.Diagnostics).Id);
+        Assert.Empty(result.GeneratedSources);
+    }
+
+    [Fact]
     public void PartialObjectGraphWithCycleIsRejected()
     {
         var result = Generate("class Node { [RmlBind] public Node Next { get; set; } } partial class Model { [RmlBind] public partial Node Root { get; set; } }");

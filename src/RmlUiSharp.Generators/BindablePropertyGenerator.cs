@@ -34,6 +34,7 @@ public sealed partial class BindablePropertyGenerator : IIncrementalGenerator
             static (ctx, _) => (Property: (IPropertySymbol)ctx.TargetSymbol, Syntax: (PropertyDeclarationSyntax)ctx.TargetNode, ctx.SemanticModel.Compilation));
         context.RegisterSourceOutput(declarations, static (ctx, item) => Generate(ctx, item.Property, item.Syntax, item.Compilation));
         RegisterNestedBindings(context);
+        context.RegisterSourceOutput(context.CompilationProvider, GenerateClosedSchemas);
         // Handwritten properties cannot receive a generated accessor attribute. Root explicitly
         // declared row types from a generated module initializer instead.
         var explicitRows = context.SyntaxProvider.ForAttributeWithMetadataName("RmlUiSharp.RmlRowTypeAttribute`1",
