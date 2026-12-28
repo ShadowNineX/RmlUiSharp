@@ -104,8 +104,10 @@ public sealed class BackdropDrawingTests
 
     private sealed class Recorder : IRmlRenderer
     {
-        public readonly List<nuint> Layers = [];
-        public readonly List<(nuint Source, nuint Destination, RmlClip? Clip, Matrix4x4 Transform, bool Mask, nuint[] Filters)> Composites = [];
+        private readonly List<nuint> _layers = [];
+        private readonly List<(nuint Source, nuint Destination, RmlClip? Clip, Matrix4x4 Transform, bool Mask, nuint[] Filters)> _composites = [];
+        public IReadOnlyList<nuint> Layers => _layers;
+        public IReadOnlyList<(nuint Source, nuint Destination, RmlClip? Clip, Matrix4x4 Transform, bool Mask, nuint[] Filters)> Composites => _composites;
         public RmlClip? Clip { get; private set; }
         public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
         public bool Mask { get; private set; }
@@ -116,16 +118,16 @@ public sealed class BackdropDrawingTests
         public void EnableClipMask(bool enable) => Mask = enable;
         public nuint PushLayer()
         {
-            var handle = (nuint)(Layers.Count + 1);
-            Layers.Add(handle);
+            var handle = (nuint)(_layers.Count + 1);
+            _layers.Add(handle);
             return handle;
         }
 
-        public void PopLayer() => Layers.RemoveAt(Layers.Count - 1);
+        public void PopLayer() => _layers.RemoveAt(_layers.Count - 1);
         public nuint CompileFilter(string name, RmlFilterParameters parameters) => name == "blur" ? 39u : 0u;
         public void CompositeLayers(nuint source, nuint destination, RmlBlendMode blendMode, ReadOnlySpan<nuint> filters)
         {
-            Composites.Add((source, destination, Clip, Transform, Mask, filters.ToArray()));
+            _composites.Add((source, destination, Clip, Transform, Mask, filters.ToArray()));
             if (FailRead) throw Error;
         }
 
