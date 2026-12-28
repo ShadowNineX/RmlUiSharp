@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "559afa1f416dbb417462b9b91217187c8017e3cb",
+    "sourceRevision": "bce98d2948af28cd998af08a0fdb289f4c540a2b",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v24-qualified.log",
-    "result": "The Windows x64 suite passed 1,826 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,752 managed tests with 74 skips, 15 Rust tests and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
+    "log": "artifacts/verify-swarm-v27-qualified.log",
+    "result": "The Windows x64 suite passed 1,884 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
+    "platformQualification": "Revision 05176c6 passed native and managed tests plus clean consumer packaging on Windows x64, Linux x64 and arm64, and macOS x64 and arm64 in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390. On Linux x64 under WSL revision 559afa1 passed 1,752 managed tests with 74 skips, 15 Rust tests and four clean consumers."
   },
   "entries": [
     {
@@ -996,6 +996,159 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "NamedGlobalIndicesConvertBasesAndRejectInvalidValues",
       "scope": "Named globals use the native zero-to-one-based conversion, including the absent sentinel and maximum representable index. Managed validation rejects fractional, overflow, negative native indices, wrong types and missing values."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "const Dictionary& GetParameters() const",
+        "EventPhase GetPhase() const",
+        "Element* GetTargetElement() const",
+        "const String& GetType() const",
+        "Vector2f GetUnprojectedMouseScreenPos() const",
+        "bool IsImmediatePropagating() const",
+        "bool IsPropagating() const",
+        "void SetCurrentElement(Element* element)",
+        "void SetPhase(EventPhase phase)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "SyntheticProjectionUsesCurrentTransformAndRetainsScreenCoordinates",
+      "scope": "Setting the capture phase and current element projects the mouse into its transformed coordinates while preserving screen coordinates. Clearing the current element restores raw coordinates. A singular transform stops propagation without dispatching handlers."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool Project(Vector2f& point) const noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "SyntheticProjectionUsesCurrentTransformAndRetainsScreenCoordinates",
+      "scope": "Direct element projection agrees with the synthetic event's native mouse projection under the translated current element."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "EventId GetId() const",
+        "const Dictionary& GetParameters() const",
+        "EventPhase GetPhase() const",
+        "bool IsInterruptible() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "SyntheticEventsUseTheRegisteredSpecAndCustomInstancerLifetime",
+      "scope": "The event snapshot preserves the registered ID, default target phase, interruptibility, current element and copied values after native release and session disposal."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static EventPtr InstanceEvent(Element* target, EventId id, const String& type, const Dictionary& parameters, bool interruptible)",
+        "static void RegisterEventInstancer(EventInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "SyntheticEventsUseTheRegisteredSpecAndCustomInstancerLifetime",
+      "scope": "Projection instantiates the synthetic event through the registered custom factory, retains its parameter override and releases the native event exactly once."
+    },
+    {
+      "header": "Core/EventInstancer.h",
+      "signatures": [
+        "virtual EventPtr InstanceEvent(Element* target, EventId id, const String& type, const Dictionary& parameters, bool interruptible) = 0",
+        "virtual void ReleaseEvent(Event* event) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "SyntheticEventsUseTheRegisteredSpecAndCustomInstancerLifetime",
+      "scope": "The registered native instancer contributes an owned parameter override and the managed release callback runs exactly once before the snapshot is consumed."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API EventId RegisterEventType(const String& type, bool interruptible, bool bubbles, DefaultActionPhase default_action_phase = DefaultActionPhase::None)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "RejectsUnknownTypeUnattachedElementsAndCrossDocumentProjection",
+      "scope": "A custom event type must be registered before projecting it. Same-document and attachment checks reject invalid element lifetimes."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Vector2f GetUnprojectedMouseScreenPos() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventProjectionTests.cs",
+      "testMethod": "RejectsMalformedMouseParametersAndRecoversWithAFinitePair",
+      "scope": "Malformed mouse pairs are rejected by the managed projection path. Supplying a finite numeric pair recovers and preserves its screen coordinates."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API lua_State* GetLuaState()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "BuiltInLuaStateViewTracksTheSessionAndProtectedStack",
+      "scope": "The built-in interpreter view does not identify a foreign Lua state. Successful invocation and failed compilation preserve its observed stack depth, and a view expires on shutdown."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API lua_State* GetLuaState()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "HostLuaStateViewVerifiesIdentityAndRejectsDisposedHandles",
+      "scope": "The interpreter view identifies the attached host state and rejects foreign or disposed handles. The retained interpreter remains usable after the host disposes its handle."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API lua_State* GetLuaState()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaStateQueriesRequireLuaAndTheCreatingThread",
+      "scope": "Querying the interpreter requires Lua to be enabled and view operations enforce the creating thread. The active state remains identifiable on the creating thread."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "GeneratedGlyphAtlasReusesUploadsAndReleasesEachRenderersTexture",
+      "scope": "The custom font writer receives the actual backend for each context's generation callback. Atlas uploads and texture release remain renderer-specific."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaCreatedFirstContextRoutesGlyphsAndTextureFactoriesToTheDefaultBackend",
+      "scope": "A context created by Lua exposes the default backend to glyph generation and the resulting geometry draws using the texture supplied for that backend."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const",
+        "void SetTextureHandle(TextureHandle handle, Vector2i dimensions) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaCreatedFirstContextRoutesGlyphsAndTextureFactoriesToTheDefaultBackend",
+      "scope": "The glyph texture factory receives the correct backend for the first Lua-created context, and its transferred handle is used for drawing."
+    },
+    {
+      "header": "Core/Decorator.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const",
+        "Texture GetTexture(const String& filename) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorResourceTests.cs",
+      "testMethod": "FactoryManagerMatchesItsContextAndSharesTheNativeFileCache",
+      "scope": "A decorator factory resolves the render manager for its own context. Factory texture lookup observes the manager's renderer-specific dimensions and shares one renderer load with context lookup."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "Vector2i GetDimensions() const",
+        "Texture GetTexture(RenderManager& render_manager) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorResourceTests.cs",
+      "testMethod": "FactoryManagerMatchesItsContextAndSharesTheNativeFileCache",
+      "scope": "A texture source resolved in a decorator factory and through its context reports the same cached dimensions and loads once per renderer."
     }
   ]
 }
