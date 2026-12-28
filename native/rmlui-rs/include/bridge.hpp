@@ -17,6 +17,7 @@
 #include "attributes.hpp"
 #include "boxes.hpp"
 #include "resource_url.hpp"
+#include "rml_xml_parser.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -1077,6 +1078,11 @@ public:
             throw std::runtime_error("Could not load RML document: " + str(source));
         return remember(doc);
     }
+    bool parse_rml_xml(size_t handle, rust::Str source, rust::Str cdata_tags, rust::Str inner_xml_attributes,
+                       size_t destination, size_t visitor) {
+        return visit_rml_xml(files, handle, source, cdata_tags, inner_xml_attributes, destination, visitor);
+    }
+    void register_xml_cdata_tag(rust::Str tag) { register_persistent_xml_cdata_tag(tag); }
     int64_t load_stream(rust::Str name, rust::Slice<const uint8_t> data, rust::Str source) {
         Rml::StreamMemory stream(data.data(), data.size());
         stream.SetSourceURL(str(source));

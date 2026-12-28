@@ -8,11 +8,20 @@ This inventory compares the pinned headers with the managed surface. Available m
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterCDATATag`, `IsCDATATag`, `RegisterInnerXMLAttribute` | Gap for configuring a native parser instance. |
-| `Parse` | Partial through document loading and `RmlElement.InstanceElementStream`, which parse RML for a specific managed operation rather than exposing a parser or its callbacks. |
-| `GetLineNumber`, `GetLineNumberOpenTag`, `HandleElementStart`, `HandleElementEnd`, `HandleData` | Gap for direct parser state and managed parser subclass callbacks. |
+| `RegisterCDATATag`, `IsCDATATag`, `RegisterInnerXMLAttribute` | Available through `RmlXmlParser.RegisterCDataTag`, `IsCDataTag` and `RegisterInnerXmlAttribute`. Rules are applied to a fresh native base parser for each call. |
+| `Parse` | Available through `RmlUi.CreateXmlParser().Parse`. It accepts a caller-owned UTF-8 stream, reads from its current position and invokes the visitor synchronously. RmlUi buffers the input before parsing. |
+| `GetLineNumber`, `GetLineNumberOpenTag`, `HandleElementStart`, `HandleElementEnd`, `HandleData` | Available through owned event snapshots with `RmlXmlLocation`, tag attributes and `RmlXmlDataKind`. The parse result also includes the end location. |
 
-`XMLDataType` and native XML attribute dictionaries are part of the parser extension surface, not a managed parser object.
+```csharp
+var parser = ui.CreateXmlParser().RegisterCDataTag("script").RegisterInnerXmlAttribute("data-raw");
+var result = parser.Parse(stream, item =>
+{
+    if (item is RmlXmlElementStart tag)
+        Console.WriteLine($"{tag.Location.LineNumber}: {tag.Name}");
+}, "views/menu.rml");
+```
+
+Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-XML events, including its treatment of explicit `<![CDATA[...]]>` content as text. The visitor operates independently of DOM creation and asset loading. `IsComplete` checks the reported tag sequence. RmlUi follows its permissive markup rules and can stop after the first closed root. Native warnings still go to the session's log interface. Visitor failures stop parsing, surface as the original managed exception and leave the input stream open.
 
 ## ScriptInterface.h
 
@@ -66,7 +75,7 @@ This inventory compares the pinned headers with the managed surface. Available m
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `ElementStart`, `ElementEnd`, `ElementData` | Gap for custom native XML node handler implementations and parser callback objects. |
+| `ElementStart`, `ElementEnd`, `ElementData` | Partial through the standalone `RmlXmlParser.Parse` visitor, which supports the corresponding event snapshots. Custom DOM-building native handlers and their borrowed parser and element pointers remain open. |
 
 ## XMLParser.h
 
@@ -74,8 +83,10 @@ This inventory compares the pinned headers with the managed surface. Available m
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterPersistentCDATATag`, `RegisterNodeHandler`, `GetNodeHandler`, `ReleaseHandlers` | Gap for global native parser handler registration and lifecycle control. |
-| `GetDocumentHeader`, `PushHandler`, `PushDefaultHandler`, `GetParseFrame`, `GetSourceURL`, `HandleData` | Gap for parser internals and callbacks. `RmlDocument.SourceUrl` exposes a document source string, not an active parser's URL object. |
+| `RegisterPersistentCDATATag` | Available through `RmlUi.RegisterPersistentXmlCDataTag` for subsequent native document parses. RmlUi clears the registry when the session shuts down. |
+| `RegisterNodeHandler`, `GetNodeHandler`, `ReleaseHandlers` | Gap for native parser handler registry management. |
+| `GetSourceURL`, `HandleData` | Partial as the source label and data events from `RmlXmlParser.Parse`. `RmlDocument.SourceUrl` also exposes the loaded document's source string. |
+| `GetDocumentHeader`, `PushHandler`, `PushDefaultHandler`, `GetParseFrame` | Gap for native DOM parser internals and handler stack control. |
 
 The public `ParseFrame` struct contains tag, element and handler pointers; no managed parse-frame equivalent is exposed. Protected `HandleElementStart` and `HandleElementEnd` overrides are not independent public subclass hooks here.
 

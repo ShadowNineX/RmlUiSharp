@@ -83,6 +83,16 @@ mod ffi {
             handle: usize,
             source: &str,
         ) -> Result<i64>;
+        fn parse_rml_xml(
+            self: Pin<&mut Engine>,
+            handle: usize,
+            source: &str,
+            cdata_tags: &str,
+            inner_xml_attributes: &str,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<bool>;
+        fn register_xml_cdata_tag(self: Pin<&mut Engine>, tag: &str) -> Result<()>;
         fn load_font_stream(
             self: Pin<&mut Engine>,
             handle: usize,
@@ -1347,6 +1357,17 @@ export!(find_next_tab_element(id: i64, current: i64, forward: bool, wrap: bool))
 export!(load_inline_script(id: i64, content: str, path: str, line: i32));
 export!(load_external_script(id: i64, path: str));
 export!(load_document_stream(name: str, handle: usize, source: str));
+export!(
+    parse_rml_xml(
+        handle: usize,
+        source: str,
+        cdata_tags: str,
+        inner_xml_attributes: str,
+        destination: usize,
+        visitor: usize,
+    )
+);
+export!(register_xml_cdata_tag(tag: str));
 export!(
     load_font_stream(
         handle: usize,
