@@ -131,7 +131,8 @@ public readonly partial record struct RmlBounds
     private static float GetExtent(float start, float end)
     {
         var extent = Finite(end - start);
-        if (start + extent != end)
+        // Even a one-ULP shift can change inclusive edge containment. Require an exact round trip.
+        if (!(start + extent).Equals(end))
             throw new OverflowException("The rectangle size cannot preserve its corners in single precision.");
         return extent;
     }
