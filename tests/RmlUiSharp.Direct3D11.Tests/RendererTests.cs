@@ -18,6 +18,49 @@ public sealed class RendererTests
     }
 
     [Fact]
+    public void DeclinesDevicesWithoutShaderModelFive()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Direct3D 11 WARP is available on Windows only.");
+        using var graphics = new WarpTarget(0xa100); // D3D_FEATURE_LEVEL_10_1
+        var renderer = new Direct3D11Renderer(graphics.Device);
+        Assert.Throws<RmlException>(() => RmlUi.CreateBuilder().WithRenderer(renderer).Build());
+    }
+
+    [Fact]
+    public void RejectsDimensionsAboveTheDeviceLimitAndCanRenderTheNextFrame()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Direct3D 11 WARP is available on Windows only.");
+        const int limit = 16_384;
+        using var graphics = new WarpTarget();
+        var renderer = new Direct3D11Renderer(graphics.Device);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("dx11-frame-size", 64, 64);
+        using var document = context.LoadDocumentFromMemory("<rml><body style='margin:0;width:64px;height:64px;background-color:red'/></rml>").Show();
+        context.Update();
+
+        var bound = graphics.BindHostOutputs();
+        try
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("width", () => renderer.BeginFrame(limit + 1, 64));
+            Assert.Throws<ArgumentOutOfRangeException>("height", () => renderer.BeginFrame(64, limit + 1));
+            Assert.Throws<ArgumentOutOfRangeException>("width", () => renderer.BeginFrame(int.MaxValue, 64));
+            Assert.Throws<InvalidOperationException>(() => renderer.EndFrame(graphics.View));
+            Assert.Equal(((nint)0, bound.Color, bound.Depth), graphics.OutputBindings());
+
+            renderer.BeginFrame(64, 64);
+            context.Render();
+            renderer.EndFrame(graphics.View);
+            Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), graphics.ReadPixel());
+            Assert.Equal(((nint)0, bound.Color, bound.Depth), graphics.OutputBindings());
+        }
+        finally
+        {
+            Marshal.Release(bound.Depth);
+            Marshal.Release(bound.Color);
+        }
+    }
+
+    [Fact]
     public void DrawsIntoHostRenderTargetWithWarp()
     {
         if (!OperatingSystem.IsWindows()) Assert.Skip("Direct3D 11 WARP is available on Windows only.");
@@ -141,12 +184,13 @@ internal sealed unsafe partial class WarpTarget : IDisposable
     public nint View { get; private set; }
     private nint _context, _texture, _staging;
 
-    public WarpTarget()
+    public WarpTarget(uint featureLevel = 0)
     {
         try
         {
             nint device = 0, context = 0;
-            Check(D3D11CreateDevice(0, 5, 0, 0, null, 0, 7, &device, null, &context));
+            uint* levels = featureLevel == 0 ? null : &featureLevel;
+            Check(D3D11CreateDevice(0, 5, 0, 0, levels, featureLevel == 0 ? 0u : 1u, 7, &device, null, &context));
             Device = device;
             _context = context;
             var desc = new TextureDescription { Width = 64, Height = 64, MipLevels = 1, ArraySize = 1,

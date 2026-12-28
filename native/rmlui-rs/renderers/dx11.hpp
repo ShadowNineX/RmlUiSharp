@@ -3,9 +3,12 @@
 #include "RmlUi_Renderer_DX11.h"
 #include "safe_tga.hpp"
 #include <cmath>
+#include <stdexcept>
+#include <wrl/client.h>
 
 namespace sharp {
 inline void copy_or_resolve_dx11(ID3D11DeviceContext* context, ID3D11Texture2D* destination, ID3D11Texture2D* source) {
+    if (!destination || !source) throw std::runtime_error("Missing Direct3D 11 render target.");
     D3D11_TEXTURE2D_DESC description{};
     source->GetDesc(&description);
     if (description.SampleDesc.Count > 1)
@@ -13,7 +16,7 @@ inline void copy_or_resolve_dx11(ID3D11DeviceContext* context, ID3D11Texture2D* 
     else
         context->CopySubresourceRegion(destination, 0, 0, 0, 0, source, 0, nullptr);
 }
-}
+} // namespace sharp
 
 #include "RmlUi_Renderer_DX11_patched.cpp"
 
@@ -51,7 +54,11 @@ public:
         return RenderInterface_DX11::CompileFilter(name, bounded);
     }
 
-    void BeginHostFrame(int width, int height) {
+    int BeginHostFrame(int width, int height) {
+        if (width <= 0 || width > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION) return -1;
+        if (height <= 0 || height > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION) return -2;
+        frame_failed_ = false;
+        skipped_layers_ = 0;
         context_->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, host_color_, &host_depth_);
         context_->PSGetShaderResources(0, 1, &host_texture_);
         host_geometry_count_ = D3D11_SHADER_MAX_INTERFACES;
@@ -65,16 +72,65 @@ public:
             RestoreHostState();
             throw;
         }
+        return 1;
     }
 
-    void EndHostFrame(ID3D11RenderTargetView* target) {
+    bool EndHostFrame(ID3D11RenderTargetView* target) {
         try {
-            EndFrame(target);
+            EndFrame(frame_failed_ ? nullptr : target);
         } catch (...) {
             RestoreHostState();
             throw;
         }
         RestoreHostState();
+        return !frame_failed_;
+    }
+
+    Rml::LayerHandle PushLayer() override {
+        if (!frame_failed_) {
+            try { return RenderInterface_DX11::PushLayer(); }
+            catch (...) { frame_failed_ = true; }
+        }
+        ++skipped_layers_;
+        return {};
+    }
+
+    void PopLayer() override {
+        // Keep RmlUi's logical stack balanced while dropping draws after an allocation error.
+        if (skipped_layers_ > 0) --skipped_layers_;
+        else RenderInterface_DX11::PopLayer();
+    }
+
+    void CompositeLayers(Rml::LayerHandle source, Rml::LayerHandle destination, Rml::BlendMode blend,
+        Rml::Span<const Rml::CompiledFilterHandle> filters) override {
+        if (frame_failed_) return;
+        try { RenderInterface_DX11::CompositeLayers(source, destination, blend, filters); }
+        catch (...) { frame_failed_ = true; }
+    }
+
+    Rml::TextureHandle SaveLayerAsTexture() override {
+        if (frame_failed_) return {};
+        try { return RenderInterface_DX11::SaveLayerAsTexture(); }
+        catch (...) { frame_failed_ = true; return {}; }
+    }
+
+    Rml::CompiledFilterHandle SaveLayerAsMaskImage() override {
+        if (frame_failed_) return {};
+        try { return RenderInterface_DX11::SaveLayerAsMaskImage(); }
+        catch (...) { frame_failed_ = true; return {}; }
+    }
+
+    void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation, Rml::TextureHandle texture) override {
+        if (!frame_failed_) RenderInterface_DX11::RenderGeometry(geometry, translation, texture);
+    }
+
+    void RenderShader(Rml::CompiledShaderHandle shader, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation,
+        Rml::TextureHandle texture) override {
+        if (!frame_failed_) RenderInterface_DX11::RenderShader(shader, geometry, translation, texture);
+    }
+
+    void RenderToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation) override {
+        if (!frame_failed_) RenderInterface_DX11::RenderToClipMask(operation, geometry, translation);
     }
 
 private:
@@ -102,10 +158,13 @@ private:
     ID3D11GeometryShader* host_geometry_ = nullptr;
     ID3D11ClassInstance* host_geometry_classes_[D3D11_SHADER_MAX_INTERFACES] = {};
     UINT host_geometry_count_ = 0;
+    bool frame_failed_ = false;
+    unsigned int skipped_layers_ = 0;
 };
 
 SHARP_RENDERER_EXPORT Rml::RenderInterface* sharp_dx11_create(ID3D11Device* device) noexcept {
-    if (!device) return nullptr;
+    // The pinned renderer constructs Shader Model 5 programs unconditionally.
+    if (!device || device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0) return nullptr;
     ID3D11Device1* device1 = nullptr;
     if (FAILED(device->QueryInterface(__uuidof(ID3D11Device1), reinterpret_cast<void**>(&device1)))) return nullptr;
     device1->Release();
@@ -113,9 +172,9 @@ SHARP_RENDERER_EXPORT Rml::RenderInterface* sharp_dx11_create(ID3D11Device* devi
 }
 SHARP_RENDERER_EXPORT void sharp_dx11_destroy(SafeDX11* renderer) noexcept { delete renderer; }
 SHARP_RENDERER_EXPORT int sharp_dx11_begin(SafeDX11* renderer, int width, int height) noexcept {
-    try { renderer->BeginHostFrame(width, height); return 1; } catch (...) { return 0; }
+    try { return renderer->BeginHostFrame(width, height); } catch (...) { return 0; }
 }
 SHARP_RENDERER_EXPORT int sharp_dx11_end(SafeDX11* renderer, ID3D11RenderTargetView* target) noexcept {
     if (!target) return 0;
-    try { renderer->EndHostFrame(target); return 1; } catch (...) { return 0; }
+    try { return renderer->EndHostFrame(target) ? 1 : 0; } catch (...) { return 0; }
 }
