@@ -21,6 +21,11 @@ using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "p
     if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])
         throw new InvalidOperationException("The packaged Lua chunk did not return its typed result.");
 }
+var luaState = ui.GetLuaState();
+var stackDepth = luaState.StackDepth;
+ui.SetLuaGlobalIndex("selected", 1);
+if (ui.GetLuaGlobalIndex("selected") != 1 || luaState.StackDepth != stackDepth)
+    throw new InvalidOperationException("The packaged Lua helpers did not preserve the active interpreter stack.");
 #endif
 ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
     parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);
@@ -31,6 +36,20 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
+using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(backend =>
+{
+    if (!ReferenceEquals(renderer, backend))
+        throw new InvalidOperationException("The packaged callback texture selected a different renderer.");
+    return new(renderer.GenerateTexture([255, 0, 0, 255], 1, 1), 1, 1);
+}))
+{
+    var before = renderer.GeneratedTextures;
+    if (callbackTexture.GetDimensions() != (1, 1) || callbackTexture.GetDimensions() != (1, 1) ||
+        renderer.GeneratedTextures != before + 1)
+        throw new InvalidOperationException("The packaged callback texture did not generate once.");
+}
+if (renderer.ReleasedTextures != 1)
+    throw new InvalidOperationException("The packaged callback texture did not release its renderer handle.");
 using (var declarations = ui.CreatePropertyDictionary())
 using (var defaults = ui.CreatePropertyDictionary())
 {
@@ -132,6 +151,11 @@ using (var view = context.LoadViewFromMemory("""
     using (width) button.SetStyle(width);
     if (button.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue != new RmlNumericValue(32, RmlUnit.Px))
         throw new InvalidOperationException("The package did not apply a pre-parsed style.");
+    if (button.GetStyle().GetSpecifiedProperty(RmlPropertyId.Width)?.NumericValue != new RmlNumericValue(32, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged style view did not report the assigned declaration.");
+    var projected = button.PrepareEvent("click").WithMousePosition(new(2, 3)).WithoutCurrentElement().Build();
+    if (projected.Phase != RmlEventPhase.None || projected.UnprojectedMousePosition != new Vector2(2, 3))
+        throw new InvalidOperationException("The packaged event projection lost the original screen coordinates.");
     using var sheet = ui.LoadStyleSheetFromMemory("#ready { height: 18px; }"u8, "menu.rcss");
     view.Document.SetStyleSheetContainer(sheet);
     context.Update();
@@ -161,6 +185,12 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     context.Update();
     if (treeDocument["score"].TextContent != "27")
         throw new InvalidOperationException("The packaged native tree binding did not round-trip an RML edit.");
+    var score = tree.Variable("workspace").Member("players").At(0).Member("score");
+    if (!score.TrySetValue(28) || !score.TryGetValue(out var value) || value is not 28d)
+        throw new InvalidOperationException("The packaged model did not resolve and update a native variable address.");
+    context.Update();
+    if (treeDocument["score"].TextContent != "28")
+        throw new InvalidOperationException("The packaged native variable write did not refresh the view.");
 }
 using (var manualView = context.LoadViewFromMemory("""
     <rml><body data-model="manual"><p id="count">{{rows[0].count}}</p></body></rml>
@@ -517,6 +547,7 @@ sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
         ReleasedGeometries++;
     }
     public int GeneratedTextures { get; private set; }
+    public int ReleasedTextures { get; private set; }
     public int ReleasedFilters { get; private set; }
     public int FilterComposites { get; private set; }
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters;
@@ -531,6 +562,10 @@ sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
     {
         if (width <= 0 || height <= 0 || pixels.Length != width * height * 4) throw new InvalidOperationException("Invalid generated texture.");
         return (nuint)(++GeneratedTextures);
+    }
+    public void ReleaseTexture(nuint handle)
+    {
+        if (handle != 0) ReleasedTextures++;
     }
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
     {
