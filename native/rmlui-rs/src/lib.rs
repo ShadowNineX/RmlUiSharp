@@ -229,6 +229,14 @@ mod ffi {
             source: usize,
         ) -> Result<i64>;
         fn release_manager_shader(self: Pin<&mut Engine>, id: i64, shader: i64) -> Result<()>;
+        fn make_manager_geometry(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            vertices: &[u8],
+            indices: &[i32],
+        ) -> Result<i64>;
+        fn release_manager_geometry(self: Pin<&mut Engine>, id: i64, geometry: i64) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
         fn register_event_type(
@@ -2250,6 +2258,36 @@ export!(compile_manager_filter(context_name: str, id: i64, name: str, source: us
 export!(release_manager_filter(id: i64, filter: i64));
 export!(compile_manager_shader(context_name: str, id: i64, name: str, source: usize));
 export!(release_manager_shader(id: i64, shader: i64));
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_make_manager_geometry(
+    name: *const c_char,
+    id: i64,
+    vertices: *const u8,
+    vertex_length: usize,
+    indices: *const i32,
+    index_count: usize,
+) -> i64 {
+    with_engine(|engine| {
+        if vertices.is_null()
+            || vertex_length == 0
+            || vertex_length > isize::MAX as usize
+            || indices.is_null()
+            || !indices.is_aligned()
+            || index_count == 0
+            || index_count > isize::MAX as usize / std::mem::size_of::<i32>()
+        {
+            return Err("Invalid native mesh buffers".into());
+        }
+        // SAFETY: the managed caller pins both spans until the synchronous native copies return.
+        let vertices = unsafe { std::slice::from_raw_parts(vertices, vertex_length) };
+        let indices = unsafe { std::slice::from_raw_parts(indices, index_count) };
+        engine
+            .make_manager_geometry(unsafe { utf8(name)? }, id, vertices, indices)
+            .map_err(|e| e.to_string())
+    })
+}
+
+export!(release_manager_geometry(id: i64, geometry: i64));
 export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));

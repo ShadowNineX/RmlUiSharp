@@ -50,6 +50,7 @@ struct ElementMeshWriter {
     Cache& cache;
     Rml::RenderState initial_state;
     bool state_dirty = false;
+    enum class LayerMode { Color, MaskedColor, Alpha };
     struct LayerFrame {
         Rml::FilterHandleList filters;
         Rml::RenderState state;
@@ -59,6 +60,8 @@ struct ElementMeshWriter {
         bool synthetic_scissor = false;
         Rml::LayerHandle source = {};
         bool restore_failed = false;
+        LayerMode mode = LayerMode::Color;
+        Rml::CompiledFilter captured_mask{};
     };
     std::vector<LayerFrame> layers;
     struct OwnedMask {
@@ -187,26 +190,46 @@ struct ElementMeshWriter {
         } catch (...) { return 0; }
     }
 
-    static int begin_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count, int blend) noexcept {
-        if (!writer || !writer->manager || (count && !filter_ids) || blend < 0 || blend > 1)
+    static int begin_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count, int blend, int mode) noexcept {
+        if (!writer || !writer->manager || (count && !filter_ids) || blend < 0 || blend > 1 ||
+            mode < int(LayerMode::Color) || mode > int(LayerMode::Alpha))
             return -1;
         try {
             auto& manager = *writer->manager;
+            const auto layer_mode = LayerMode(mode);
+            if (layer_mode == LayerMode::Alpha && (count || writer->layers.empty() ||
+                writer->layers.back().mode != LayerMode::MaskedColor || writer->layers.back().source != manager.GetTopLayer()))
+                return -1;
+            const bool clear_full = layer_mode != LayerMode::Color;
+            const auto viewport = manager.GetViewport();
+            if (clear_full && (viewport.x <= 0 || viewport.y <= 0)) return 0;
             LayerFrame frame{{}, manager.GetState(), manager.GetTopLayer(), Rml::BlendMode(blend), writer->state_dirty};
+            frame.mode = layer_mode;
             if (!writer->resources.append_filter_handles(manager, filter_ids, count, frame.filters))
                 return -1;
             writer->layers.push_back(std::move(frame));
             Rml::LayerHandle source;
-            try { source = manager.PushLayer(); }
-            catch (...) { writer->layers.pop_back(); return -1; }
+            try {
+                if (clear_full) manager.SetScissorRegion(Rml::Rectanglei::FromSize(viewport));
+                source = manager.PushLayer();
+            } catch (...) {
+                if (clear_full && !restore_layer_state(writer, 0)) writer->state_dirty = true;
+                writer->layers.pop_back();
+                return -1;
+            }
             if (!source) {
                 // RmlUi records a stack entry even when the renderer returns its zero sentinel.
                 const bool previous = std::exchange(discard_empty_custom_layer, true);
-                end_layer(writer, 0);
+                const bool restored = !clear_full || restore_layer_state(writer, 0);
+                const bool popped = end_layer(writer, 0);
                 discard_empty_custom_layer = previous;
-                return 0;
+                return restored && popped ? 0 : -1;
             }
             writer->layers.back().source = source;
+            if (clear_full && !restore_layer_state(writer, 0)) {
+                end_layer(writer, 0);
+                return -1;
+            }
             return 1;
         } catch (...) { return -1; }
     }
@@ -234,7 +257,10 @@ struct ElementMeshWriter {
         auto& manager = *writer->manager;
         int success = 1;
         try {
-            if (composite)
+            if (composite && frame.mode != LayerMode::Color &&
+                (frame.mode != LayerMode::MaskedColor || !frame.captured_mask))
+                success = 0;
+            else if (composite)
                 manager.CompositeLayers(manager.GetTopLayer(), frame.destination, frame.blend, frame.filters);
         } catch (...) { success = 0; }
         try { manager.PopLayer(); }
@@ -246,6 +272,29 @@ struct ElementMeshWriter {
         writer->state_dirty = frame.state_dirty || frame.restore_failed || !success;
         writer->layers.pop_back();
         return success;
+    }
+
+    static int capture_mask(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager || writer->layers.size() < 2) return -1;
+        try {
+            auto& manager = *writer->manager;
+            auto& alpha = writer->layers.back();
+            auto& content = writer->layers[writer->layers.size() - 2];
+            if (alpha.mode != LayerMode::Alpha || content.mode != LayerMode::MaskedColor || content.captured_mask ||
+                !alpha.source || alpha.source != manager.GetTopLayer() || alpha.destination != content.source)
+                return -1;
+
+            // Both layers started with a viewport-wide clear. The color in the alpha layer
+            // already includes its draw-time clipping, so copy every pixel without stencil.
+            writer->state_dirty = true;
+            manager.DisableClipMask();
+            manager.SetScissorRegion(Rml::Rectanglei::FromSize(manager.GetViewport()));
+            auto mask = manager.SaveLayerAsMaskImage();
+            if (!mask) return 0;
+            mask.AddHandleTo(content.filters);
+            content.captured_mask = std::move(mask);
+            return 1;
+        } catch (...) { return -1; }
     }
 
     static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
@@ -403,6 +452,38 @@ struct ElementMeshWriter {
             return draw_mesh(writer, mesh_id, vertices, count, indices, index_count, nullptr, 0, {}, texture) ? 1 : -1;
         } catch (...) { return -1; }
     }
+
+    static int draw_manager_geometry(ElementMeshWriter* writer, int64_t manager_id, int64_t geometry_id, int64_t shader_id,
+                                     int64_t texture_manager_id, int64_t texture_id, const char* source, size_t length) noexcept {
+        try {
+            if (!writer || !writer->manager || (length && !source) || (length && texture_id)) return -1;
+            auto& manager = *writer->manager;
+            const auto* geometry = writer->resources.find_geometry(manager, manager_id, geometry_id);
+            if (!geometry) return -1;
+            const Rml::CompiledShader no_shader;
+            const auto* shader = shader_id ? writer->resources.find_shader(manager, shader_id) : &no_shader;
+            if (!shader) return -1;
+
+            Rml::Texture texture;
+            if (texture_id) {
+                texture = writer->resources.find_callback_texture(manager, texture_manager_id, texture_id);
+                if (!texture) return -1;
+            } else if (length) {
+                auto* document = writer->element.GetOwnerDocument();
+                auto* system = dynamic_cast<System*>(Rml::GetSystemInterface());
+                if (!system) return -1;
+                texture = writer->resources.texture(*system, manager, manager_id,
+                    Rml::String(source, length), document ? document->GetSourceURL() : "");
+                if (!texture) return -1;
+            }
+            if (texture) {
+                const auto dimensions = texture.GetDimensions();
+                if (dimensions.x <= 0 || dimensions.y <= 0) return texture_id ? 0 : -1;
+            }
+            geometry->Render(writer->element.GetAbsoluteOffset(Rml::BoxArea::Content), texture, *shader);
+            return 1;
+        } catch (...) { return -1; }
+    }
 };
 
 struct ElementRenderOperations {
@@ -421,6 +502,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::apply_mask) apply_mask;
     decltype(&ElementMeshWriter::disable_mask) disable_mask;
     decltype(&ElementMeshWriter::capture_layer_texture) capture_layer_texture;
+    decltype(&ElementMeshWriter::capture_mask) capture_mask;
+    decltype(&ElementMeshWriter::draw_manager_geometry) draw_manager_geometry;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -529,7 +612,8 @@ protected:
             ElementMeshWriter::begin_layer, ElementMeshWriter::restore_layer_state, ElementMeshWriter::end_layer,
             ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture,
             ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
-            ElementMeshWriter::capture_layer_texture};
+            ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
+            ElementMeshWriter::draw_manager_geometry};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

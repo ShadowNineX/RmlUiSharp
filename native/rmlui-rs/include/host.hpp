@@ -108,6 +108,15 @@ struct TextRun {
           direction(int(context.text_direction)), kerning(int(context.font_kerning)), spacing(context.letter_spacing) {}
 };
 
+struct FontRendererAssociation {
+    Rml::RenderManager* manager = nullptr;
+    Rml::RenderInterface* backend = nullptr;
+};
+
+inline auto find_font_renderer(const std::vector<FontRendererAssociation>& renderers, const Rml::RenderManager& manager) {
+    return std::find_if(renderers.begin(), renderers.end(), [&](const auto& entry) { return entry.manager == &manager; });
+}
+
 struct MeshWriter {
     using TextureSources = std::unordered_map<uint64_t, Rml::CallbackTextureSource>;
     Rml::RenderManager& renderer;
@@ -115,7 +124,7 @@ struct MeshWriter {
     TextureSources& atlases;
     TextureSources& callback_textures;
     AdoptFontTexture adopt_texture;
-    const std::vector<Rml::RenderManager*>& renderer_managers;
+    const std::vector<FontRendererAssociation>& renderer_managers;
     const Rml::FontEffectList* font_effects;
     bool discard = false;
 
@@ -177,12 +186,16 @@ struct MeshWriter {
                     if (clip.Valid() && clip.Width() > 0 && clip.Height() > 0)
                         texture.SaveLayerAsTexture();
                 } else {
-                    const auto renderer = std::find(renderer_managers->begin(), renderer_managers->end(), &manager);
-                    if (renderer != renderer_managers->end()) {
+                    const auto renderer = find_font_renderer(*renderer_managers, manager);
+                    if (renderer != renderer_managers->end() && renderer->backend) {
                         const int renderer_id = int(renderer - renderer_managers->begin());
                         Rml::Vector2i dimensions(0, 0);
-                        if (const auto handle = create(renderer_id, id, &dimensions.x, &dimensions.y))
-                            texture.SetTextureHandle(handle, dimensions);
+                        if (const auto handle = create(renderer_id, id, &dimensions.x, &dimensions.y)) {
+                            if (dimensions.x > 0 && dimensions.y > 0)
+                                texture.SetTextureHandle(handle, dimensions);
+                            else
+                                renderer->backend->ReleaseTexture(handle);
+                        }
                     }
                 }
                 return true;
@@ -423,7 +436,7 @@ class Fonts final : public Rml::FontEngineInterface {
     std::unordered_map<uintptr_t, FaceData> faces;
     std::unordered_map<uintptr_t, PreparedEffects> prepared_effects;
     uintptr_t next_effect_configuration = 0;
-    std::vector<Rml::RenderManager*> renderer_managers;
+    std::vector<FontRendererAssociation> renderer_managers;
     MeshWriter::TextureSources atlases, callback_textures;
     int next_geometry_version = 0;
 
@@ -432,24 +445,24 @@ public:
     void prepare_renderer(int id) {
         if (size_t(id) >= renderer_managers.size()) renderer_managers.resize(size_t(id) + 1);
     }
-    void associate_renderer(int id, Rml::RenderManager& manager) {
+    void associate_renderer(int id, Rml::RenderManager& manager, Rml::RenderInterface* backend) {
         // A newly created manager can reuse a previous manager's address.
         for (auto& previous : renderer_managers) {
-            if (previous == &manager) previous = nullptr;
+            if (previous.manager == &manager) previous = {};
         }
-        renderer_managers[size_t(id)] = &manager;
+        renderer_managers[size_t(id)] = {&manager, backend};
     }
     void forget_unused_renderers() {
-        for (auto& manager : renderer_managers) {
-            if (!manager) continue;
+        for (auto& renderer : renderer_managers) {
+            if (!renderer.manager) continue;
             bool used = false;
             for (int i = 0; i < Rml::GetNumContexts(); ++i) {
-                if (&Rml::GetContext(i)->GetRenderManager() == manager) {
+                if (&Rml::GetContext(i)->GetRenderManager() == renderer.manager) {
                     used = true;
                     break;
                 }
             }
-            if (!used) manager = nullptr;
+            if (!used) renderer = {};
         }
     }
     void Initialize() override { cb.font_lifecycle(0); }
@@ -528,13 +541,13 @@ public:
         // ElementText passes one mesh list across all lines. Keep previous successful runs intact.
         const auto first_mesh = meshes.size();
         MeshWriter writer{manager, meshes, atlases, callback_textures, cb.adopt_font_texture, renderer_managers, config ? &config->effects : nullptr};
-        const auto renderer = std::find(renderer_managers.begin(), renderer_managers.end(), &manager);
+        const auto renderer = find_font_renderer(renderer_managers, manager);
         int renderer_id = renderer == renderer_managers.end() ? -1 : int(renderer - renderer_managers.begin());
         // Lua creates contexts through Core directly, always using the default render interface.
         // Register it before the first mesh so its lazy texture callback observes the same slot.
-        if (renderer_id < 0 && (renderer_managers.empty() || !renderer_managers.front())) {
+        if (renderer_id < 0 && (renderer_managers.empty() || !renderer_managers.front().manager)) {
             prepare_renderer(0);
-            associate_renderer(0, manager);
+            associate_renderer(0, manager, Rml::GetRenderInterface());
             renderer_id = 0;
         }
         const int width = cb.generate(&run, config ? config->managed_handle : 0, position.x, position.y, &colour, opacity, &writer,

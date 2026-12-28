@@ -1,0 +1,57 @@
+namespace RmlUiSharp;
+
+// The file source is pinned while native synchronously resolves and draws the mesh.
+public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
+{
+    /// <summary>Draws manager-owned geometry, resolving its optional file texture relative to this document.</summary>
+    /// <param name="geometry">Live geometry from this element's native render manager.</param>
+    public void Draw(RmlGeometry geometry) => DrawManagerGeometry(geometry, null, null);
+
+    /// <summary>Draws manager-owned geometry with an explicit callback texture.</summary>
+    /// <param name="texture">A live callback texture from the same native render manager.</param>
+    /// <param name="geometry">Live geometry from this manager. The explicit texture takes precedence over its file source.</param>
+    /// <returns>False if the callback texture is unavailable and nothing was drawn.</returns>
+    public bool DrawWithTexture(RmlCallbackTexture texture, RmlGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        return DrawManagerGeometry(geometry, texture, null);
+    }
+
+    /// <summary>Draws manager-owned geometry with a compiled shader.</summary>
+    /// <param name="shader">A live shader from this element's native render manager.</param>
+    /// <param name="geometry">Live geometry from the same manager. A file texture resolves relative to this document.</param>
+    public void DrawWithShader(RmlCompiledShader shader, RmlGeometry geometry)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        DrawManagerGeometry(geometry, null, shader);
+    }
+
+    /// <summary>Draws manager-owned geometry with a compiled shader and explicit callback texture.</summary>
+    /// <param name="shader">A live shader from this element's native render manager.</param>
+    /// <param name="geometry">Live geometry from the same manager.</param>
+    /// <param name="texture">A live callback texture from the same manager. It takes precedence over the file source.</param>
+    /// <returns>False if the callback texture is unavailable and nothing was drawn.</returns>
+    public bool DrawWithShader(RmlCompiledShader shader, RmlGeometry geometry, RmlCallbackTexture texture)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        ArgumentNullException.ThrowIfNull(texture);
+        return DrawManagerGeometry(geometry, texture, shader);
+    }
+
+    private bool DrawManagerGeometry(RmlGeometry geometry, RmlCallbackTexture? texture, RmlCompiledShader? shader)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(geometry);
+        var (manager, mesh) = geometry.GetDrawingIdentity(_owner);
+        var (textureManager, textureId) = texture?.GetDrawingIdentity(_owner) ?? default;
+        long shaderId = shader?.GetDrawHandle(_owner) ?? 0;
+        ReadOnlySpan<byte> source = texture is null ? geometry.Mesh.Source : [];
+        fixed (byte* path = source)
+        {
+            int status = _operations->DrawManagerGeometry(_writer, manager, mesh, shaderId, textureManager, textureId,
+                path, (nuint)source.Length);
+            if (status < 0) throw new RmlException("RmlUi rejected the geometry, texture or shader for this render manager.");
+            return status != 0;
+        }
+    }
+}

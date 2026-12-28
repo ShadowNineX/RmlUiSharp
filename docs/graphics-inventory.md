@@ -13,11 +13,11 @@ This inventory compares the pinned public headers with the C# API. **Available**
 | `DisableClipMask`, `SetClipMask` | Available inside custom drawing through `DisableClipMask` and `ApplyClipMask`. Callers can replace the mask with one mesh, keep its exterior, or append an intersection. The adapter owns copied geometry and optional transforms while the native mask list borrows them. |
 | `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |
 | `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform, mask presence and layer identifiers. `RestoreDrawingState` restores the inherited scissor, mask and transform, also restored automatically on callback exit. Current-element and ancestor clip/transform selection is available through the scoped drawing context. Arbitrary native state replacement and global reset remain native. |
-| `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
+| `MakeGeometry` | Available through `RmlRenderManager.MakeGeometry`. The returned `RmlGeometry` can be drawn by multiple elements on the same manager. `RmlElementRenderContext.Draw(RmlElementGeometry)` also supports per-element caching. |
 | `LoadTexture`, `MakeCallbackTexture` | Available through `RmlRenderManager.GetTexture` for cached file sources and `RmlRenderManager.MakeCallbackTexture` for owned lazy textures from premultiplied RGBA8 pixels or a renderer factory. Glyph meshes also support atlases and callback texture sources through `RmlMeshWriter`. |
 | `CompileFilter`, `CompileShader` | Available through `RmlRenderManager.CompileFilter` and `CompileShader`, returning unique manager-owned resource wrappers. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` callbacks receive named dictionaries of supported managed variants. |
 | `PushLayer`, `CompositeLayers`, `PopLayer` | Partial through `RmlElementRenderContext.TryDrawLayer` and the corresponding `IRmlRenderer` callbacks. The managed drawing scope balances push and pop and composites to the surrounding layer. Individual stack operations and arbitrary source and destination selection remain native. |
-| `SaveLayerAsMaskImage` | Partial through the corresponding `IRmlRenderer` callback. The selected backend determines mask capture support. |
+| `SaveLayerAsMaskImage` | Available through `RmlElementRenderContext.TryDrawMaskedLayer`. It captures a dedicated alpha layer, applies its mask after the supplied filters and releases the filter after compositing. Mask support depends on the selected backend. |
 | `GetTopLayer`, `GetNextLayer` | Available through `RmlElementRenderContext.State.TopLayer` and `NextLayer`. Opaque identifiers compare with handles from the same renderer during the callback. Both return the base identity when no offscreen handle is active. The native manager owns and mutates the layer stack. |
 
 Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform. The drawing context accepts these values through `ApplyClipMask` and restores the inherited list after each scope. `RmlElementRenderState` exposes mask presence.
@@ -29,7 +29,7 @@ Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and o
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Render` | Partial through immediate and retained `RmlElementRenderContext.Draw` overloads for custom elements, and renderer callbacks using borrowed vertices and indices. The custom-element overloads draw in content coordinates and support document-relative file textures. |
-| `Release`, `GetMesh` | Partial for release of custom-element caches. Stop drawing a retained mesh to release its native geometry on the next render. Element destruction and render-manager teardown also release the cache. Native `ReleaseMode` choices and access to native mesh storage are gaps. |
+| `Release`, `GetMesh` | Partial through `RmlGeometry.Dispose` for deterministic release and `RmlGeometry.Mesh` for the immutable mesh description used to create native geometry. The per-element cache releases undrawn meshes after the render callback. Native `ReleaseMode` choices and direct access to native mesh storage remain open. |
 
 ## Mesh.h
 

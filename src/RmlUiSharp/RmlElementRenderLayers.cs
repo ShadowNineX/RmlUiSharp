@@ -7,6 +7,8 @@ public delegate void RmlElementLayerDraw(scoped RmlElementRenderContext context)
 // Filters are validated before the native call and their IDs are pinned only long enough to copy native handles.
 public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
 {
+    private enum LayerMode { Color, MaskedColor, Alpha }
+
     /// <summary>Draws into a temporary layer and composites it onto the enclosing layer using native filters.</summary>
     /// <param name="draw">Synchronous drawing action. It can open further temporary layers.</param>
     /// <param name="filters">Ordered compiled filters owned by this render manager.</param>
@@ -16,7 +18,25 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     /// before compositing. Renderers must support native layer operations.</remarks>
     /// <exception cref="RmlException">A filter belongs to another manager or has an invalid native handle.</exception>
     public bool TryDrawLayer(RmlElementLayerDraw draw, scoped ReadOnlySpan<RmlCompiledFilter> filters = default,
-        RmlBlendMode blendMode = RmlBlendMode.Blend)
+        RmlBlendMode blendMode = RmlBlendMode.Blend) => TryDrawLayerCore(draw, null, filters, blendMode);
+
+    /// <summary>Draws content and an alpha mask into separate layers and composites the masked result.</summary>
+    /// <param name="draw">Draws the content to be filtered and masked.</param>
+    /// <param name="drawMask">Draws the mask. Only its alpha controls the final coverage.</param>
+    /// <param name="filters">Ordered filters owned by this manager and applied before masking.</param>
+    /// <param name="blendMode">How the masked result combines with the enclosing layer.</param>
+    /// <returns>False if the backend cannot allocate either layer or capture a mask. No content is composited in that case.</returns>
+    /// <remarks>Both layers start transparent and inherit the enclosing drawing state. Mask artwork is discarded after capture.
+    /// A failed drawing action discards both layers. The mask exists through this one composite and is released before returning.</remarks>
+    public bool TryDrawMaskedLayer(RmlElementLayerDraw draw, RmlElementLayerDraw drawMask,
+        scoped ReadOnlySpan<RmlCompiledFilter> filters = default, RmlBlendMode blendMode = RmlBlendMode.Blend)
+    {
+        ArgumentNullException.ThrowIfNull(drawMask);
+        return TryDrawLayerCore(draw, drawMask, filters, blendMode);
+    }
+
+    private bool TryDrawLayerCore(RmlElementLayerDraw draw, RmlElementLayerDraw? drawMask,
+        scoped ReadOnlySpan<RmlCompiledFilter> filters, RmlBlendMode blendMode)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(draw);
@@ -31,8 +51,9 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
 
         uint initialFailure = _owner.CallbackFailureVersion;
         int started;
+        var mode = drawMask is null ? LayerMode.Color : LayerMode.MaskedColor;
         fixed (long* pointer = ids)
-            started = _operations->BeginLayer(_writer, pointer, (nuint)ids.Length, (int)blendMode);
+            started = _operations->BeginLayer(_writer, pointer, (nuint)ids.Length, (int)blendMode, (int)mode);
         if (started < 0) throw new RmlException("RmlUi could not start a layer with these filters.");
         if (started == 0) return false;
 
@@ -44,7 +65,8 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
             if (initialFailure == _owner.CallbackFailureVersion)
             {
                 draw(this);
-                composite = initialFailure == _owner.CallbackFailureVersion;
+                composite = initialFailure == _owner.CallbackFailureVersion &&
+                    (drawMask is null || DrawAlphaMask(drawMask, initialFailure));
             }
         }
         finally
@@ -57,5 +79,36 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         if (initialFailure != _owner.CallbackFailureVersion) return false;
         if (restored == 0 || finished == 0) throw new RmlException("RmlUi could not restore or composite the drawing layer.");
         return composite;
+    }
+
+    private bool DrawAlphaMask(RmlElementLayerDraw draw, uint initialFailure)
+    {
+        // The separate mask starts with the same inherited state as the content.
+        int restored = _operations->RestoreLayerState(_writer, 0);
+        if (initialFailure != _owner.CallbackFailureVersion) return false;
+        if (restored == 0) throw new RmlException("RmlUi could not restore drawing state before masking.");
+
+        int started = _operations->BeginLayer(_writer, null, 0, (int)RmlBlendMode.Blend, (int)LayerMode.Alpha);
+        if (started < 0) throw new RmlException("RmlUi could not start the alpha mask layer.");
+        if (started == 0) return false;
+        int captured = 0;
+        int finished;
+        try
+        {
+            if (initialFailure == _owner.CallbackFailureVersion)
+            {
+                draw(this);
+                if (initialFailure == _owner.CallbackFailureVersion) captured = _operations->CaptureMask(_writer);
+            }
+        }
+        finally
+        {
+            restored = _operations->RestoreLayerState(_writer, 0);
+            finished = _operations->EndLayer(_writer, 0);
+        }
+        if (initialFailure != _owner.CallbackFailureVersion) return false;
+        if (captured < 0 || restored == 0 || finished == 0)
+            throw new RmlException("RmlUi could not capture or clean up the alpha mask layer.");
+        return captured != 0;
     }
 }

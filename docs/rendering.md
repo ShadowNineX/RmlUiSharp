@@ -46,6 +46,8 @@ Inside a resource-aware decorator factory, `context.GetRenderManager()` provides
 
 Inside `TryDrawLayer`, use `layer.IntersectScissor(region)` and `layer.TryCaptureLayerTexture(manager)` to take an owned snapshot of the active offscreen layer. The manager must match the drawing resource owner. Capture requires a positive scissor inside the layer's entry scissor, or inside the viewport if that entry scissor was disabled. A wider capture or an unsupported backend returns no texture. You can draw the snapshot later with `DrawWithTexture`. Dispose it on the session thread outside the render callback. Eviction expires the snapshot, so capture the layer again if you need a later frame.
 
+Create manager-owned geometry with `context.GetRenderManager().MakeGeometry(mesh)` when multiple custom elements share one mesh. Use `drawing.Draw(geometry)`, `DrawWithTexture` or `DrawWithShader` inside the render callback. The geometry and any explicit resources must share the drawing manager. An explicit callback texture takes precedence over the mesh's file source. A file source resolves relative to each drawing element's document. Dispose the geometry outside the callback after the last draw.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.
@@ -113,3 +115,15 @@ the current drawing transform to the mask. Call `DisableClipMask` to clear the m
 
 The renderer must support stencil or geometry masking. Each custom layer inherits the surrounding state,
 and disposing the drawing scope restores its inherited scissor, transform and clip mask.
+
+### Composite a custom element through an alpha mask
+
+`drawing.TryDrawMaskedLayer(content => content.Draw(mesh), alpha => alpha.Draw(maskMesh), [filter])`
+draws into separate transparent layers with the same inherited clipping and transform. Draw opaque pixels
+in the mask to keep those points in the result. Draw transparent or partially transparent pixels to suppress
+or attenuate the content. The alpha filter runs after the supplied filters. Mask artwork itself never
+composites onto the enclosing layer.
+
+The renderer must support layers and mask images. A backend can decline a layer or capture, in which case
+the helper returns false and leaves the destination unchanged. It releases the captured filter before
+returning and pops both temporary layers even when the drawing or renderer callbacks fail.

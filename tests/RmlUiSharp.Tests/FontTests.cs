@@ -403,6 +403,38 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void RejectedGlyphTextureIsReleasedOnItsRendererAndTheDrawCanRetry()
+    {
+        var defaultRenderer = new RecordingRenderer();
+        var renderer = new RecordingRenderer();
+        int requests = 0;
+        var font = new DemoFont
+        {
+            Texture = new RmlGlyphTexture(backend =>
+            {
+                Assert.Same(renderer, backend);
+                return ++requests == 1 ? new(91, 0, 1) : new(92, 3, 1);
+            })
+        };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(defaultRenderer).WithFontEngine(font).Build();
+        using var context = ui.CreateContext("callback-invalid-dimensions", 180, 90, renderer);
+        using var document = context.LoadDocumentFromMemory("<rml><body style='font-family:demo'>One</body></rml>").Show();
+        context.Update();
+
+        var error = Assert.Throws<RmlException>(() => context.Render());
+        Assert.Contains("positive dimensions", error.Message);
+        Assert.Equal((nuint)91, Assert.Single(renderer.Released));
+        Assert.Empty(defaultRenderer.Released);
+        Assert.DoesNotContain((nuint)91, renderer.Draws);
+        context.Render().Render();
+        Assert.Equal(2, requests);
+        Assert.Equal([(nuint)0, 92, 92], renderer.Draws);
+        ui.ReleaseTextures(renderer);
+        Assert.Equal([(nuint)91, 92], renderer.Released);
+        Assert.Empty(defaultRenderer.Released);
+    }
+
+    [Fact]
     public void GlyphTextureFactoriesSurviveResourceReleaseAndRendererReplacement()
     {
         var first = new RecordingRenderer();

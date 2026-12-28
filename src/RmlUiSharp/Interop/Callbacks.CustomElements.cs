@@ -31,7 +31,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int> ResetState;
     public delegate* unmanaged[Cdecl]<nint, int, int, int> ApplyElementClip;
     public delegate* unmanaged[Cdecl]<nint, int, int> ApplyElementTransform;
-    public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int> BeginLayer;
+    public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int, int> BeginLayer;
     public delegate* unmanaged[Cdecl]<nint, int, int> RestoreLayerState;
     public delegate* unmanaged[Cdecl]<nint, int, int> EndLayer;
     public delegate* unmanaged[Cdecl]<nint, long, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> DrawShader;
@@ -40,6 +40,8 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int, RmlVertex*, nuint, int*, nuint, float, float, Matrix4x4*, int> ApplyMask;
     public delegate* unmanaged[Cdecl]<nint, int> DisableMask;
     public delegate* unmanaged[Cdecl]<nint, long, long> CaptureLayerTexture;
+    public delegate* unmanaged[Cdecl]<nint, int> CaptureMask;
+    public delegate* unmanaged[Cdecl]<nint, long, long, long, long, long, byte*, nuint, int> DrawManagerGeometry;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

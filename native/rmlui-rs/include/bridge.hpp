@@ -38,8 +38,10 @@
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <array>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 
 namespace sharp {
 
@@ -518,6 +520,24 @@ public:
         texture_sources = Rml::GetTextureSourceList();
         return int64_t(texture_sources.size());
     }
+    int64_t make_manager_geometry(rust::Str name, int64_t id, rust::Slice<const uint8_t> vertex_bytes,
+                                  rust::Slice<const int32_t> indices) {
+        // The managed layout is already shared with the synchronous renderer callbacks.
+        static_assert(std::is_trivially_copyable_v<Rml::Vertex>);
+        const size_t count = vertex_bytes.size() / sizeof(Rml::Vertex);
+        if (!count || vertex_bytes.size() % sizeof(Rml::Vertex) || !indices.size() || indices.size() % 3)
+            throw std::invalid_argument("Invalid native mesh buffers.");
+        for (const int32_t index : indices)
+            if (index < 0 || size_t(index) >= count) throw std::invalid_argument("Invalid native mesh index.");
+        Rml::Mesh mesh;
+        mesh.vertices.resize(count);
+        std::memcpy(mesh.vertices.data(), vertex_bytes.data(), vertex_bytes.size());
+        mesh.indices.assign(indices.begin(), indices.end());
+        return render_manager_identities.make_geometry(context(name).GetRenderManager(), id, std::move(mesh));
+    }
+    void release_manager_geometry(int64_t id, int64_t geometry) {
+        render_manager_identities.release_geometry(id, geometry);
+    }
     rust::String texture_source(int index) { return texture_sources.at(size_t(index)); }
     int64_t register_event_type(rust::Str name, bool interruptible, bool bubbles, int phase) {
         return int64_t(Rml::RegisterEventType(str(name), interruptible, bubbles, Rml::DefaultActionPhase(phase)));
@@ -570,7 +590,7 @@ public:
         inputs.create(context_name, {width, height}, render_interface, custom_input);
         auto& manager = Rml::GetContext(context_name)->GetRenderManager();
         renderers.at(renderer_id).manager = &manager;
-        if (custom_fonts) fonts.associate_renderer(renderer_id, manager);
+        if (custom_fonts) fonts.associate_renderer(renderer_id, manager, render_interface);
     }
     bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
         Rml::Rectanglef box;
@@ -1973,7 +1993,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 18)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 19)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

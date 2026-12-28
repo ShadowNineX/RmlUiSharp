@@ -210,7 +210,8 @@ public sealed class RmlGlyphTexture
     /// <summary>Creates a source that transfers a renderer texture to RmlUi on first use.</summary>
     /// <param name="createTexture">Receives the renderer for the current text draw and returns a fresh handle from that renderer with positive dimensions, or a zero handle to retry on a subsequent draw.</param>
     /// <remarks>The callback runs synchronously on the session's thread during rendering. It may use the renderer directly and must not re-enter RmlUi.
-    /// RmlUi owns every valid handle returned and releases it through that renderer. Return a distinct handle for each upload, renderer and source.</remarks>
+    /// RmlUi owns each nonzero handle returned and releases it through that renderer. Invalid dimensions reject the upload
+    /// and release its handle immediately. Return a distinct handle for each upload, renderer and source.</remarks>
     public RmlGlyphTexture(Func<IRmlRenderBackend, RmlTexture> createTexture)
     {
         ArgumentNullException.ThrowIfNull(createTexture);

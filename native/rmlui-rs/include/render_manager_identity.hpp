@@ -6,6 +6,7 @@
 #include <RmlUi/Core/CompiledFilterShader.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/Texture.h>
 #include <cstdint>
@@ -27,6 +28,7 @@ class RenderManagerIdentity {
         std::unordered_map<int64_t, Rml::CallbackTexture> callback_textures;
         std::unordered_map<int64_t, Rml::CompiledFilter> compiled_filters;
         std::unordered_map<int64_t, Rml::CompiledShader> compiled_shaders;
+        std::unordered_map<int64_t, Rml::Geometry> geometries;
         explicit Manager(int64_t id) : id(id) {}
     };
 
@@ -35,6 +37,7 @@ class RenderManagerIdentity {
     int64_t next_texture_id = 0;
     int64_t next_filter_id = 0;
     int64_t next_shader_id = 0;
+    int64_t next_geometry_id = 0;
 
     Manager& require_manager(Rml::RenderManager& manager, int64_t id) {
         const auto entry = managers.find(&manager);
@@ -236,6 +239,33 @@ public:
             if (active.count(entry->first)) ++entry;
             else entry = managers.erase(entry);
         }
+    }
+
+    int64_t make_geometry(Rml::RenderManager& manager, int64_t id, Rml::Mesh mesh) {
+        auto& geometries = require_manager(manager, id).geometries;
+        if (next_geometry_id == (std::numeric_limits<int64_t>::max)())
+            throw std::overflow_error("No native geometry identities remain.");
+        auto geometry = manager.MakeGeometry(std::move(mesh));
+        if (!geometry) throw std::runtime_error("RmlUi rejected the mesh.");
+        const auto geometry_id = ++next_geometry_id;
+        geometries.emplace(geometry_id, std::move(geometry));
+        return geometry_id;
+    }
+
+    void release_geometry(int64_t manager_id, int64_t geometry_id) {
+        for (auto& pair : managers) {
+            if (pair.second.id == manager_id) {
+                auto owned = pair.second.geometries.extract(geometry_id);
+                return;
+            }
+        }
+    }
+
+    const Rml::Geometry* find_geometry(Rml::RenderManager& manager, int64_t manager_id, int64_t geometry_id) const {
+        const auto entry = managers.find(&manager);
+        if (entry == managers.end() || entry->second.id != manager_id) return nullptr;
+        const auto found = entry->second.geometries.find(geometry_id);
+        return found == entry->second.geometries.end() ? nullptr : &found->second;
     }
 
     void clear() { managers.clear(); }

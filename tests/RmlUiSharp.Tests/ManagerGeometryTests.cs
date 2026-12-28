@@ -1,0 +1,178 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class ManagerGeometryTests
+{
+    [Fact]
+    public void SharedGeometryCompilesOnceAndResolvesTheFileForEachDocument()
+    {
+        var renderer = new Recorder();
+        var paths = new Paths();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(paths).Build();
+        using var origin = ui.CreateContext("geometry-origin", 120, 80);
+        using var first = ui.CreateContext("geometry-first", 120, 80, renderer);
+        using var second = ui.CreateContext("geometry-second", 120, 80, renderer);
+        var manager = origin.GetRenderManager();
+        var mesh = new RmlElementGeometry(Triangle, [0, 1, 2], "tile.tga");
+        using var geometry = manager.MakeGeometry(mesh);
+        Assert.Same(mesh, geometry.Mesh);
+        Assert.Same(manager, geometry.Manager);
+        Assert.Equal(0, renderer.Compiles);
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw => draw.Draw(geometry)));
+        using var firstDoc = first.LoadDocumentFromMemory(Markup, "first/view.rml").Show();
+        using var secondDoc = second.LoadDocumentFromMemory(Markup, "second/view.rml").Show();
+        Assert.Equal("first/view.rml", firstDoc.SourceUrl);
+        Assert.Equal("second/view.rml", secondDoc.SourceUrl);
+        origin.Dispose();
+        ui.ReleaseRenderManagers();
+        first.Update().Render();
+        second.Update().Render();
+
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(Triangle, renderer.LastVertices);
+        Assert.Equal([0, 1, 2], renderer.LastIndices);
+        Assert.Equal([(nuint)51, (nuint)51], renderer.Meshes);
+        Assert.Equal([("first/view.rml", "tile.tga"), ("second/view.rml", "tile.tga")], paths.Joins);
+        Assert.Equal([(nuint)71, (nuint)72], renderer.Textures);
+        geometry.Dispose();
+        geometry.Dispose();
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+        Assert.Throws<ObjectDisposedException>(() => second.Render());
+        Assert.Equal(2, renderer.Meshes.Count);
+    }
+
+    [Fact]
+    public void ThrowingPathLookupDoesNotLoadOrDrawBeforeRetry()
+    {
+        var renderer = new Recorder();
+        var error = new InvalidOperationException("The geometry texture path failed.");
+        var paths = new Paths();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(paths).Build();
+        using var context = ui.CreateContext("geometry-path-retry", 120, 80);
+        using var geometry = context.GetRenderManager().MakeGeometry(new(Triangle, [0, 1, 2], "tile.tga"));
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw => draw.Draw(geometry)));
+        using var document = context.LoadDocumentFromMemory(Markup, "view.rml").Show();
+        context.Update();
+
+        paths.NextError = error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Empty(renderer.Loads);
+        Assert.Empty(renderer.Meshes);
+        Assert.Equal(0, renderer.Compiles);
+        context.Render();
+        Assert.Equal("view.rml/tile.tga", Assert.Single(renderer.Loads));
+        Assert.Equal((nuint)51, Assert.Single(renderer.Meshes));
+        Assert.Equal(1, renderer.Compiles);
+    }
+
+    [Fact]
+    public void DrawValidatesManagerBeforeUploadAndSupportsTextureAndShaderOverrides()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("geometry-paint", 120, 80);
+        using var other = ui.CreateContext("geometry-foreign", 120, 80, new Recorder());
+        var manager = context.GetRenderManager();
+        var mesh = new RmlElementGeometry(Triangle, [0, 1, 2], "unused.tga");
+        using var local = manager.MakeGeometry(mesh);
+        using var foreign = other.GetRenderManager().MakeGeometry(mesh);
+        using var shader = Assert.IsType<RmlCompiledShader>(manager.CompileShader("test"));
+        int uploads = 0;
+        using var texture = manager.MakeCallbackTexture(_ =>
+        {
+            uploads++;
+            return new(88, 4, 4);
+        });
+        var geometry = foreign;
+        bool useShader = false;
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw =>
+        {
+            bool rendered = useShader ? draw.DrawWithShader(shader, geometry, texture) : draw.DrawWithTexture(texture, geometry);
+            Assert.True(rendered);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Equal(0, uploads);
+        Assert.Equal(0, renderer.Compiles);
+        geometry = local;
+        context.Render();
+        Assert.Equal((nuint)88, Assert.Single(renderer.Textures));
+        useShader = true;
+        context.Render();
+        Assert.Equal(((nuint)99, (nuint)88), Assert.Single(renderer.ShaderDraws));
+        Assert.Equal(1, uploads);
+        Assert.Empty(renderer.Loads);
+
+        context.Dispose();
+        ui.ReleaseRenderManagers();
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+        local.Dispose();
+        Assert.Single(renderer.ReleasedGeometry);
+    }
+
+    private const string Markup = """
+        <rml><head/><body><manager-mesh style="display:block;width:20px;height:20px"/></body></rml>
+        """;
+    private static readonly RmlVertex[] Triangle =
+        [new(new(0, 0), new(255, 0, 0)), new(new(16, 0), new(255, 0, 0)), new(new(0, 16), new(255, 0, 0))];
+
+    private delegate void DrawCallback(RmlElementRenderContext context);
+    private sealed class Behavior(DrawCallback draw) : IRmlCustomElement
+    {
+        public void OnRender(RmlElementRenderContext context) => draw(context);
+    }
+
+    private sealed class Paths : IRmlSystemInterface
+    {
+        public List<(string Document, string Source)> Joins { get; } = [];
+        public Exception? NextError { get; set; }
+        public string? JoinPath(string document, string path)
+        {
+            Joins.Add((document, path));
+            if (NextError is { } error)
+            {
+                NextError = null;
+                throw error;
+            }
+            return $"{document}/{path}";
+        }
+    }
+
+    private sealed class Recorder : IRmlCompiledGeometryRenderer, IRmlShaderParameterRenderer
+    {
+        public int Compiles { get; private set; }
+        public RmlVertex[] LastVertices { get; private set; } = [];
+        public int[] LastIndices { get; private set; } = [];
+        public List<string> Loads { get; } = [];
+        public List<nuint> Meshes { get; } = [];
+        public List<nuint> Textures { get; } = [];
+        public List<nuint> ReleasedGeometry { get; } = [];
+        public List<(nuint Shader, nuint Texture)> ShaderDraws { get; } = [];
+
+        public RmlTexture LoadTexture(string source)
+        {
+            Loads.Add(source);
+            return new((nuint)(70 + Loads.Count), 4, 4);
+        }
+        public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
+        {
+            LastVertices = vertices.ToArray();
+            LastIndices = indices.ToArray();
+            return (nuint)(50 + ++Compiles);
+        }
+        public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
+        {
+            Meshes.Add(geometry);
+            Textures.Add(texture);
+        }
+        public void ReleaseGeometry(nuint geometry) => ReleasedGeometry.Add(geometry);
+        public nuint CompileShaderWithParameters(string name, RmlShaderParameters projected, IReadOnlyDictionary<string, object?> parameters) => 99;
+        public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation,
+            nuint texture, double elapsedTime) => ShaderDraws.Add((shader, texture));
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
+    }
+}

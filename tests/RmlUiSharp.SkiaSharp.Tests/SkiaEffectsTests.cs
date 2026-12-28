@@ -83,6 +83,45 @@ public sealed class SkiaEffectsTests
     }
 
     [Fact]
+    public void CustomElementMaskPixelsFollowAlphaAfterTheContentFilter()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var renderer = new SkiaRenderer(surface.Canvas);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 16, 16);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("opacity",
+            new Dictionary<string, object?> { ["value"] = .5f }));
+        ui.RegisterElementInstancer("masked-box", _ => new MaskedBox(filter));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><masked-box style="display:block;width:16px;height:16px;clip:none"/></body></rml>
+            """).Show();
+        surface.Canvas.Clear(SKColors.Blue);
+        context.Update().Render();
+        var opaque = Pixel(surface, 2, 4);
+        var half = Pixel(surface, 7, 4);
+        Assert.InRange(opaque.Red, (byte)126, (byte)129);
+        Assert.InRange(opaque.Blue, (byte)126, (byte)129);
+        Assert.InRange(half.Red, (byte)62, (byte)66);
+        Assert.InRange(half.Blue, (byte)189, (byte)193);
+        Assert.Equal((byte)0, opaque.Green);
+        Assert.Equal((byte)0, half.Green);
+        Assert.Equal(SKColors.Blue, Pixel(surface, 13, 4));
+    }
+
+    private sealed class MaskedBox(RmlCompiledFilter filter) : IRmlCustomElement
+    {
+        public void OnRender(RmlElementRenderContext draw)
+        {
+            Assert.True(draw.TryDrawMaskedLayer(content =>
+                content.Draw(Quad(0, 0, 16, 16, new(255, 0, 0)), Indices), alpha =>
+                {
+                    alpha.Draw(Quad(0, 0, 5, 16, new(0, 255, 0)), Indices);
+                    alpha.Draw(Quad(5, 0, 5, 16, new(0, 128, 0, 128)), Indices);
+                }, [filter]));
+        }
+    }
+
+    [Fact]
     public void RuntimeGradientsUseTextureCoordinatesAndReleaseHandles()
     {
         using var surface = SKSurface.Create(new SKImageInfo(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul));

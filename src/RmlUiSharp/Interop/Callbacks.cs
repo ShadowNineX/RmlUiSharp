@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 18;
+    private readonly ulong _abiVersion = 19;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -811,10 +811,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         {
             var texture = Host.CreateFontTexture(rendererId, source);
             if (texture.Handle == 0) return 0;
-            if (texture.Width <= 0 || texture.Height <= 0)
-                throw new RmlException("A glyph texture with a nonzero handle needs positive dimensions.");
             *width = texture.Width;
             *height = texture.Height;
+            // Return the rejected handle so native can release it on the producing renderer.
+            if (texture.Width <= 0 || texture.Height <= 0)
+                Host.Capture(new RmlException("A glyph texture with a nonzero handle needs positive dimensions."));
             return texture.Handle;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
