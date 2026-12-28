@@ -122,6 +122,35 @@ public sealed class SkiaEffectsTests
     }
 
     [Fact]
+    public void CustomBackdropFiltersPreviouslyDrawnPixelsWithinOnlyTheFinalClip()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var renderer = new SkiaRenderer(surface.Canvas);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 16, 16);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("invert",
+            new Dictionary<string, object?> { ["value"] = 1f }));
+        ui.RegisterElementInstancer("backdrop-box", _ => new BackdropBox(filter));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><backdrop-box style="display:block;width:16px;height:16px;clip:none"/></body></rml>
+            """).Show();
+        surface.Canvas.Clear(SKColors.Blue);
+        context.Update().Render();
+        Assert.Equal(SKColors.Blue, Pixel(surface, 2, 4));
+        Assert.Equal(SKColors.Yellow, Pixel(surface, 6, 4));
+        Assert.Equal(SKColors.Blue, Pixel(surface, 13, 4));
+    }
+
+    private sealed class BackdropBox(RmlCompiledFilter filter) : IRmlCustomElement
+    {
+        public void OnRender(RmlElementRenderContext draw)
+        {
+            draw.SetScissor(new(4, 0, 7, 16));
+            Assert.True(draw.TryCompositeBackdrop(new(-1, -1, 18, 18), [filter]));
+        }
+    }
+
+    [Fact]
     public void RuntimeGradientsUseTextureCoordinatesAndReleaseHandles()
     {
         using var surface = SKSurface.Create(new SKImageInfo(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul));

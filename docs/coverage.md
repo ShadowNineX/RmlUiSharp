@@ -73,6 +73,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Registered native child handlers and owned XML parser snapshots, with explicit tag handlers taking precedence. See the [extension inventory](extension-inventory.md).
 - [x] Managed script associations for custom elements and reflection-free Lua property and method schemas. See the [extension inventory](extension-inventory.md) and [Lua guide](lua.md).
 - [x] Scoped clip masks, layer captures, scripted alpha masks, and reusable native geometry for custom drawing. Recorder tests exercise lifetime and routing. A Skia pixel test checks the alpha mask result. See the [rendering guide](rendering.md).
+- [x] Scoped custom backdrop filters with separate read and write clipping. Recorder and Skia pixel tests cover two-pass compositing and clip restoration. See the [rendering guide](rendering.md#composite-a-filtered-backdrop).
 - [x] Native document header processing, guarded template cycles, and RML entity handling, splitting, ASCII case operations, decimal zero trimming and UTF-8 offsets and seeking.
 - [x] [Math and pixel-grid helpers](value-inventory.md#mathh), including distinct midpoint rules and native random functions.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

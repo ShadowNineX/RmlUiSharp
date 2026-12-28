@@ -127,3 +127,18 @@ composites onto the enclosing layer.
 The renderer must support layers and mask images. A backend can decline a layer or capture, in which case
 the helper returns false and leaves the destination unchanged. It releases the captured filter before
 returning and pops both temporary layers even when the drawing or renderer callbacks fail.
+
+### Composite a filtered backdrop
+
+Use `drawing.TryCompositeBackdrop(readRegion, [filter])` to sample previously drawn pixels and blend a
+filtered copy onto the current target. Choose `RmlBackdropSource.EnclosingLayer` to sample the layer
+underneath the current target. The read rectangle is in viewport pixels and can extend outside the final
+clip, for example to supply a blur kernel. The temporary pass disables stencil masking. The final pass
+uses the original drawing scissor, transform and clip mask.
+
+A non-base source must belong to this drawing callback and have been cleared across the viewport before
+use. The method returns false if the renderer declines the temporary layer, the enclosing layer is
+unavailable, or the clamped read area is empty. Backend errors surface from `context.Render()`.
+The base source is the backend's UI target, which may exclude the host scene on Vulkan or Direct3D 12.
+On Direct3D 12, begin a layer frame with the host color target. On SkiaSharp, use `SkiaRenderer.FromBitmap`
+or provide a base snapshot callback. See the [SkiaSharp guide](skiasharp.md).

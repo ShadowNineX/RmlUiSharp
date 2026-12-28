@@ -50,7 +50,7 @@ struct ElementMeshWriter {
     Cache& cache;
     Rml::RenderState initial_state;
     bool state_dirty = false;
-    enum class LayerMode { Color, MaskedColor, Alpha };
+    enum class LayerMode { Color, MaskedColor, Alpha, Backdrop };
     struct LayerFrame {
         Rml::FilterHandleList filters;
         Rml::RenderState state;
@@ -62,6 +62,8 @@ struct ElementMeshWriter {
         bool restore_failed = false;
         LayerMode mode = LayerMode::Color;
         Rml::CompiledFilter captured_mask{};
+        Rml::LayerHandle backdrop_source = {};
+        bool backdrop_ready = false;
     };
     std::vector<LayerFrame> layers;
     struct OwnedMask {
@@ -192,7 +194,7 @@ struct ElementMeshWriter {
 
     static int begin_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count, int blend, int mode) noexcept {
         if (!writer || !writer->manager || (count && !filter_ids) || blend < 0 || blend > 1 ||
-            mode < int(LayerMode::Color) || mode > int(LayerMode::Alpha))
+            mode < int(LayerMode::Color) || mode > int(LayerMode::Backdrop))
             return -1;
         try {
             auto& manager = *writer->manager;
@@ -257,8 +259,9 @@ struct ElementMeshWriter {
         auto& manager = *writer->manager;
         int success = 1;
         try {
-            if (composite && frame.mode != LayerMode::Color &&
-                (frame.mode != LayerMode::MaskedColor || !frame.captured_mask))
+            if (composite && (frame.mode == LayerMode::Alpha ||
+                (frame.mode == LayerMode::MaskedColor && !frame.captured_mask) ||
+                (frame.mode == LayerMode::Backdrop && !frame.backdrop_ready)))
                 success = 0;
             else if (composite)
                 manager.CompositeLayers(manager.GetTopLayer(), frame.destination, frame.blend, frame.filters);
@@ -295,6 +298,66 @@ struct ElementMeshWriter {
             content.captured_mask = std::move(mask);
             return 1;
         } catch (...) { return -1; }
+    }
+
+    static int begin_backdrop(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count,
+                              int use_parent, int x, int y, int width, int height) noexcept {
+        if (!writer || !writer->manager || (count && !filter_ids) || width <= 0 || height <= 0 ||
+            (use_parent != 0 && use_parent != 1))
+            return -1;
+        try {
+            auto& manager = *writer->manager;
+            const auto view = manager.GetViewport();
+            if (view.x <= 0 || view.y <= 0) return 0;
+            const auto viewport = Rml::Rectanglei::FromSize(view);
+            const auto clamp = [](int64_t value, int limit) { return int(std::clamp<int64_t>(value, 0, limit)); };
+            const auto region = Rml::Rectanglei::FromCorners(
+                {clamp(x, view.x), clamp(y, view.y)},
+                {clamp(int64_t(x) + width, view.x), clamp(int64_t(y) + height, view.y)});
+            if (region.Width() <= 0 || region.Height() <= 0) return 0;
+
+            const auto current = manager.GetTopLayer();
+            if (use_parent && !current) return 0;
+            const auto source = use_parent ? manager.GetNextLayer() : current;
+            if (source) {
+                const auto own = std::find_if(writer->layers.begin(), writer->layers.end(),
+                    [source](const LayerFrame& layer) { return layer.source == source; });
+                // Backend filters can sample beyond the read rectangle. Only sample a pooled
+                // offscreen layer whose entire viewport is known to have been cleared.
+                if (own == writer->layers.end() || (own->mode == LayerMode::Color &&
+                    own->state.scissor_region.Valid() && own->state.scissor_region != viewport))
+                    return 0;
+            }
+
+            const auto started = begin_layer(writer, filter_ids, count, int(Rml::BlendMode::Blend), int(LayerMode::Backdrop));
+            if (started <= 0) return started;
+            auto& layer = writer->layers.back();
+            layer.backdrop_source = source;
+            try {
+                writer->state_dirty = true;
+                manager.DisableClipMask();
+                manager.SetScissorRegion(region);
+            } catch (...) {
+                restore_layer_state(writer, 0);
+                end_layer(writer, 0);
+                return -1;
+            }
+            return 1;
+        } catch (...) { return -1; }
+    }
+
+    static int draw_backdrop(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager || writer->layers.empty()) return 0;
+        auto& layer = writer->layers.back();
+        auto& manager = *writer->manager;
+        if (layer.mode != LayerMode::Backdrop || layer.backdrop_ready ||
+            !layer.source || layer.source != manager.GetTopLayer()) return 0;
+        try {
+            manager.CompositeLayers(layer.backdrop_source, layer.source, Rml::BlendMode::Blend, layer.filters);
+            layer.filters.clear();
+            layer.backdrop_ready = true;
+            return 1;
+        } catch (...) { return 0; }
     }
 
     static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
@@ -504,6 +567,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::capture_layer_texture) capture_layer_texture;
     decltype(&ElementMeshWriter::capture_mask) capture_mask;
     decltype(&ElementMeshWriter::draw_manager_geometry) draw_manager_geometry;
+    decltype(&ElementMeshWriter::begin_backdrop) begin_backdrop;
+    decltype(&ElementMeshWriter::draw_backdrop) draw_backdrop;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -613,7 +678,7 @@ protected:
             ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture,
             ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
-            ElementMeshWriter::draw_manager_geometry};
+            ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

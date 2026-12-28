@@ -42,12 +42,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         ArgumentNullException.ThrowIfNull(draw);
         if (!Enum.IsDefined(blendMode)) throw new ArgumentOutOfRangeException(nameof(blendMode));
         Span<long> ids = filters.Length <= 16 ? stackalloc long[filters.Length] : new long[filters.Length];
-        for (int i = 0; i < filters.Length; i++)
-        {
-            var filter = filters[i];
-            ArgumentNullException.ThrowIfNull(filter);
-            ids[i] = filter.GetDrawHandle(_owner);
-        }
+        CopyFilterIds(filters, ids);
 
         uint initialFailure = _owner.CallbackFailureVersion;
         int started;
@@ -69,16 +64,28 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
                     (drawMask is null || DrawAlphaMask(drawMask, initialFailure));
             }
         }
-        finally
-        {
-            bool apply = composite && initialFailure == _owner.CallbackFailureVersion;
-            restored = _operations->RestoreLayerState(_writer, apply ? 1 : 0);
-            apply = apply && restored != 0 && initialFailure == _owner.CallbackFailureVersion;
-            finished = _operations->EndLayer(_writer, apply ? 1 : 0);
-        }
+        finally { (restored, finished) = FinishLayer(initialFailure, composite); }
         if (initialFailure != _owner.CallbackFailureVersion) return false;
         if (restored == 0 || finished == 0) throw new RmlException("RmlUi could not restore or composite the drawing layer.");
         return composite;
+    }
+
+    private void CopyFilterIds(ReadOnlySpan<RmlCompiledFilter> filters, Span<long> ids)
+    {
+        for (int i = 0; i < filters.Length; i++)
+        {
+            var filter = filters[i];
+            ArgumentNullException.ThrowIfNull(filter);
+            ids[i] = filter.GetDrawHandle(_owner);
+        }
+    }
+
+    private (int Restored, int Finished) FinishLayer(uint initialFailure, bool composite)
+    {
+        bool apply = composite && initialFailure == _owner.CallbackFailureVersion;
+        int restored = _operations->RestoreLayerState(_writer, apply ? 1 : 0);
+        apply = apply && restored != 0 && initialFailure == _owner.CallbackFailureVersion;
+        return (restored, _operations->EndLayer(_writer, apply ? 1 : 0));
     }
 
     private bool DrawAlphaMask(RmlElementLayerDraw draw, uint initialFailure)
