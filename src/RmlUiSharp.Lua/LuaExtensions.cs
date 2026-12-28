@@ -96,6 +96,47 @@ public sealed class RmlLuaChunk : IDisposable
     }
 }
 
+/// <summary>Invokes a managed method from Lua with its receiver and the supplied scalar arguments.</summary>
+/// <typeparam name="T">The type of the object bound to Lua.</typeparam>
+/// <param name="instance">The object associated with the Lua userdata.</param>
+/// <param name="arguments">A borrowed span of nil, Boolean, number and string values.</param>
+/// <returns>A scalar Lua value or null for nil.</returns>
+public delegate object? RmlLuaObjectMethod<T>(T instance, ReadOnlySpan<object?> arguments) where T : class;
+
+/// <summary>Defines the named members that Lua can access on a managed object.</summary>
+/// <typeparam name="T">The type of the object bound to Lua.</typeparam>
+public sealed class RmlLuaObject<T> where T : class
+{
+    private readonly Dictionary<string, Member> _members = new(StringComparer.Ordinal);
+
+    internal sealed record Member(Func<T, object?>? Get, Action<T, object?>? Set, RmlLuaObjectMethod<T>? Call);
+
+    /// <summary>Adds a readable property with an optional setter.</summary>
+    /// <param name="name">The property name used in Lua.</param>
+    /// <param name="get">Reads a scalar value from the object.</param>
+    /// <param name="set">Applies a Lua scalar assignment, or null for a read-only property.</param>
+    /// <returns>This schema.</returns>
+    public RmlLuaObject<T> Property(string name, Func<T, object?> get, Action<T, object?>? set = null)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        _members.Add(RmlUi.Name(name), new(get, set, null));
+        return this;
+    }
+
+    /// <summary>Adds a method called with Lua colon syntax.</summary>
+    /// <param name="name">The method name used in Lua.</param>
+    /// <param name="call">Invokes the method on its receiver.</param>
+    /// <returns>This schema.</returns>
+    public RmlLuaObject<T> Method(string name, RmlLuaObjectMethod<T> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        _members.Add(RmlUi.Name(name), new(null, null, call));
+        return this;
+    }
+
+    internal Dictionary<string, Member> Snapshot() => new(_members, StringComparer.Ordinal);
+}
+
 /// <summary>Enables the upstream RmlUi Lua plugin and its interpreter for trusted scripts.</summary>
 public static partial class LuaExtensions
 {
@@ -129,6 +170,8 @@ public static partial class LuaExtensions
     private static partial int DoString(string code, string name);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_load_file", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int LoadFile(string path);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_get_global_length", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int ReadGlobalLength(string name, out long length);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_stack_depth")]
     private static partial int StackDepth();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_matches_state")]
@@ -161,6 +204,26 @@ public static partial class LuaExtensions
 
     extension(RmlUi ui)
     {
+        /// <summary>Publishes a managed object as a Lua global using an explicit member schema.</summary>
+        /// <typeparam name="T">The managed object's type.</typeparam>
+        /// <param name="name">The global name to set directly without invoking a global table metamethod.</param>
+        /// <param name="instance">The object to keep alive while its Lua userdata is reachable.</param>
+        /// <param name="schema">The properties and methods exposed on this object. The binding takes a snapshot.</param>
+        /// <returns>This session.</returns>
+        /// <remarks>Lua also retains the object through aliases or a stored method. The association ends at
+        /// garbage collection or session shutdown. Callbacks run on the session thread and cannot re-enter RmlUi.
+        /// Methods use colon syntax and accept up to 32 scalar arguments. Values are nil, Boolean, string, int,
+        /// long or double. Lua 5.3 and later pass Lua integers as long. Earlier versions pass numbers as double.
+        /// A managed callback exception still reaches the outer managed caller if Lua catches its error with <c>pcall</c>.</remarks>
+        public RmlUi BindLuaObject<T>(string name, T instance, RmlLuaObject<T> schema) where T : class
+        {
+            EnsureLua(ui);
+            ArgumentNullException.ThrowIfNull(instance);
+            ArgumentNullException.ThrowIfNull(schema);
+            LuaChunkInterop.BindHostObject(ui, RmlUi.Name(name), instance, schema);
+            return ui;
+        }
+
         /// <summary>Gets whether Lua was initialized for this session.</summary>
         public bool IsLuaEnabled => ui.HasPlugin("Lua");
 
@@ -243,6 +306,20 @@ public static partial class LuaExtensions
             EnsureLua(ui);
             CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), true, out var value), name);
             return (int)value!;
+        }
+
+        /// <summary>Evaluates the Lua length of a named global and returns its integer result.</summary>
+        /// <param name="name">Name to look up directly in the global table.</param>
+        /// <returns>The string's byte length, the table's Lua length or the result of its supported length metamethod.</returns>
+        /// <exception cref="RmlException">The length operation failed or did not return an integer accepted by the interpreter.</exception>
+        /// <remarks>The lookup bypasses global table metamethods. The length operation itself can invoke
+        /// the value's <c>__len</c> metamethod. Use on the session thread with trusted Lua code.</remarks>
+        public long GetLuaGlobalLength(string name)
+        {
+            EnsureLua(ui);
+            if (ui.Check(ReadGlobalLength(RmlUi.Name(name), out long length)) == 0)
+                throw new RmlException($"Lua could not determine the length of global '{name}'.");
+            return length;
         }
 
         /// <summary>Runs a trusted Lua chunk in this session's interpreter.</summary>
@@ -337,6 +414,108 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index }
 
+    private enum HostOperation { Read, Write, Call, Collect, Shutdown }
+
+    private interface IHostBinding
+    {
+        RmlUi Owner { get; }
+        int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result);
+    }
+
+    private sealed class HostBinding<T>(RmlUi owner, T instance, Dictionary<string, RmlLuaObject<T>.Member> members) : IHostBinding
+        where T : class
+    {
+        public RmlUi Owner => owner;
+
+        public int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result)
+        {
+            result = null;
+            if (!members.TryGetValue(name, out var member))
+            {
+                if (operation == HostOperation.Read) return 0;
+                throw new InvalidOperationException($"Unknown Lua object member '{name}'.");
+            }
+            switch (operation)
+            {
+                case HostOperation.Read:
+                    if (member.Get is not { } get) return 2;
+                    result = get(instance);
+                    break;
+                case HostOperation.Write:
+                    if (member.Set is not { } set)
+                        throw new InvalidOperationException($"Lua object member '{name}' is read-only.");
+                    set(instance, arguments[0]);
+                    break;
+                case HostOperation.Call:
+                    if (member.Call is not { } call)
+                        throw new InvalidOperationException($"Lua object member '{name}' is not a method.");
+                    result = call(instance, arguments);
+                    break;
+                default:
+                    throw new InvalidOperationException("Unsupported Lua object operation.");
+            }
+            return 1;
+        }
+    }
+
+    [ThreadStatic] private static Dictionary<long, IHostBinding>? s_hostObjects;
+    private static long s_nextHostObject;
+
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_bind_object", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int BindObject(string name, long id,
+        delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
+        delegate* unmanaged[Cdecl]<nint, void> freeResult);
+
+    internal static void BindHostObject<T>(RmlUi ui, string name, T instance, RmlLuaObject<T> schema) where T : class
+    {
+        var id = Interlocked.Increment(ref s_nextHostObject);
+        if (id <= 0) throw new OverflowException("No Lua object identities remain.");
+        var objects = s_hostObjects ??= [];
+        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot()));
+        int status = 0;
+        try
+        {
+            status = BindObject(name, id, &InvokeHostObject, &FreeHostResult);
+            if (ui.Check(status) == 0) throw new RmlException($"Lua could not bind managed object '{name}'.");
+        }
+        finally
+        {
+            if (status != 1) objects.Remove(id);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int InvokeHostObject(long id, HostOperation operation, byte* name, nuint length,
+        LuaWireValue* arguments, int count, LuaWireValue* result)
+    {
+        var ui = RmlUi.Current;
+        try
+        {
+            if (operation == HostOperation.Shutdown)
+            {
+                s_hostObjects = null;
+                return 1;
+            }
+            if (operation == HostOperation.Collect)
+            {
+                s_hostObjects?.Remove(id);
+                return 1;
+            }
+            if (ui is null || s_hostObjects?.GetValueOrDefault(id) is not { } binding || !ReferenceEquals(ui, binding.Owner))
+                return -1;
+            using var scope = ui.EnterCallback();
+            var values = new object?[count];
+            for (int i = 0; i < count; i++) values[i] = ReadWire(arguments + i);
+            int status = binding.Invoke(operation, Marshal.PtrToStringUTF8((nint)name, checked((int)length))!, values, out var value);
+            if (status == 1) *result = MakeArgument(value);
+            return status;
+        }
+        catch (Exception ex) { ui?.Capture(ex); return -1; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void FreeHostResult(nint result) => Marshal.FreeCoTaskMem(result);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct LuaWireValue
     {
@@ -416,19 +595,21 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         try
         {
             var results = GCHandle<object?[]>.FromIntPtr(destination).Target!;
-            results[index] = wire->Kind switch
-            {
-                LuaValueKind.Nil => null,
-                LuaValueKind.Boolean => wire->Integer != 0,
-                LuaValueKind.Integer => wire->Integer,
-                LuaValueKind.Index => checked((int)wire->Integer),
-                LuaValueKind.Number => wire->Number,
-                LuaValueKind.String => Marshal.PtrToStringUTF8(wire->Text, checked((int)wire->Length)),
-                _ => throw new RmlException("Lua returned an unsupported value.")
-            };
+            results[index] = ReadWire(wire);
             return 1;
         }
         catch (Exception ex) { ui.Capture(ex); return 0; }
     }
+
+    private static object? ReadWire(LuaWireValue* wire) => wire->Kind switch
+    {
+        LuaValueKind.Nil => null,
+        LuaValueKind.Boolean => wire->Integer != 0,
+        LuaValueKind.Integer => wire->Integer,
+        LuaValueKind.Index => checked((int)wire->Integer),
+        LuaValueKind.Number => wire->Number,
+        LuaValueKind.String => Marshal.PtrToStringUTF8(wire->Text, checked((int)wire->Length)),
+        _ => throw new RmlException("Lua returned an unsupported value.")
+    };
 
 }

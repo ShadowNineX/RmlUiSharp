@@ -76,7 +76,23 @@ int selectedIndex = ui.GetLuaGlobalIndex("selected"); // 1 in C#
 
 `SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs. It uses RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. `GetLuaGlobalVariant` copies an owned snapshot using the native reader. That reader represents every Lua number as a double, ends strings at the first NUL byte, and maps missing globals, nil, tables, functions and regular userdata to null. Native light userdata cannot cross the managed boundary. Use chunk results when you need an integer tag on Lua 5.3 or later or a string containing NUL.
 
+## Expose a managed object
+
+Define the members scripts can use, then publish an object as a Lua global.
+
+```csharp
+var schema = new RmlLuaObject<Player>()
+    .Property("name", player => player.Name, (player, value) => player.Name = (string)value!)
+    .Method("greet", (player, _) => $"Hello {player.Name}");
+ui.BindLuaObject("pilot", player, schema);
+ui.ExecuteLua("pilot.name = 'Miles'; assert(pilot:greet() == 'Hello Miles')");
+```
+
+Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Methods and property access use scalar values and cannot re-enter RmlUi. Methods accept up to 32 arguments.
+
 `SetLuaGlobalIndex` and `GetLuaGlobalIndex` use the upstream zero-based to one-based conversion. They support minus one in C# as the no-selection value, represented by zero in Lua. The getter accepts whole numeric values in the range from zero through `int.MaxValue`. Use these methods on the session thread. Each call restores the interpreter stack on return, including conversion failures.
+
+Call `ui.GetLuaGlobalLength("inventory")` to read a global's Lua length. The global lookup is raw. Lua can invoke the value's `__len` metamethod while computing the length. Strings report their UTF-8 byte length, including any embedded NUL bytes. Table lengths follow the selected interpreter's rules. The operation uses RmlUi's compatibility helpers on Lua 5.1 and LuaJIT and restores the incoming stack even if a metamethod fails.
 
 ## Host-owned state
 

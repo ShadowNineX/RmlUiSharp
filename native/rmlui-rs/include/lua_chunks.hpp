@@ -24,7 +24,7 @@ struct Value {
     int kind = Nil;
 };
 
-enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal };
+enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal, BindHost };
 struct Request {
     Action action;
     const char* code = nullptr;
@@ -35,9 +35,11 @@ struct Request {
     int reference = 0;
     Rml::Variant* variant = nullptr;
     int index = 0;
+    int64_t* global_length = nullptr;
     void* destination = nullptr;
     int (*write)(void*, int, const Value*) = nullptr;
     bool complete = false;
+    void* host_binding = nullptr;
 };
 
 inline char chunk_registry_key;
@@ -138,6 +140,17 @@ inline int access_global(lua_State* state, Request& request) {
     }
 
     lua_rawget(state, -2);
+    if (request.global_length) {
+#if LUA_VERSION_NUM < 502
+        const int index = Rml::Lua::lua_absindex(state, -1);
+        *request.global_length = static_cast<int64_t>(Rml::Lua::luaL_len(state, index));
+#else
+        const int index = lua_absindex(state, -1);
+        *request.global_length = static_cast<int64_t>(luaL_len(state, index));
+#endif
+        request.complete = true;
+        return 0;
+    }
     Value snapshot;
     if (!request.variant) {
         if (lua_type(state, -1) != LUA_TNUMBER)
@@ -181,9 +194,16 @@ inline int access_global(lua_State* state, Request& request) {
     return 0;
 }
 
+#include "lua_host_object.hpp"
+
 // Only trivial local objects live in the protected C trampoline. Lua errors may longjmp out of it.
 inline int dispatch(lua_State* state) {
     auto& request = *static_cast<Request*>(lua_touserdata(state, 1));
+    if (request.action == Action::BindHost) {
+        bind_host_object(state, request.host_binding);
+        request.complete = true;
+        return 0;
+    }
     if (request.action == Action::SetGlobal || request.action == Action::GetGlobal)
         return access_global(state, request);
     if (request.action == Action::Shutdown) {
@@ -249,6 +269,7 @@ inline bool run(lua_State* state, Request& request) {
 class ChunkRegistryPlugin final : public Rml::Plugin {
     int GetEventClasses() override { return EVT_BASIC; }
     void OnShutdown() noexcept override {
+        shutdown_host_objects();
         try {
             Request request{Action::Shutdown};
             run(Rml::Lua::Interpreter::GetLuaState(), request);
@@ -258,6 +279,17 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
 
 inline ChunkRegistryPlugin registry_plugin;
 } // namespace sharp_lua
+
+extern "C" SHARP_EXPORT int rmlui_lua_bind_object(const char* name, int64_t id, sharp_lua::HostInvoke invoke,
+    sharp_lua::HostFree free_result) noexcept {
+    try {
+        if (!name || !*name || id <= 0 || !invoke || !free_result) return 0;
+        sharp_lua::HostBinding binding{name, id, invoke, free_result};
+        sharp_lua::Request request{sharp_lua::Action::BindHost};
+        request.host_binding = &binding;
+        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
 
 extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char* name) noexcept {
     try {
@@ -321,6 +353,16 @@ extern "C" SHARP_EXPORT int rmlui_lua_get_global(const char* name, uint8_t index
         request.variant = index ? nullptr : &variant;
         request.destination = destination;
         request.write = write;
+        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_get_global_length(const char* name, int64_t* length) noexcept {
+    try {
+        if (!name || !*name || !length) return 0;
+        sharp_lua::Request request{sharp_lua::Action::GetGlobal};
+        request.name = name;
+        request.global_length = length;
         return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
     } catch (...) { return 0; }
 }

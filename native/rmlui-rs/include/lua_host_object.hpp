@@ -1,0 +1,178 @@
+#pragma once
+
+// Included inside sharp_lua after the scalar wire helpers.
+enum class HostOperation { Read, Write, Call, Collect, Shutdown };
+using HostInvoke = int (*)(int64_t, HostOperation, const char*, size_t, const Value*, int, Value*);
+using HostFree = void (*)(const char*);
+
+inline thread_local HostInvoke host_invoke = nullptr;
+inline thread_local HostFree host_free = nullptr;
+inline thread_local const Value* host_result = nullptr;
+inline char host_object_meta_key;
+constexpr uint64_t host_object_tag = UINT64_C(0xb875ad16cc43b7b9);
+constexpr int host_argument_limit = 32;
+
+struct HostObject {
+    // Pinned LuaType<T>::check reads the first machine word of foreign userdata.
+    // Keep that slot null so native method dispatch rejects a managed receiver.
+    void* native_object;
+    uint64_t tag;
+    int64_t id;
+};
+
+struct HostBinding {
+    const char* name;
+    int64_t id;
+    HostInvoke invoke;
+    HostFree free_result;
+};
+
+inline void push_host_metatable(lua_State* state) {
+    lua_pushlightuserdata(state, &host_object_meta_key);
+    lua_rawget(state, LUA_REGISTRYINDEX);
+}
+
+inline int64_t get_host_object(lua_State* state, int index) {
+    if (lua_type(state, index) != LUA_TUSERDATA) return 0;
+#if LUA_VERSION_NUM == 501
+    if (lua_objlen(state, index) != sizeof(HostObject)) return 0;
+#else
+    if (lua_rawlen(state, index) != sizeof(HostObject)) return 0;
+#endif
+    if (!lua_getmetatable(state, index)) return 0;
+    push_host_metatable(state);
+    const bool matches = lua_rawequal(state, -1, -2) != 0;
+    lua_pop(state, 2);
+    if (!matches) return 0;
+    HostObject object;
+    std::memcpy(&object, lua_touserdata(state, index), sizeof(object));
+    return object.tag == host_object_tag && object.id > 0 ? object.id : 0;
+}
+
+inline int emit_host_value(lua_State* state) {
+    if (!host_result || !push_value(state, *host_result))
+        return luaL_error(state, "The managed result cannot be represented in this Lua runtime.");
+    return 1;
+}
+
+inline int call_host(lua_State* state, int64_t id, HostOperation operation, int name_index, int first_argument) {
+    const int count = lua_gettop(state) - first_argument + 1;
+    size_t name_length = 0;
+    const char* name = lua_tolstring(state, name_index, &name_length);
+    const auto release_result = host_free;
+    if (!host_invoke || !release_result || !name || count < 0 || count > host_argument_limit || !lua_checkstack(state, 5))
+        return luaL_error(state, "Invalid managed object call.");
+    Value arguments[host_argument_limit];
+    for (int i = 0; i < count; ++i)
+        if (!read_value(state, first_argument + i, arguments[i]))
+            return luaL_error(state, "Managed Lua methods and setters accept only scalar values.");
+
+    // Load the result emitter before calling managed code. lua_pcall protects all
+    // potentially allocating Lua operations until the managed result has been freed.
+    push_host_metatable(state);
+    lua_rawgeti(state, -1, 1);
+    Value result;
+    const int outcome = host_invoke(id, operation, name, name_length, arguments, count, &result);
+    if (outcome == 1) {
+        const auto* previous = host_result;
+        host_result = &result;
+        const int error = lua_pcall(state, 0, 1, 0);
+        host_result = previous;
+        if (result.text) release_result(result.text);
+        if (error != 0) return lua_error(state);
+        return operation == HostOperation::Write ? 0 : 1;
+    }
+
+    lua_pop(state, 2);
+    if (outcome < 0 || operation != HostOperation::Read)
+        return luaL_error(state, "Managed Lua object operation failed.");
+    if (outcome == 2) {
+        lua_pushvalue(state, 1);
+        lua_pushvalue(state, 2);
+        lua_pushcclosure(state, [](lua_State* call) -> int {
+            const int receiver = lua_upvalueindex(1);
+            const auto target = get_host_object(call, receiver);
+            if (!target || !lua_rawequal(call, 1, receiver))
+                return luaL_error(call, "Use method syntax with a live managed Lua object.");
+            return call_host(call, target, HostOperation::Call, lua_upvalueindex(2), 2);
+        }, 2);
+    } else {
+        lua_pushnil(state);
+    }
+    return 1;
+}
+
+inline void ensure_host_metatable(lua_State* state) {
+    push_host_metatable(state);
+    if (lua_istable(state, -1)) return;
+    lua_pop(state, 1);
+    lua_newtable(state);
+    lua_pushliteral(state, "RmlUiSharp managed object");
+    lua_setfield(state, -2, "__metatable");
+    lua_pushcfunction(state, emit_host_value);
+    lua_rawseti(state, -2, 1);
+    lua_pushcfunction(state, [](lua_State* index) -> int {
+        const auto target = get_host_object(index, 1);
+        if (!target) return luaL_error(index, "The managed Lua object is unavailable.");
+        if (lua_type(index, 2) != LUA_TSTRING) {
+            lua_pushnil(index);
+            return 1;
+        }
+        return call_host(index, target, HostOperation::Read, 2, 3);
+    });
+    lua_setfield(state, -2, "__index");
+    lua_pushcfunction(state, [](lua_State* index) -> int {
+        const auto target = get_host_object(index, 1);
+        if (!target || lua_type(index, 2) != LUA_TSTRING)
+            return luaL_error(index, "Managed Lua properties require a live object and a string name.");
+        return call_host(index, target, HostOperation::Write, 2, 3);
+    });
+    lua_setfield(state, -2, "__newindex");
+    lua_pushcfunction(state, [](lua_State* index) -> int {
+        lua_pushliteral(index, "RmlUiSharp managed object");
+        return 1;
+    });
+    lua_setfield(state, -2, "__tostring");
+    lua_pushcfunction(state, [](lua_State* index) -> int {
+        if (const auto id = get_host_object(index, 1)) {
+            const HostObject cleared{};
+            std::memcpy(lua_touserdata(index, 1), &cleared, sizeof(cleared));
+            if (host_invoke) host_invoke(id, HostOperation::Collect, nullptr, 0, nullptr, 0, nullptr);
+        }
+        return 0;
+    });
+    lua_setfield(state, -2, "__gc");
+    lua_pushlightuserdata(state, &host_object_meta_key);
+    lua_pushvalue(state, -2);
+    lua_rawset(state, LUA_REGISTRYINDEX);
+}
+
+inline int bind_host_object(lua_State* state, void* payload) {
+    const auto& binding = *static_cast<const HostBinding*>(payload);
+    ensure_host_metatable(state);
+#if LUA_VERSION_NUM == 501
+    lua_pushvalue(state, LUA_GLOBALSINDEX);
+#else
+    lua_pushglobaltable(state);
+#endif
+    lua_pushstring(state, binding.name);
+    auto* object = lua_newuserdata(state, sizeof(HostObject));
+    const HostObject empty{};
+    std::memcpy(object, &empty, sizeof(empty));
+    lua_pushvalue(state, 2); // Protected argument occupies slot 1.
+    lua_setmetatable(state, -2);
+    lua_rawset(state, -3);
+    host_invoke = binding.invoke;
+    host_free = binding.free_result;
+    const HostObject registered{nullptr, host_object_tag, binding.id};
+    std::memcpy(object, &registered, sizeof(registered));
+    return 0;
+}
+
+inline void shutdown_host_objects() noexcept {
+    if (host_invoke) {
+        host_invoke(0, HostOperation::Shutdown, nullptr, 0, nullptr, 0, nullptr);
+        host_invoke = nullptr;
+        host_free = nullptr;
+    }
+}

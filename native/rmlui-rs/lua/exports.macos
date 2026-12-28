@@ -10,5 +10,7 @@ _rmlui_lua_call_chunk
 _rmlui_lua_release_chunk
 _rmlui_lua_set_global
 _rmlui_lua_get_global
+_rmlui_lua_get_global_length
 _rmlui_lua_stack_depth
 _rmlui_lua_matches_state
+_rmlui_lua_bind_object

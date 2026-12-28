@@ -4,6 +4,98 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void ManagedObjectsExposeOnlyTheRegisteredMembersAndKeepAliasesAfterReplacement()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var schema = new RmlLuaObject<HostPlayer>()
+            .Property("name", player => player.Name, (player, value) => player.Name = (string)value!)
+            .Property("calls", player => player.Calls)
+            .Method("greet", (player, args) =>
+            {
+                player.Calls++;
+                return player.Name + Assert.IsType<string>(Assert.Single(args.ToArray()));
+            });
+        var first = new HostPlayer("Pilot");
+        Assert.Same(ui, ui.BindLuaObject("player", first, schema));
+        schema.Property("late", _ => true);
+        ui.ExecuteLua("""
+            saved = player
+            greet = player.greet
+            assert(type(player) == 'userdata' and player.late == nil)
+            assert(Element.GetAttribute(player, 'id') == nil)
+            player.name = 'Miles'
+            assert(player:greet('!') == 'Miles!' and player.calls == 1)
+            """);
+        var second = new HostPlayer("Ace");
+        ui.BindLuaObject("player", second, schema);
+        ui.ExecuteLua("""
+            assert(player ~= saved and player.late == true)
+            assert(greet(saved, '?') == 'Miles?' and saved.calls == 2)
+            assert(player:greet('.') == 'Ace.' and player.calls == 1)
+            """);
+        Assert.Equal("Miles", first.Name);
+        Assert.Equal(2, first.Calls);
+        Assert.Equal(1, second.Calls);
+    }
+
+    [Fact]
+    public void ManagedObjectErrorsLeaveTheLuaStackUsableAndEnforceReentryRules()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var failure = new ArgumentException("managed getter failed");
+        ui.BindLuaObject("player", new HostPlayer("Pilot"), new RmlLuaObject<HostPlayer>()
+            .Property("name", player => player.Name)
+            .Property("bad", _ => throw failure)
+            .Method("reenter", (_, _) => ui.GetLuaState().StackDepth));
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        Assert.Same(failure, Assert.Throws<ArgumentException>(() => ui.ExecuteLua("local ignored = player.bad")));
+        Assert.Throws<InvalidOperationException>(() => ui.ExecuteLua("player:reenter()"));
+        Assert.Throws<InvalidOperationException>(() => ui.ExecuteLua("player.name = 'new name'"));
+        Assert.Throws<RmlException>(() => ui.ExecuteLua("local call = player.reenter; call({})"));
+        ui.ExecuteLua("assert(player.name == 'Pilot')");
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void LuaCollectionAndSessionShutdownReleaseManagedBindings()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        var collected = BindWeakHostPlayer(ui);
+        ui.ExecuteLua("saved = player; player = nil; collectgarbage('collect')");
+        Assert.False(WasCollected(collected));
+        ui.ExecuteLua("saved = nil; collectgarbage('collect')");
+        Assert.True(WasCollected(collected));
+
+        var retained = BindWeakHostPlayer(ui);
+        ui.ExecuteLua("saved = player; player = nil");
+        ui.Dispose();
+        Assert.False(state.IsClosed);
+        Assert.True(WasCollected(retained));
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference<HostPlayer> BindWeakHostPlayer(RmlUi ui)
+    {
+        var player = new HostPlayer("Pilot");
+        ui.BindLuaObject("player", player, new RmlLuaObject<HostPlayer>().Property("name", value => value.Name));
+        return new(player);
+    }
+
+    private static bool WasCollected(WeakReference<HostPlayer> reference)
+    {
+        GC.Collect();
+        return !reference.TryGetTarget(out _);
+    }
+
+    private sealed class HostPlayer(string name)
+    {
+        public string Name { get; set; } = name;
+        public int Calls { get; set; }
+    }
+
+    [Fact]
     public void LuaCreatedFirstContextRoutesGlyphsAndTextureFactoriesToTheDefaultBackend()
     {
         var renderer = new LuaFontRenderer();
@@ -438,5 +530,34 @@ public sealed class LuaTests
     {
         public List<string> Messages { get; } = [];
         public bool? LogMessage(RmlLogType type, string message) { Messages.Add(message); return true; }
+    }
+
+    [Fact]
+    public void NamedGlobalLengthUsesPinnedMetamethodsAndRestoresTheStack()
+    {
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build();
+        var state = ui.GetLuaState();
+        int baseline = state.StackDepth;
+        ui.ExecuteLua("""
+            binary = '航空' .. string.char(0) .. 'x'
+            sequential = { 10, 20, 30 }
+            sized = setmetatable({}, { __len = function() return 27 end })
+            broken = setmetatable({}, { __len = function() error('length failed') end })
+            noninteger = setmetatable({}, { __len = function() return 'bad' end })
+            setmetatable(_G, { __index = function() error('global lookup should be raw') end })
+            """);
+
+        Assert.Equal(8L, ui.GetLuaGlobalLength("binary"));
+        Assert.Equal(3L, ui.GetLuaGlobalLength("sequential"));
+        Assert.Equal(27L, ui.GetLuaGlobalLength("sized"));
+        Assert.Throws<RmlException>(() => ui.GetLuaGlobalLength("broken"));
+        Assert.Contains(log.Messages, message => message.Contains("length failed", StringComparison.Ordinal));
+        Assert.Throws<RmlException>(() => ui.GetLuaGlobalLength("noninteger"));
+        Assert.Throws<RmlException>(() => ui.GetLuaGlobalLength("missing"));
+        Assert.DoesNotContain(log.Messages, message => message.Contains("global lookup should be raw", StringComparison.Ordinal));
+        Assert.Equal(baseline, state.StackDepth);
+        Assert.Equal(27L, ui.GetLuaGlobalLength("sized"));
+        Assert.Equal(baseline, state.StackDepth);
     }
 }
