@@ -36,6 +36,7 @@ mod ffi {
             element: i64,
             panel: bool,
         ) -> Result<()>;
+        fn control_process_tab_click(engine: Pin<&mut Engine>, id: i64, target: i64) -> Result<()>;
         fn control_set_float(engine: Pin<&mut Engine>, id: i64, op: i32, value: f32) -> Result<()>;
         fn control_set(
             engine: Pin<&mut Engine>,
@@ -153,6 +154,14 @@ extern "C" fn rml_control_set_tab_element(id: i64, index: i32, element: i64, pan
     })
 }
 #[unsafe(no_mangle)]
+extern "C" fn rml_control_process_tab_click(id: i64, target: i64) -> i64 {
+    with_engine(|engine| {
+        ffi::control_process_tab_click(engine, id, target)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+#[unsafe(no_mangle)]
 extern "C" fn rml_control_set_float(id: i64, op: i32, value: f32) -> i64 {
     with_engine(|engine| {
         ffi::control_set_float(engine, id, op, value)
@@ -191,5 +200,6 @@ mod tests {
         );
         assert_eq!(option, 42);
         assert_eq!(rml_control_set_tab_element(1, -1, 2, 1), -1);
+        assert_eq!(rml_control_process_tab_click(1, 2), -1);
     }
 }

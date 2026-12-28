@@ -160,4 +160,17 @@ public sealed partial class RmlElement
     }
     /// <summary>Removes a tab and its panel if present.</summary>
     public RmlElement RemoveTab(int index) => ControlSet(17, index);
+
+    /// <summary>Runs this tab set's native default click action for the supplied target.</summary>
+    /// <param name="target">This tab set or one of its descendants. A target inside a tab title activates that tab.</param>
+    /// <returns>This tab set.</returns>
+    /// <remarks>The action can emit a <c>tabchange</c> event and bypasses click listeners.</remarks>
+    /// <exception cref="RmlException">This element is not a tab set or the target is outside its subtree.</exception>
+    public RmlElement ProcessTabClick(RmlElement target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        Ui.Check(Native.ControlProcessTabClick(Id, target.Id));
+        Ui.DispatchEvents();
+        return this;
+    }
 }

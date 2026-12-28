@@ -6,6 +6,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 #include <RmlUi/Core/Elements/ElementProgress.h>
 #include <RmlUi/Core/Elements/ElementTabSet.h>
+#include <RmlUi/Core/Event.h>
 
 namespace sharp {
 
@@ -64,6 +65,20 @@ inline void control_set_tab_element(Engine& engine, int64_t id, int32_t index, i
     auto child = engine.take_control_child(element, tabs);
     if (panel) tabs.SetPanel(index, std::move(child));
     else tabs.SetTab(index, std::move(child));
+}
+inline void control_process_tab_click(Engine& engine, int64_t id, int64_t target) {
+    auto& tabs = control_as<Rml::ElementTabSet>(engine, id);
+    auto& clicked = engine.element_for_controls(target);
+    auto* ancestor = &clicked;
+    while (ancestor && ancestor != &tabs)
+        ancestor = ancestor->GetParentNode();
+    if (!ancestor) throw std::runtime_error("The click target must belong to this tab set.");
+
+    // The event only lives for the default action and never enters the dispatcher.
+    Rml::Event event(&clicked, Rml::EventId::Click, "click", {}, true);
+    event.SetCurrentElement(&tabs);
+    event.SetPhase(&clicked == &tabs ? Rml::EventPhase::Target : Rml::EventPhase::Bubble);
+    tabs.ProcessDefaultAction(event);
 }
 inline void control_set_float(Engine& engine, int64_t id, int32_t op, float value) {
     auto& progress = control_as<Rml::ElementProgress>(engine, id);

@@ -74,4 +74,4 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | --- | --- |
 | `SetTab`, `SetPanel` | Partial as `SetTab` and `SetTabPanel` with RML strings or same-document detached elements. The element overloads transfer ownership and replace existing title or panel subtrees. An out-of-range index appends. |
 | `RemoveTab`, `GetNumTabs`, `SetActiveTab`, `GetActiveTab` | Available as `RemoveTab`, `TabCount`, `SetActiveTab`, and `ActiveTabIndex`. |
-| `ProcessDefaultAction` | Gap as a public direct call. Native dispatch still runs the tab control's default action when appropriate. |
+| `ProcessDefaultAction` | Partial as `ProcessTabClick`, which invokes the native click action for the tab set or a descendant using a scoped synthetic event. It can emit `tabchange` and bypasses click listeners. Other inherited default actions are available through normal event dispatch. |
