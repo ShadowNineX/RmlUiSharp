@@ -76,7 +76,7 @@ SDL_GPUDepthStencilTargetInfo RenderInterface_SDL_GPU::StencilTarget() {
 
 void RenderInterface_SDL_GPU::DrawGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture,
     SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference) {
-    if (handle == 0 || !BeginRenderPass()) return;
+    if (handle == 0 || layer_error || !BeginRenderPass()) return;
     auto* geometry = reinterpret_cast<GeometryView*>(handle);
     SDL_BindGPUGraphicsPipeline(render_pass, pipeline);
     if (stencil_texture && clip_enabled) SDL_SetGPUStencilReference(render_pass, stencil_reference);

@@ -6,6 +6,7 @@ namespace RmlUiSharp.SdlGpu.Tests;
 public sealed partial class SdlGpuRendererTests
 {
     private const int ReadbackPitch = 256;
+    private static readonly byte[] Black = [0, 0, 0, 255];
     private static readonly byte[] Green = [0, 255, 0, 255];
     private static readonly byte[] Magenta = [255, 0, 255, 255];
 
@@ -36,6 +37,34 @@ public sealed partial class SdlGpuRendererTests
         AssertPixel(unclipped, 13, 5, Green);
         AssertPixel(unclipped, 25, 6, Green);
         AssertPixel(unclipped, 2, 2, Magenta);
+    });
+
+    [Fact]
+    public void LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize() => WithGpuWindow((device, window) =>
+    {
+        var renderer = SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true);
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.ClipMask));
+        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Filters));
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("sdl-layer-test", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0}
+            #box {position:absolute; left:4px; top:4px; width:12px; height:12px; background-color:#000;
+                box-shadow:#00ff00 6px 0px 0px 0px;}
+            </style></head><body><div id="box"/></body></rml>
+            """).Show();
+
+        byte[] rightShadow = RenderPixels(device, window, renderer, context, 32, 32);
+        AssertPixel(rightShadow, 5, 9, Black);
+        AssertPixel(rightShadow, 17, 9, Green);
+        AssertPixel(rightShadow, 23, 9, Magenta);
+
+        document["box"].SetStyle("box-shadow", "#00ff00 -4px 0px 0px 0px");
+        byte[] leftShadow = RenderPixels(device, window, renderer, context, 28, 24);
+        AssertPixel(leftShadow, 5, 9, Black);
+        AssertPixel(leftShadow, 2, 9, Green);
+        AssertPixel(leftShadow, 17, 9, Magenta);
     });
 
     private static void AssertPixel(byte[] pixels, int x, int y, byte[] expected) =>

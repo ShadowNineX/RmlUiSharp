@@ -10,9 +10,14 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     private readonly nint _device = device != 0 ? device : throw new ArgumentException("Expected an SDL GPU device.", nameof(device));
     private readonly nint _window = window != 0 ? window : throw new ArgumentException("Expected an SDL window.", nameof(window));
     private readonly bool _clipMasks;
+    private readonly bool _layers;
     private bool _frame;
 
-    private SdlGpuRenderer(nint device, nint window, bool clipMasks) : this(device, window) => _clipMasks = clipMasks;
+    private SdlGpuRenderer(nint device, nint window, bool clipMasks, bool layers = false) : this(device, window)
+    {
+        _clipMasks = clipMasks;
+        _layers = layers;
+    }
 
     /// <summary>Creates a renderer with stencil clip masks on a backend-owned attachment.</summary>
     /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
@@ -20,13 +25,27 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     /// <returns>A renderer that requires an SDL GPU stencil texture format.</returns>
     public static SdlGpuRenderer CreateWithClipMasks(nint device, nint window) => new(device, window, true);
 
+    /// <summary>Creates a renderer with offscreen layers, GPU texture capture, and optional stencil clip masks.</summary>
+    /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
+    /// <param name="window">A valid SDL_Window pointer claimed by the device.</param>
+    /// <param name="enableStencilClipMask">Whether to use a backend-owned stencil attachment for clip masks.</param>
+    /// <returns>A renderer that composites a private UI layer onto the host color target.</returns>
+    public static SdlGpuRenderer CreateWithLayers(nint device, nint window, bool enableStencilClipMask = false) =>
+        new(device, window, enableStencilClipMask, layers: true);
+
     /// <inheritdoc />
     public override RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
         RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform |
-        (_clipMasks ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None);
+        (_clipMasks ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None) |
+        (_layers ? RmlRendererCapabilities.Layers : RmlRendererCapabilities.None);
 
     internal override nint CreateRenderer()
     {
+        if (_layers)
+        {
+            nint layered = Native.CreateWithLayers(_device, _window, _clipMasks ? 1 : 0);
+            return layered != 0 ? layered : throw new RmlException("Could not create the SDL GPU renderer with layers. The device must support a sampleable color target in the window format and a depth-stencil target when clip masks are enabled.");
+        }
         nint handle = _clipMasks ? Native.CreateWithClipMasks(_device, _window) : Native.Create(_device, _window);
         return handle != 0 ? handle : throw new RmlException(_clipMasks
             ? "Could not create the SDL GPU renderer with clip masks. The device must support a depth-stencil target."
@@ -83,6 +102,8 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
         internal static extern nint Create(nint device, nint window);
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_create_with_clip_masks", CallingConvention = CallingConvention.Cdecl)]
         internal static extern nint CreateWithClipMasks(nint device, nint window);
+        [DllImport(Library, EntryPoint = "sharp_sdlgpu_create_with_layers", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint CreateWithLayers(nint device, nint window, int enableStencil);
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_destroy", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void Destroy(nint renderer);
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_begin", CallingConvention = CallingConvention.Cdecl)]

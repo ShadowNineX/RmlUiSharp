@@ -12,6 +12,8 @@ public sealed partial class SdlGpuRendererTests
         Assert.Throws<ArgumentException>(() => new SdlGpuRenderer(1, 0));
         Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithClipMasks(0, 1));
         Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithClipMasks(1, 0));
+        Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithLayers(0, 1));
+        Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithLayers(1, 0));
     }
 
     [Fact]

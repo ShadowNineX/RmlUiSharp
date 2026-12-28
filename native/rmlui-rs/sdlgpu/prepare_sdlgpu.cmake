@@ -1,4 +1,6 @@
 # Extend only the pinned SDL backend's private command queue and render pass.
+include("${CMAKE_CURRENT_LIST_DIR}/prepare_layers.cmake")
+
 function(rmlui_prepare_sdlgpu source_path output_path)
     set(header "${source_path}/RmlUi_Renderer_SDL_GPU.h")
     set(source "${source_path}/RmlUi_Renderer_SDL_GPU.cpp")
@@ -7,7 +9,7 @@ function(rmlui_prepare_sdlgpu source_path output_path)
     file(SHA256 "${source}" source_hash)
     if(NOT header_hash STREQUAL "726419714fbed50c8211f9cbd5d1c570ce5b365b608cc25ddb3f5544b359ebc3" OR
        NOT source_hash STREQUAL "3e9bb95d30cdc95e0b431a629a7dd8288853d2842e3218874faab1f26ecbc66a")
-        message(FATAL_ERROR "The RmlUi SDL GPU backend changed. Review the stencil integration against the pinned source.")
+        message(FATAL_ERROR "The RmlUi SDL GPU backend changed. Review the stencil and layer integration against the pinned source.")
     endif()
     file(READ "${header}" header_text)
     file(READ "${source}" source_text)
@@ -103,6 +105,7 @@ private:
 }
 
 ]=] "${suffix}" "\n#include \"sdlgpu_stencil.hpp\"\n")
+    rmlui_add_sdlgpu_layers(header_text source_text)
     file(MAKE_DIRECTORY "${output_path}")
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.h" CONTENT "${header_text}" @ONLY)
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.cpp" CONTENT "${source_text}" @ONLY)
