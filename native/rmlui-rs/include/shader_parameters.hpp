@@ -2,6 +2,8 @@
 
 #include "filter_parameters.hpp"
 #include <RmlUi/Core/DecorationTypes.h>
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace sharp {
@@ -73,6 +75,28 @@ public:
         if (conic && (!center || !angle)) return false;
         if (name == "shader" && value == "creation" && (!dimensions || !valid_creation_size(projected.dimensions))) return false;
         return read_stops(Rml::GetIf(values, "color_stop_list"), linear || radial || conic);
+    }
+
+    bool read_direct(const Rml::String& name, const Rml::Dictionary& values) {
+        if (!read(name, values)) return false;
+        const bool linear = name == "linear-gradient";
+        if (!linear && name != "radial-gradient" && name != "conic-gradient") return true;
+
+        if (linear) {
+            // Both the axis and its squared length are rounded as floats on GL3 and D3D11.
+            const auto axis = projected.p1 - projected.p0;
+            const float length_squared = axis.x * axis.x + axis.y * axis.y;
+            if (!std::isnormal(length_squared)) return false;
+        }
+        for (size_t i = 1; i < stops.size(); ++i)
+            if (stops[i].position < stops[i - 1].position) return false;
+        if (!projected.repeating) return true;
+
+        // Pinned GPU backends upload at most 16 stops. A later stop cannot rescue a
+        // zero-length period in the prefix actually used by the fragment shader.
+        constexpr size_t gpu_stop_limit = 16;
+        const float period = stops[std::min(stops.size(), gpu_stop_limit) - 1].position - stops.front().position;
+        return period > 0.f && std::isnormal(period);
     }
 
     ShaderParameters parameters() const {

@@ -26,6 +26,7 @@ class RenderManagerIdentity {
         std::map<SourceKey, Rml::TextureSource> textures;
         std::unordered_map<int64_t, Rml::CallbackTexture> callback_textures;
         std::unordered_map<int64_t, Rml::CompiledFilter> compiled_filters;
+        std::unordered_map<int64_t, Rml::CompiledShader> compiled_shaders;
         explicit Manager(int64_t id) : id(id) {}
     };
 
@@ -33,6 +34,7 @@ class RenderManagerIdentity {
     int64_t next_id = 0;
     int64_t next_texture_id = 0;
     int64_t next_filter_id = 0;
+    int64_t next_shader_id = 0;
 
     Manager& require_manager(Rml::RenderManager& manager, int64_t id) {
         const auto entry = managers.find(&manager);
@@ -110,6 +112,14 @@ public:
         return Rml::Texture(owned).GetDimensions();
     }
 
+    Rml::Texture find_callback_texture(Rml::RenderManager& manager, int64_t id, int64_t texture_id) const {
+        const auto entry = managers.find(&manager);
+        if (entry == managers.end() || entry->second.id != id) return {};
+        const auto& owned = entry->second.callback_textures;
+        const auto texture = owned.find(texture_id);
+        return texture == owned.end() ? Rml::Texture{} : Rml::Texture(texture->second);
+    }
+
     void release_callback_texture(int64_t manager_id, int64_t texture_id) {
         for (auto& pair : managers) {
             if (pair.second.id == manager_id) {
@@ -154,6 +164,36 @@ public:
             filter->second.AddHandleTo(handles);
         }
         return handles.size() == count;
+    }
+
+    int64_t compile_shader(Rml::RenderManager& manager, int64_t id, const Rml::String& name, const Rml::Dictionary& values) {
+        auto& shaders = require_manager(manager, id).compiled_shaders;
+        ShaderProjection projected;
+        if (!projected.read_direct(name, values))
+            throw std::invalid_argument("Invalid built-in shader parameters.");
+        if (next_shader_id == (std::numeric_limits<int64_t>::max)())
+            throw std::overflow_error("No compiled shader identities remain.");
+        auto shader = manager.CompileShader(name, values);
+        if (!shader) return 0;
+        const auto shader_id = ++next_shader_id;
+        shaders.emplace(shader_id, std::move(shader));
+        return shader_id;
+    }
+
+    void release_compiled_shader(int64_t manager_id, int64_t shader_id) {
+        for (auto& pair : managers) {
+            if (pair.second.id == manager_id) {
+                auto owned = pair.second.compiled_shaders.extract(shader_id);
+                return;
+            }
+        }
+    }
+
+    const Rml::CompiledShader* find_shader(Rml::RenderManager& manager, int64_t id) const {
+        const auto entry = managers.find(&manager);
+        if (entry == managers.end()) return nullptr;
+        const auto found = entry->second.compiled_shaders.find(id);
+        return found == entry->second.compiled_shaders.end() ? nullptr : &found->second;
     }
 
     void forget_unused() {

@@ -209,13 +209,13 @@ struct ElementMeshWriter {
         catch (...) { return 0; }
     }
 
-    static int draw(ElementMeshWriter* writer, uint64_t id, const Rml::Vertex* vertices, size_t count,
-                    const int* indices, size_t index_count, const char* source, size_t length) noexcept {
+    static int draw_mesh(ElementMeshWriter* writer, uint64_t id, const Rml::Vertex* vertices, size_t count,
+                         const int* indices, size_t index_count, const char* source, size_t length,
+                         const Rml::CompiledShader& shader, Rml::Texture texture = {}) noexcept {
         try {
             if (!writer || !writer->manager) return 0;
             auto& element = writer->element;
             auto& manager = *writer->manager;
-            Rml::Texture texture;
             if (length) {
                 if (!source) return 0;
                 auto* document = element.GetOwnerDocument();
@@ -228,7 +228,7 @@ struct ElementMeshWriter {
             auto& cache = writer->cache;
             if (const auto it = cache.find(id); it != cache.end()) {
                 it->second.used = true;
-                it->second.geometry.Render(offset, texture);
+                it->second.geometry.Render(offset, texture, shader);
                 return 1;
             }
 
@@ -241,13 +241,40 @@ struct ElementMeshWriter {
             auto geometry = manager.MakeGeometry(std::move(mesh));
             if (!geometry) return 0;
             if (id == 0) {
-                geometry.Render(offset, texture);
+                geometry.Render(offset, texture, shader);
             } else {
                 auto& entry = cache.emplace(id, Entry{std::move(geometry), true}).first->second;
-                entry.geometry.Render(offset, texture);
+                entry.geometry.Render(offset, texture, shader);
             }
             return 1;
         } catch (...) { return 0; }
+    }
+
+    static int draw(ElementMeshWriter* writer, uint64_t id, const Rml::Vertex* vertices, size_t count,
+                    const int* indices, size_t index_count, const char* source, size_t length) noexcept {
+        return draw_mesh(writer, id, vertices, count, indices, index_count, source, length, {});
+    }
+
+    static int draw_shader(ElementMeshWriter* writer, int64_t shader_id, uint64_t id, const Rml::Vertex* vertices, size_t count,
+                           const int* indices, size_t index_count, const char* source, size_t length) noexcept {
+        try {
+            if (!writer || !writer->manager) return 0;
+            const auto* shader = writer->resources.find_shader(*writer->manager, shader_id);
+            return shader && draw_mesh(writer, id, vertices, count, indices, index_count, source, length, *shader);
+        } catch (...) { return 0; }
+    }
+
+    static int draw_callback_texture(ElementMeshWriter* writer, int64_t manager_id, int64_t texture_id, uint64_t mesh_id,
+                                     const Rml::Vertex* vertices, size_t count, const int* indices, size_t index_count) noexcept {
+        try {
+            if (!writer || !writer->manager) return -1;
+            const auto texture = writer->resources.find_callback_texture(*writer->manager, manager_id, texture_id);
+            if (!texture) return -1;
+            const auto size = texture.GetDimensions();
+            if (size.x <= 0 || size.y <= 0) return 0;
+            // Only Geometry is cached. Resolve the borrowed Texture again on every draw.
+            return draw_mesh(writer, mesh_id, vertices, count, indices, index_count, nullptr, 0, {}, texture) ? 1 : -1;
+        } catch (...) { return -1; }
     }
 };
 
@@ -261,6 +288,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::begin_layer) begin_layer;
     decltype(&ElementMeshWriter::restore_layer_state) restore_layer_state;
     decltype(&ElementMeshWriter::end_layer) end_layer;
+    decltype(&ElementMeshWriter::draw_shader) draw_shader;
+    decltype(&ElementMeshWriter::draw_callback_texture) draw_callback_texture;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -353,7 +382,8 @@ protected:
         static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
             ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
             ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform,
-            ElementMeshWriter::begin_layer, ElementMeshWriter::restore_layer_state, ElementMeshWriter::end_layer};
+            ElementMeshWriter::begin_layer, ElementMeshWriter::restore_layer_state, ElementMeshWriter::end_layer,
+            ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

@@ -1,6 +1,6 @@
 # RmlUi 6.3 graphics API inventory
 
-This inventory compares the pinned public headers with the current C# API. **Available** means a corresponding public managed operation exists; **Partial** means only a related callback or a narrower operation is available; **Gap** means no corresponding public managed operation was found. Native render-manager objects and resources are not exposed as public C# objects. Renderer callbacks are operations the host implements for RmlUi, not a way for application code to directly operate the native render manager. Constructors, destructors and operators are outside the function-name inventory. Overload families, data ownership and struct fields are reviewed manually below.
+This inventory compares the pinned public headers with the C# API. **Available** means there is a corresponding public operation. **Partial** means the C# surface offers a narrower operation or callback. **Gap** marks a missing managed operation. `RmlRenderManager` provides session-checked resource access, and custom element drawing contexts borrow render state for the lifetime of a callback. Constructors, destructors, operators, and ownership details require manual review.
 
 ## RenderManager.h
 
@@ -15,8 +15,9 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 | `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform, mask presence and layer identifiers. `RestoreDrawingState` restores the inherited scissor, mask and transform, also restored automatically on callback exit. Current-element and ancestor clip/transform selection is available through the scoped drawing context. Arbitrary native state replacement and global reset remain native. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
 | `LoadTexture`, `MakeCallbackTexture` | Available through `RmlRenderManager.GetTexture` for cached file sources and `RmlRenderManager.MakeCallbackTexture` for owned lazy textures from premultiplied RGBA8 pixels or a renderer factory. Glyph meshes also support atlases and callback texture sources through `RmlMeshWriter`. |
-| `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` contracts receive named dictionaries of supported managed variants. Native manager-owned objects remain in RmlUi. |
-| `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
+| `CompileFilter`, `CompileShader` | Available through `RmlRenderManager.CompileFilter` and `CompileShader`, returning unique manager-owned resource wrappers. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` callbacks receive named dictionaries of supported managed variants. |
+| `PushLayer`, `CompositeLayers`, `PopLayer` | Partial through `RmlElementRenderContext.TryDrawLayer` and the corresponding `IRmlRenderer` callbacks. The managed drawing scope balances push and pop and composites to the surrounding layer. Individual stack operations and arbitrary source and destination selection remain native. |
+| `SaveLayerAsMaskImage` | Partial through the corresponding `IRmlRenderer` callback. The selected backend determines mask capture support. |
 | `GetTopLayer`, `GetNextLayer` | Available through `RmlElementRenderContext.State.TopLayer` and `NextLayer`. Opaque identifiers compare with handles from the same renderer during the callback. Both return the base identity when no offscreen handle is active. The native manager owns and mutates the layer stack. |
 
 Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform. The `RmlElementRenderState` snapshot excludes the native clip-mask geometry list. `RmlClipMaskOperation`, borrowed triangle spans and `Matrix4x4` cover parts of the renderer callback contract with different lifetime rules.
@@ -70,7 +71,7 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks, owned callback textures from pixels, callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer` for custom glyph meshes. |
 | `SetTextureHandle`, `GetRenderManager`, `GetTexture` | Partial. A `RmlGlyphTexture` factory receives the selected renderer and transfers its texture handle. `RmlMeshWriter.AddWithTexture` resolves the source for the native render manager. Explicit render-manager or callback-texture queries remain open. |
 
-`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. `RmlRenderManager.MakeCallbackTexture` also accepts a factory that transfers a fresh backend handle. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries. Drawing a general callback resource and exposing other native callback interface operations remain open.
+`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. `RmlRenderManager.MakeCallbackTexture` also accepts a factory that transfers a fresh backend handle. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries and `RmlElementRenderContext.DrawWithTexture`. The latter draws transient or retained geometry on the same manager. Native callback interface operations beyond the existing pixel, factory and glyph capture paths remain open.
 
 ## CompiledFilterShader.h
 
@@ -79,7 +80,7 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `AddHandleTo` | Available through `RmlElementRenderContext.TryDrawLayer` with manager-owned filters from `RmlRenderManager.CompileFilter`. The bridge appends the checked native filter handles in caller order and composites onto the enclosing layer. Native lists and raw handles stay inside the adapter. |
-| `Release` | Available for `CompiledFilter` through `RmlCompiledFilter.Dispose` and renderer release callbacks. Direct ownership of standalone `CompiledShader` instances remains open. |
+| `Release` | Available through `RmlCompiledFilter.Dispose`, `RmlCompiledShader.Dispose`, and the corresponding renderer callbacks. Manager retirement and session shutdown also release owned instances. |
 
 ## Transform.h
 

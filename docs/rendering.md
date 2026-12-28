@@ -75,3 +75,24 @@ The filter list runs in order. The layer composites onto the enclosing target wi
 blending by default. Use `RmlBlendMode.Replace` to replace the destination colors. A backend without layer support
 returns false and skips the drawing action. When the drawing action throws, the bridge discards its temporary layer
 and lets the exception surface from the context render.
+
+### Draw custom geometry with a compiled shader
+
+Use `context.GetRenderManager().CompileShader(name, parameters)` before rendering. The backend receives the named parameters
+through `IRmlShaderParameterRenderer` when implemented. An unsupported request returns null. Pass compatible shader values
+such as `RmlColorStopList` for gradient colors or `Vector2` for vector parameters.
+Direct built-in gradients require nondecreasing stops and a finite, nondegenerate linear axis. For repeating gradients,
+the first 16 stops must cover a positive period because pinned GPU backends can truncate the list there.
+
+Use `drawing.DrawWithShader(shader, mesh)` from the custom element's render callback. The shader must belong to the same
+native render manager. The retained mesh can also be drawn normally or drawn with a different shader. Its optional file
+texture still resolves against the document. Use the span overload for temporary vertices and indices. Dispose the shader
+on the session thread after the last draw.
+
+### Draw custom geometry with a callback texture
+
+Create a texture with `context.GetRenderManager().MakeCallbackTexture(...)` and pass it to
+`drawing.DrawWithTexture(texture, mesh)` from the custom element's render callback. Use geometry without a file texture.
+The texture and drawing context must use the same native render manager. The span overload draws temporary geometry.
+Both overloads return false if the lazy upload produced no texture handle, allowing another attempt next frame.
+Retained meshes cache their geometry separately. Disposing the callback texture releases its renderer handle.

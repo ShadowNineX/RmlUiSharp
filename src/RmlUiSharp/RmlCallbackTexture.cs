@@ -92,7 +92,7 @@ public sealed partial class RmlUi
 }
 
 /// <summary>Owns a lazy callback texture in one native render manager.</summary>
-/// <remarks>Use on the session thread. Closing the originating context invalidates dimensions queries.
+/// <remarks>Use on the session thread. Closing the originating context invalidates dimensions queries and drawing.
 /// Dispose releases the resource early. Retiring the native render manager or shutting down the session also releases it.</remarks>
 public sealed class RmlCallbackTexture : IDisposable
 {
@@ -108,6 +108,14 @@ public sealed class RmlCallbackTexture : IDisposable
 
     /// <summary>Gets whether this wrapper has been disposed or its originating context is closed.</summary>
     public bool IsDisposed => _texture == 0 || _context.IsDisposed;
+
+    internal (long ManagerId, long TextureId) GetDrawingIdentity(RmlUi ui)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        if (!ReferenceEquals(ui, _context.Ui))
+            throw new ArgumentException("The callback texture belongs to another RmlUi session.");
+        return (_manager, _texture);
+    }
 
     /// <summary>Gets the native pixel dimensions, generating the texture on the renderer if needed.</summary>
     /// <returns>Zero width and height if the renderer produced no handle. A later call can retry generation.</returns>

@@ -34,6 +34,8 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int> BeginLayer;
     public delegate* unmanaged[Cdecl]<nint, int, int> RestoreLayerState;
     public delegate* unmanaged[Cdecl]<nint, int, int> EndLayer;
+    public delegate* unmanaged[Cdecl]<nint, long, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> DrawShader;
+    public delegate* unmanaged[Cdecl]<nint, long, long, ulong, RmlVertex*, nuint, int*, nuint, int> DrawCallbackTexture;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
