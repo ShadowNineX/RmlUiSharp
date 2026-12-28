@@ -171,12 +171,16 @@ var checkedNames = declarations.GroupBy(pair => Path.GetRelativePath(pinnedRoot,
     Path.GetFullPath(Path.Combine(headerDirectory, pair.Header))).Replace('\\', '/'), StringComparer.Ordinal)
     .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 var signatureCount = headerSignatures.Values.Sum(signatures => signatures.Count);
+var evidencePath = Path.Combine(root, "docs", "header-test-evidence.json");
+var evidence = ReadEvidence(evidencePath);
+var evidenceValid = evidence is not null && ValidateEvidence(root, headerDirectory, pinnedRoot, evidence, headerSignatures);
 var report = new StringBuilder();
 report.AppendLine($"# Pinned RmlUi {DeclarationManifest.CurrentPin} header inventory coverage").AppendLine();
 report.AppendLine("This audit covers every `.h`, `.hpp` and `.inl` file under the pinned `Include/RmlUi` tree. CI checks each detected function name against its linked inventory. **Manual** covers files with no names detected by the line-based check, including type definitions and inline implementations. **Dependency** identifies third-party containers excluded by the native configuration. The linked inventories describe available APIs, narrowed implementations and remaining gaps. Review test and ownership evidence there.").AppendLine();
 report.AppendLine("Run `dotnet run --file tools/inventory.cs` to verify the inventories and this report. After changing inventory scope or the pinned include tree, regenerate the report with `dotnet run --file tools/inventory.cs -- --write-header-coverage`. The normal check is read-only. Add `-p:NuGetAudit=false` when running offline if NuGet audit is unavailable.").AppendLine();
 report.AppendLine("Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` to export `artifacts/upstream-parity/header-declarations.json`. It records the scope and inventory pages for each header, and the function name, normalized signature text and one-based source lines for each detected spelling. Multiline parameter lists and trailing qualifiers are retained. Within a header, identical normalized spellings share a row with every occurrence recorded. For exact matching, use the header path and the signature text together. `unresolvedNames` lists detected names without a captured signature.").AppendLine();
 report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review. The JSON describes header declarations and inventory name matches. Implementation and test status remain at the granularity documented by each linked inventory.").AppendLine();
+report.AppendLine("The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, MonoGame DesktopGL layers and shaders, and computed motion snapshots. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records a historical Windows x64 pass on .NET 10 and 11 and lists the separate macOS arm64 compositor qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
 report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
 foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.LastIndexOf('/')] : ".", StringComparer.Ordinal)
     .OrderBy(group => group.Key, StringComparer.Ordinal))
@@ -196,7 +200,7 @@ foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.Las
 }
 var expectedReport = report.ToString().ReplaceLineEndings("\n").TrimEnd() + "\n";
 var writeReport = args.Contains("--write-header-coverage", StringComparer.Ordinal);
-if (writeReport && !selfTest && missing == 0)
+if (writeReport && !selfTest && missing == 0 && evidenceValid)
 {
     File.WriteAllText(reportPath, expectedReport);
     Console.WriteLine($"Updated {Path.GetRelativePath(root, reportPath)}.");
@@ -211,10 +215,12 @@ if (selfTest)
     Console.WriteLine(passed ? "Missing-name detection self-test passed." : "Missing-name detection self-test failed.");
     var signatureTestPassed = TestSignatureExtraction();
     Console.WriteLine(signatureTestPassed ? "Signature overload and deduplication self-test passed." : "Signature overload and deduplication self-test failed.");
-    return passed && signatureTestPassed ? 0 : 1;
+    var evidenceTestPassed = evidenceValid && TestEvidenceMatching(evidence!.Entries[0], headerDirectory, pinnedRoot, headerSignatures);
+    Console.WriteLine(evidenceTestPassed ? "Signature and xUnit evidence matching self-test passed." : "Signature and xUnit evidence matching self-test failed.");
+    return passed && signatureTestPassed && evidenceValid && evidenceTestPassed ? 0 : 1;
 }
 Console.WriteLine(missing == 0 ? "All detected names are recorded in the inventories." : $"Missing {missing} detected names.");
-if (missing != 0 || !reportMatches) return 1;
+if (missing != 0 || !reportMatches || !evidenceValid) return 1;
 if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
 {
     var manifestPath = Path.Combine(root, "artifacts", "upstream-parity", "header-declarations.json");
@@ -235,13 +241,91 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
             .Except(entries.Select(entry => entry.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return new HeaderEntry(path, scope, scoped[path], entries, unresolvedNames);
     }).ToArray();
-    var manifest = new DeclarationManifest(1, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventories", "unassessed", headers);
+    var manifest = new DeclarationManifest(2, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventories", "selected-behavioral-tests", headers, evidence!);
     var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
     Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
     File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
     Console.WriteLine($"Wrote {signatureCount} signatures to {Path.GetRelativePath(root, manifestPath)}.");
 }
 return 0;
+
+static TestEvidenceCatalog? ReadEvidence(string path)
+{
+    try
+    {
+        return JsonSerializer.Deserialize(File.ReadAllText(path), InventoryJsonContext.Default.TestEvidenceCatalog)
+            ?? throw new JsonException("Expected a test evidence catalog.");
+    }
+    catch (Exception error) when (error is JsonException or IOException)
+    {
+        Console.Error.WriteLine($"Could not read header-test-evidence.json: {error.Message}");
+        return null;
+    }
+}
+
+static bool ValidateEvidence(string root, string headerDirectory, string pinnedRoot, TestEvidenceCatalog evidence,
+    Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>> headerSignatures)
+{
+    if (evidence.PinnedVersion != DeclarationManifest.CurrentPin || evidence.Entries is not { Length: > 0 } ||
+        evidence.Verification is null)
+    {
+        Console.Error.WriteLine("Test evidence requires the pinned version, verification details and at least one entry.");
+        return false;
+    }
+
+    bool valid = true;
+    foreach (var entry in evidence.Entries)
+    {
+        if (!HasEvidenceSignatures(entry, headerDirectory, pinnedRoot, headerSignatures))
+        {
+            Console.Error.WriteLine($"Test evidence contains an unresolved signature for {entry.Header} in {entry.TestMethod}.");
+            valid = false;
+        }
+
+        if (!HasEvidenceTest(root, entry))
+        {
+            Console.Error.WriteLine($"Test evidence references a missing xUnit method: {entry.TestFile}::{entry.TestMethod}.");
+            valid = false;
+        }
+    }
+
+    if (valid) Console.WriteLine($"Validated {evidence.Entries.Length} test evidence entries.");
+    return valid;
+}
+
+static bool HasEvidenceSignatures(BehavioralTestEvidence entry, string headerDirectory, string pinnedRoot,
+    Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>> headerSignatures)
+{
+    var file = Path.GetFullPath(Path.Combine(pinnedRoot, entry.Header));
+    if (Path.GetRelativePath(pinnedRoot, file).Replace('\\', '/') != entry.Header) return false;
+    var relative = Path.GetRelativePath(headerDirectory, file).Replace('\\', '/');
+    var known = headerSignatures.GetValueOrDefault(relative);
+    return known is not null && entry.Signatures is { Length: > 0 } &&
+        entry.Signatures.All(signature => known.Keys.Any(key => key.Signature == signature));
+}
+
+static bool HasEvidenceTest(string root, BehavioralTestEvidence entry)
+{
+    if (!Regex.IsMatch(entry.TestFile, @"\Atests/(?:[A-Za-z0-9_][\w.-]*/)+[A-Za-z0-9_][\w.-]*\.cs\z",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking))
+        return false;
+    var testPath = Path.Combine(root, entry.TestFile);
+    return File.Exists(testPath) && IsTestMethod(File.ReadAllText(testPath), entry.TestMethod);
+}
+
+static bool IsTestMethod(string source, string method) => Regex.IsMatch(source,
+    $@"(?m)^\s*\[(?:Fact|Theory)\]\s*(?:\[[^\r\n]+\]\s*)*public\s+(?:async\s+)?(?:void|Task)\s+{Regex.Escape(method)}\s*\(",
+    RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+static bool TestEvidenceMatching(BehavioralTestEvidence entry, string headerDirectory, string pinnedRoot,
+    Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>> headerSignatures)
+{
+    var changedOverload = entry with { Signatures = ["unlisted " + entry.Signatures[0]] };
+    const string fixture = "[Fact]\npublic void UsesNativeLayer() {}\npublic void Helper() {}";
+    return HasEvidenceSignatures(entry, headerDirectory, pinnedRoot, headerSignatures) &&
+        !HasEvidenceSignatures(changedOverload, headerDirectory, pinnedRoot, headerSignatures) &&
+        IsTestMethod(fixture, "UsesNativeLayer") && !IsTestMethod(fixture, "Helper") && !IsTestMethod(fixture, "RenamedLayerTest");
+}
 
 static void RecordSignature(Dictionary<(string Name, string Signature), SortedSet<int>> signatures,
     string name, string[] lines, int lineIndex)
@@ -276,13 +360,20 @@ static bool TestSignatureExtraction()
 sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines);
 sealed record HeaderEntry(string Path, string Scope, List<string> InventoryPages, DeclarationEntry[] Declarations, string[] UnresolvedNames);
 sealed record DeclarationManifest(int SchemaVersion, string PinnedVersion, string MappingEvidence, string ImplementationEvidence,
-    string TestEvidence, HeaderEntry[] Headers)
+    string TestEvidence, HeaderEntry[] Headers, TestEvidenceCatalog BehavioralTestEvidence)
 {
     public const string CurrentPin = "6.3";
 }
 
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+sealed record TestEvidenceCatalog(string PinnedVersion, EvidenceVerification Verification, BehavioralTestEvidence[] Entries);
+sealed record EvidenceVerification(string SourceRevision, string RuntimeIdentifier, string[] TargetFrameworks, string Command,
+    string Log, string Result, string PlatformQualification);
+sealed record BehavioralTestEvidence(string Header, string[] Signatures, string TestFile, string TestMethod, string Scope);
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(DeclarationManifest))]
+[JsonSerializable(typeof(TestEvidenceCatalog))]
 partial class InventoryJsonContext : JsonSerializerContext;
 
 sealed class SignatureReader

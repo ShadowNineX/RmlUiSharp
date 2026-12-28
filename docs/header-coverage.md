@@ -8,6 +8,8 @@ Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` to ex
 
 Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review. The JSON describes header declarations and inventory name matches. Implementation and test status remain at the granularity documented by each linked inventory.
 
+The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, MonoGame DesktopGL layers and shaders, and computed motion snapshots. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records a historical Windows x64 pass on .NET 10 and 11 and lists the separate macOS arm64 compositor qualification. Unlisted declarations carry no catalog assessment.
+
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
 ## Root

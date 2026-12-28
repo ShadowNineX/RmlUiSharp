@@ -1,0 +1,96 @@
+{
+  "pinnedVersion": "6.3",
+  "verification": {
+    "sourceRevision": "3fbbf552c5a2be152e0116ba7ee16b2bbd36d622",
+    "runtimeIdentifier": "win-x64",
+    "targetFrameworks": [
+      "net10.0",
+      "net11.0"
+    ],
+    "command": "dotnet run tools/verify.cs",
+    "log": "artifacts/verify-swarm-integrated.log",
+    "result": "Passed on the integrated source corresponding to this revision. The full managed suite reported 1,014 passes, zero failures and zero skips.",
+    "platformQualification": "MonoGame pixel evidence applies to DesktopGL on Windows x64. The macOS arm64 compositor rerun for this revision was pending when this evidence was recorded."
+  },
+  "entries": [
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual void Initialize()",
+        "virtual bool LoadFontFace(Span<const byte> data, int face_index, const String& family, Style::FontStyle style, Style::FontWeight weight, bool fallback_face)",
+        "virtual bool LoadFontFace(const String& file_name, int face_index, bool fallback_face, Style::FontWeight weight)",
+        "virtual bool LoadFontFace(const String& file_name, int face_index, const String& family, Style::FontStyle style, Style::FontWeight weight, bool fallback_face)",
+        "virtual void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontEngineReceivesFileMemoryLayoutAndGeometryRequests",
+      "scope": "Managed engine lifecycle and three load paths covering fallback file, named file with face selection, and borrowed font bytes."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual FontEffectsHandle PrepareFontEffects(FontFaceHandle handle, const FontEffectList& font_effects)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontReceivesKerningAndEffectFingerprintFromRml",
+      "scope": "Shadow effect color, back layer and fingerprint passed to a managed engine."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontReceivesShapingInputsAndPremultipliedVisualStyle",
+      "scope": "Language, direction, previous Unicode scalar, letter spacing, kerning, geometry baseline, effect handle and premultiplied color. The fixture supplies glyph shaping."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual int GetVersion(FontFaceHandle handle)",
+        "virtual void ReleaseFontResources()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontVersionAndResourceReleaseRegenerateCachedGlyphGeometry",
+      "scope": "Version change invalidates cached glyph geometry and resource release reacquires a face."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledFilterHandle CompileFilter(const String& name, const Dictionary& parameters)",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void PopLayer()",
+        "virtual LayerHandle PushLayer()",
+        "virtual void ReleaseFilter(CompiledFilterHandle filter)",
+        "virtual CompiledFilterHandle SaveLayerAsMaskImage()",
+        "virtual TextureHandle SaveLayerAsTexture()"
+      ],
+      "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
+      "testMethod": "RendersLayersCapturesAndFiltersOnDevice",
+      "scope": "DesktopGL pixels from nested and in-place composites, scissored captures, masks, filter chains and backdrop sampling on supported host targets. Exercises selected built-in filters and renderer handle release."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledShaderHandle CompileShader(const String& name, const Dictionary& parameters)",
+        "virtual void ReleaseShader(CompiledShaderHandle shader)",
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)"
+      ],
+      "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
+      "testMethod": "RendersLayersCapturesAndFiltersOnDevice",
+      "scope": "DesktopGL gradient shapes, repeated stops, input validation, clipping, shader-handle release, Creation timing and native RCSS decorator rendering."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "const AnimationList* animation() const",
+        "TransformPtr transform() const",
+        "const TransitionList* transition() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ComputedAnimationsAndTransitionsAreOwnedSnapshotsOfNativeDeclarations",
+      "scope": "Read-only computed snapshots of animation, transition and selected transform primitives survive style edits and document disposal."
+    }
+  ]
+}
