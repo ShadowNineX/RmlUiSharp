@@ -1644,6 +1644,256 @@
       "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs",
       "testMethod": "VectorsAndColorsRoundTripTheirExactVariants",
       "scope": "Two-, three- and four-component vectors and byte and floating colours round trip as their corresponding native variants."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessTextInput(Character character)",
+        "bool ProcessTextInput(char character)",
+        "bool ProcessTextInput(const String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputParityTests.cs",
+      "testMethod": "TextInputDispatchesAsciiScalarsAndStringsWithoutSplittingSurrogatePairs",
+      "scope": "ASCII byte, BMP scalar, supplementary scalar and Unicode string entry points yield the expected text events. Rejected byte, NUL and surrogate input do not enter the delivered sequence."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessKeyDown(Input::KeyIdentifier key_identifier, int key_modifier_state)",
+        "bool ProcessMouseButtonDown(int button_index, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputParityTests.cs",
+      "testMethod": "CustomKeyAndButtonIndicesReachTheContext",
+      "scope": "A custom key identifier and ScrollLock modifier reach the focused field's keydown event. A custom pointer button index reaches its mousedown event."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseMove(int x, int y, int key_modifier_state)",
+        "bool ProcessMouseButtonDown(int button_index, int key_modifier_state)",
+        "bool ProcessMouseButtonUp(int button_index, int key_modifier_state)",
+        "bool ProcessKeyDown(Input::KeyIdentifier key_identifier, int key_modifier_state)",
+        "bool ProcessTextInput(const String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "KeyboardPointerAndTouchReachFocusedElementsAndEventsCanBeUnsubscribed",
+      "scope": "Pointer movement, press and release produce one click on the expected target. A focused input receives Unicode text and a keyboard event."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessTouchStart(const TouchList& touches, int key_modifier_state)",
+        "bool ProcessTouchMove(const TouchList& touches, int key_modifier_state)",
+        "bool ProcessTouchEnd(const TouchList& touches, int key_modifier_state)",
+        "bool ProcessTouchCancel(const TouchList& touches)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "ContextRejectsInvalidSizesScalesUpdatesAndTouchCoordinates",
+      "scope": "Managed boundary rejects nonfinite inputs to the four touch operations before forwarding to native. Disposed contexts reject touch starts."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "TextInputHandler* GetTextInputHandler() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "ContextHandlerOverridesSessionAndNullFallsBack",
+      "scope": "Context handler lookups return the explicit override or session fallback. Editors receive separate lifecycle callbacks."
+    },
+    {
+      "header": "Core/TextInputHandler.h",
+      "signatures": [
+        "virtual void OnActivate(TextInputContext* )",
+        "virtual void OnDeactivate(TextInputContext* )",
+        "virtual void OnDestroy(TextInputContext* )"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "FocusReusesInputContextAndDocumentCloseDestroysIt",
+      "scope": "Focus changes activate and deactivate the corresponding editor. Refocusing reuses the first editor. Document close destroys both editors."
+    },
+    {
+      "header": "Core/TextInputHandler.h",
+      "signatures": [
+        "virtual void OnDestroy(TextInputContext* )"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "SessionShutdownDestroysAnActiveEditor",
+      "scope": "Session shutdown sends one destruction callback for the active editor and invalidates subsequent edits."
+    },
+    {
+      "header": "Core/TextInputContext.h",
+      "signatures": [
+        "virtual void GetSelectionRange(int& start, int& end) const = 0",
+        "virtual void SetSelectionRange(int start, int end) = 0",
+        "virtual void SetCursorPosition(int position) = 0",
+        "virtual void SetText(StringView text, int start, int end) = 0",
+        "virtual void SetCompositionRange(int start, int end) = 0",
+        "virtual void CommitComposition(StringView composition) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "EditsUseUnicodeScalarOffsetsAndCompositionRange",
+      "scope": "Selection, cursor movement, replacement text and composition edits use Unicode scalar offsets. Empty-range composition leaves text unchanged. A selected composition changes only the specified range."
+    },
+    {
+      "header": "Core/TextInputContext.h",
+      "signatures": [
+        "virtual bool GetBoundingBox(Rectanglef& out_rectangle) const = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "FocusReusesInputContextAndDocumentCloseDestroysIt",
+      "scope": "A focused editor reports a bounding box. Reading it after native editor destruction fails at the managed lifetime check."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual FileHandle Open(const String& path) = 0",
+        "virtual void Close(FileHandle file) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs",
+      "testMethod": "ForwardOnlyStreamIsDisposedOnceAndItsFirstErrorPreserved",
+      "scope": "A stream supplied by the file opener closes once on a failed document load. A read failure takes precedence over a later close failure. A failed operation leaves the context usable."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual FileHandle Open(const String& path) = 0",
+        "virtual size_t Read(void* buffer, size_t size, FileHandle file) = 0",
+        "virtual void Close(FileHandle file) = 0",
+        "virtual bool LoadFile(const String& path, String& out_data)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes",
+      "scope": "The managed opener sees the document path and its stream closes once. Native SVG and Lottie receive their resolved whole-file bytes and produce the expected color channels."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual bool LoadFile(const String& path, String& out_data)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "MissingAndEmptyFilesHaveDistinctOutcomesAndNeverFallBackToOpen",
+      "scope": "Whole-file lookup distinguishes empty results from missing resources. Neither outcome invokes the stream opener."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual bool LoadFile(const String& path, String& out_data)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "FailingWholeFileCallbackPreservesOriginalErrorAndAllowsAnotherLoad",
+      "scope": "A failing whole-file callback surfaces its original managed exception and the context remains usable for a later successful load."
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "int GetStreamMode() const",
+        "virtual bool IsEOS() const",
+        "virtual bool IsReadReady() = 0",
+        "virtual bool IsWriteReady() = 0",
+        "virtual size_t Length() const = 0",
+        "virtual size_t Tell() const = 0",
+        "virtual size_t Peek(void* buffer, size_t bytes) const",
+        "virtual size_t Read(void* buffer, size_t bytes) const = 0",
+        "virtual size_t Write(const void* buffer, size_t bytes) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "ReadWriteModeAndReadinessFollowTheCursor",
+      "scope": "The managed stream equivalent reports read/write mode and readiness. It round-trips bytes and peeks without moving the cursor."
+    },
+    {
+      "header": "Core/StreamMemory.h",
+      "signatures": [
+        "bool IsReadReady() override",
+        "bool IsWriteReady() override",
+        "size_t Length() const override",
+        "size_t Tell() const override",
+        "size_t Peek(void* buffer, size_t bytes) const override",
+        "size_t Read(void* buffer, size_t bytes) const override",
+        "size_t Write(const void* buffer, size_t bytes) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "ReadWriteModeAndReadinessFollowTheCursor",
+      "scope": "The managed in-memory equivalent reports the correct length and readiness, then peeks and reads the written bytes at the current cursor."
+    },
+    {
+      "header": "Core/StreamMemory.h",
+      "signatures": [
+        "bool Seek(long offset, int origin) const override",
+        "size_t Tell() const override",
+        "size_t Truncate(size_t bytes) override",
+        "bool IsEOS() const override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "SignedSeekRejectsOutOfRangeOffsetsWithoutChangingPosition",
+      "scope": "The managed in-memory equivalent implements signed seeking relative to the end and rejects out-of-range or overflowing offsets without moving the cursor. Shrinking truncation adjusts the available content."
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual size_t PushFront(const void* buffer, size_t bytes)",
+        "virtual size_t PushBack(const void* buffer, size_t bytes)",
+        "virtual size_t PopFront(size_t bytes)",
+        "virtual size_t PopBack(size_t bytes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "DequeOperationsAndRangeEraseKeepAnAddressableCursor",
+      "scope": "The managed stream equivalent inserts and removes bytes at both ends while keeping its cursor within the remaining memory."
+    },
+    {
+      "header": "Core/StreamMemory.h",
+      "signatures": [
+        "size_t PushFront(const void* buffer, size_t bytes) override",
+        "size_t PopFront(size_t bytes) override",
+        "void Erase(size_t offset, size_t bytes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "DequeOperationsAndRangeEraseKeepAnAddressableCursor",
+      "scope": "The managed in-memory equivalent inserts and removes front ranges and erases arbitrary byte ranges with checked cursor handling."
+    },
+    {
+      "header": "Core/StreamMemory.h",
+      "signatures": [
+        "size_t Read(void* buffer, size_t bytes) const override",
+        "size_t Write(const void* buffer, size_t bytes) override",
+        "void Close() override",
+        "bool IsReadReady() override",
+        "bool IsWriteReady() override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "ReadOnlyStreamOwnsItsBytesAndTracksClosure",
+      "scope": "The managed in-memory equivalent copies read-only source bytes, rejects writes and clears readiness on closure."
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual size_t Read(Stream* stream, size_t bytes) const",
+        "virtual size_t Write(const Stream* stream, size_t bytes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "BoundedTransfersAdvanceBothStreamsAndKeepTheirOwnership",
+      "scope": "Managed stream-to-stream equivalents honor transfer limits, advance both cursors as asserted and keep caller-owned streams open."
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "const URL& GetSourceURL() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs",
+      "testMethod": "DocumentReadsFromCurrentPositionAndResolvesAssetsUsingTheSelectedSource",
+      "scope": "The managed stream starts parsing at its current position and its source URL resolves native stylesheet resources. A per-load URL override leaves the stream's source unchanged."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API bool SetContext(Context* context)",
+        "RMLUIDEBUGGER_API void SetVisible(bool visibility)",
+        "RMLUIDEBUGGER_API bool IsVisible()",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerCanSwitchContextsAndReinitializeAfterHostDisposal",
+      "scope": "The debugger initializes, toggles visibility after host updates and accepts a different inspection context. Host disposal ends the old debugger, allowing initialization on the remaining context. The replacement also shuts down explicitly."
     }
   ]
 }
