@@ -148,7 +148,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             if (!double.IsFinite(*number)) throw new InvalidOperationException("A bound number must be finite.");
             return 1;
         }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -175,7 +175,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             }
             return 1;
         }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 
     private static int Send(string? value, nint destination, WriteBytes write)

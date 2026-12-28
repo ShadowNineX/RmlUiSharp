@@ -974,6 +974,15 @@ mod ffi {
             end: &mut i32,
         ) -> Result<()>;
         fn remove(self: Pin<&mut Engine>, name: &str) -> Result<()>;
+        fn register_data_binding(
+            self: Pin<&mut Engine>,
+            type_: &str,
+            registration: u64,
+            create: usize,
+            release: usize,
+            view: usize,
+            controller: usize,
+        ) -> Result<()>;
         fn model_create(self: Pin<&mut Engine>, context_name: &str, name: &str) -> Result<i64>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn model_bind(
@@ -2349,6 +2358,16 @@ export!(set_element_offset(id: i64, x: f32, y: f32, parent: i64, fixed_position:
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32, renderer_id: i32, custom_input: bool));
 export!(remove(name: str));
+export!(
+    register_data_binding(
+        type_: str,
+        registration: u64,
+        create: usize,
+        release: usize,
+        view: usize,
+        controller: usize,
+    )
+);
 export!(model_create(context_name: str, name: str));
 export!(model_remove(id: i64));
 export!(model_bind(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));

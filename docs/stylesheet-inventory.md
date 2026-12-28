@@ -42,7 +42,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 | `ClearTemplateCache` | Available as `RmlUi.ClearTemplateCache`. |
 | `RegisterEventInstancer`, `InstanceEvent` | Partial through `RmlUi.RegisterEventInstancer`, which can observe creation and release and override typed parameters of custom native events. Arbitrary native event allocation remains open. |
 | `RegisterEventListenerInstancer`, `InstanceEventListener` | Available through [`RmlUi.RegisterEventListenerInstancer`](event-attributes.md#native-inline-event-handlers) for native inline handlers. |
-| `RegisterDataViewInstancer`, `RegisterDataControllerInstancer`, `InstanceDataView`, `InstanceDataController` | Gap for custom native data view and controller instancing. Managed data binding is a separate higher-level API. |
+| `RegisterDataViewInstancer`, `RegisterDataControllerInstancer`, `InstanceDataView`, `InstanceDataController` | Partial through [managed XML binding registration](data-binding.md#custom-native-data-views-and-controllers). Native XML attachment supports nonstructural managed views with dependency tracking and target-local managed controllers with model-address writes. Structural custom views and direct detached native instancing remain open. |
 | `IsStructuralDataView`, `GetStructuralDataViewAttributeNames` | Available through same-named `RmlUi` methods. |
 
 ## Internal document header

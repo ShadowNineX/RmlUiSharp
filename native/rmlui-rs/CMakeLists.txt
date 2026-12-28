@@ -99,13 +99,15 @@ include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiTemplates.cmake)
 include(patches/GuardRmlUiDataTransforms.cmake)
 include(patches/GuardRmlUiPerspective.cmake)
+include(patches/GuardRmlUiDataViews.cmake)
 set(rmlui_source_core "${rmlui_SOURCE_DIR}/Source/Core")
 set(rmlui_guarded_core "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Core")
 sharp_guard_rmlui_numbers("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_templates("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_data_transforms("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_perspective("${rmlui_source_core}" "${rmlui_guarded_core}")
-foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp)
+sharp_guard_rmlui_data_views("${rmlui_source_core}" "${rmlui_guarded_core}")
+foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     set_source_files_properties("${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${rmlui_source_core}")
@@ -130,6 +132,12 @@ file(GENERATE OUTPUT "${computed_entry}" CONTENT
 #include \"${CMAKE_CURRENT_SOURCE_DIR}/include/computed_styles.hpp\"
 ")
 target_sources(rmlui_core PRIVATE "${computed_entry}")
+
+# Data view and controller base classes and the expression evaluator are private to Core.
+set(data_binding_entry "${CMAKE_CURRENT_SOURCE_DIR}/patches/data_instancer_core.cpp")
+set_source_files_properties("${data_binding_entry}" TARGET_DIRECTORY rmlui_core PROPERTIES
+    INCLUDE_DIRECTORIES "${rmlui_source_core};${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_sources(rmlui_core PRIVATE "${data_binding_entry}")
 
 # The upstream SVG and Lottie modules normally live inside Core. When separated
 # on Windows only their own element types must lose the Core dllimport attribute.

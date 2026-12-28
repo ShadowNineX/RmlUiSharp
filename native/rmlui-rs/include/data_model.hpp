@@ -96,11 +96,24 @@ public:
     }
 };
 
+// BindFunc's void callbacks discard conversion and managed callback failures.
+// Propagate them so a controller cannot write after a failed read or dirty a failed write.
+class DataValueDefinition final : public Rml::VariableDefinition {
+public:
+    DataValueDefinition() : VariableDefinition(Rml::DataVariableType::Scalar) {}
+    bool Get(void* ptr, Rml::Variant& result) override { return static_cast<DataValue*>(ptr)->get(result); }
+    bool Set(void* ptr, const Rml::Variant& input) override {
+        auto& value = *static_cast<DataValue*>(ptr);
+        return value.writable && value.set(input);
+    }
+};
+
 struct DataModel {
     std::string context_name;
     std::string model_name;
     Rml::DataModelConstructor constructor;
     Rml::DataModelHandle handle;
+    DataValueDefinition value_definition;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
@@ -231,9 +244,7 @@ struct DataModel {
         values.emplace(name, std::move(storage));
         bool bound = false;
         try {
-            Rml::DataSetFunc setter;
-            if (writable) setter = [raw](const Rml::Variant& input) { raw->set(input); };
-            bound = constructor.BindFunc(name, [raw](Rml::Variant& result) { raw->get(result); }, std::move(setter));
+            bound = constructor.BindCustomDataVariable(name, {&value_definition, raw});
         } catch (...) {
             values.erase(name);
             throw;
@@ -258,8 +269,7 @@ struct DataModel {
         case 1: v.number = number; break;
         case 2: v.boolean = boolean; break;
         }
-        v.write();
-        handle.DirtyVariable(name);
+        if (v.write()) handle.DirtyVariable(name);
     }
 };
 } // namespace sharp

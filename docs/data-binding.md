@@ -337,6 +337,44 @@ context.Update();
 
 Changing the captured variable directly does not send a notification. Use observable properties for automatic updates. Callbacks support the same scalar types as attributed properties. Avoid calling RmlUi from a getter or setter.
 
+### Custom native data views and controllers
+
+Register a view or controller before loading documents that use its binding. A registration belongs to the RmlUi session. Each matching element attached to a data model receives a separate binding instance.
+
+```csharp
+ui.RegisterDataViewInstancer("statusflag", _ => new StatusFlag())
+  .RegisterDataControllerInstancer("step", _ => new StepController());
+
+sealed class StatusFlag : IRmlCustomDataView
+{
+    public RmlDataViewMutation? Update(object? value) =>
+        RmlDataViewMutation.ToggleClass("active", value is true);
+}
+
+sealed class StepController : IRmlCustomDataController
+{
+    public object? ProcessEvent(RmlEvent eventData, object? currentValue) =>
+        currentValue is double count ? count + 1 : null;
+}
+```
+
+```xml
+<div data-model="hud">
+  <span data-statusflag="count > 0">In use</span>
+  <button data-step-click="count">Add</button>
+</div>
+```
+
+In `data-statusflag`, RmlUi compiles and evaluates the expression and schedules the view when one of its dependency roots becomes dirty. Add a modifier after the type for a binding-specific option. The view can set or remove a string attribute or toggle a class on its element. Inline handlers and model-binding attributes are reserved.
+
+In `data-step-click`, `click` names the event and `count` is the destination model address. Nested addresses and scoped aliases use the native resolver. The controller handles events targeting its own element. It receives the event snapshot and current variable value. Return null to leave the variable alone. RmlUi converts supported replacement values using the destination binding and marks the root dirty after a successful write.
+
+Type names start with a lowercase ASCII letter and may contain lowercase ASCII letters, digits and underscores. Bundled RmlUi types and the `model` name used by `data-model` are reserved. A custom type may have one view and one controller registration. A factory can decline an individual binding by returning null. Native release calls `OnRelease` once for each created instance.
+
+The factories, views, and controllers run synchronously on the session's thread. Use the supplied snapshots and return values within the callback. Calls into the session are rejected during native callbacks. Controller event callback failures surface at the dispatch boundary and drop the failed call's deferred subscription snapshots.
+
+Controller addresses must have nonempty path segments and complete, nonnegative integer indices. Invalid destinations are rejected before the factory runs. A failed scalar getter prevents the dependent view or controller from applying a change. A failed setter leaves a previously clean variable clean.
+
 ### Bind individual values
 
 ```csharp

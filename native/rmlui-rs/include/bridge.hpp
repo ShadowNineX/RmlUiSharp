@@ -3,6 +3,7 @@
 #include "rust/cxx.h"
 #include "services.hpp"
 #include "data_model.hpp"
+#include "data_instancer_core.hpp"
 #include "tree.hpp"
 #include "text_lines.hpp"
 #include "text_input.hpp"
@@ -106,6 +107,8 @@ class Engine {
     int64_t next_id = 1;
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
+    std::unique_ptr<DataBindingRegistry, decltype(&destroy_data_binding_registry)> data_binding_registry{
+        nullptr, destroy_data_binding_registry};
     std::unordered_map<std::string, std::unordered_map<int64_t, RegisteredScalarDefinition*>> scalar_definitions;
     int64_t debugger_generation = 0;
     bool debugger_active = false;
@@ -224,6 +227,7 @@ public:
         nodes.clear();
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
+        data_binding_registry.reset();
         inline_event_instancer.reset();
         context_instancer.reset();
         event_instancer.reset();
@@ -496,6 +500,15 @@ public:
         collect();
         inputs.remove(str(name));
     }
+    void register_data_binding(rust::Str type, uint64_t registration, size_t create, size_t release, size_t view, size_t controller) {
+        if (!data_binding_registry) data_binding_registry.reset(create_data_binding_registry());
+        sharp::register_data_binding(*data_binding_registry, str(type), {registration,
+            reinterpret_cast<DataBindingCallbacks::Create>(create),
+            reinterpret_cast<DataBindingCallbacks::Release>(release),
+            reinterpret_cast<DataBindingCallbacks::View>(view),
+            reinterpret_cast<DataBindingCallbacks::Controller>(controller)});
+    }
+
     int64_t model_create(rust::Str context_name, rust::Str name) {
         auto& ctx = context(context_name);
         auto created = ctx.CreateDataModel(str(name));

@@ -209,6 +209,23 @@ using (var scalarDocument = context.LoadDocumentFromMemory("""
     if (smokeQuantity.Value != 25) throw new InvalidOperationException("The packaged scalar accepted an overflowing integer.");
 }
 
+ui.RegisterDataViewInstancer("highlight", _ => new SmokeHighlight())
+    .RegisterDataControllerInstancer("toggle", _ => new SmokeToggle());
+using (var bindings = context.CreateDataModel("custom_bindings").Bind("active", false))
+using (var bindingDocument = context.LoadDocumentFromMemory("""
+    <rml><body data-model="custom_bindings">
+      <button id="switch" data-toggle-click="active" data-highlight="active"/>
+    </body></rml>
+    """).Show())
+{
+    context.Update();
+    var button = bindingDocument["switch"];
+    if (button.HasClass("active")) throw new InvalidOperationException("The view started with the wrong state.");
+    button.Click();
+    context.Update();
+    if (!button.HasClass("active")) throw new InvalidOperationException("The packaged controller did not update its view.");
+}
+
 using (var transformModel = context.CreateDataModel("direct_transform")
     .RegisterTransform("double_integer", values => (int)values[0]! * 2))
 {
@@ -416,6 +433,16 @@ readonly record struct SmokeQuantity(int Value)
         result = new(value);
         return value >= 0;
     }
+}
+
+sealed class SmokeHighlight : IRmlCustomDataView
+{
+    public RmlDataViewMutation Update(object? value) => RmlDataViewMutation.ToggleClass("active", value is true);
+}
+
+sealed class SmokeToggle : IRmlCustomDataController
+{
+    public object ProcessEvent(RmlEvent eventData, object? currentValue) => currentValue is false;
 }
 
 sealed class SmokeElement : IRmlCustomElement
