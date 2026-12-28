@@ -102,6 +102,89 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
+    public void AppliesNativeDeclarationsAndRetainsConcreteValuesWithoutReparsing()
+    {
+        using var ui = RmlUi.Create();
+        var calls = 0;
+        ui.RegisterStyleParser("dictionary-batch-parser", (value, _) =>
+        {
+            calls++;
+            return value == "small" ? RmlParserValue.FromNumber(5, RmlUnit.Px) : null;
+        });
+        var custom = ui.RegisterStyleProperty("dictionary-batch-value", "small", "dictionary-batch-parser");
+        using var context = ui.CreateContext("dictionary-batch", 200, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='first'/><div id='second'/></body></rml>").Show();
+        var first = document["first"];
+        var second = document["second"];
+        first.SetStyle("height", "19px").SetStyle("--size", "38px");
+        second.SetStyle("--size", "48px");
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.True(dictionary.TryParseDeclaration(custom, "small"));
+        Assert.True(dictionary.TryParseDeclaration(RmlShorthandId.Margin, "2px 6px"));
+        Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Width, "var(--size)"));
+        Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Opacity, "0.5"));
+        var source = new RmlPropertySource("styles/batch.rcss", 9, ".batch");
+        dictionary.SetSource(source);
+        var parsedCalls = calls;
+        Assert.True(dictionary.TryGetParsedProperty(custom, out var retained));
+        using var property = Assert.IsType<RmlParsedProperty>(retained);
+        Assert.Equal(source, property.Value.Source);
+        Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), property.Value.NumericValue);
+        Assert.False(dictionary.TryGetParsedProperty(RmlPropertyId.Width, out var variable));
+        Assert.Null(variable);
+        Assert.False(dictionary.TryGetParsedProperty(RmlPropertyId.Invalid, out _));
+        Assert.False(dictionary.TryGetParsedProperty(RmlPropertyId.Height, out _));
+
+        Assert.Same(first, first.SetStyles(dictionary));
+        Assert.Same(second, second.SetStyles(dictionary));
+        dictionary.Clear();
+        dictionary.Dispose();
+        context.Update();
+        Assert.Equal(parsedCalls, calls);
+        Assert.Equal(new RmlNumericValue(38, RmlUnit.Px), first.GetStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(48, RmlUnit.Px), second.GetStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(19, RmlUnit.Px), first.GetLocalStyleProperty(RmlPropertyId.Height)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), first.GetLocalStyleProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Equal(source, first.GetLocalStyleProperty(custom)?.Source);
+        Assert.Equal(new RmlNumericValue(0.5f, RmlUnit.Number), second.GetLocalStyleProperty(RmlPropertyId.Opacity)?.NumericValue);
+        first.RemoveStyle(custom);
+        first.SetStyle(property);
+        Assert.Equal(parsedCalls, calls);
+        Assert.Equal(source, first.GetLocalStyleProperty(custom)?.Source);
+        Assert.Throws<ObjectDisposedException>(() => dictionary.TryGetParsedProperty(custom, out _));
+        Assert.Throws<ObjectDisposedException>(() => first.SetStyles(dictionary));
+    }
+
+    [Fact]
+    public void BatchApplyRejectsNonOrdinaryEntriesBeforeMutatingTheElement()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("dictionary-reject", 200, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='width:11px'/></body></rml>").Show();
+        var box = document["box"];
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.Same(box, box.SetStyles(dictionary));
+        Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Width, "32px"));
+        Assert.True(dictionary.TryParseDeclaration("--gap", "4px"));
+        Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.True(dictionary.Remove("--gap"));
+        Assert.True(dictionary.TryParseDeclaration(RmlShorthandId.Margin, "var(--gap)"));
+        Assert.False(dictionary.TryGetParsedProperty(RmlPropertyId.MarginLeft, out _));
+        Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.True(dictionary.Remove(RmlShorthandId.Margin));
+        // Removing the shorthand entry does not remove its dependent placeholders.
+        Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
+        foreach (var id in ui.GetShorthandUnderlyingProperties(RmlShorthandId.Margin))
+            Assert.True(dictionary.Remove(id));
+        box.SetStyles(dictionary);
+        Assert.Equal(new RmlNumericValue(32, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => box.SetStyles(dictionary));
+    }
+
+    [Fact]
     public void FormatsOrdinaryPropertiesInNativeIdOrder()
     {
         using var ui = RmlUi.Create();

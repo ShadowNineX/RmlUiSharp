@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -11,7 +12,7 @@ public sealed class RmlPropertyDictionary : IDisposable
 
     internal RmlPropertyDictionary(RmlUi owner, long handle) => (_owner, _handle) = (owner, handle);
 
-    private long GetHandle(RmlUi ui)
+    internal long GetHandle(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);
         if (_owner != ui) throw new ArgumentException("The property dictionary belongs to another RmlUi session.", nameof(ui));
@@ -75,6 +76,27 @@ public sealed class RmlPropertyDictionary : IDisposable
         ArgumentNullException.ThrowIfNull(property);
         _owner.Check(Native.PropertyDictionarySet(GetHandle(_owner), property.GetHandle(_owner)));
         return this;
+    }
+
+    /// <summary>Copies an already parsed concrete longhand to an independent reusable native property.</summary>
+    /// <returns>False for absent or unknown IDs, variable expressions, or unresolved shorthand placeholders.</returns>
+    /// <remarks>The returned property can be used after the dictionary is changed or disposed. Dispose it when finished.</remarks>
+    public bool TryGetParsedProperty(RmlPropertyId id, [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
+        var dictionary = GetHandle(_owner);
+        using var transfer = new StyleTransfer();
+        var handle = Native.PropertyDictionaryRetainProperty(dictionary, (int)id, transfer.Destination);
+        try
+        {
+            _owner.Check(handle);
+            property = handle == 0 ? null : new(_owner, handle, id, transfer.Properties.Single());
+            return property is not null;
+        }
+        catch
+        {
+            if (handle > 0) Native.ReleaseProperty(handle);
+            throw;
+        }
     }
 
     /// <summary>Gets a snapshot of a named property, custom property or variable shorthand, or null if absent.</summary>
@@ -203,5 +225,18 @@ public sealed partial class RmlUi
         var handle = Check(Native.PropertyDictionaryCreate());
         try { return new(this, handle); }
         catch { DiscardPropertyDictionary(handle); throw; }
+    }
+}
+
+public sealed partial class RmlElement
+{
+    /// <summary>Applies the ordinary declarations in a native property dictionary as inline styles without reparsing.</summary>
+    /// <remarks>Existing inline declarations that are not in the dictionary remain unchanged.
+    /// Custom properties and unresolved variable shorthands are rejected before applying any entries.
+    /// Apply these by name using <see cref="SetStyle(string, string)"/> instead. Ordinary variable longhands are supported.</remarks>
+    public RmlElement SetStyles(RmlPropertyDictionary dictionary)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        return Changed(Native.ElementApplyPropertyDictionary(Id, dictionary.GetHandle(Ui)));
     }
 }

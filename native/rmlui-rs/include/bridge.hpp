@@ -1097,6 +1097,31 @@ public:
     }
     void property_dictionary_replace(int64_t target, int64_t source) { property_dictionaries.replace(target, source); }
     void property_dictionary_set(int64_t id, int64_t property) { property_dictionaries.set(id, parsed_properties.value(property)); }
+    int64_t property_dictionary_retain_property(int64_t id, int property, size_t destination) {
+        const auto* definition = property_definition(property);
+        if (!definition) return 0;
+        const auto* value = property_dictionaries.at(id).GetProperty(Rml::PropertyId(property));
+        if (!value || value->unit == Rml::Unit::VAR_EXPRESSION || value->unit == Rml::Unit::SHORTHAND_PLACEHOLDER) return 0;
+        auto copy = *value;
+        copy.definition = definition;
+        return parsed_properties.retain(std::move(copy), cb.write_style_property, destination);
+    }
+    void element_apply_property_dictionary(int64_t id, int64_t dictionary) {
+        auto& element = node(id);
+        // The public native Element API can copy ordinary properties, but cannot copy
+        // raw custom variables or pending shorthand entries. Reject these before mutation.
+        const auto properties = property_dictionaries.at(dictionary);
+        if (!properties.GetCustomProperties().empty() || !properties.GetVarShorthands().empty())
+            throw std::invalid_argument("Style dictionary contains custom properties or unresolved shorthands.");
+        for (const auto& [key, value] : properties.GetProperties()) {
+            if (!property_definition(int(key)) || value.unit == Rml::Unit::SHORTHAND_PLACEHOLDER)
+                throw std::invalid_argument("Style dictionary contains an invalid property or unresolved shorthand placeholder.");
+        }
+        for (const auto& [key, value] : properties.GetProperties()) {
+            if (!element.SetProperty(key, value)) throw std::runtime_error("RmlUi rejected the parsed property.");
+        }
+    }
+
     void property_dictionary_read(int64_t id, rust::Str name, size_t destination) {
         property_dictionaries.read(id, str(name), cb.write_style_property, destination);
     }

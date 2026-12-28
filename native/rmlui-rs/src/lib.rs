@@ -440,6 +440,18 @@ mod ffi {
             source: i64,
         ) -> Result<()>;
         fn property_dictionary_set(self: Pin<&mut Engine>, id: i64, property: i64) -> Result<()>;
+        fn property_dictionary_retain_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: i32,
+            destination: usize,
+        ) -> Result<i64>;
+        fn element_apply_property_dictionary(
+            self: Pin<&mut Engine>,
+            id: i64,
+            dictionary: i64,
+        ) -> Result<()>;
+
         fn property_dictionary_read(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2086,6 +2098,8 @@ export!(property_dictionary_empty(id: i64));
 export!(property_dictionary_prepare_parse(id: i64, name: str, value: str));
 export!(property_dictionary_replace(target: i64, source: i64));
 export!(property_dictionary_set(id: i64, property: i64));
+export!(property_dictionary_retain_property(id: i64, property: i32, destination: usize));
+export!(element_apply_property_dictionary(id: i64, dictionary: i64));
 export!(property_dictionary_read(id: i64, name: str, destination: usize));
 export!(property_dictionary_remove(id: i64, name: str));
 export!(property_dictionary_copy(target: i64, source: i64, name: str));

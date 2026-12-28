@@ -18,6 +18,10 @@ internal static partial class Native
     internal static partial long PropertyDictionaryReplace(long target, long source);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_set")]
     internal static partial long PropertyDictionarySet(long id, long property);
+    [LibraryImport(Library, EntryPoint = "rml_property_dictionary_retain_property")]
+    internal static partial long PropertyDictionaryRetainProperty(long id, int property, nuint destination);
+    [LibraryImport(Library, EntryPoint = "rml_element_apply_property_dictionary")]
+    internal static partial long ElementApplyPropertyDictionary(long id, long dictionary);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_read", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long PropertyDictionaryRead(long id, string name, nuint destination);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_remove", StringMarshalling = StringMarshalling.Utf8)]
