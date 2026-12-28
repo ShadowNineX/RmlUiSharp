@@ -106,7 +106,7 @@ void Smoke(string packages, string? stageRoot = null)
     foreach (var extensions in new[] { false, true })
     {
         var consumer = PrepareConsumer(temporary, tfm, extensions);
-        var properties = new[] { $"-p:TargetFramework={tfm}", $"-p:SmokeExtensions={extensions.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}" };
+        var properties = new[] { $"-p:SmokeExtensions={extensions.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}" };
         Run("dotnet", consumer, ["restore", "PackageSmoke.csproj", "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), .. properties]);
         Run("dotnet", consumer, ["run", "--project", "PackageSmoke.csproj", "--no-restore", "-c", "Release", .. properties]);
     }
@@ -141,20 +141,28 @@ string PrepareConsumer(string temporary, string tfm, bool extensions)
     Run("dotnet", consumer, "--version");
     foreach (var name in new[] { "PackageSmoke.csproj", "Program.cs" })
         File.Copy(Path.Combine(root, "tools", "PackageSmoke", name), Path.Combine(consumer, name));
+    var projectPath = Path.Combine(consumer, "PackageSmoke.csproj");
+    var project = XDocument.Load(projectPath);
+    project.Descendants("TargetFramework").Single().Value = tfm;
+    project.Save(projectPath);
     return consumer;
 }
 
 void AotSmoke(string packages)
 {
     var (temporary, configPath) = PrepareSmokeWorkspace(packages);
-    var consumer = PrepareConsumer(temporary, "net11.0", false);
-    var output = Path.Combine(temporary, "published");
-    Run("dotnet", consumer, "publish", "PackageSmoke.csproj", "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier,
-        "-p:PublishAot=true", "-p:TargetFramework=net11.0", "-p:SmokeExtensions=false", $"-p:RmlPackageVersion={version}",
-        "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), "-o", output);
-    var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "PackageSmoke.exe" : "PackageSmoke");
-    Run(executable, output);
-    Console.WriteLine($"Native AOT package consumer passed. Temporary workspace: {temporary}");
+    foreach (var tfm in new[] { "net10.0", "net11.0" })
+    {
+        var consumer = PrepareConsumer(temporary, tfm, false);
+        var output = Path.Combine(consumer, "published");
+        Run("dotnet", consumer, "publish", "PackageSmoke.csproj", "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier,
+            "-p:PublishAot=true", "-p:SmokeExtensions=false", $"-p:RmlPackageVersion={version}",
+            "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), "-o", output);
+        var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "PackageSmoke.exe" : "PackageSmoke");
+        Run(executable, output);
+        Console.WriteLine($"Native AOT package consumer passed for {tfm} and {RuntimeInformation.RuntimeIdentifier}.");
+    }
+    Console.WriteLine($"Temporary workspace: {temporary}");
 }
 
 switch (command)

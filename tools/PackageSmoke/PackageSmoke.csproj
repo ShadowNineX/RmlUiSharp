@@ -13,4 +13,13 @@
     <PackageReference Include="RmlUiSharp.Lottie" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
     <PackageReference Include="RmlUiSharp.Lua" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
   </ItemGroup>
+  <ItemGroup Condition="'$(SmokeExtensions)' == 'true'">
+    <PackageReference Include="RmlUiSharp.Direct3D11" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.Direct3D12" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.MonoGame" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.OpenGL" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.SdlGpu" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.SkiaSharp" Version="$(RmlPackageVersion)" />
+    <PackageReference Include="RmlUiSharp.Vulkan" Version="$(RmlPackageVersion)" />
+  </ItemGroup>
 </Project>

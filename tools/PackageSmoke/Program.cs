@@ -4,6 +4,9 @@ using RmlUiSharp;
 
 [assembly: RmlGenerateSchema<GenericSmokeModel<int>>]
 
+#if SMOKE_EXTENSIONS
+SmokeRendererPackages();
+#endif
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
@@ -155,6 +158,28 @@ using (var nestedView = context.LoadViewFromMemory("""
     if (nestedView.Document["nested-score"].TextContent != "7")
         throw new InvalidOperationException("The packaged nested schema lost root replacement notifications.");
 }
+var smokeQuantity = new SmokeQuantity(8);
+using (var scalarModel = context.CreateDataModel("registered_scalar")
+    .RegisterScalar<SmokeQuantity, int>(static quantity => quantity.Value, SmokeQuantity.TryDecode)
+    .BindScalar("quantity", () => smokeQuantity, value => smokeQuantity = value))
+using (var scalarDocument = context.LoadDocumentFromMemory("""
+    <rml><body data-model="registered_scalar"><p id="quantity">{{quantity}}</p>
+      <button id="scalar-edit" data-event-click="quantity = '25'"/>
+      <button id="scalar-reject" data-event-click="quantity = '2147483648'"/>
+    </body></rml>
+    """).Show())
+{
+    context.Update();
+    if (scalarDocument["quantity"].TextContent != "8") throw new InvalidOperationException("The packaged scalar did not bind.");
+    scalarDocument["scalar-edit"].Click();
+    context.Update();
+    if (smokeQuantity.Value != 25 || scalarDocument["quantity"].TextContent != "25")
+        throw new InvalidOperationException("The packaged scalar lost native conversion.");
+    scalarDocument["scalar-reject"].Click();
+    context.Update();
+    if (smokeQuantity.Value != 25) throw new InvalidOperationException("The packaged scalar accepted an overflowing integer.");
+}
+
 PrivateNestedModelSmoke.Verify(context);
 using (var genericView = context.LoadViewFromMemory("""
     <rml><body data-model="closed_generic"><p id="generic-value">{{current.value}}</p>
@@ -215,6 +240,41 @@ if (document.Title != "after") throw new InvalidOperationException("Lua event di
 if (renderer.GeneratedTextures < 2) throw new InvalidOperationException("SVG and Lottie did not both produce textures.");
 #endif
 Console.WriteLine($"Package smoke passed: RmlUi {ui.Version}, {renderer.Draws} draw calls.");
+
+#if SMOKE_EXTENSIONS
+static void SmokeRendererPackages()
+{
+    Type[] adapters =
+    [
+        typeof(RmlUiSharp.Direct3D11.Direct3D11Renderer),
+        typeof(RmlUiSharp.Direct3D12.Direct3D12Renderer),
+        typeof(RmlUiSharp.MonoGame.MonoGameRenderer),
+        typeof(RmlUiSharp.OpenGL.OpenGL2Renderer),
+        typeof(RmlUiSharp.OpenGL.OpenGL3Renderer),
+        typeof(RmlUiSharp.SdlGpu.SdlGpuRenderer),
+        typeof(RmlUiSharp.SkiaSharp.SkiaRenderer),
+        typeof(RmlUiSharp.Vulkan.VulkanRenderer),
+    ];
+    foreach (var adapter in adapters)
+    {
+        if (!typeof(IRmlRenderer).IsAssignableFrom(adapter) && !typeof(RmlNativeRenderer).IsAssignableFrom(adapter))
+            throw new InvalidOperationException($"The packaged renderer {adapter.FullName} has an unexpected contract.");
+    }
+
+    using var bitmap = new SkiaSharp.SKBitmap(16, 16, SkiaSharp.SKColorType.Rgba8888, SkiaSharp.SKAlphaType.Premul);
+    using var canvas = new SkiaSharp.SKCanvas(bitmap);
+    using var backend = new RmlUiSharp.SkiaSharp.SkiaRenderer(canvas);
+    using var ui = RmlUi.CreateBuilder().WithRenderer(backend).Build();
+    using var context = ui.CreateContext("packaged-renderer", 16, 16);
+    using var document = context.LoadDocumentFromMemory("""
+        <rml><head><style>body { margin: 0; width: 8px; height: 8px; background-color: #ff0000; }</style></head><body/></rml>
+        """).Show();
+    context.Update().Render();
+    if (bitmap.GetPixel(4, 4) != SkiaSharp.SKColors.Red)
+        throw new InvalidOperationException("The packaged SkiaSharp renderer did not draw the document.");
+    Console.WriteLine("Renderer package contracts and SkiaSharp pixel smoke passed.");
+}
+#endif
 
 [RmlModel("menu")]
 sealed partial class Menu
@@ -308,6 +368,15 @@ sealed partial class GenericSmokeModel<T>
 sealed class GenericSmokeRow<T>
 {
     [RmlBind] public T Value { get; set; } = default!;
+}
+
+readonly record struct SmokeQuantity(int Value)
+{
+    public static bool TryDecode(int value, out SmokeQuantity result)
+    {
+        result = new(value);
+        return value >= 0;
+    }
 }
 
 sealed class SmokeElement : IRmlCustomElement
