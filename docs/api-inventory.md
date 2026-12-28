@@ -88,7 +88,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetTagName`, `GetId`, `SetId` | Available as `TagName`, `ElementId` and `SetElementId`. |
 | `GetAbsoluteLeft`, `GetAbsoluteTop`, `GetOffsetWidth`, `GetOffsetHeight` | Partial through components of `Bounds`. |
 | `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight` | Available through `Layout.Client`, `Layout.Offset`, `Layout.ScrollSize` and `OffsetParent` within the document. |
-| `GetStyle` | Gap for native element style objects. |
+| `GetStyle` | Partial through `RmlElement.GetStyle()`. The live view exposes specified declarations, locally resolved longhands, full inline dictionary copies, relative length resolution and pending style state. Arbitrary native style objects, mutation of internal caches and the computed-style lifecycle remain in Core. |
 | `GetScrollLeft`, `GetScrollTop`, `SetScrollLeft`, `SetScrollTop` | Available as `ScrollLeft`, `ScrollTop`, `SetScrollLeft` and `SetScrollTop`, alongside the combined `ScrollOffset` and `SetScroll`. Each single-axis native setter clamps the offset and dispatches a scroll event only on change. |
 | `GetParentNode`, `Closest`, `GetNextSibling`, `GetPreviousSibling`, `GetChild`, `GetNumChildren` | Partial as `Parent`, `Closest`, sibling properties, `GetChild`, `ChildCount` and `GetChildCount(true)` for internal children. Traversal stays within the owning document. |
 | `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Available as `FirstChild`, `LastChild` and `HasChildNodes`. |

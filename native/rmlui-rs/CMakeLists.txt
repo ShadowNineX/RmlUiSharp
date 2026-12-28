@@ -151,6 +151,12 @@ set_source_files_properties("${event_projection_entry}" TARGET_DIRECTORY rmlui_c
     INCLUDE_DIRECTORIES "${rmlui_source_core};${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(rmlui_core PRIVATE "${event_projection_entry}")
 
+# ElementStyle is private to Core. Expose read access through a narrow adapter.
+set(element_style_entry "${CMAKE_CURRENT_SOURCE_DIR}/patches/element_style_view.cpp")
+set_source_files_properties("${element_style_entry}" TARGET_DIRECTORY rmlui_core PROPERTIES
+    INCLUDE_DIRECTORIES "${rmlui_source_core};${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_sources(rmlui_core PRIVATE "${element_style_entry}")
+
 # The upstream SVG and Lottie modules normally live inside Core. When separated
 # on Windows only their own element types must lose the Core dllimport attribute.
 function(sharp_element_plugin target name dependency)

@@ -1,0 +1,86 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class ElementStyleViewTests
+{
+    [Fact]
+    public void SpecifiedAndResolvedDeclarationsAreDistinctAndInlineCopiesAreIndependent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-style-view", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#child { height: 7px; }</style></head>
+              <body><div id="parent" style="--extent: 18px; color: red;">
+                <div id="child" style="width: var(--extent); --space: 9px; margin: var(--space);"></div>
+              </div></body>
+            </rml>
+            """).Show();
+        context.Update();
+        var child = document["child"];
+        var style = child.GetStyle();
+        Assert.Equal(RmlUnit.VarExpression, style.GetSpecifiedProperty(RmlPropertyId.Width)?.Unit);
+        Assert.Equal(RmlUnit.VarExpression, style.GetSpecifiedShorthand(RmlShorthandId.Margin)?.Unit);
+        Assert.Equal("18px", style.GetSpecifiedCustomProperty("--extent")?.Value);
+        Assert.NotNull(style.GetSpecifiedProperty(RmlPropertyId.Color));
+        Assert.Null(style.GetResolvedLocalProperty(RmlPropertyId.Color));
+        Assert.Equal(new RmlNumericValue(18, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(9, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Null(style.GetSpecifiedProperty(RmlPropertyId.Invalid));
+        Assert.Null(style.GetSpecifiedShorthand(RmlShorthandId.Invalid));
+        Assert.Throws<ArgumentException>(() => style.GetSpecifiedCustomProperty("width"));
+
+        using var inline = style.CopyInlineDeclarations();
+        Assert.Equal("9px", inline.Get("--space")?.Value);
+        Assert.Equal(RmlUnit.VarExpression, inline.Get(RmlShorthandId.Margin)?.Unit);
+        Assert.Null(inline.Get(RmlPropertyId.Height));
+        inline.Clear();
+        Assert.NotNull(style.GetSpecifiedShorthand(RmlShorthandId.Margin));
+
+        using var preserved = style.CopyInlineDeclarations();
+        document.Dispose();
+        Assert.NotNull(preserved.Get("--space"));
+        Assert.Throws<ObjectDisposedException>(() => style.GetSpecifiedProperty(RmlPropertyId.Width));
+    }
+
+    [Fact]
+    public void RelativeLengthsUseNativeLayoutAndDirtyStateFollowsUpdates()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("relative-style-view", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent" style="display: block; width: 120px; font-size: 15px;">
+              <div id="child" style="display: block; font-size: 10px;"></div>
+            </div></body></rml>
+            """).Show();
+        context.Update();
+        var child = document["child"];
+        Assert.Equal(120f, document["parent"].Bounds.Width);
+        Assert.Equal("parent", child.OffsetParent?.ElementId);
+        var style = child.GetStyle();
+        Assert.Equal(60f, style.ResolveRelativeLength(new(50, RmlUnit.Percent), RmlRelativeTarget.ContainingBlockWidth));
+        Assert.Equal(30f, style.ResolveRelativeLength(new(2, RmlUnit.Em), RmlRelativeTarget.ParentFontSize));
+        Assert.Equal(20f, style.ResolveRelativeLength(new(2, RmlUnit.Em), RmlRelativeTarget.FontSize));
+        Assert.Equal(0f, style.ResolveRelativeLength(new(0, RmlUnit.Px), RmlRelativeTarget.FontSize));
+        Assert.Throws<ArgumentOutOfRangeException>(() => style.ResolveRelativeLength(new(1, RmlUnit.Px), (RmlRelativeTarget)99));
+        Assert.False(style.HasDirtyProperties);
+        child.SetStyle("width", "23px");
+        Assert.True(style.HasDirtyProperties);
+        context.Update();
+        Assert.False(style.HasDirtyProperties);
+    }
+
+    [Theory]
+    [InlineData(RmlUnit.Unknown)]
+    [InlineData(RmlUnit.Deg)]
+    [InlineData(RmlUnit.Rad)]
+    [InlineData(RmlUnit.X)]
+    public void RelativeLengthRejectsNumericUnitsThatCannotRepresentLengths(RmlUnit unit)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("invalid-relative-unit", 200, 200);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='child'/></body></rml>").Show();
+        context.Update();
+        var style = document["child"].GetStyle();
+        Assert.Throws<RmlException>(() => style.ResolveRelativeLength(new(1, unit), RmlRelativeTarget.None));
+    }
+}

@@ -1,5 +1,11 @@
 # Inspecting styles
 
+Use `element.GetStyle()` for access to the native style declarations behind an element. `GetSpecifiedProperty(id)` reads through the cascade before variable substitution, including inherited values and defaults. `GetResolvedLocalProperty(id)` resolves variables on an inline declaration or matching rule. `GetSpecifiedCustomProperty(name)` and `GetSpecifiedShorthand(id)` preserve variable expressions.
+
+`CopyInlineDeclarations()` returns an owned dictionary copy with ordinary declarations, named custom properties and pending shorthand entries. Dispose the copy when finished. Keep using the element's fluent setters to edit classes and styles.
+
+`ResolveRelativeLength(value, target)` uses native containing-block or typography measurements. Update layout before resolving these values. `HasDirtyProperties` reports pending native property recomputation.
+
 After changing styles or classes, call `context.Update()` before inspecting computed position, display and float values or properties selected by stylesheet rules. `GetStyleProperty` follows RmlUi's property resolution and can find inherited properties. `GetLocalStyleProperty` checks the element's inline declarations and matching stylesheet rules without following inheritance. Either returns null when no property exists.
 
 ```csharp

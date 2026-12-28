@@ -12,6 +12,7 @@
 #include "stylesheets.hpp"
 #include "stylesheet_decorators.hpp"
 #include "property_dictionaries.hpp"
+#include "element_style_view.hpp"
 #include "data_binding_apply.hpp"
 #include "render_manager_identity.hpp"
 #include <RmlUi/Core/ElementScroll.h>
@@ -1196,6 +1197,46 @@ public:
     bool animate_parsed_property(int64_t id, int64_t target, int64_t start, float seconds, int incoming, int outgoing,
                                  size_t callback, int iterations, bool alternate, float delay, bool key) {
         return parsed_properties.animate(node(id), target, start, seconds, incoming, outgoing, callback, iterations, alternate, delay, key);
+    }
+    void inspect_element_style(int64_t id, int kind, int key, rust::Str name, size_t destination) {
+        auto& element = node(id);
+        const Rml::Property* property;
+        Rml::String canonical_name;
+        switch (kind) {
+        case 0:
+        case 1:
+            if (!property_definition(key)) return;
+            canonical_name = Specification::GetPropertyName(Rml::PropertyId(key));
+            property = kind == 0 ? specified_property(element, Rml::PropertyId(key))
+                                 : resolved_local_property(element, Rml::PropertyId(key));
+            break;
+        case 2:
+            canonical_name = str(name);
+            property = specified_custom_property(element, canonical_name);
+            break;
+        case 3:
+            if (!has_shorthand(key)) return;
+            canonical_name = Specification::GetShorthandName(Rml::ShorthandId(key));
+            property = specified_shorthand(element, Rml::ShorthandId(key));
+            break;
+        default: throw std::invalid_argument("Invalid element style lookup.");
+        }
+        if (property) send_property(cb.write_style_property, destination, canonical_name, *property);
+    }
+    void copy_element_inline_styles(int64_t id, int64_t dictionary) {
+        property_dictionaries.at(dictionary) = inline_style_dictionary(node(id));
+    }
+    bool element_style_is_dirty(int64_t id) { return any_style_properties_dirty(node(id)); }
+    void resolve_element_relative_length(int64_t id, float number, int unit, int target, float& result) {
+        if (!std::isfinite(number) || unit <= 0 || (unit & ~int(Rml::Unit::NUMBER_LENGTH_PERCENT)) != 0 ||
+            (unit & (unit - 1)) != 0 || target < 0 || target > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative style value or target.");
+        auto& element = node(id);
+        if (target == int(Rml::RelativeTarget::ContainingBlockWidth) ||
+            target == int(Rml::RelativeTarget::ContainingBlockHeight))
+            check_offset_chain(element);
+        result = resolve_relative_length(element, Rml::NumericValue(number, Rml::Unit(unit)),
+            Rml::RelativeTarget(target));
     }
     void style_property(int64_t id, rust::Str name, bool local, size_t destination) {
         auto& el = node(id);

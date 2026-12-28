@@ -489,6 +489,28 @@ mod ffi {
             transition: usize,
             transform: usize,
         ) -> Result<i64>;
+        fn inspect_element_style(
+            self: Pin<&mut Engine>,
+            id: i64,
+            kind: i32,
+            key: i32,
+            name: &str,
+            destination: usize,
+        ) -> Result<()>;
+        fn copy_element_inline_styles(
+            self: Pin<&mut Engine>,
+            id: i64,
+            dictionary: i64,
+        ) -> Result<()>;
+        fn element_style_is_dirty(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn resolve_element_relative_length(
+            self: Pin<&mut Engine>,
+            id: i64,
+            number: f32,
+            unit: i32,
+            target: i32,
+            result: &mut f32,
+        ) -> Result<()>;
         fn local_style_properties(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1846,6 +1868,22 @@ unsafe extern "C" fn rml_element_offset(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_resolve_element_relative_length(
+    id: i64,
+    number: f32,
+    unit: i32,
+    target: i32,
+    result: &mut f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .resolve_element_relative_length(id, number, unit, target, result)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rml_resolve_style_value(
     id: i64,
     number: f32,
@@ -2315,6 +2353,9 @@ export!(
         transform: usize,
     )
 );
+export!(inspect_element_style(id: i64, kind: i32, key: i32, name: str, destination: usize));
+export!(copy_element_inline_styles(id: i64, dictionary: i64));
+export!(element_style_is_dirty(id: i64));
 export!(local_style_properties(id: i64, destination: usize));
 export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
 export!(property_dictionary_create());
