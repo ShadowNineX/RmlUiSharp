@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "650595aa928fd81f700bdd2e828e6729b7e0d8f8",
+    "sourceRevision": "dedcae10a6c8c068ef265eb654000dae46a06527",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v30.log",
-    "result": "Windows x64 passed 1,914 managed tests without skips and 15 Rust tests. After correcting the clean consumer expectations for numeric variants and initial Lua stack depth, all four clean consumers and both Native AOT targets passed against the same 16-package feed.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,840 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 05176c6 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390."
+    "log": "artifacts/verify-swarm-v31.log",
+    "result": "Windows x64 passed 1,972 managed tests without skips, 15 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. The native Lua cast regression added at 3416f31 passed separately on all six interpreters and both target frameworks.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,898 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 05176c6 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390."
   },
   "entries": [
     {
@@ -1296,6 +1296,94 @@
       "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
       "testMethod": "ChildHandlerInheritsUntilTheNativeParserRestoresTheParentFrame",
       "scope": "A named child handler processes unregistered descendants. An explicitly registered node handler takes precedence and uses default child handling. End and data callbacks preserve the matched handler and the current frame tag."
+    },
+    {
+      "header": "Core/CompiledFilterShader.h",
+      "signatures": [
+        "void AddHandleTo(FilterHandleList& list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "CompiledFiltersAreAppliedInOrderOnTheirOwnerManager",
+      "scope": "Compiled filters add their native handles in caller order. A filter from another render manager is rejected before recording drawing."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "CompiledFilter CompileFilter(const String& name, const Dictionary& parameters)",
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "LayerHandle GetTopLayer() const",
+        "LayerHandle PushLayer()",
+        "void PopLayer()",
+        "void SetState(const RenderState& next)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "CompiledFiltersAreAppliedInOrderOnTheirOwnerManager",
+      "scope": "The current manager compiles named filters and composites a layer to its parent with the requested blend and ordered filters. A discarded nested draw restores enclosing state and a completed draw restores the initial state."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledFilterHandle CompileFilter(const String& name, const Dictionary& parameters)",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void PopLayer()",
+        "virtual LayerHandle PushLayer()",
+        "virtual void ReleaseFilter(CompiledFilterHandle filter)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "CompiledFiltersAreAppliedInOrderOnTheirOwnerManager",
+      "scope": "The renderer receives typed parameters, ordered filter handles, the requested blend, and the expected source and destination layers. Layer allocation balances and repeated disposal releases the owned filter once."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "LayerHandle GetTopLayer() const",
+        "void PopLayer()",
+        "LayerHandle PushLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "FailedNestedLayerPushKeepsTheEnclosingLayerIntact",
+      "scope": "A failed nested allocation preserves the active parent layer. The enclosing layer and renderer stack are cleaned up whether the backend returns zero or throws."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void PopLayer()",
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "ThrowingDrawDiscardsLayerAndRejectsReleaseDuringItsScope",
+      "scope": "Throwing during a layer draw drops the layer without compositing or releasing its active filter. The next render can composite successfully."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetState(const RenderState& next)",
+        "void PopLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "ScissorRestoreFailureDiscardsTheLayerBeforeCompositing",
+      "scope": "Failure to restore native scissor state is surfaced to the caller. The layer is popped without compositing."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "inline int lua_absindex(lua_State* L, int idx)",
+        "lua_Integer luaL_len(lua_State* L, int i)",
+        "void lua_len(lua_State* L, int i)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NamedGlobalLengthUsesPinnedMetamethodsAndRestoresTheStack",
+      "scope": "On Lua 5.1 and LuaJIT, the pinned helpers normalize the stack index and calculate byte-string, table and metamethod lengths. Failing metamethods and invalid results leave the managed caller's stack depth unchanged."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void AddTypeToElementAsTable(lua_State* L)",
+        "int CastFromElementTo(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "PackagedLuaRegistersNativeElementCastsAndInheritedMembers",
+      "scope": "The Lua plugin registers the built-in form input cast by name. Casting an actual input preserves inherited element members and lets the script update the native checked attribute."
     }
   ]
 }
