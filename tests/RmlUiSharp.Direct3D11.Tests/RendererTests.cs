@@ -41,6 +41,41 @@ public sealed class RendererTests
         Assert.True(color.Red > 200 && color.Green < 30 && color.Blue < 30, $"Unexpected pixel {color}");
     }
 
+    [Fact]
+    public void RestoresHostOutputsAndRebindsTheCompositeTargetAsInput()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Direct3D 11 WARP is available on Windows only.");
+        using var graphics = new WarpTarget();
+        var renderer = new Direct3D11Renderer(graphics.Device);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("dx11-outputs", 64, 64);
+        using var document = context.LoadDocumentFromMemory("<rml><body style='margin:0;width:64px;height:64px;background-color:#ff0000'/></rml>").Show();
+        context.Update();
+
+        var hostOutput = graphics.BindHostOutputs();
+        try
+        {
+            var hostInput = graphics.BindCompositeTargetAsInput();
+            try
+            {
+                Assert.Equal(((nint)0, hostOutput.Color, hostOutput.Depth), graphics.OutputBindings());
+                Assert.Equal(hostInput, graphics.PixelShaderInput());
+                renderer.BeginFrame(64, 64);
+                context.Render();
+                renderer.EndFrame(graphics.View);
+                Assert.Equal(((nint)0, hostOutput.Color, hostOutput.Depth), graphics.OutputBindings());
+                Assert.Equal(hostInput, graphics.PixelShaderInput());
+                Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), graphics.ReadPixel());
+            }
+            finally { Marshal.Release(hostInput); }
+        }
+        finally
+        {
+            Marshal.Release(hostOutput.Depth);
+            Marshal.Release(hostOutput.Color);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -90,23 +125,85 @@ internal sealed unsafe partial class WarpTarget : IDisposable
             Device = device;
             _context = context;
             var desc = new TextureDescription { Width = 64, Height = 64, MipLevels = 1, ArraySize = 1,
-                Format = 28, SampleCount = 1, Usage = 0, BindFlags = 0x20 };
-            var createTexture = (delegate* unmanaged[Stdcall]<nint, TextureDescription*, void*, nint*, int>)(*(nint**)Device)[5];
-            nint texture = 0;
-            Check(createTexture(Device, &desc, null, &texture));
-            _texture = texture;
-            var createView = (delegate* unmanaged[Stdcall]<nint, nint, void*, nint*, int>)(*(nint**)Device)[9];
-            nint view = 0;
-            Check(createView(Device, _texture, null, &view));
-            View = view;
+                Format = 28, SampleCount = 1, Usage = 0, BindFlags = 0x28 }; // D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE
+            _texture = CreateTexture(desc);
+            View = CreateView(_texture, 9); // ID3D11Device::CreateRenderTargetView
             desc.Usage = 3;
             desc.BindFlags = 0;
             desc.CpuAccessFlags = 0x20000;
-            nint staging = 0;
-            Check(createTexture(Device, &desc, null, &staging));
-            _staging = staging;
+            _staging = CreateTexture(desc);
         }
         catch { Dispose(); throw; }
+    }
+
+    public (nint Color, nint Depth) BindHostOutputs()
+    {
+        var description = new TextureDescription { Width = 64, Height = 64, MipLevels = 1, ArraySize = 1,
+            Format = 28, SampleCount = 1, BindFlags = 0x20 };
+        var color = CreateOutputView(description, 9); // ID3D11Device::CreateRenderTargetView
+        try
+        {
+            description.Format = 45; // DXGI_FORMAT_D24_UNORM_S8_UINT
+            description.BindFlags = 0x40; // D3D11_BIND_DEPTH_STENCIL
+            var depth = CreateOutputView(description, 10); // ID3D11Device::CreateDepthStencilView
+            nint* slots = stackalloc nint[] { 0, color };
+            var bind = (delegate* unmanaged[Stdcall]<nint, uint, nint*, nint, void>)(*(nint**)_context)[33];
+            bind(_context, 2, slots, depth);
+            return (color, depth);
+        }
+        catch { Marshal.Release(color); throw; }
+    }
+
+    public (nint First, nint Second, nint Depth) OutputBindings()
+    {
+        nint* slots = stackalloc nint[2];
+        nint depth = 0;
+        var get = (delegate* unmanaged[Stdcall]<nint, uint, nint*, nint*, void>)(*(nint**)_context)[89];
+        get(_context, 2, slots, &depth);
+        for (var i = 0; i < 2; i++)
+            if (slots[i] != 0) Marshal.Release(slots[i]);
+        if (depth != 0) Marshal.Release(depth);
+        return (slots[0], slots[1], depth);
+    }
+
+    public nint BindCompositeTargetAsInput()
+    {
+        var view = CreateView(_texture, 7); // ID3D11Device::CreateShaderResourceView
+        var bind = (delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)(*(nint**)_context)[8];
+        bind(_context, 0, 1, &view);
+        return view;
+    }
+
+    public nint PixelShaderInput()
+    {
+        nint view = 0;
+        var get = (delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, void>)(*(nint**)_context)[73];
+        get(_context, 0, 1, &view);
+        if (view != 0) Marshal.Release(view);
+        return view;
+    }
+
+    private nint CreateTexture(TextureDescription description)
+    {
+        var create = (delegate* unmanaged[Stdcall]<nint, TextureDescription*, void*, nint*, int>)(*(nint**)Device)[5];
+        nint texture = 0;
+        Check(create(Device, &description, null, &texture));
+        return texture;
+    }
+
+    private nint CreateOutputView(TextureDescription description, int viewSlot)
+    {
+        var texture = CreateTexture(description);
+        try { return CreateView(texture, viewSlot); }
+        finally { Marshal.Release(texture); }
+    }
+
+    private nint CreateView(nint texture, int slot)
+    {
+        var create = (delegate* unmanaged[Stdcall]<nint, nint, void*, nint*, int>)(*(nint**)Device)[slot];
+        nint view = 0;
+        Check(create(Device, texture, null, &view));
+        return view;
     }
 
     public (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()

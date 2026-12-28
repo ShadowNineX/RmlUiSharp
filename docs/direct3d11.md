@@ -2,7 +2,7 @@
 
 The optional `RmlUiSharp.Direct3D11` package wraps the upstream RmlUi 6.3 Direct3D 11 renderer on Windows. The host creates the device and render target. Pass a valid `ID3D11Device` pointer to `Direct3D11Renderer` and keep it valid through session construction. The native renderer retains a device reference for its lifetime. The device must support `ID3D11Device1`, since the upstream backend uses the 11.1 interfaces. A stale or arbitrary pointer is unsafe and cannot be validated by managed code.
 
-For each frame update the RmlUi context, call `BeginFrame` with target dimensions, render the context, then call `EndFrame` with the host's valid `ID3D11RenderTargetView` pointer. The target must belong to the same device and remain valid during the call. Finish the frame before disposing the session. The renderer restores the Direct3D state tracked by upstream, not every possible host state, so rebind host state after UI rendering. The host owns presentation and synchronization.
+For each frame update the RmlUi context, call `BeginFrame` with target dimensions, render the context, then call `EndFrame` with the host's valid `ID3D11RenderTargetView` pointer. The target must belong to the same device and remain valid during the call. Finish the frame before disposing the session. `EndFrame` restores the color targets and depth-stencil view bound at `BeginFrame`, along with the Direct3D state tracked by upstream. This includes pixel-shader input slot zero, even when it previously sampled the texture that received the UI composite. Rebind any additional host state your draw needs. The host owns presentation and synchronization.
 
 ```csharp
 using RmlUiSharp;
@@ -22,3 +22,5 @@ finally { renderer.EndFrame(renderTargetViewPointer); }
 ```
 
 The backend supports upstream clip masks, layers, filters and shaders. Its file texture loader accepts uncompressed 24-bit or 32-bit true-color TGA files only, validates the header and complete pixel payload, and limits decoded images to 256 MiB. Font atlases and other generated textures are supplied by RmlUi. Device feature support, multisampling and driver behavior require validation on the target machine.
+
+The Windows WARP tests verify composition into a host texture, restoration of the previous color and depth-stencil bindings and pixel-shader input, and valid and truncated TGA loads through the session file interface.

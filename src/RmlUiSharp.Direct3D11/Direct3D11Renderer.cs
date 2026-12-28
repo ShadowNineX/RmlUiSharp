@@ -43,7 +43,8 @@ public sealed class Direct3D11Renderer : RmlNativeRenderer
         _frame = true;
     }
 
-    /// <summary>Composites the active frame into a host-owned ID3D11RenderTargetView and restores the tracked Direct3D state.</summary>
+    /// <summary>Composites the active frame into a host-owned ID3D11RenderTargetView and restores the host color targets and depth-stencil view.</summary>
+    /// <remarks>The renderer also restores the upstream-tracked state, including pixel-shader input slot zero.</remarks>
     public void EndFrame(nint renderTargetView)
     {
         var handle = Handle;
