@@ -1,5 +1,7 @@
 #:property TargetFramework=net11.0
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 var root = Directory.GetCurrentDirectory();
@@ -15,7 +17,7 @@ var includes = Directory.Exists(build)
         .Select(path => File.ReadAllText(path).Trim())
         .FirstOrDefault(path => File.Exists(Path.Combine(path, "RmlUi", "Core", "Core.h")))
     : null;
-var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "upstream", "RmlUi-6.3", "Include"), "RmlUi", "Core");
+var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "upstream", $"RmlUi-{DeclarationManifest.CurrentPin}", "Include"), "RmlUi", "Core");
 var inventories = new[]
 {
     (Path: Path.Combine(root, "docs", "api-inventory.md"), Headers: new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" }),
@@ -63,6 +65,7 @@ var probes = new Dictionary<string, string>(StringComparer.Ordinal)
     ["../Lua/Lua.h"] = "`Initialise`"
 };
 var declarations = new HashSet<(string Header, string Name)>();
+var headerSignatures = new Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>>(StringComparer.Ordinal);
 var injectedMissing = 0;
 foreach (var item in inventories)
 foreach (var header in item.Headers)
@@ -87,24 +90,26 @@ foreach (var header in item.Headers)
         or "../Lua/Lua.h" or "../Lua/Interpreter.h" or "../Lua/Utilities.h" or "Unit.h" or "Debug.h";
     var publicSection = freeFunctions || header == "StringUtilities.h";
     var privateSections = 0;
-    // Ignore documentation examples and local constructions inside inline method bodies.
-    var source = comments.Replace(File.ReadAllText(Path.Combine(headerDirectory, header)), " ");
+    // Keep source line numbers while ignoring documentation and local constructions in inline bodies.
+    var lines = comments.Replace(File.ReadAllText(Path.Combine(headerDirectory, header)),
+        match => " " + new string('\n', match.ValueSpan.Count('\n'))).Split('\n');
+    if (!headerSignatures.TryGetValue(header, out var signatures)) headerSignatures[header] = signatures = [];
     int bodyDepth = 0;
     bool possibleBody = false;
-    foreach (var line in source.AsSpan().EnumerateLines())
+    for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
     {
-        var text = line.Trim().ToString();
+        var text = lines[lineIndex].Trim();
         if (text.Length == 0) continue;
         if (bodyDepth != 0 || (possibleBody && text.StartsWith('{')))
         {
-            bodyDepth = Math.Max(0, bodyDepth + line.Count('{') - line.Count('}'));
+            bodyDepth = Math.Max(0, bodyDepth + text.AsSpan().Count('{') - text.AsSpan().Count('}'));
             possibleBody = false;
             continue;
         }
         possibleBody = text.Contains(')') && !text.Contains(';') && !text.StartsWith('#') &&
             !text.StartsWith("class ", StringComparison.Ordinal) && !text.StartsWith("struct ", StringComparison.Ordinal) &&
             !text.StartsWith("template ", StringComparison.Ordinal);
-        if (possibleBody && text.Contains('{')) bodyDepth = Math.Max(0, line.Count('{') - line.Count('}'));
+        if (possibleBody && text.Contains('{')) bodyDepth = Math.Max(0, text.AsSpan().Count('{') - text.AsSpan().Count('}'));
         if (!freeFunctions)
         {
             if (text == "public:") { publicSection = true; continue; }
@@ -130,6 +135,7 @@ foreach (var header in item.Headers)
             !declarationPrefix.IsMatch(prefix)) continue;
         names.Add(name);
         declarations.Add((header, name));
+        RecordSignature(signatures, name, lines, lineIndex);
     }
     foreach (var name in names.Order(StringComparer.Ordinal))
         if (!section.Contains($"`{name}`", StringComparison.Ordinal))
@@ -164,11 +170,14 @@ if (absent.Length != 0)
 var checkedNames = declarations.GroupBy(pair => Path.GetRelativePath(pinnedRoot,
     Path.GetFullPath(Path.Combine(headerDirectory, pair.Header))).Replace('\\', '/'), StringComparer.Ordinal)
     .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+var signatureCount = headerSignatures.Values.Sum(signatures => signatures.Count);
 var report = new StringBuilder();
-report.AppendLine("# Pinned RmlUi 6.3 header inventory coverage").AppendLine();
-report.AppendLine("This audit covers every `.h`, `.hpp` and `.inl` file under the pinned `Include/RmlUi` tree. CI checks each detected function name against its linked inventory. **Manual** covers files with no declarations detected by the single-line check, including type definitions and inline implementations. **Dependency** identifies third-party containers excluded by the native configuration. Check the linked pages for gaps. Name counts do not measure overloads, behavioral parity or test coverage.").AppendLine();
+report.AppendLine($"# Pinned RmlUi {DeclarationManifest.CurrentPin} header inventory coverage").AppendLine();
+report.AppendLine("This audit covers every `.h`, `.hpp` and `.inl` file under the pinned `Include/RmlUi` tree. CI checks each detected function name against its linked inventory. **Manual** covers files with no names detected by the line-based check, including type definitions and inline implementations. **Dependency** identifies third-party containers excluded by the native configuration. The linked inventories describe available APIs, narrowed implementations and remaining gaps. Review test and ownership evidence there.").AppendLine();
 report.AppendLine("Run `dotnet run --file tools/inventory.cs` to verify the inventories and this report. After changing inventory scope or the pinned include tree, regenerate the report with `dotnet run --file tools/inventory.cs -- --write-header-coverage`. The normal check is read-only. Add `-p:NuGetAudit=false` when running offline if NuGet audit is unavailable.").AppendLine();
-report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**.").AppendLine();
+report.AppendLine("Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` to export `artifacts/upstream-parity/header-declarations.json`. It records the scope and inventory pages for each header, and the function name, normalized signature text and one-based source lines for each detected spelling. Multiline parameter lists and trailing qualifiers are retained. Within a header, identical normalized spellings share a row with every occurrence recorded. For exact matching, use the header path and the signature text together. `unresolvedNames` lists detected names without a captured signature.").AppendLine();
+report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review. The JSON describes header declarations and inventory name matches. Implementation and test status remain at the granularity documented by each linked inventory.").AppendLine();
+report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
 foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.LastIndexOf('/')] : ".", StringComparer.Ordinal)
     .OrderBy(group => group.Key, StringComparer.Ordinal))
 {
@@ -200,7 +209,133 @@ if (selfTest)
 {
     var passed = injectedMissing == probes.Count && missing == probes.Count && reportMatches;
     Console.WriteLine(passed ? "Missing-name detection self-test passed." : "Missing-name detection self-test failed.");
-    return passed ? 0 : 1;
+    var signatureTestPassed = TestSignatureExtraction();
+    Console.WriteLine(signatureTestPassed ? "Signature overload and deduplication self-test passed." : "Signature overload and deduplication self-test failed.");
+    return passed && signatureTestPassed ? 0 : 1;
 }
-Console.WriteLine(missing == 0 ? "All detected names are recorded. Review overloads and behavior separately." : $"Missing {missing} detected names.");
-return missing == 0 && reportMatches ? 0 : 1;
+Console.WriteLine(missing == 0 ? "All detected names are recorded in the inventories." : $"Missing {missing} detected names.");
+if (missing != 0 || !reportMatches) return 1;
+if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
+{
+    var manifestPath = Path.Combine(root, "artifacts", "upstream-parity", "header-declarations.json");
+    var headers = files.Select(path =>
+    {
+        var relative = Path.GetRelativePath(headerDirectory, Path.Combine(pinnedRoot, path)).Replace('\\', '/');
+        var signatures = headerSignatures.GetValueOrDefault(relative);
+        var entries = signatures?.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
+            .ThenBy(pair => pair.Key.Signature, StringComparer.Ordinal)
+            .Select(pair => new DeclarationEntry(pair.Key.Name, pair.Key.Signature, [.. pair.Value])).ToArray() ?? [];
+        var scope = path switch
+        {
+            _ when checkedNames.ContainsKey(path) => "name-checked",
+            _ when path.StartsWith("Core/Containers/", StringComparison.Ordinal) => "excluded-dependency",
+            _ => "manual-only"
+        };
+        var unresolvedNames = declarations.Where(pair => pair.Header == relative).Select(pair => pair.Name)
+            .Except(entries.Select(entry => entry.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return new HeaderEntry(path, scope, scoped[path], entries, unresolvedNames);
+    }).ToArray();
+    var manifest = new DeclarationManifest(1, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventories", "unassessed", headers);
+    var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
+    Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+    File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
+    Console.WriteLine($"Wrote {signatureCount} signatures to {Path.GetRelativePath(root, manifestPath)}.");
+}
+return 0;
+
+static void RecordSignature(Dictionary<(string Name, string Signature), SortedSet<int>> signatures,
+    string name, string[] lines, int lineIndex)
+{
+    if (SignatureReader.Read(lines.AsSpan(lineIndex)) is not { } signature) return;
+    if (!signatures.TryGetValue((name, signature), out var occurrences)) signatures[(name, signature)] = occurrences = [];
+    occurrences.Add(lineIndex + 1);
+}
+
+static bool TestSignatureExtraction()
+{
+    string[] lines =
+    [
+        "    virtual void Load(const String& path, ",
+        "        Span<const byte> data = {}) const = 0;",
+        "    virtual void Load(const String& path, Span<const byte> data = {}) const = 0;",
+        "    virtual void Load(const String& path, Span<const byte> data = {}) const = 0;",
+        "    virtual void Load(Span<const byte> data);",
+        "    int Width(StringView label = \"semi; colon ( )  {\") const { return 1; }"
+    ];
+    var signatures = new Dictionary<(string Name, string Signature), SortedSet<int>>();
+    for (int line = 0; line < lines.Length; line++)
+        if (line != 1) RecordSignature(signatures, line == 5 ? "Width" : "Load", lines, line);
+    RecordSignature(signatures, "Load", lines, 0); // Multiple inventory pages can reference one declaration.
+    return signatures.Count == 3 &&
+        signatures.TryGetValue(("Load", "virtual void Load(const String& path, Span<const byte> data = {}) const = 0"), out var repeated) &&
+        repeated.SequenceEqual([1, 3, 4]) &&
+        signatures.TryGetValue(("Load", "virtual void Load(Span<const byte> data)"), out var overload) && overload.SequenceEqual([5]) &&
+        signatures.TryGetValue(("Width", "int Width(StringView label = \"semi; colon ( )  {\") const"), out var inline) && inline.SequenceEqual([6]);
+}
+
+sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines);
+sealed record HeaderEntry(string Path, string Scope, List<string> InventoryPages, DeclarationEntry[] Declarations, string[] UnresolvedNames);
+sealed record DeclarationManifest(int SchemaVersion, string PinnedVersion, string MappingEvidence, string ImplementationEvidence,
+    string TestEvidence, HeaderEntry[] Headers)
+{
+    public const string CurrentPin = "6.3";
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(DeclarationManifest))]
+partial class InventoryJsonContext : JsonSerializerContext;
+
+sealed class SignatureReader
+{
+    private readonly StringBuilder _text = new();
+    private int _parentheses;
+    private char _quote;
+    private bool _sawParameters;
+    private bool _pendingSpace;
+    private bool _escaped;
+
+    public static string? Read(ReadOnlySpan<string> lines)
+    {
+        var reader = new SignatureReader();
+        foreach (var raw in lines)
+        {
+            var line = raw.AsSpan().Trim();
+            if (line.StartsWith("#", StringComparison.Ordinal)) break;
+            if (reader.AppendLine(line)) return reader._text.ToString();
+        }
+        return null;
+    }
+
+    private bool AppendLine(ReadOnlySpan<char> line)
+    {
+        foreach (var ch in line)
+        {
+            if (_quote == '\0' && _sawParameters && _parentheses == 0 && ch is ';' or '{') return true;
+            if (_quote == '\0' && char.IsWhiteSpace(ch)) { _pendingSpace = true; continue; }
+
+            if (_pendingSpace && _text.Length > 0) _text.Append(' ');
+            _pendingSpace = false;
+            _text.Append(ch);
+            TrackDelimiter(ch);
+        }
+        _pendingSpace = true;
+        return false;
+    }
+
+    private void TrackDelimiter(char ch)
+    {
+        if (_quote != '\0')
+        {
+            if (!_escaped && ch == _quote) _quote = '\0';
+            _escaped = !_escaped && ch == '\\';
+            return;
+        }
+
+        switch (ch)
+        {
+            case '\'' or '"': _quote = ch; break;
+            case '(': _sawParameters = true; _parentheses++; break;
+            case ')': _parentheses--; break;
+        }
+    }
+}

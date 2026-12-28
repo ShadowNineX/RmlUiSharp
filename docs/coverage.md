@@ -4,6 +4,8 @@ The goal is to cover the public behavior of [RmlUi 6.3](https://github.com/mikke
 
 The [header audit](header-coverage.md) accounts for all 133 files under `Include/RmlUi`. The automated check matches 1,060 distinct header and declaration-name pairs in 98 files to the inventories below. Another 32 files have manual entries for constructs such as templates, fields, macros and inline implementations. Three files contain third-party containers excluded by the native configuration. An inventory entry can describe a gap. Overloads, ownership, runtime behavior and test coverage need separate verification.
 
+Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` for a JSON record of the 1,277 detected signature spellings and their source locations. The verification workflow uploads this file as `rmlui-header-declarations`. See the [header audit](header-coverage.md) for the extraction limits and links to the behavioral inventories.
+
 | Area | Detailed inventories |
 | --- | --- |
 | Session, input, DOM and extensions | [Core](api-inventory.md), [host interfaces and events](interface-inventory.md), [controls](control-inventory.md), [factory and utility interfaces](factory-inventory.md) |

@@ -113,7 +113,16 @@ jobs:
         run: cargo test --release --locked --manifest-path native/rmlui-rs/Cargo.toml
       - name: Check the documented RmlUi 6.3 API inventory
         if: matrix.rid == 'linux-x64'
-        run: dotnet run --file tools/inventory.cs
+        run: |
+          dotnet run --file tools/inventory.cs -- --self-test
+          dotnet run --file tools/inventory.cs -- --write-declaration-manifest
+      - name: Upload the pinned header declaration manifest
+        if: matrix.rid == 'linux-x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+        with:
+          name: rmlui-header-declarations
+          path: artifacts/upstream-parity/header-declarations.json
+          if-no-files-found: error
       - name: Build managed projects
         run: dotnet build RmlUiSharp.slnx -c Release
       - name: Test managed projects under Xvfb
