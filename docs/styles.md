@@ -91,6 +91,13 @@ float width = style.Width.Resolve(availableWidth, defaultValue: 0);
 float fontPixels = style.FontSize;
 RmlColor color = style.Color;
 RmlComputedLength rowGap = style.GetLength("row-gap");
+IReadOnlyList<RmlComputedAnimation> animations = style.Animations;
+RmlComputedTransitionList transitions = style.Transitions;
+IReadOnlyList<RmlComputedTransformPrimitive> transform = style.Transform;
 ```
 
-`Properties` contains named native values and computed flags (prefix `@`); typed convenience getters cover lengths, numbers, keywords, strings and colors. Some native keyword values are enum codes; use the corresponding enum with `GetKeyword<T>()` or inspect the formatted `Text`. Native maximum lengths may use `float.MaxValue` for `none`. `RmlComputedLength.Resolve` mirrors native percentage resolution with a definite nonnegative base and returns a fallback for auto or indefinite percentage. It is not a layout measurement: use the element's box API for actual rendered sizes. Opaque native animation/transition/transform objects and font face handles are not copied as mutable objects; use existing property inspection, animations and font APIs.
+`Properties` contains named native values and computed flags prefixed with `@`. Typed convenience getters cover lengths, numbers, keywords, strings and colors. Some native keyword values are enum codes. Use the corresponding enum with `GetKeyword<T>()` or inspect the formatted `Text`. Native maximum lengths may use `float.MaxValue` for `none`. `RmlComputedLength.Resolve` mirrors native percentage resolution with a definite nonnegative base and returns a fallback for `auto` or indefinite percentages. Use the element's box API for actual rendered sizes.
+
+`Animations` contains the keyframe declarations, including iteration count, delay, pause and alternate flags, and tween. `Transitions.Mode` distinguishes `none`, `all` and a list of properties, and `Transitions.Entries` reports timing, tween and reverse adjustment factors. Tween snapshots preserve the native name and carry an equivalent `RmlTween` for built-in easing. These lists describe computed declarations. Active animation queue state stays with the engine.
+
+`Transform` captures the element's local transform primitives in native order. Layout-dependent translations and perspective retain their numeric units, and absolute angles use radians. If native interpolation decomposes a matrix, the primitive exposes the perspective, quaternion, translation, scale and skew components. The snapshot can outlive the element or the session. For the cascaded RCSS text and its source metadata, use `GetStyleProperty`.

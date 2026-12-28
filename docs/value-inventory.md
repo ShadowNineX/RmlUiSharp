@@ -128,4 +128,4 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 
 **Gap**
 
-`TransformPrimitive`, its native type-tagged union, `ResolvedPrimitive`, `UnresolvedPrimitive`, matrix/translation/scale/rotation/skew/perspective primitive structs and `DecomposedMatrix4` are not public managed value types. `RmlNumericValue` covers a number with one unit, and `RmlElement.SetStyle` accepts RCSS transform text; `IRmlRenderer.SetTransform` receives a resolved `Matrix4x4`. None exposes the original primitive list, template constructors, type tags or the full native union.
+`RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. `RmlElement.SetStyle` accepts RCSS transform text and `IRmlRenderer.SetTransform` receives a resolved `Matrix4x4` for rendering. The native union, template constructors and direct primitive construction and mutation remain gaps.

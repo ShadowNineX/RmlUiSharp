@@ -26,14 +26,23 @@ public readonly record struct RmlComputedLength(RmlComputedLengthUnit Unit, floa
 }
 
 /// <summary>Read-only snapshot of resolved values from RmlUi's native ComputedValues object.</summary>
-/// <remarks>Update the context before reading. This is a snapshot, not a mutable native object or a layout box.
-/// Percentages and auto may remain unresolved until layout, and opaque animation, transition, transform and font-face
-/// handles stay native. Ordinary values have no declaration source or cascade specificity. Flags are prefixed with @.</remarks>
+/// <remarks>Update the context before reading. Percentages and auto may remain unresolved until layout.
+/// The snapshot owns copies of its values. Ordinary values have no declaration source or cascade specificity. Flags are prefixed with @.</remarks>
 public sealed class RmlComputedStyle
 {
-    internal RmlComputedStyle(IReadOnlyDictionary<string, RmlStyleProperty> properties) => Properties = properties;
+    internal RmlComputedStyle(IReadOnlyDictionary<string, RmlStyleProperty> properties,
+        IReadOnlyList<RmlComputedAnimation> animations, RmlComputedTransitionList transitions,
+        IReadOnlyList<RmlComputedTransformPrimitive> transform) =>
+        (Properties, Animations, Transitions, Transform) = (properties, animations, transitions, transform);
+
     /// <summary>Named values and computed flags. The snapshot does not change as styles are updated.</summary>
     public IReadOnlyDictionary<string, RmlStyleProperty> Properties { get; }
+    /// <summary>Keyframe animation declarations in their native order. An empty list means no animations are declared.</summary>
+    public IReadOnlyList<RmlComputedAnimation> Animations { get; }
+    /// <summary>Computed transition mode and parameters, including expanded shorthand properties.</summary>
+    public RmlComputedTransitionList Transitions { get; }
+    /// <summary>Primitives of the element's computed local transform in native order. Layout-dependent operands retain their units.</summary>
+    public IReadOnlyList<RmlComputedTransformPrimitive> Transform { get; }
     /// <summary>Gets one computed value by its RCSS property name or computed flag name.</summary>
     public RmlStyleProperty this[string name] => Properties[name];
     /// <summary>Looks up a computed length, including unresolved percentages and auto.</summary>
@@ -107,8 +116,11 @@ public sealed partial class RmlElement
     /// <summary>Captures the native computed style values for this element after the context has been updated.</summary>
     public RmlComputedStyle GetComputedStyle()
     {
+        var id = Id;
         using var transfer = new StyleTransfer();
-        Ui.Check(Interop.Native.ComputedStyleProperties(Id, transfer.Destination));
-        return new(transfer.Properties.ToDictionary(property => property.Name, StringComparer.Ordinal).AsReadOnly());
+        Ui.Check(Interop.Native.ComputedStyleProperties(id, transfer.Destination));
+        var motion = Interop.Callbacks.SnapshotComputedMotion(Ui, id);
+        return new(transfer.Properties.ToDictionary(property => property.Name, StringComparer.Ordinal).AsReadOnly(),
+            motion.Animations, motion.Transitions, motion.Transform);
     }
 }

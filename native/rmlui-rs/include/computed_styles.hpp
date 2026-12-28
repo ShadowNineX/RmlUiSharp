@@ -1,9 +1,12 @@
 #pragma once
 #include "styles.hpp"
+#include <RmlUi/Core/Animation.h>
 #include <RmlUi/Core/ComputedValues.h>
+#include <RmlUi/Core/Transform.h>
 
 namespace sharp {
 RMLUICORE_API void send_computed_style(Rml::Element& element, WriteProperty write, uintptr_t destination);
+RMLUICORE_API int64_t send_computed_motion(Rml::Element& element, uintptr_t destination, uintptr_t animation, uintptr_t transition, uintptr_t transform);
 #ifdef SHARP_COMPUTED_STYLE_IMPLEMENTATION
 inline Rml::Property computed_length(Rml::Style::LengthPercentageAuto value) {
     if (value.type == Rml::Style::LengthPercentageAuto::Auto) return Rml::Property(Rml::String("auto"), Rml::Unit::KEYWORD);
@@ -85,6 +88,118 @@ void send_computed_style(Rml::Element& element, WriteProperty write, uintptr_t d
     flag("@has-mask-image", v.has_mask_image()); flag("@has-filter", v.has_filter()); flag("@has-backdrop-filter", v.has_backdrop_filter());
     flag("@has-box-shadow", v.has_box_shadow()); flag("@has-local-transform", v.has_local_transform());
     flag("@has-local-perspective", v.has_local_perspective());
+}
+
+namespace {
+struct ComputedAnimationData {
+    const char* name;
+    const char* tween;
+    float duration, delay;
+    int iterations, alternate, paused;
+};
+
+struct ComputedTransitionData {
+    const char* tween;
+    float duration, delay, reverse_adjustment_factor;
+    int id;
+};
+
+struct ComputedTransformOperand {
+    float number;
+    int unit;
+};
+
+using TransformOperands = Rml::Array<ComputedTransformOperand, 17>;
+
+template <typename Data>
+using WriteComputedMotion = int (*)(uintptr_t, const Data*);
+using WriteComputedTransform = int (*)(uintptr_t, int, const ComputedTransformOperand*, int);
+
+template <size_t N>
+int copy_operands(TransformOperands& result, const Rml::Array<Rml::NumericValue, N>& numbers) {
+    for (size_t i = 0; i < N; ++i)
+        result[i] = {numbers[i].number, int(numbers[i].unit)};
+    return int(N);
+}
+
+template <size_t N>
+int copy_operands(TransformOperands& result, const Rml::Array<float, N>& numbers, size_t angles = 0) {
+    for (size_t i = 0; i < N; ++i)
+        result[i] = {numbers[i], int(i >= N - angles ? Rml::Unit::RAD : Rml::Unit::NUMBER)};
+    return int(N);
+}
+
+int copy_decomposed_transform(TransformOperands& result, const Rml::Transforms::DecomposedMatrix4& matrix) {
+    const auto& p = matrix.perspective;
+    const auto& q = matrix.quaternion;
+    const auto& t = matrix.translation;
+    const auto& s = matrix.scale;
+    const auto& k = matrix.skew;
+    const Rml::Array<float, 17> components{p.x, p.y, p.z, p.w, q.x, q.y, q.z, q.w, t.x, t.y, t.z, s.x, s.y, s.z, k.x, k.y, k.z};
+    return copy_operands(result, components);
+}
+
+int copy_transform_operands(TransformOperands& result, const Rml::TransformPrimitive& p) {
+    using Primitive = Rml::TransformPrimitive;
+    switch (p.type) {
+    case Primitive::MATRIX2D: return copy_operands(result, p.matrix_2d.values);
+    case Primitive::MATRIX3D: return copy_operands(result, p.matrix_3d.values);
+    case Primitive::TRANSLATEX: return copy_operands(result, p.translate_x.values);
+    case Primitive::TRANSLATEY: return copy_operands(result, p.translate_y.values);
+    case Primitive::TRANSLATEZ: return copy_operands(result, p.translate_z.values);
+    case Primitive::TRANSLATE2D: return copy_operands(result, p.translate_2d.values);
+    case Primitive::TRANSLATE3D: return copy_operands(result, p.translate_3d.values);
+    case Primitive::SCALEX: return copy_operands(result, p.scale_x.values);
+    case Primitive::SCALEY: return copy_operands(result, p.scale_y.values);
+    case Primitive::SCALEZ: return copy_operands(result, p.scale_z.values);
+    case Primitive::SCALE2D: return copy_operands(result, p.scale_2d.values);
+    case Primitive::SCALE3D: return copy_operands(result, p.scale_3d.values);
+    case Primitive::ROTATEX: return copy_operands(result, p.rotate_x.values, 1);
+    case Primitive::ROTATEY: return copy_operands(result, p.rotate_y.values, 1);
+    case Primitive::ROTATEZ: return copy_operands(result, p.rotate_z.values, 1);
+    case Primitive::ROTATE2D: return copy_operands(result, p.rotate_2d.values, 1);
+    case Primitive::ROTATE3D: return copy_operands(result, p.rotate_3d.values, 1);
+    case Primitive::SKEWX: return copy_operands(result, p.skew_x.values, 1);
+    case Primitive::SKEWY: return copy_operands(result, p.skew_y.values, 1);
+    case Primitive::SKEW2D: return copy_operands(result, p.skew_2d.values, 2);
+    case Primitive::PERSPECTIVE: return copy_operands(result, p.perspective.values);
+    case Primitive::DECOMPOSEDMATRIX4: return copy_decomposed_transform(result, p.decomposed_matrix_4);
+    }
+    throw std::logic_error("Unknown computed transform primitive.");
+}
+} // namespace
+
+int64_t send_computed_motion(Rml::Element& element, uintptr_t destination, uintptr_t animation, uintptr_t transition, uintptr_t transform) {
+    if (!destination || !animation || !transition || !transform)
+        throw std::invalid_argument("Computed style motion requires a destination and writers.");
+    const auto write_animation = reinterpret_cast<WriteComputedMotion<ComputedAnimationData>>(animation);
+    const auto write_transition = reinterpret_cast<WriteComputedMotion<ComputedTransitionData>>(transition);
+    const auto write_transform = reinterpret_cast<WriteComputedTransform>(transform);
+    const auto& values = element.GetComputedValues();
+    if (const auto* animations = values.animation()) {
+        for (const auto& entry : *animations) {
+            const auto tween = entry.tween.to_string();
+            const ComputedAnimationData data{entry.name.c_str(), tween.c_str(), entry.duration, entry.delay,
+                entry.num_iterations, int(entry.alternate), int(entry.paused)};
+            if (!write_animation(destination, &data)) throw std::runtime_error("Could not return a computed animation.");
+        }
+    }
+    if (const auto transform_value = values.transform()) {
+        for (const auto& primitive : transform_value->GetPrimitives()) {
+            TransformOperands operands;
+            const int count = copy_transform_operands(operands, primitive);
+            if (!write_transform(destination, int(primitive.type), operands.data(), count))
+                throw std::runtime_error("Could not return a computed transform primitive.");
+        }
+    }
+    const auto* transitions = values.transition();
+    if (!transitions || transitions->none) return 0;
+    for (const auto& entry : transitions->transitions) {
+        const auto tween = entry.tween.to_string();
+        const ComputedTransitionData data{tween.c_str(), entry.duration, entry.delay, entry.reverse_adjustment_factor, int(entry.id)};
+        if (!write_transition(destination, &data)) throw std::runtime_error("Could not return a computed transition.");
+    }
+    return transitions->all ? 1 : 2;
 }
 #endif
 } // namespace sharp

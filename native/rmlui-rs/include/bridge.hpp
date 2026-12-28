@@ -898,6 +898,9 @@ public:
     void computed_style_properties(int64_t id, size_t destination) {
         send_computed_style(node(id), cb.write_style_property, destination);
     }
+    int64_t computed_style_motion(int64_t id, size_t destination, size_t animation, size_t transition, size_t transform) {
+        return send_computed_motion(node(id), destination, animation, transition, transform);
+    }
     void local_style_properties(int64_t id, size_t destination) {
         send_properties(cb.write_style_property, destination, node(id).GetLocalStyleProperties());
     }

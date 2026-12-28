@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -72,5 +74,134 @@ public sealed class ComputedStyleTests
         Assert.Throws<InvalidOperationException>(() => values.GetString("font-size"));
         Assert.Throws<KeyNotFoundException>(() => values["not-a-property"]);
         Assert.Throws<ArgumentOutOfRangeException>(() => new RmlComputedLength((RmlComputedLengthUnit)99, 0).Resolve(100));
+    }
+
+    [Fact]
+    public void ComputedAnimationsAndTransitionsAreOwnedSnapshotsOfNativeDeclarations()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("computed-motion", 100, 100);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                @keyframes fade { from { opacity: 0.1; } to { opacity: 1; } }
+                @keyframes pulse { from { top: 3px; } to { top: 4px; } }
+                #box {
+                    --schedule: fade 2s -0.5s infinite alternate paused quadratic-in-out, pulse 1s 2;
+                    animation: var(--schedule);
+                    transition: opacity 0.4s 0.1s 0.25 sine-in, margin 2s;
+                    transform: translate(20%, 2dp) rotate(90deg) scale(2);
+                }
+                #all { transition: all 0.25s linear-out; }
+            </style></head><body><div id="box"></div><div id="all"></div><div id="plain"></div></body></rml>
+            """).Show();
+        context.Update();
+        var plain = doc["plain"].GetComputedStyle();
+        Assert.Empty(plain.Animations);
+        Assert.Equal(RmlComputedTransitionMode.None, plain.Transitions.Mode);
+        Assert.Empty(plain.Transitions.Entries);
+        Assert.Empty(plain.Transform);
+
+        var all = doc["all"].GetComputedStyle().Transitions;
+        Assert.Equal(RmlComputedTransitionMode.All, all.Mode);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Invalid, .25f, 0, new("linear-out", new RmlTween()), 0), Assert.Single(all.Entries));
+
+        var box = doc["box"];
+        var before = box.GetComputedStyle();
+        box.SetStyle("animation", "none").SetStyle("transition", "none").SetStyle("transform", "none");
+        context.Update();
+        var after = box.GetComputedStyle();
+        Assert.Empty(after.Animations);
+        Assert.Equal(RmlComputedTransitionMode.None, after.Transitions.Mode);
+        Assert.Empty(after.Transitions.Entries);
+        Assert.Empty(after.Transform);
+        Assert.Equal(RmlUnit.Transform, box.GetStyleProperty("transform")!.Unit);
+        Assert.Null(box.GetStyleProperty("transform")!.Value);
+        doc.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => box.GetComputedStyle());
+
+        Assert.Equal(new RmlComputedAnimation("fade", 2, -.5f,
+            new("quadratic-in-out", new RmlTween(RmlTweenCurve.Quadratic, RmlTweenDirection.InOut)), -1, true, true), before.Animations[0]);
+        Assert.Equal(new RmlComputedAnimation("pulse", 1, 0, new("linear-out", new RmlTween()), 2, false, false), before.Animations[1]);
+        Assert.Equal(2, before.Animations.Count);
+        Assert.Equal(RmlComputedTransitionMode.ListedProperties, before.Transitions.Mode);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Opacity, .4f, .1f,
+            new("sine-in", new RmlTween(RmlTweenCurve.Sine, RmlTweenDirection.In)), .25f), before.Transitions.Entries[0]);
+        Assert.Equal([RmlPropertyId.MarginTop, RmlPropertyId.MarginRight, RmlPropertyId.MarginBottom, RmlPropertyId.MarginLeft],
+            before.Transitions.Entries.Skip(1).Select(entry => entry.PropertyId));
+        Assert.All(before.Transitions.Entries.Skip(1), entry => Assert.Equal(2, entry.DurationSeconds));
+        Assert.Equal([RmlTransformPrimitiveKind.Translate2D, RmlTransformPrimitiveKind.Rotate2D, RmlTransformPrimitiveKind.Scale2D],
+            before.Transform.Select(operation => operation.Kind));
+        Assert.Equal([new RmlNumericValue(20, RmlUnit.Percent), new RmlNumericValue(2, RmlUnit.Dp)], before.Transform[0].Operands);
+        Assert.Equal(new RmlNumericValue(MathF.PI / 2, RmlUnit.Rad), Assert.Single(before.Transform[1].Operands));
+        Assert.Equal([new RmlNumericValue(2, RmlUnit.Number), new RmlNumericValue(2, RmlUnit.Number)], before.Transform[2].Operands);
+    }
+
+    [Theory]
+    [InlineData("matrix(1,0,0,1,7,9)", RmlTransformPrimitiveKind.Matrix2D, 6, 9, RmlUnit.Number)]
+    [InlineData("matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,7,9,11,1)", RmlTransformPrimitiveKind.Matrix3D, 16, 1, RmlUnit.Number)]
+    [InlineData("translateX(12%)", RmlTransformPrimitiveKind.TranslateX, 1, 12, RmlUnit.Percent)]
+    [InlineData("translateY(3em)", RmlTransformPrimitiveKind.TranslateY, 1, 3, RmlUnit.Em)]
+    [InlineData("translateZ(4px)", RmlTransformPrimitiveKind.TranslateZ, 1, 4, RmlUnit.Px)]
+    [InlineData("translate3d(2px,3%,4dp)", RmlTransformPrimitiveKind.Translate3D, 3, 4, RmlUnit.Dp)]
+    [InlineData("scaleX(3)", RmlTransformPrimitiveKind.ScaleX, 1, 3, RmlUnit.Number)]
+    [InlineData("scaleY(4)", RmlTransformPrimitiveKind.ScaleY, 1, 4, RmlUnit.Number)]
+    [InlineData("scaleZ(5)", RmlTransformPrimitiveKind.ScaleZ, 1, 5, RmlUnit.Number)]
+    [InlineData("scale3d(3,4,5)", RmlTransformPrimitiveKind.Scale3D, 3, 5, RmlUnit.Number)]
+    [InlineData("rotateX(0.5rad)", RmlTransformPrimitiveKind.RotateX, 1, .5f, RmlUnit.Rad)]
+    [InlineData("rotateY(0.5rad)", RmlTransformPrimitiveKind.RotateY, 1, .5f, RmlUnit.Rad)]
+    [InlineData("rotateZ(0.5rad)", RmlTransformPrimitiveKind.RotateZ, 1, .5f, RmlUnit.Rad)]
+    [InlineData("rotate3d(0,0,1,0.5rad)", RmlTransformPrimitiveKind.Rotate3D, 4, .5f, RmlUnit.Rad)]
+    [InlineData("skewX(0.5rad)", RmlTransformPrimitiveKind.SkewX, 1, .5f, RmlUnit.Rad)]
+    [InlineData("skewY(0.5rad)", RmlTransformPrimitiveKind.SkewY, 1, .5f, RmlUnit.Rad)]
+    [InlineData("skew(0.25rad,0.5rad)", RmlTransformPrimitiveKind.Skew2D, 2, .5f, RmlUnit.Rad)]
+    [InlineData("perspective(100px)", RmlTransformPrimitiveKind.Perspective, 1, 100, RmlUnit.Px)]
+    public void ComputedTransformPreservesNativePrimitiveArguments(string css, RmlTransformPrimitiveKind kind,
+        int operandCount, float finalNumber, RmlUnit finalUnit)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("computed-primitive", 100, 100);
+        using var doc = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        var box = doc["box"].SetStyle("transform", css);
+        context.Update();
+        var primitive = Assert.Single(box.GetComputedStyle().Transform);
+        Assert.Equal(kind, primitive.Kind);
+        Assert.Equal(operandCount, primitive.Operands.Count);
+        Assert.Equal(new RmlNumericValue(finalNumber, finalUnit), primitive.Operands[^1]);
+        Assert.Null(primitive.Decomposed);
+    }
+
+    [Fact]
+    public void ComputedTransformCopiesInterpolatedMatrixComponents()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("computed-interpolation", 100, 100);
+        using var doc = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        context.Update();
+        var box = doc["box"];
+        Assert.True(box.Animate("transform", "matrix(1,0,0,1,20,10)", TimeSpan.FromSeconds(1), start: "matrix(1,0,0,1,0,0)"));
+        for (int step = 0; step < 10; ++step)
+        {
+            clock.Time += .05;
+            context.Update();
+        }
+
+        var primitive = Assert.Single(box.GetComputedStyle().Transform);
+        Assert.Equal(RmlTransformPrimitiveKind.DecomposedMatrix4, primitive.Kind);
+        Assert.Empty(primitive.Operands);
+        var matrix = Assert.IsType<RmlDecomposedTransform>(primitive.Decomposed);
+        Assert.Equal(new Vector4(0, 0, 0, 1), matrix.Perspective);
+        Assert.Equal(Quaternion.Identity, matrix.Rotation);
+        Assert.Equal(Vector3.One, matrix.Scale);
+        Assert.Equal(Vector3.Zero, matrix.Skew);
+        Assert.Equal(10, matrix.Translation.X, tolerance: .01);
+        Assert.Equal(5, matrix.Translation.Y, tolerance: .01);
+        Assert.Equal(0, matrix.Translation.Z);
+    }
+
+    private sealed class Clock : IRmlSystemInterface
+    {
+        public double Time { get; set; }
+        public double? GetElapsedTime() => Time;
     }
 }

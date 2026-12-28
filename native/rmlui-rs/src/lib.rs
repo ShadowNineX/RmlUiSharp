@@ -306,6 +306,14 @@ mod ffi {
             id: i64,
             destination: usize,
         ) -> Result<()>;
+        fn computed_style_motion(
+            self: Pin<&mut Engine>,
+            id: i64,
+            destination: usize,
+            animation: usize,
+            transition: usize,
+            transform: usize,
+        ) -> Result<i64>;
         fn local_style_properties(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1405,6 +1413,15 @@ export!(element_display(id: i64));
 export!(element_float(id: i64));
 export!(style_property(id: i64, name: str, local: bool, destination: usize));
 export!(computed_style_properties(id: i64, destination: usize));
+export!(
+    computed_style_motion(
+        id: i64,
+        destination: usize,
+        animation: usize,
+        transition: usize,
+        transform: usize,
+    )
+);
 export!(local_style_properties(id: i64, destination: usize));
 export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
 export!(parse_property_declaration(name: str, value: str, destination: usize));
@@ -1891,6 +1908,7 @@ mod tests {
         let name = c"custom-element".as_ptr();
         assert_eq!(unsafe { has_element_instancer(name) }, -1);
         assert_eq!(unsafe { computed_style_properties(1, 0) }, -1);
+        assert_eq!(unsafe { computed_style_motion(1, 0, 0, 0, 0) }, -1);
         assert_eq!(
             unsafe { register_font_effect_instancer(name, 1, 0, 0, 0, 0, 0, 0, 0) },
             -1
