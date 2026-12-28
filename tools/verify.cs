@@ -118,6 +118,10 @@ void Smoke(string packages, string? stageRoot = null)
     packages = Path.GetFullPath(packages);
     var temporary = Path.Combine(Path.GetTempPath(), "rmlui-package-smoke-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(temporary);
+    // A project-local TEMP must not import the checkout's multi-targeting settings
+    // into the single-target consumer built with the matching SDK.
+    File.WriteAllText(Path.Combine(temporary, "Directory.Build.props"), "<Project />");
+    File.WriteAllText(Path.Combine(temporary, "Directory.Build.targets"), "<Project />");
     var configPath = Path.Combine(temporary, "NuGet.Config");
     new XDocument(new XElement("configuration",
         new XElement("packageSources", new XElement("clear"),
