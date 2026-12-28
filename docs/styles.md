@@ -35,6 +35,24 @@ if (ui.TryParsePropertyDeclaration("margin", "4px 8px", out var margins))
 
 Unknown names and invalid declarations return false with an empty list. A custom property such as `--spacing` stores its expression. If a shorthand contains `var()`, RmlUi returns the shorthand expression and placeholders for the dependent properties. To inspect the final value, apply the declaration with `SetStyle`, update the context, then read the expanded property with `GetStyleProperty`. Use `GetLocalStyleProperty` to see the unresolved expression.
 
+## Work with a native property dictionary
+
+Use a session-owned `RmlPropertyDictionary` to collect declarations before inspecting or merging them. A failed parse leaves the existing dictionary unchanged. Parsed values and their property definitions stay native until you take a managed snapshot.
+
+```csharp
+using var defaults = ui.CreatePropertyDictionary();
+using var overrides = ui.CreatePropertyDictionary();
+defaults.TryParseDeclaration("margin", "4px");
+overrides.TryParseDeclaration("margin-left", "12px");
+overrides.SetSource(new RmlPropertySource("styles/layout.rcss", 27, ".layout"));
+defaults.Import(overrides, specificity: 10);
+var left = defaults.Get("margin-left");
+```
+
+`Get`, `Remove`, and `CopyFrom` accept ordinary names, custom property names such as `--spacing`, and unresolved variable shorthand names. `Set` copies an ordinary `RmlParsedProperty`. `CopyFrom` overwrites regardless of specificity, while `Import` and `Merge` overwrite only when the incoming specificity is at least equal. A positive import specificity replaces the incoming specificity. Nonpositive import values keep it. `Merge` adds a signed offset, and an offset that would overflow is rejected before modification.
+
+`Snapshot` returns owned entries from all three native maps. `PropertyCount` counts only entries in the ordinary map, including shorthand placeholders. Dictionaries belong to one UI session and can be disposed independently. Snapshots can outlive that session.
+
 ## Property IDs and definitions
 
 The session maps names and built-in IDs with `GetPropertyId`, `GetPropertyName`, `GetShorthandId`, and `GetShorthandName`. `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, and `GetRegisteredPropertiesForcingLayout` return snapshots of the registered property IDs. `GetShorthandUnderlyingProperties` returns the property IDs expanded by a shorthand. `GetShorthandDefinition("border")` preserves its four ordered nested shorthands and the native parser mode. Each item has either a `Property` or `Shorthand` ID, plus `IsOptional` and `Repeats` flags. Look up a definition by ID or name with `GetPropertyDefinition` to inspect its name, default value, inheritance, layout effect, and relative-unit target. An unknown definition returns null.

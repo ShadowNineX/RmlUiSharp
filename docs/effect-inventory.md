@@ -77,15 +77,15 @@ Custom decorator, filter and font-effect registration supports local properties 
 
 ## PropertyDictionary.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyDictionary.h). Managed style APIs return property snapshots, not a mutable native `PropertyDictionary`.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyDictionary.h) and [session-owned dictionaries](styles.md#work-with-a-native-property-dictionary).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `SetProperty`, `RemoveProperty`, `GetProperty` | Partial through element `SetStyle`, `RemoveStyle`, and style-property reads. These operate on an element, not an independently owned native dictionary, and have different inputs and ownership. |
-| `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Partial through named element style operations and parsed property snapshots. There is no independent mutable native custom-property dictionary API. |
-| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Gap for direct native var-shorthand dictionary operations. Named declaration parsing can return shorthand expression snapshots. |
-| `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Partial through collections returned by managed style inspection and parsing. These are snapshots with their own scope and do not expose every map of an arbitrary native dictionary. |
-| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Gap for independent dictionary operations, specificity-aware merging and source assignment. |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. |
+| `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Available by name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Native values remain session-owned and reads return snapshots. |
+| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available by shorthand name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Named copies preserve unresolved expressions without reparsing. |
+| `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Available through `IsEmpty`, `PropertyCount`, and `Snapshot`. Snapshots include all three categories and do not expose mutable native maps. |
+| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Available through `Import`, `Merge`, `Clear`, and `SetSource`. Preserve pinned specificity comparison and equal-specificity replacement, with validation for offsets that would overflow. |
 
 ## Spritesheet.h
 

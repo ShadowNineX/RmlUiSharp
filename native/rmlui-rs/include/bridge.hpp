@@ -8,6 +8,7 @@
 #include "text_input.hpp"
 #include "transform_authoring.hpp"
 #include "stylesheets.hpp"
+#include "property_dictionaries.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
@@ -89,6 +90,7 @@ class Engine {
     std::unordered_map<Rml::Element*, int64_t> ids;
     ElementTree tree;
     ParsedProperties parsed_properties;
+    PropertyDictionaries property_dictionaries;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
     std::unique_ptr<ManagedInlineEventInstancer> inline_event_instancer;
@@ -216,6 +218,7 @@ public:
     void shutdown() {
         sheets.compiled.clear();
         sheets.containers.clear();
+        property_dictionaries.clear();
         parsed_properties.clear();
         tree.clear();
         nodes.clear();
@@ -1071,6 +1074,35 @@ public:
         if (!Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, str(name), str(value))) return false;
         send_dictionary(cb.write_style_property, destination, properties);
         return true;
+    }
+    int64_t property_dictionary_create() { return property_dictionaries.create(); }
+    void property_dictionary_release(int64_t id) { property_dictionaries.release(id); }
+    int64_t property_dictionary_count(int64_t id) { return property_dictionaries.at(id).GetNumProperties(); }
+    bool property_dictionary_empty(int64_t id) { return property_dictionaries.at(id).Empty(); }
+    int64_t property_dictionary_prepare_parse(int64_t id, rust::Str name, rust::Str value) {
+        return property_dictionaries.prepare_parse(id, str(name), str(value));
+    }
+    void property_dictionary_replace(int64_t target, int64_t source) { property_dictionaries.replace(target, source); }
+    void property_dictionary_set(int64_t id, int64_t property) { property_dictionaries.set(id, parsed_properties.value(property)); }
+    void property_dictionary_read(int64_t id, rust::Str name, size_t destination) {
+        property_dictionaries.read(id, str(name), cb.write_style_property, destination);
+    }
+    bool property_dictionary_remove(int64_t id, rust::Str name) { return property_dictionaries.remove(id, str(name)); }
+    bool property_dictionary_copy(int64_t target, int64_t source, rust::Str name) {
+        return property_dictionaries.copy(target, source, str(name));
+    }
+    void property_dictionary_snapshot(int64_t id, size_t destination) {
+        send_dictionary(cb.write_style_property, destination, property_dictionaries.at(id));
+    }
+    void property_dictionary_import(int64_t target, int64_t source, int32_t specificity) {
+        property_dictionaries.import(target, source, specificity);
+    }
+    void property_dictionary_merge(int64_t target, int64_t source, int32_t offset) {
+        property_dictionaries.merge(target, source, offset);
+    }
+    void property_dictionary_clear(int64_t id) { property_dictionaries.at(id).Clear(); }
+    void property_dictionary_source(int64_t id, rust::Str path, int32_t line, rust::Str rule) {
+        property_dictionaries.at(id).SetSourceOfAllProperties(Rml::MakeShared<Rml::PropertySource>(str(path), line, str(rule)));
     }
     rust::String dispatcher_summary(int64_t id) { return node(id).GetEventDispatcherSummary(); }
     void set_element_id(int64_t id, rust::Str value) { node(id).SetId(str(value)); }

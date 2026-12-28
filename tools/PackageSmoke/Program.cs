@@ -31,6 +31,17 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
+using (var declarations = ui.CreatePropertyDictionary())
+using (var defaults = ui.CreatePropertyDictionary())
+{
+    if (!declarations.TryParseDeclaration("width", "24px") || !defaults.TryParseDeclaration("width", "12px") ||
+        !declarations.TryParseDeclaration("--gap", "4px") || !declarations.TryParseDeclaration("margin", "var(--gap)"))
+        throw new InvalidOperationException("The packaged property dictionary did not parse declarations.");
+    declarations.SetSource(new("test.rcss", 5, ".menu"));
+    defaults.Import(declarations, 10);
+    if (defaults.Get("width")?.NumericValue != new RmlNumericValue(24, RmlUnit.Px) || defaults.Get("margin")?.Source?.LineNumber != 5)
+        throw new InvalidOperationException("The packaged property dictionary did not retain specificity and source information.");
+}
 var elementBehavior = new SmokeElement();
 ui.RegisterElementInstancer("smoke-element", args =>
 {

@@ -1,0 +1,141 @@
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>A mutable native dictionary of parsed RCSS declarations with specificity and source information.</summary>
+/// <remarks>Use the dictionary on the owner session's thread. Snapshots can outlive the session.</remarks>
+public sealed class RmlPropertyDictionary : IDisposable
+{
+    private readonly RmlUi _owner;
+    private long _handle;
+
+    internal RmlPropertyDictionary(RmlUi owner, long handle) => (_owner, _handle) = (owner, handle);
+
+    private long GetHandle(RmlUi ui)
+    {
+        ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);
+        if (_owner != ui) throw new ArgumentException("The property dictionary belongs to another RmlUi session.", nameof(ui));
+        _owner.Guard();
+        return _handle;
+    }
+
+    /// <summary>Gets the number of ordinary properties without counting custom properties or variable shorthands.</summary>
+    public int PropertyCount => checked((int)_owner.Check(Native.PropertyDictionaryCount(GetHandle(_owner))));
+
+    /// <summary>Gets whether the dictionary contains no entries of any kind.</summary>
+    public bool IsEmpty => _owner.Check(Native.PropertyDictionaryEmpty(GetHandle(_owner))) != 0;
+
+    /// <summary>Parses and stores a declaration, expanding registered shorthands.</summary>
+    /// <returns>False if parsing failed. A parse failure leaves the dictionary unchanged.</returns>
+    public bool TryParseDeclaration(string name, string value)
+    {
+        var target = GetHandle(_owner);
+        var prepared = Native.PropertyDictionaryPrepareParse(target, RmlUi.Name(name), RmlUi.Text(value));
+        try
+        {
+            if (_owner.Check(prepared) == 0) return false;
+            _owner.Check(Native.PropertyDictionaryReplace(target, prepared));
+            return true;
+        }
+        finally
+        {
+            if (prepared > 0) _owner.DiscardPropertyDictionary(prepared);
+        }
+    }
+
+    /// <summary>Copies an already parsed property into the dictionary, overwriting an existing entry.</summary>
+    public RmlPropertyDictionary Set(RmlParsedProperty property)
+    {
+        ArgumentNullException.ThrowIfNull(property);
+        _owner.Check(Native.PropertyDictionarySet(GetHandle(_owner), property.GetHandle(_owner)));
+        return this;
+    }
+
+    /// <summary>Gets a snapshot of a named property, custom property or variable shorthand, or null if absent.</summary>
+    public RmlStyleProperty? Get(string name)
+    {
+        var id = GetHandle(_owner);
+        using var transfer = new StyleTransfer();
+        _owner.Check(Native.PropertyDictionaryRead(id, RmlUi.Name(name), transfer.Destination));
+        return transfer.Properties.SingleOrDefault();
+    }
+
+    /// <summary>Removes the named entry and reports whether it existed.</summary>
+    public bool Remove(string name) => _owner.Check(Native.PropertyDictionaryRemove(GetHandle(_owner), RmlUi.Name(name))) != 0;
+
+    /// <summary>Copies the named entry, overwriting an existing entry regardless of specificity.</summary>
+    /// <returns>Whether the source had an entry with this name.</returns>
+    public bool CopyFrom(RmlPropertyDictionary source, string name)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return _owner.Check(Native.PropertyDictionaryCopy(GetHandle(_owner), source.GetHandle(_owner), RmlUi.Name(name))) != 0;
+    }
+
+    /// <summary>Gets owned snapshots of all ordinary, custom and variable shorthand entries.</summary>
+    public IReadOnlyList<RmlStyleProperty> Snapshot()
+    {
+        var id = GetHandle(_owner);
+        using var transfer = new StyleTransfer();
+        _owner.Check(Native.PropertyDictionarySnapshot(id, transfer.Destination));
+        return transfer.Properties.AsReadOnly();
+    }
+
+    /// <summary>Imports entries that have at least the specificity of a conflicting entry.</summary>
+    /// <param name="source">Another dictionary in this session.</param>
+    /// <param name="specificity">A positive override for incoming specificity, or a nonpositive value to keep the original specificity.</param>
+    public RmlPropertyDictionary Import(RmlPropertyDictionary source, int specificity = -1)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _owner.Check(Native.PropertyDictionaryImport(GetHandle(_owner), source.GetHandle(_owner), specificity));
+        return this;
+    }
+
+    /// <summary>Merges entries after adding the specified offset to incoming specificity.</summary>
+    /// <param name="source">Another dictionary in this session.</param>
+    /// <param name="specificityOffset">A signed offset added to incoming specificity before comparison.</param>
+    public RmlPropertyDictionary Merge(RmlPropertyDictionary source, int specificityOffset = 0)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _owner.Check(Native.PropertyDictionaryMerge(GetHandle(_owner), source.GetHandle(_owner), specificityOffset));
+        return this;
+    }
+
+    /// <summary>Replaces the source information on every entry with the supplied metadata.</summary>
+    public RmlPropertyDictionary SetSource(RmlPropertySource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _owner.Check(Native.PropertyDictionarySource(GetHandle(_owner), RmlUi.Text(source.Path), source.LineNumber, RmlUi.Text(source.RuleName)));
+        return this;
+    }
+
+    /// <summary>Clears every property, custom property and variable shorthand.</summary>
+    public void Clear() => _owner.Check(Native.PropertyDictionaryClear(GetHandle(_owner)));
+
+    /// <summary>Releases the native dictionary. Session shutdown also releases remaining dictionaries.</summary>
+    public void Dispose()
+    {
+        if (_handle == 0) return;
+        if (!_owner.IsDisposed) _owner.Guard();
+        var handle = _handle;
+        _handle = 0;
+        if (!_owner.IsDisposed) _owner.Check(Native.PropertyDictionaryRelease(handle));
+    }
+}
+
+public sealed partial class RmlUi
+{
+    internal void DiscardPropertyDictionary(long handle)
+    {
+        Native.PropertyDictionaryRelease(handle);
+        TakeCallbackError();
+    }
+
+    /// <summary>Creates an empty mutable native property dictionary for this session.</summary>
+    public RmlPropertyDictionary CreatePropertyDictionary()
+    {
+        Guard();
+        var handle = Check(Native.PropertyDictionaryCreate());
+        try { return new(this, handle); }
+        catch { DiscardPropertyDictionary(handle); throw; }
+    }
+}

@@ -421,6 +421,60 @@ mod ffi {
             filter: i64,
             destination: usize,
         ) -> Result<()>;
+        fn property_dictionary_create(self: Pin<&mut Engine>) -> Result<i64>;
+        fn property_dictionary_release(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn property_dictionary_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn property_dictionary_empty(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn property_dictionary_prepare_parse(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            value: &str,
+        ) -> Result<i64>;
+        fn property_dictionary_replace(
+            self: Pin<&mut Engine>,
+            target: i64,
+            source: i64,
+        ) -> Result<()>;
+        fn property_dictionary_set(self: Pin<&mut Engine>, id: i64, property: i64) -> Result<()>;
+        fn property_dictionary_read(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            destination: usize,
+        ) -> Result<()>;
+        fn property_dictionary_remove(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<bool>;
+        fn property_dictionary_copy(
+            self: Pin<&mut Engine>,
+            target: i64,
+            source: i64,
+            name: &str,
+        ) -> Result<bool>;
+        fn property_dictionary_snapshot(
+            self: Pin<&mut Engine>,
+            id: i64,
+            destination: usize,
+        ) -> Result<()>;
+        fn property_dictionary_import(
+            self: Pin<&mut Engine>,
+            target: i64,
+            source: i64,
+            specificity: i32,
+        ) -> Result<()>;
+        fn property_dictionary_merge(
+            self: Pin<&mut Engine>,
+            target: i64,
+            source: i64,
+            offset: i32,
+        ) -> Result<()>;
+        fn property_dictionary_clear(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn property_dictionary_source(
+            self: Pin<&mut Engine>,
+            id: i64,
+            path: &str,
+            line: i32,
+            rule: &str,
+        ) -> Result<()>;
         fn parse_property_declaration(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1936,6 +1990,21 @@ export!(
 );
 export!(local_style_properties(id: i64, destination: usize));
 export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
+export!(property_dictionary_create());
+export!(property_dictionary_release(id: i64));
+export!(property_dictionary_count(id: i64));
+export!(property_dictionary_empty(id: i64));
+export!(property_dictionary_prepare_parse(id: i64, name: str, value: str));
+export!(property_dictionary_replace(target: i64, source: i64));
+export!(property_dictionary_set(id: i64, property: i64));
+export!(property_dictionary_read(id: i64, name: str, destination: usize));
+export!(property_dictionary_remove(id: i64, name: str));
+export!(property_dictionary_copy(target: i64, source: i64, name: str));
+export!(property_dictionary_snapshot(id: i64, destination: usize));
+export!(property_dictionary_import(target: i64, source: i64, specificity: i32));
+export!(property_dictionary_merge(target: i64, source: i64, offset: i32));
+export!(property_dictionary_clear(id: i64));
+export!(property_dictionary_source(id: i64, path: str, line: i32, rule: str));
 export!(parse_property_declaration(name: str, value: str, destination: usize));
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rml_registered_properties(

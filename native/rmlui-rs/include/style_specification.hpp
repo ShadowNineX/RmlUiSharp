@@ -206,6 +206,7 @@ class ParsedProperties {
 public:
     void clear() { entries.clear(); }
     void release(int64_t handle) { entries.erase(handle); }
+    const Rml::Property& value(int64_t handle) const { return get(handle); }
 
     int64_t parse(int id, rust::Str text, WriteProperty write, uintptr_t destination) {
         const auto* definition = property_definition(id);

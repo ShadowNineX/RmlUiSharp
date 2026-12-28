@@ -5,7 +5,7 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class CustomFontEffectTests
 {
-    private sealed class Effect(bool unique) : IRmlCustomFontEffect
+    private sealed class Effect(bool unique, Action? onRelease = null) : IRmlCustomFontEffect
     {
         public RmlColor Color => new(255, 0, 0);
         public RmlEffectLayer Layer => RmlEffectLayer.Back;
@@ -34,7 +34,28 @@ public sealed class CustomFontEffectTests
                 row.Fill(173);
             }
         }
-        public void OnRelease() => Releases++;
+        public void OnRelease()
+        {
+            Releases++;
+            onRelease?.Invoke();
+        }
+    }
+
+    [Fact]
+    public void ThrowingEffectReleaseLeavesDictionaryDisposed()
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("effect release");
+        var effect = new Effect(false, () => throw error);
+        ui.RegisterFontEffectInstancer("release-test", [new("amount", "2px", "length")], _ => effect);
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.True(dictionary.TryParseDeclaration("font-effect", "release-test(2px)"));
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(dictionary.Dispose));
+        Assert.Throws<ObjectDisposedException>(() => dictionary.PropertyCount);
+        dictionary.Dispose();
+        Assert.Equal(1, effect.Releases);
+        using var next = ui.CreatePropertyDictionary();
+        Assert.True(next.IsEmpty);
     }
 
     [Fact]
