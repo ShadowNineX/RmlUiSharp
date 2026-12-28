@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "9644cf05efd12436005bbea5b2257d2a60439cf8",
+    "sourceRevision": "2b82593e7390faa4a0fad844cd93fd1f8253220f",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v33.log",
-    "result": "Windows x64 passed 2,034 managed tests without skips, 16 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. Sonda passed.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,960 managed tests with 74 skips, 16 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
+    "log": "artifacts/verify-swarm-v35.log",
+    "result": "Windows x64 passed 2,062 managed tests without skips, 16 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. Sonda passed.",
+    "platformQualification": "On Linux x64 under WSL revision 2b82593 passed 1,988 managed tests with 74 skips, 16 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 17 revision 02c9371 passed hosted verification on all five RIDs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52387471439."
   },
   "entries": [
     {
@@ -1894,6 +1894,150 @@
       "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
       "testMethod": "DebuggerCanSwitchContextsAndReinitializeAfterHostDisposal",
       "scope": "The debugger initializes, toggles visibility after host updates and accepts a different inspection context. Host disposal ends the old debugger, allowing initialization on the remaining context. The replacement also shuts down explicitly."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "CompiledFilter SaveLayerAsMaskImage()",
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MaskedLayerDrawingTests.cs",
+      "testMethod": "MaskIsCapturedAfterContentAndAppendedAfterExistingFilters",
+      "scope": "The native render manager captures the nested alpha layer and composites the content to the parent with the alpha mask after the existing opacity filter."
+    },
+    {
+      "header": "Core/CompiledFilterShader.h",
+      "signatures": [
+        "void AddHandleTo(FilterHandleList& list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MaskedLayerDrawingTests.cs",
+      "testMethod": "MaskIsCapturedAfterContentAndAppendedAfterExistingFilters",
+      "scope": "The captured mask contributes its handle after the existing filter in the exact order delivered to the renderer."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual LayerHandle PushLayer()",
+        "virtual void PopLayer()",
+        "virtual CompiledFilterHandle SaveLayerAsMaskImage()",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void ReleaseFilter(CompiledFilterHandle filter)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MaskedLayerDrawingTests.cs",
+      "testMethod": "MaskIsCapturedAfterContentAndAppendedAfterExistingFilters",
+      "scope": "The renderer receives push, draw, capture, pop and composite operations in order. Mask capture uses the viewport scissor without the stencil mask, and the temporary filter is released after compositing."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void PopLayer()",
+        "virtual CompiledFilterHandle SaveLayerAsMaskImage()",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void ReleaseFilter(CompiledFilterHandle filter)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MaskedLayerDrawingTests.cs",
+      "testMethod": "FailedDrawingAlwaysPopsOwnedLayersAndReleasesAnyCapturedMask",
+      "scope": "Declined or throwing mask operations leave no owned layers or active scissor. If compositing throws after capture, the temporary mask is released once."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledFilterHandle SaveLayerAsMaskImage()",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
+      "testMethod": "CustomElementMaskPixelsFollowAlphaAfterTheContentFilter",
+      "scope": "On SkiaSharp, sampled destination pixels distinguish opaque, half-alpha and uncovered mask regions after the content opacity filter. Mask color contributes no green channel."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Geometry MakeGeometry(Mesh&& mesh)",
+        "Texture LoadTexture(const String& source, const String& document_path = String())"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "SharedGeometryCompilesOnceAndResolvesTheFileForEachDocument",
+      "scope": "A manager-owned mesh compiles once across both drawing contexts. Each draw uses the file texture resolved from that element's document path."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "SharedGeometryCompilesOnceAndResolvesTheFileForEachDocument",
+      "scope": "Both documents draw the same compiled geometry with their own texture handles. Disposing twice releases the geometry once and later drawing a disposed geometry is rejected."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual void JoinPath(String& translated_path, const String& document_path, const String& path)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ThrowingPathLookupDoesNotLoadOrDrawBeforeRetry",
+      "scope": "A path callback exception is surfaced before texture load, geometry compilation or drawing. Retry resolves the original relative path and draws successfully."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "DrawValidatesManagerBeforeUploadAndSupportsTextureAndShaderOverrides",
+      "scope": "The same local geometry draws with an overridden callback texture and a compiled shader. The file texture is never loaded when overridden, and foreign geometry fails before upload."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout, PropertyId id = PropertyId::Invalid)",
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)",
+        "const PropertyIdSet& GetRegisteredProperties() const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "SparseIdsStayStableAndAutomaticRegistrationFillsTheLowestFreeSlots",
+      "scope": "Sparse explicit local IDs stay stable, subsequent automatic registrations fill free IDs, and a nested shorthand expands through the explicitly assigned IDs."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout, PropertyId id = PropertyId::Invalid)",
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "FailedExplicitRegistrationsLeaveTheirNamesAndIdsAvailable",
+      "scope": "An ID collision skips the parser callback, and a refused default or shorthand member leaves the submitted name and ID reusable."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "RelativeTarget GetRelativeTarget() const",
+        "PropertyDefinition& SetRelativeTarget(RelativeTarget relative_target)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "RelativeTargetEditsStayLocalAndSnapshotsRemainIndependent",
+      "scope": "Changing one local longhand's relative target updates its live definition only. Another specification with the same numeric ID and previously copied definitions retain their original target."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const",
+        "void SetTextureHandle(TextureHandle handle, Vector2i dimensions) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "RejectedGlyphTextureIsReleasedOnItsRendererAndTheDrawCanRetry",
+      "scope": "The glyph factory receives the correct renderer for its native manager. The successful retry uses the transferred handle for subsequent draws."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void ReleaseTexture(TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "RejectedGlyphTextureIsReleasedOnItsRendererAndTheDrawCanRetry",
+      "scope": "An invalid transferred glyph handle is released without drawing it, and renderer resource release later frees the valid replacement. The default renderer receives neither release."
     }
   ]
 }

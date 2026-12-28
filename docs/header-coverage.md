@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**344 spellings** have at least one linked behavioral test. **933 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**346 spellings** have at least one linked behavioral test. **931 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -103,7 +103,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/RenderBox.h` | 9 checked · [style-inventory.md](style-inventory.md) | 0 / 9 |
 | `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 16 / 21 |
 | `Core/RenderInterfaceCompatibility.h` | 14 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 22 |
-| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 19 / 24 |
+| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 20 / 24 |
 | `Core/ScriptInterface.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 1 / 1 |
 | `Core/ScrollTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Span.h` | 5 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 5 |
@@ -117,7 +117,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/StyleSheetSpecification.h` | 18 checked · [style-inventory.md](style-inventory.md) | 0 / 20 |
 | `Core/StyleSheetTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/StyleTypes.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 2 |
-| `Core/SystemInterface.h` | 9 checked · [interface-inventory.md](interface-inventory.md) | 0 / 9 |
+| `Core/SystemInterface.h` | 9 checked · [interface-inventory.md](interface-inventory.md) | 1 / 9 |
 | `Core/TextInputContext.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 7 / 7 |
 | `Core/TextInputHandler.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 3 / 3 |
 | `Core/TextShapingContext.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
