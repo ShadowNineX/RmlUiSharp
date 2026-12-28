@@ -7,6 +7,8 @@ using System.Text;
 using unsafe WriteBytes = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
 using unsafe SubmitMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
 using unsafe SubmitAtlas = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int>;
+using unsafe EvaluateGlyph = delegate* unmanaged[Cdecl]<nint, nuint, RmlUiSharp.RmlMeshWriter.GlyphInput*,
+    RmlUiSharp.RmlMeshWriter.GlyphPlacement*, RmlUiSharp.RmlMeshWriter.GlyphPlacement*, byte*, nuint, int>;
 
 namespace RmlUiSharp.Interop;
 
@@ -15,7 +17,7 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 6;
+    private readonly ulong _abiVersion = 7;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -38,7 +40,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<nuint, RmlFontEffect*, nuint, nuint> _effects = &Effects;
     private delegate* unmanaged[Cdecl]<nuint, FontMetrics*, void> _metrics = &Metrics;
     private delegate* unmanaged[Cdecl]<TextRun*, uint, int> _measure = &Measure;
-    private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas, int> _generate = &Generate;
+    private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas,
+        RmlFontEffect*, nuint, EvaluateGlyph, int> _generate = &Generate;
     private delegate* unmanaged[Cdecl]<nuint, int> _version = &Version;
 
     private delegate* unmanaged[Cdecl]<int, nint*, int> _createRenderer = &CreateRenderer;
@@ -753,22 +756,26 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int Generate(TextRun* run, nuint effects, float x, float y, RmlColor* color, float opacity, nint writer,
-        SubmitMesh submit, SubmitAtlas submitAtlas)
+        SubmitMesh submit, SubmitAtlas submitAtlas, RmlFontEffect* fontEffects, nuint effectCount, EvaluateGlyph evaluateGlyph)
     {
         using var scope = Host.EnterCallback();
+        uint initialFailure = Host.CallbackFailureVersion;
         try
         {
-            return Fonts.GenerateText(run->ToManaged(), new(effects, new(x, y), *color, opacity), new(writer, submit, submitAtlas));
+            int width = Fonts.GenerateText(run->ToManaged(), new(effects, new(x, y), *color, opacity),
+                new(writer, submit, submitAtlas, evaluateGlyph, new(fontEffects, checked((int)effectCount))));
+            if (initialFailure == Host.CallbackFailureVersion) return width;
         }
         catch (Exception ex)
         {
             Host.Capture(ex);
-            // An empty submission marks this run failed. Use valid addresses even with a zero-length range.
-            RmlVertex unusedVertex = default;
-            int unusedIndex = 0;
-            _ = submit(writer, &unusedVertex, 0, &unusedIndex, 0, null, 0);
-            return 0;
         }
+        // A nested effect callback can capture an exception without unwinding GenerateText.
+        // An empty submission marks this entire run failed. Use valid addresses even for a zero-length range.
+        RmlVertex unusedVertex = default;
+        int unusedIndex = 0;
+        _ = submit(writer, &unusedVertex, 0, &unusedIndex, 0, null, 0);
+        return 0;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

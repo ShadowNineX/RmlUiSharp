@@ -80,6 +80,11 @@ public readonly record struct RmlFontMetrics(int Size, float Ascent, float Desce
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlFontEffect(nuint Fingerprint, RmlColor Color, RmlEffectLayer Layer);
 
+/// <summary>Placement of a native font effect's bitmap relative to the glyph baseline.</summary>
+/// <param name="Bounds">Pixel origin and dimensions for the effect quad.</param>
+/// <param name="UsesBaseTexture">Whether the effect quad samples the original glyph atlas or needs a generated texture.</param>
+public readonly record struct RmlGlyphEffectPlacement(RmlGlyphEffectMetrics Bounds, bool UsesBaseTexture);
+
 /// <summary>Text shaping input for one run.</summary>
 /// <param name="Face">Font face handle.</param>
 /// <param name="Text">Text to shape.</param>
@@ -123,7 +128,7 @@ public interface IRmlFontEngine
     /// <summary>Prepares effects for a face.</summary>
     /// <param name="face">Face handle.</param>
     /// <param name="effects">Borrowed effect summaries ordered by RmlUi.</param>
-    /// <returns>Implementation-owned effects handle, or zero on failure.</returns>
+    /// <returns>Implementation-owned effects handle, or zero to omit the effect list.</returns>
     nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects) => 0;
     /// <summary>Returns metrics for a face.</summary>
     /// <param name="face">Face handle.</param>
@@ -188,13 +193,84 @@ public readonly unsafe ref struct RmlMeshWriter
     private readonly nint _writer;
     private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _submit;
     private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> _submitAtlas;
+    private readonly delegate* unmanaged[Cdecl]<nint, nuint, GlyphInput*, GlyphPlacement*, GlyphPlacement*, byte*, nuint, int> _evaluateGlyph;
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly struct GlyphInput(byte* pixels, RmlGlyphBitmap glyph)
+    {
+        public readonly byte* Pixels = pixels;
+        public readonly nuint Length = (nuint)glyph.Pixels.Length;
+        public readonly int BearingX = glyph.BearingX;
+        public readonly int BearingY = glyph.BearingY;
+        public readonly int Advance = glyph.Advance;
+        public readonly int Width = glyph.Width;
+        public readonly int Height = glyph.Height;
+        public readonly RmlGlyphBitmapFormat Format = glyph.Format;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct GlyphPlacement(RmlGlyphEffectMetrics Bounds, int UsesBaseTexture);
 
     internal RmlMeshWriter(nint writer, delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> submit,
-        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> submitAtlas)
+        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> submitAtlas,
+        delegate* unmanaged[Cdecl]<nint, nuint, GlyphInput*, GlyphPlacement*, GlyphPlacement*, byte*, nuint, int> evaluateGlyph,
+        ReadOnlySpan<RmlFontEffect> fontEffects)
     {
         _writer = writer;
         _submit = submit;
         _submitAtlas = submitAtlas;
+        _evaluateGlyph = evaluateGlyph;
+        FontEffects = fontEffects;
+    }
+
+    /// <summary>Gets the ordered effects prepared for this text run. The span is borrowed during <see cref="IRmlFontEngine.GenerateText"/> only.</summary>
+    public ReadOnlySpan<RmlFontEffect> FontEffects { get; }
+
+    /// <summary>Measures the effect quad for a glyph by calling the selected native font effect.</summary>
+    /// <param name="effectIndex">Index in <see cref="FontEffects"/>.</param>
+    /// <param name="glyph">Rasterized glyph and its baseline-relative bearings.</param>
+    /// <returns>Baseline-relative placement, or <see langword="null"/> if the effect omits the glyph.</returns>
+    public RmlGlyphEffectPlacement? MeasureGlyphEffect(int effectIndex, scoped RmlGlyphBitmap glyph)
+    {
+        GlyphPlacement measured = default;
+        return EvaluateGlyph(effectIndex, glyph, null, &measured, [])
+            ? new(measured.Bounds, measured.UsesBaseTexture != 0)
+            : null;
+    }
+
+    /// <summary>Generates tightly packed premultiplied RGBA8 pixels for a unique native glyph effect.</summary>
+    /// <param name="effectIndex">Index in <see cref="FontEffects"/>.</param>
+    /// <param name="glyph">The same bitmap and metrics used to measure the effect.</param>
+    /// <param name="placement">The result of <see cref="MeasureGlyphEffect"/> for this glyph and effect.</param>
+    /// <param name="destination">Exactly four bytes per effect pixel, with no row padding. Must not overlap the glyph bitmap.</param>
+    public void GenerateGlyphEffectTexture(int effectIndex, scoped RmlGlyphBitmap glyph,
+        RmlGlyphEffectPlacement placement, scoped Span<byte> destination)
+    {
+        if (placement.UsesBaseTexture) throw new ArgumentException("This effect uses the base glyph texture.", nameof(placement));
+        placement.Bounds.Validate();
+        if (placement.Bounds.Width == 0 || placement.Bounds.Height == 0)
+            throw new ArgumentException("The effect bitmap must have positive dimensions.", nameof(placement));
+        if (destination.Length != placement.Bounds.Width * placement.Bounds.Height * 4 || glyph.Pixels.Overlaps(destination))
+            throw new ArgumentException("The buffer size must match the packed effect bitmap and must not overlap the input.", nameof(destination));
+
+        var expected = new GlyphPlacement(placement.Bounds, 0);
+        if (!EvaluateGlyph(effectIndex, glyph, &expected, null, destination))
+            throw new RmlException("RmlUi omitted the glyph effect during rasterization.");
+    }
+
+    private bool EvaluateGlyph(int effectIndex, scoped RmlGlyphBitmap glyph, GlyphPlacement* expected, GlyphPlacement* result,
+        scoped Span<byte> destination)
+    {
+        if (_writer == 0) throw new InvalidOperationException("A mesh writer is available only during GenerateText.");
+        if ((uint)effectIndex >= (uint)FontEffects.Length) throw new ArgumentOutOfRangeException(nameof(effectIndex));
+        fixed (byte* pixels = glyph.Pixels)
+        fixed (byte* output = destination)
+        {
+            var input = new GlyphInput(pixels, glyph);
+            int status = _evaluateGlyph(_writer, (nuint)effectIndex, &input, expected, result, output, (nuint)destination.Length);
+            if (status < 0) throw new RmlException("RmlUi rejected the glyph effect bitmap or placement.");
+            return status != 0;
+        }
     }
 
     /// <summary>Use a texture source understood by IRmlRenderer.LoadTexture, or omit it for untextured triangles.</summary>

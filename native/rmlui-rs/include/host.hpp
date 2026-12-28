@@ -10,9 +10,12 @@
 #include <RmlUi/Core/DecorationTypes.h>
 #include <RmlUi/Core/Dictionary.h>
 #include "event.hpp"
+#include "filter_parameters.hpp"
 #include "styles.hpp"
 #include <cstddef>
+#include <cstring>
 #include <limits>
+#include <stdexcept>
 #include <unordered_map>
 #include <vector>
 
@@ -35,6 +38,57 @@ struct Effect {
     int layer;
 };
 
+struct EffectGlyphInput {
+    static constexpr int max_size = 4096;
+    static constexpr int max_origin = 1000000;
+    const uint8_t* pixels;
+    size_t length;
+    int bearing_x, bearing_y, advance, width, height, format;
+
+    bool copy_view(Rml::FontGlyph& glyph) const noexcept {
+        if (width < 0 || width > max_size || height < 0 || height > max_size ||
+            bearing_x < -max_origin || bearing_x > max_origin || bearing_y < -max_origin || bearing_y > max_origin ||
+            (format != int(Rml::ColorFormat::RGBA8) && format != int(Rml::ColorFormat::A8))) return false;
+        const size_t pixel_size = format == int(Rml::ColorFormat::RGBA8) ? 4 : 1;
+        if (length != size_t(width) * size_t(height) * pixel_size || (length != 0 && !pixels)) return false;
+
+        glyph.bearing = {bearing_x, bearing_y};
+        glyph.advance = advance;
+        glyph.bitmap_data = pixels;
+        glyph.bitmap_dimensions = {width, height};
+        glyph.color_format = Rml::ColorFormat(format);
+        return true;
+    }
+};
+
+struct EffectGlyphPlacement {
+    int x, y, width, height, uses_base_texture;
+
+    bool matches(const EffectGlyphPlacement& other) const noexcept {
+        return x == other.x && y == other.y && width == other.width && height == other.height && uses_base_texture == other.uses_base_texture;
+    }
+
+    static int measure(const Rml::FontEffect& effect, const Rml::FontGlyph& glyph, EffectGlyphPlacement& result) {
+        const bool unique_texture = effect.HasUniqueTexture();
+        const Rml::Vector2i glyph_origin(glyph.bearing.x, -glyph.bearing.y);
+        Rml::Vector2i origin = unique_texture ? Rml::Vector2i(0, 0) : glyph_origin;
+        Rml::Vector2i dimensions = glyph.bitmap_dimensions;
+        // Match FontFaceLayer: unique atlases apply bearing after metrics, while shared ones adjust the base box.
+        if (!effect.GetGlyphMetrics(origin, dimensions, glyph)) return 0;
+        if (!unique_texture) dimensions = glyph.bitmap_dimensions;
+        if (dimensions.x < 0 || dimensions.x > EffectGlyphInput::max_size ||
+            dimensions.y < 0 || dimensions.y > EffectGlyphInput::max_size) return -1;
+        if (!dimensions.x || !dimensions.y) return 0;
+
+        const int64_t x = int64_t(origin.x) + (unique_texture ? glyph_origin.x : 0);
+        const int64_t y = int64_t(origin.y) + (unique_texture ? glyph_origin.y : 0);
+        if (x < -EffectGlyphInput::max_origin || x > EffectGlyphInput::max_origin ||
+            y < -EffectGlyphInput::max_origin || y > EffectGlyphInput::max_origin) return -1;
+        result = {int(x), int(y), dimensions.x, dimensions.y, !unique_texture};
+        return 1;
+    }
+};
+
 struct TextRun {
     uintptr_t face;
     const char* text;
@@ -53,6 +107,7 @@ struct MeshWriter {
     Rml::RenderManager& renderer;
     Rml::TexturedMeshList& meshes;
     Atlases& atlases;
+    const Rml::FontEffectList* font_effects;
     bool discard = false;
 
     void append(const Rml::Vertex* vertices, size_t count, const int* indices, size_t index_count, Rml::Texture texture) {
@@ -98,13 +153,49 @@ struct MeshWriter {
             return 0;
         }
     }
+
+    static int evaluate_glyph(MeshWriter* writer, size_t index, const EffectGlyphInput* input, const EffectGlyphPlacement* expected,
+                              EffectGlyphPlacement* result, uint8_t* destination, size_t length) noexcept {
+        try {
+            const auto* effects = writer->font_effects;
+            if (!effects || index >= effects->size() || !input || !(*effects)[index]) return -1;
+            Rml::FontGlyph glyph;
+            if (!input->copy_view(glyph)) return -1;
+            if (!input->length) return 0;
+
+            const auto& effect = *(*effects)[index];
+            EffectGlyphPlacement measured{};
+            const int status = EffectGlyphPlacement::measure(effect, glyph, measured);
+            if (status != 1) return status;
+            if (!expected) {
+                if (!result) return -1;
+                *result = measured;
+                return 1;
+            }
+
+            const int stride = measured.width * 4;
+            if (measured.uses_base_texture || !measured.matches(*expected) ||
+                length != size_t(stride) * size_t(measured.height) || !destination) return -1;
+            std::memset(destination, 0, length);
+            effect.GenerateGlyphTexture(destination, {measured.width, measured.height}, stride, glyph);
+            return 1;
+        } catch (...) {
+            return -1;
+        }
+    }
 };
 
-struct FilterParameters {
-    float value, sigma;
-    Rml::Colourb color;
-    Rml::Vector2f offset;
-};
+using ReadFilterParameters = int (*)(const Rml::Dictionary*, uintptr_t, int (*)(uintptr_t, const VariantData*, size_t));
+
+inline int read_filter_parameters(const Rml::Dictionary* parameters, uintptr_t destination,
+                                  int (*write)(uintptr_t, const VariantData*, size_t)) noexcept {
+    if (!parameters || !write) return 0;
+    try {
+        const auto values = named_values(*parameters);
+        return write(destination, values.data(), values.size());
+    } catch (...) { return 0; }
+}
+
 struct ColorStop {
     float position;
     Rml::ColourbPremultiplied color;
@@ -128,7 +219,7 @@ struct EffectCallbacks {
     void (*pop_layer)(int);
     uintptr_t (*save_texture)(int);
     uintptr_t (*save_mask)(int);
-    uintptr_t (*compile_filter)(int, const char*, const FilterParameters*);
+    uintptr_t (*compile_filter)(int, const char*, const FilterParameters*, const Rml::Dictionary*, ReadFilterParameters);
     void (*release_filter)(int, uintptr_t);
     uintptr_t (*compile_shader)(int, const char*, const ShaderParameters*);
     void (*render_shader)(int, uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t, double);
@@ -160,7 +251,8 @@ struct Callbacks {
     void (*metrics)(uintptr_t, Metrics*);
     int (*measure)(const TextRun*, uint32_t);
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
-                    MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas));
+                    MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas),
+                    const Effect*, size_t, decltype(&MeshWriter::evaluate_glyph));
     int (*version)(uintptr_t);
     int (*create_renderer)(int, Rml::RenderInterface**);
     using WriteBytes = int (*)(void*, const uint8_t*, size_t);
@@ -239,9 +331,8 @@ public:
     uintptr_t SaveLayerAsTexture() override { return cb.render_effects.save_texture(id); }
     uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(id); }
     uintptr_t CompileFilter(const Rml::String& name, const Rml::Dictionary& values) override {
-        FilterParameters p{Rml::Get(values, "value", 1.f), Rml::Get(values, "sigma", name == "blur" ? 1.f : 0.f),
-                           Rml::Get(values, "color", Rml::Colourb()), Rml::Get(values, "offset", Rml::Vector2f(0.f))};
-        return cb.render_effects.compile_filter(id, name.c_str(), &p);
+        const auto p = project_filter_parameters(name, values);
+        return cb.render_effects.compile_filter(id, name.c_str(), &p, &values, read_filter_parameters);
     }
     void ReleaseFilter(uintptr_t filter) override { cb.render_effects.release_filter(id, filter); }
     uintptr_t CompileShader(const Rml::String& name, const Rml::Dictionary& values) override {
@@ -276,9 +367,17 @@ class Fonts final : public Rml::FontEngineInterface {
         int managed_version = 0;
         int geometry_version = -1;
         bool retry_geometry = false;
+        std::vector<uintptr_t> effect_configurations;
+    };
+    struct PreparedEffects {
+        uintptr_t face, managed_handle;
+        Rml::FontEffectList effects;
+        std::vector<Effect> summaries;
     };
     // RmlUi borrows metrics by const reference. Map entries stay put across rehashes.
     std::unordered_map<uintptr_t, FaceData> faces;
+    std::unordered_map<uintptr_t, PreparedEffects> prepared_effects;
+    uintptr_t next_effect_configuration = 0;
     MeshWriter::Atlases atlases;
     int next_geometry_version = 0;
 
@@ -288,10 +387,12 @@ public:
     void Shutdown() override {
         // RmlUi destroys the render managers after this callback.
         atlases.clear();
+        prepared_effects.clear();
         cb.font_lifecycle(1);
     }
     void ReleaseFontResources() override {
         atlases.clear();
+        prepared_effects.clear();
         faces.clear();
         cb.font_lifecycle(2);
     }
@@ -311,9 +412,29 @@ public:
     }
     uintptr_t PrepareFontEffects(uintptr_t face, const Rml::FontEffectList& effects) override {
         std::vector<Effect> result;
+        result.reserve(effects.size());
         for (const auto& effect : effects)
             result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer())});
-        return cb.effects(face, result.data(), result.size());
+        const auto managed_handle = cb.effects(face, result.data(), result.size());
+        if (!managed_handle) return 0;
+
+        // A managed engine can use the same handle for several lists. Native text geometry must distinguish the lists.
+        auto& configurations = faces[face].effect_configurations;
+        for (const auto native_handle : configurations) {
+            const auto& config = prepared_effects.at(native_handle);
+            if (config.managed_handle == managed_handle && config.effects == effects) return native_handle;
+        }
+        if (next_effect_configuration == (std::numeric_limits<uintptr_t>::max)())
+            throw std::overflow_error("Too many prepared font effect configurations.");
+        const auto native_handle = ++next_effect_configuration;
+        const auto created = prepared_effects.emplace(native_handle, PreparedEffects{face, managed_handle, effects, std::move(result)}).first;
+        try {
+            configurations.push_back(native_handle);
+        } catch (...) {
+            prepared_effects.erase(created);
+            throw;
+        }
+        return native_handle;
     }
     const Rml::FontMetrics& GetFontMetrics(uintptr_t face) override {
         Metrics value{};
@@ -330,11 +451,14 @@ public:
                        Rml::Vector2f position, Rml::ColourbPremultiplied colour, float opacity,
                        const Rml::TextShapingContext& context, Rml::TexturedMeshList& meshes) override {
         const TextRun run(face, text, context);
+        const auto found = prepared_effects.find(effects);
+        const auto* config = found != prepared_effects.end() && found->second.face == face ? &found->second : nullptr;
         // ElementText passes one mesh list across all lines. Keep previous successful runs intact.
         const auto first_mesh = meshes.size();
-        MeshWriter writer{manager, meshes, atlases};
-        const int width = cb.generate(&run, effects, position.x, position.y, &colour, opacity, &writer,
-                                      MeshWriter::submit, MeshWriter::submit_atlas);
+        MeshWriter writer{manager, meshes, atlases, config ? &config->effects : nullptr};
+        const int width = cb.generate(&run, config ? config->managed_handle : 0, position.x, position.y, &colour, opacity, &writer,
+                                      MeshWriter::submit, MeshWriter::submit_atlas, config ? config->summaries.data() : nullptr,
+                                      config ? config->summaries.size() : 0, MeshWriter::evaluate_glyph);
         if (writer.discard) {
             meshes.resize(first_mesh);
             faces[face].retry_geometry = true;

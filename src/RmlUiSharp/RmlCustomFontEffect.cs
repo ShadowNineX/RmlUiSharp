@@ -12,7 +12,7 @@ public enum RmlGlyphBitmapFormat
     A8
 }
 
-/// <summary>Borrowed glyph bitmap and metrics supplied by the active native font engine.</summary>
+/// <summary>Borrowed glyph bitmap and metrics.</summary>
 public readonly ref struct RmlGlyphBitmap
 {
     internal RmlGlyphBitmap(int bearingX, int bearingY, int advance, int width, int height, RmlGlyphBitmapFormat format, ReadOnlySpan<byte> pixels)
@@ -24,6 +24,29 @@ public readonly ref struct RmlGlyphBitmap
         Height = height;
         Format = format;
         Pixels = pixels;
+    }
+
+    /// <summary>Describes a glyph rasterized by a replacement font engine, borrowing its packed pixel buffer.</summary>
+    /// <param name="pixels">Tightly packed A8 coverage or premultiplied RGBA8 bytes.</param>
+    /// <param name="width">Bitmap width in pixels, from zero to 4096.</param>
+    /// <param name="height">Bitmap height in pixels, from zero to 4096.</param>
+    /// <param name="format">Pixel layout.</param>
+    /// <param name="bearingX">Horizontal offset from the glyph cursor to the bitmap.</param>
+    /// <param name="bearingY">Distance above the baseline to the top of the bitmap.</param>
+    /// <param name="advance">Horizontal advance in pixels.</param>
+    public RmlGlyphBitmap(ReadOnlySpan<byte> pixels, int width, int height, RmlGlyphBitmapFormat format,
+        int bearingX = 0, int bearingY = 0, int advance = 0)
+        : this(bearingX, bearingY, advance, width, height, format, pixels)
+    {
+        if (width is < 0 or > RmlGlyphEffectMetrics.MaximumSize) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height is < 0 or > RmlGlyphEffectMetrics.MaximumSize) throw new ArgumentOutOfRangeException(nameof(height));
+        if (bearingX is < -RmlGlyphEffectMetrics.MaximumOrigin or > RmlGlyphEffectMetrics.MaximumOrigin)
+            throw new ArgumentOutOfRangeException(nameof(bearingX));
+        if (bearingY is < -RmlGlyphEffectMetrics.MaximumOrigin or > RmlGlyphEffectMetrics.MaximumOrigin)
+            throw new ArgumentOutOfRangeException(nameof(bearingY));
+        if (!Enum.IsDefined(format)) throw new ArgumentOutOfRangeException(nameof(format));
+        if (pixels.Length != width * height * (format == RmlGlyphBitmapFormat.A8 ? 1 : 4))
+            throw new ArgumentException("The buffer size must match the packed glyph bitmap.", nameof(pixels));
     }
     /// <summary>Horizontal bearing in pixels.</summary>
     public int BearingX { get; }
@@ -37,7 +60,7 @@ public readonly ref struct RmlGlyphBitmap
     public int Height { get; }
     /// <summary>Native bitmap format; A8 has one byte per pixel and Rgba8 has four.</summary>
     public RmlGlyphBitmapFormat Format { get; }
-    /// <summary>Packed bitmap bytes, empty if the native glyph has no bitmap.</summary>
+    /// <summary>Packed bitmap bytes, empty if the glyph has no bitmap.</summary>
     public ReadOnlySpan<byte> Pixels { get; }
     /// <summary>Returns the alpha coverage of a glyph bitmap pixel.</summary>
     public byte GetAlpha(int x, int y)
@@ -53,9 +76,13 @@ public readonly ref struct RmlGlyphBitmap
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlGlyphEffectMetrics(int OriginX, int OriginY, int Width, int Height)
 {
+    internal const int MaximumSize = 4096;
+    internal const int MaximumOrigin = 1000000;
+
     internal void Validate()
     {
-        if (Width is < 0 or > 4096 || Height is < 0 or > 4096 || OriginX is < -1000000 or > 1000000 || OriginY is < -1000000 or > 1000000)
+        if (Width is < 0 or > MaximumSize || Height is < 0 or > MaximumSize ||
+            OriginX is < -MaximumOrigin or > MaximumOrigin || OriginY is < -MaximumOrigin or > MaximumOrigin)
             throw new ArgumentOutOfRangeException(nameof(RmlGlyphEffectMetrics), "Invalid glyph effect bounds.");
     }
 }
@@ -114,7 +141,7 @@ public sealed partial class RmlUi
 
     /// <summary>Registers a custom native font effect and its ordered RCSS shorthand.</summary>
     /// <remarks>Register before loading sheets using the effect. All properties contribute to the native effect fingerprint.
-    /// The default native font engine calls the glyph hooks; custom font engines receive effect descriptions instead.</remarks>
+    /// The default native font engine calls the glyph hooks. Replacement engines can invoke them through their mesh writer.</remarks>
     public RmlUi RegisterFontEffectInstancer(string name, IReadOnlyList<RmlEffectProperty> properties,
         Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?> factory,
         RmlShorthandType shorthand = RmlShorthandType.FallThrough)

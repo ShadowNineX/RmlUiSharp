@@ -396,7 +396,13 @@ public sealed partial class RmlUi : IDisposable
         return new(this);
     }
 
-    internal void Capture(Exception error) => _callbackError ??= ExceptionDispatchInfo.Capture(error);
+    internal uint CallbackFailureVersion { get; private set; }
+
+    internal void Capture(Exception error)
+    {
+        CallbackFailureVersion = unchecked(CallbackFailureVersion + 1);
+        _callbackError ??= ExceptionDispatchInfo.Capture(error);
+    }
 
     internal long Check(long result)
     {

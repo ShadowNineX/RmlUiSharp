@@ -22,7 +22,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `Initialize`, `Shutdown`, `ReleaseFontResources` | Available as same-named lifecycle callbacks. |
 | `LoadFontFace` | Partial. The three native path and memory overloads route to one callback using `RmlFontSource` and a temporary byte span. A memory source must be copied if retained. |
 | `GetFontFaceHandle`, `PrepareFontEffects`, `GetFontMetrics`, `GetVersion` | Partial as `ResolveFace`, `PrepareEffects`, `GetMetrics`, `GetVersion`. Handles are implementation-owned values, and effect data uses managed summaries. |
-| `GetStringWidth`, `GenerateString` | Partial as `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. Meshes can reference a texture source or a managed `RmlGlyphAtlas` uploaded per render manager. Direct access to the native manager, arbitrary mesh handles, and renderer or layer texture adoption remain open. |
+| `GetStringWidth`, `GenerateString` | Partial as `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. The writer measures and rasterizes native effects on caller-supplied glyph bitmaps. Meshes can reference a texture source or a managed `RmlGlyphAtlas` uploaded per render manager. Direct access to the native manager, arbitrary mesh handles, and renderer or layer texture adoption remain open. |
 
 ## RenderInterface.h
 
@@ -35,7 +35,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `EnableScissorRegion`, `SetScissorRegion` | Partial through nullable `SetScissor`, combining enablement and rectangle state. |
 | `EnableClipMask`, `RenderToClipMask`, `SetTransform` | Partial through same-named callbacks. Mask geometry arrives as borrowed spans and an identity matrix represents native reset. Support depends on renderer capabilities. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsTexture`, `SaveLayerAsMaskImage` | Partial through same-named callbacks and managed handles. The opt-in [MonoGame DesktopGL implementation](monogame.md#offscreen-layers-and-filters) has GPU pixel checks for nesting, in-place composites, scissored capture and alpha masks. See the [renderer matrix](rendering.md) for backend qualifications. |
-| `CompileFilter`, `ReleaseFilter`, `CompileShader`, `RenderShader`, `ReleaseShader` | Partial through same-named callbacks. Dictionaries are converted to `RmlFilterParameters` and `RmlShaderParameters`, so arbitrary custom parameters are not preserved. `RenderShader` receives borrowed geometry and an additional `elapsedTime` value from the RmlUi system clock at draw time. The [renderer matrix](rendering.md) records concrete filter and shader support, including MonoGame DesktopGL's GPU tests for built-in filters, gradients and Creation. |
+| `CompileFilter`, `ReleaseFilter`, `CompileShader`, `RenderShader`, `ReleaseShader` | Partial through same-named callbacks. `IRmlFilterParameterRenderer` can receive named dictionaries of supported filter variants alongside `RmlFilterParameters`. Shader parameters are projected to `RmlShaderParameters`. `RenderShader` receives borrowed geometry and an additional `elapsedTime` value from the RmlUi system clock at draw time. The [renderer matrix](rendering.md) records concrete filter and shader support, including MonoGame DesktopGL's GPU tests for built-in filters, gradients and Creation. |
 
 ## FileInterface.h
 

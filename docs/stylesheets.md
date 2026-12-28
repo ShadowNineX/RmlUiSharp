@@ -166,7 +166,20 @@ sealed class SoftBlur(RmlNumericValue radius) : IRmlCustomFilter
 }
 ```
 
-The native render manager applies the filter and extends clipping for ordinary filters; backdrop filters do not use the overflow callback. Geometry stays in the renderer. The four supported renderer parameters are amount, sigma, straight-alpha color and offset. A custom renderer may recognize additional names with these parameters, but arbitrary dictionaries and custom shader compilation are not part of this filter API. Override `OnRelease` for managed resources. Like other native callbacks, do not re-enter RmlUi.
+The native render manager applies the filter and extends clipping for ordinary filters. Backdrop filters bypass the overflow callback. Geometry stays in the renderer. Use `RmlFilterParameters` for the standard amount, sigma, straight-alpha color and offset values. Override `OnRelease` for managed resources. Like other native callbacks, do not re-enter RmlUi.
+
+For renderer-specific parameters, return `RmlCustomFilterPlan.FromParameters` from `Compile`.
+
+```csharp
+return RmlCustomFilterPlan.FromParameters("custom-kernel", new Dictionary<string, object?>
+{
+    ["sample-radius"] = context.ResolveLength(radius),
+    ["passes"] = 2,
+    ["preserve-alpha"] = true
+});
+```
+
+Implement `IRmlFilterParameterRenderer.CompileFilterWithParameters` to receive a read-only dictionary of native values for both built-in and custom filters. Named plans accept booleans, integer and floating-point scalars, strings, vectors, colors and null. The renderer can retain the snapshot. It also receives the standard parameter projection, which `IRmlRenderer.CompileFilter` continues to use for renderers with the original contract.
 
 ## Custom font effects
 

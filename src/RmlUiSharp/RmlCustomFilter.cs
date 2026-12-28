@@ -5,8 +5,28 @@ using RmlUiSharp.Interop;
 namespace RmlUiSharp;
 
 /// <summary>A renderer filter name and its resolved parameters, chosen by a custom RCSS filter.</summary>
-/// <remarks>The renderer must support the requested name and parameters. This API does not define GPU shaders.</remarks>
-public sealed record RmlCustomFilterPlan(string RendererName, RmlFilterParameters Parameters);
+/// <param name="RendererName">Filter name passed to the renderer.</param>
+/// <param name="Parameters">Built-in filter parameters used when <see cref="NamedParameters"/> is null.</param>
+/// <remarks>The renderer must support the requested filter.</remarks>
+public sealed record RmlCustomFilterPlan(string RendererName, RmlFilterParameters Parameters)
+{
+    /// <summary>Read-only parameters supplied by <see cref="FromParameters"/>, or null for a built-in parameter plan.</summary>
+    public IReadOnlyDictionary<string, object?>? NamedParameters { get; private init; }
+
+    /// <summary>Creates a filter plan with named values in RmlUi's native parameter dictionary.</summary>
+    /// <param name="rendererName">Filter name passed to the renderer.</param>
+    /// <param name="parameters">Named scalar, string, vector, color, or null values to copy.</param>
+    /// <returns>A plan containing a read-only copy of the parameters.</returns>
+    /// <remarks>Implement <see cref="IRmlFilterParameterRenderer"/> to receive the dictionary. Existing renderers receive the
+    /// standard filter parameters derived from compatible <c>value</c>, <c>sigma</c>, <c>color</c>, and <c>offset</c> entries.
+    /// Use a <see cref="RmlColor"/> for a named <c>drop-shadow</c> color. Invalid built-in parameters are rejected during compilation.</remarks>
+    public static RmlCustomFilterPlan FromParameters(string rendererName, IReadOnlyDictionary<string, object?> parameters)
+    {
+        RmlUi.Name(rendererName);
+        ArgumentNullException.ThrowIfNull(parameters);
+        return new(rendererName, default) { NamedParameters = new Dictionary<string, object?>(parameters, StringComparer.Ordinal).AsReadOnly() };
+    }
+}
 
 /// <summary>Additional ink overflow on the four sides of a filtered element, in pixels.</summary>
 [StructLayout(LayoutKind.Sequential)]

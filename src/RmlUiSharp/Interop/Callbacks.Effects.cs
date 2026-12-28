@@ -19,7 +19,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         private delegate* unmanaged[Cdecl]<int, void> _popLayer = &EffectPopLayer;
         private delegate* unmanaged[Cdecl]<int, nuint> _saveTexture = &EffectSaveTexture;
         private delegate* unmanaged[Cdecl]<int, nuint> _saveMask = &EffectSaveMask;
-        private delegate* unmanaged[Cdecl]<int, byte*, RmlFilterParameters*, nuint> _compileFilter = &EffectCompileFilter;
+        private delegate* unmanaged[Cdecl]<int, byte*, RmlFilterParameters*, nint,
+            delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int>,
+            nuint> _compileFilter = &EffectCompileFilter;
         private delegate* unmanaged[Cdecl]<int, nuint, void> _releaseFilter = &EffectReleaseFilter;
         private delegate* unmanaged[Cdecl]<int, byte*, ShaderParameters*, nuint> _compileShader = &EffectCompileShader;
         private delegate* unmanaged[Cdecl]<int, nuint, RmlVertex*, nuint, int*, nuint, float, float, nuint, double, void> _renderShader = &EffectRenderShader;
@@ -96,10 +98,22 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nuint EffectCompileFilter(int rendererId, byte* name, RmlFilterParameters* parameters)
+    private static nuint EffectCompileFilter(int rendererId, byte* name, RmlFilterParameters* parameters,
+        nint dictionary, delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int> read)
     {
         using var scope = Host.EnterCallback();
-        try { return Host.RendererFor(rendererId)?.CompileFilter(Utf8(name), *parameters) ?? 0; }
+        try
+        {
+            var renderer = Host.RendererFor(rendererId);
+            if (renderer is not IRmlFilterParameterRenderer named)
+                return renderer?.CompileFilter(Utf8(name), *parameters) ?? 0;
+
+            var transfer = new AttributeTransfer();
+            using var handle = new GCHandle<AttributeTransfer>(transfer);
+            if (read(dictionary, GCHandle<AttributeTransfer>.ToIntPtr(handle), &WriteValues) == 0)
+                throw new RmlException("Could not read native filter parameters.");
+            return named.CompileFilterWithParameters(Utf8(name), *parameters, transfer.Values!);
+        }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 

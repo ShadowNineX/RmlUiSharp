@@ -103,7 +103,189 @@ public sealed class CustomFilterTests
         }
         Assert.Equal(1, invalid.Releases);
     }
-    private sealed class FilterRenderer : IRmlRenderer
+
+    [Fact]
+    public void NamedFilterParametersRoundTripThroughNativeAndOutliveTheSession()
+    {
+        var renderer = new NamedFilterRenderer();
+        var input = new Dictionary<string, object?>
+        {
+            ["value"] = .375f,
+            ["empty"] = null,
+            ["enabled"] = true,
+            ["channel"] = (byte)127,
+            ["pass"] = (sbyte)-2,
+            ["iterations"] = -17,
+            ["seed"] = long.MinValue,
+            ["id"] = uint.MaxValue,
+            ["flags"] = ulong.MaxValue,
+            ["threshold"] = .2d,
+            ["label-ø"] = "複合フィルタ",
+            ["offset"] = new Vector2(3, -4),
+            ["basis"] = new Vector3(1, 2, 3),
+            ["window"] = new Vector4(-1, -2, 3, 4),
+            ["color"] = new RmlColor(9, 8, 7, 6),
+            ["tint"] = new RmlColorF(.2f, .4f, .7f, .8f)
+        };
+        var expected = new Dictionary<string, object?>(input, StringComparer.Ordinal);
+        var plan = RmlCustomFilterPlan.FromParameters("render-probe", input);
+        input.Clear();
+
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            RegisterNamedFilter(ui, plan);
+            using var context = ui.CreateContext("named-filter", 80, 80);
+            using var document = LoadNamedFilterDocument(context, "named-filter(2px) opacity(0.5)");
+            context.Update().Render();
+            Assert.Empty(renderer.Compiles);
+            Assert.All(renderer.Handles, handle => Assert.Contains(handle, renderer.Composites));
+        }
+
+        var probe = Assert.Single(renderer.NamedCompiles, p => p.Name == "render-probe");
+        Assert.Equal(expected.Count, probe.Parameters.Count);
+        foreach (var (name, value) in expected)
+            Assert.Equal(value, probe.Parameters[name]);
+        Assert.Equal(new RmlFilterParameters(.375f, 0, new(9, 8, 7, 6), new(3, -4)), probe.Standard);
+        var opacity = Assert.Single(renderer.NamedCompiles, p => p.Name == "opacity");
+        Assert.Equal(.5f, opacity.Standard.Value);
+        Assert.Equal(.5f, Assert.IsType<float>(opacity.Parameters["value"]));
+        Assert.Equal(renderer.Handles.Order(), renderer.Released.Order());
+    }
+
+    [Fact]
+    public void NamedFilterPlanStillProvidesStandardParametersToLegacyRenderer()
+    {
+        var renderer = new FilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, RmlCustomFilterPlan.FromParameters("drop-shadow", new Dictionary<string, object?>
+        {
+            ["value"] = .375f,
+            ["sigma"] = "2.5",
+            ["offset"] = "3,4",
+            ["color"] = new RmlColor(9, 8, 7, 6),
+            ["label"] = "custom parameter"
+        }));
+        using var context = ui.CreateContext("legacy-filter", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        context.Update().Render();
+        var compiled = Assert.Single(renderer.Compiles, p => p.Name == "drop-shadow");
+        Assert.Equal(.375f, compiled.Parameters.Value, tolerance: 1e-6f);
+        Assert.Equal(2.5f, compiled.Parameters.Sigma, tolerance: 1e-6f);
+        Assert.Equal(new Vector2(3, 4), compiled.Parameters.Offset);
+        Assert.Equal(new RmlColor(9, 8, 7, 6), compiled.Parameters.Color);
+    }
+
+    [Fact]
+    public void EmptyNamedPlanDoesNotInjectDefaultValuesIntoDictionary()
+    {
+        var renderer = new NamedFilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, RmlCustomFilterPlan.FromParameters("render-probe", new Dictionary<string, object?>()));
+        using var context = ui.CreateContext("empty-named-filter", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        context.Update().Render();
+        var compiled = Assert.Single(renderer.NamedCompiles, p => p.Name == "render-probe");
+        Assert.Empty(compiled.Parameters);
+        Assert.Equal(1, compiled.Standard.Value);
+    }
+
+    [Fact]
+    public void UnsupportedNamedValueDoesNotCompilePartialDictionary()
+    {
+        var renderer = new NamedFilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, RmlCustomFilterPlan.FromParameters("render-probe", new Dictionary<string, object?>
+        {
+            ["value"] = .375f,
+            ["unsupported"] = new object()
+        }));
+        using var context = ui.CreateContext("invalid-named-filter", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        Assert.Throws<NotSupportedException>(() => context.Update().Render());
+        Assert.Empty(renderer.NamedCompiles);
+        Assert.Empty(renderer.Handles);
+    }
+
+    [Theory]
+    [InlineData("blur", "sigma", double.PositiveInfinity)]
+    [InlineData("blur", "sigma", double.MaxValue)]
+    [InlineData("blur", "sigma", "1e400")]
+    [InlineData("blur", "sigma", 4e9f)]
+    [InlineData("blur", "sigma", -1)]
+    [InlineData("drop-shadow", "offset", "1e100,0")]
+    [InlineData("drop-shadow", "color", "rgb(1e100%,0,0)")]
+    [InlineData("opacity", "value", float.PositiveInfinity)]
+    public void NamedBuiltInRejectsUnsafeConversions(string name, string key, object value)
+    {
+        var renderer = new NamedFilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, RmlCustomFilterPlan.FromParameters(name, new Dictionary<string, object?> { [key] = value }));
+        using var context = ui.CreateContext("invalid-named-filter", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.Update().Render());
+        Assert.Empty(renderer.NamedCompiles);
+    }
+
+    [Fact]
+    public void LegacyBuiltInRejectsSigmaOutsideNativeIntegerRange()
+    {
+        var renderer = new FilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, new("blur", new(1, 4e9f, default, default)));
+        using var context = ui.CreateContext("invalid-legacy-filter", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.Update().Render());
+        Assert.Empty(renderer.Compiles);
+    }
+
+    [Fact]
+    public void ArbitraryNamedValuesRemainIntactWithoutNarrowingTheStandardProjection()
+    {
+        var renderer = new NamedFilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RegisterNamedFilter(ui, RmlCustomFilterPlan.FromParameters("render-probe", new Dictionary<string, object?>
+        {
+            ["value"] = double.MaxValue,
+            ["sigma"] = double.PositiveInfinity,
+            ["offset"] = "1e100,0"
+        }));
+        using var context = ui.CreateContext("non-projectable-values", 80, 80);
+        using var document = LoadNamedFilterDocument(context, "named-filter(2px)");
+        context.Update().Render();
+        var compiled = Assert.Single(renderer.NamedCompiles);
+        Assert.Equal(1, compiled.Standard.Value);
+        Assert.Equal(0, compiled.Standard.Sigma);
+        Assert.Equal(Vector2.Zero, compiled.Standard.Offset);
+        Assert.Equal(double.MaxValue, Assert.IsType<double>(compiled.Parameters["value"]));
+        Assert.True(double.IsPositiveInfinity(Assert.IsType<double>(compiled.Parameters["sigma"])));
+        Assert.Equal("1e100,0", Assert.IsType<string>(compiled.Parameters["offset"]));
+    }
+
+    private static void RegisterNamedFilter(RmlUi ui, RmlCustomFilterPlan plan) =>
+        ui.RegisterFilterInstancer("named-filter", [new("radius", "2px", "length")], _ => new NamedFilter(plan));
+
+    private static RmlDocument LoadNamedFilterDocument(RmlContext context, string filters) => context.LoadDocumentFromMemory($$"""
+        <rml><head><style>body{display:block;width:16px;height:12px;background-color:red;filter:{{filters}};}</style></head>
+        <body></body></rml>
+        """).Show();
+
+    private sealed class NamedFilter(RmlCustomFilterPlan plan) : IRmlCustomFilter
+    {
+        public RmlCustomFilterPlan Compile(RmlFilterContext context) => plan;
+    }
+
+    private sealed class NamedFilterRenderer : FilterRenderer, IRmlFilterParameterRenderer
+    {
+        public List<(string Name, RmlFilterParameters Standard, IReadOnlyDictionary<string, object?> Parameters)> NamedCompiles { get; } = [];
+
+        public nuint CompileFilterWithParameters(string name, RmlFilterParameters standardParameters, IReadOnlyDictionary<string, object?> parameters)
+        {
+            NamedCompiles.Add((name, standardParameters, parameters));
+            return AllocateFilter();
+        }
+    }
+
+    private class FilterRenderer : IRmlRenderer
     {
         private nuint _next = 100;
         public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Filters | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Scissor;
@@ -116,6 +298,10 @@ public sealed class CustomFilterTests
         public nuint CompileFilter(string name, RmlFilterParameters parameters)
         {
             Compiles.Add((name, parameters));
+            return AllocateFilter();
+        }
+        protected nuint AllocateFilter()
+        {
             Handles.Add(++_next);
             return _next;
         }

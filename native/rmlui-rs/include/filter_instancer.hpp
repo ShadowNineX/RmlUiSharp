@@ -2,18 +2,29 @@
 #include "effect_instancer.hpp"
 #include <RmlUi/Core/CompiledFilterShader.h>
 #include <RmlUi/Core/RenderManager.h>
+#include <optional>
 
 namespace sharp {
 struct FilterInsets { float left, top, right, bottom; };
 struct FilterRequest {
+    using ReadDictionary = int (*)(uintptr_t, void*, decltype(&VariantData::insert));
     Rml::String name;
     FilterParameters params{};
-    static int set(FilterRequest* request, const uint8_t* name, size_t length, const FilterParameters* params) noexcept {
+    std::optional<Rml::Dictionary> named;
+    static int set(FilterRequest* request, const uint8_t* name, size_t length, const FilterParameters* params,
+                   uintptr_t source, ReadDictionary read) noexcept {
         try {
-            if (!request || !name || !length || !params) return 0;
+            if (!request || !name || !length) return 0;
             request->name.assign(reinterpret_cast<const char*>(name), length);
-            request->params = *params;
-            return 1;
+            if (params) {
+                if ((request->name == "blur" || request->name == "drop-shadow") && !valid_filter_sigma(params->sigma)) return -1;
+                request->params = *params;
+                return 1;
+            }
+            if (!source || !read) return 0;
+            auto& values = request->named.emplace();
+            if (!read(source, &values, VariantData::insert)) return 0;
+            return valid_named_builtin_filter(request->name, values) ? 1 : -1;
         } catch (...) { return 0; }
     }
 };
@@ -38,6 +49,7 @@ public:
         const auto size = element->GetBox().GetSize(Rml::BoxArea::Border);
         FilterRequest request;
         if (!cb.compile(token, size.x, size.y, element, resolve_filter_length, &request, FilterRequest::set) || request.name.empty()) return {};
+        if (request.named) return manager->CompileFilter(request.name, *request.named);
         const auto& p = request.params;
         return manager->CompileFilter(request.name, Rml::Dictionary{{"value", Rml::Variant(p.value)},
             {"sigma", Rml::Variant(p.sigma)}, {"color", Rml::Variant(p.color)}, {"offset", Rml::Variant(p.offset)}});
