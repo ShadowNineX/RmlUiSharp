@@ -10,10 +10,15 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace RmlUiSharp.MonoGame.Tests;
 
-public class GraphicsTests
+public partial class GraphicsTests
 {
     [Fact]
-    public async Task RendersContextTexturesClipsAndTransformsOnDevice()
+    public Task RendersContextTexturesClipsAndTransformsOnDevice() => RunGraphicsTest(false);
+
+    [Fact]
+    public Task RendersLayersCapturesAndFiltersOnDevice() => RunGraphicsTest(true);
+
+    private static async Task RunGraphicsTest(bool layers)
     {
         if (OperatingSystem.IsMacOS())
         {
@@ -21,33 +26,35 @@ public class GraphicsTests
             // xUnit invokes tests on worker threads, so host the draw in a child.
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
             start.ArgumentList.Add(typeof(GraphicsTests).Assembly.Location);
-            start.ArgumentList.Add("--monogame-frame");
+            start.ArgumentList.Add(layers ? "--monogame-layers" : "--monogame-frame");
             using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the MonoGame graphics test.");
             await child.WaitForExitAsync(TestContext.Current.CancellationToken);
             if (child.ExitCode == Program.NoDevice) Assert.Skip("No DesktopGL device was available on the macOS host.");
             Assert.Equal(0, child.ExitCode);
             return;
         }
-        try { CheckFrame(); }
+        try { CheckFrame(layers); }
         catch (NoSuitableGraphicsDeviceException error)
         {
             Assert.Skip($"DesktopGL could not create a graphics device on this host: {error.Message}");
         }
     }
 
-    internal static void CheckFrame()
+    internal static void CheckFrame(bool layers)
     {
-        using var game = new TestGame();
+        using var game = new TestGame(layers);
         game.RunOneFrame();
         Assert.True(game.Checked);
     }
 
-    private sealed class TestGame : Game
+    private sealed partial class TestGame : Game
     {
         private readonly GraphicsDeviceManager _manager;
+        private readonly bool _layers;
         public bool Checked { get; private set; }
-        public TestGame()
+        public TestGame(bool layers)
         {
+            _layers = layers;
             _manager = new GraphicsDeviceManager(this) { PreferredBackBufferWidth = 32, PreferredBackBufferHeight = 32 };
             IsFixedTimeStep = false;
         }
@@ -55,6 +62,12 @@ public class GraphicsTests
         protected override void Draw(GameTime gameTime)
         {
             if (Checked) return;
+            if (_layers)
+            {
+                CheckLayers();
+                Checked = true;
+                return;
+            }
             using var target = new RenderTarget2D(GraphicsDevice, 32, 32);
             GraphicsDevice.SetRenderTarget(target);
             using var renderer = new MonoGameRenderer(GraphicsDevice);

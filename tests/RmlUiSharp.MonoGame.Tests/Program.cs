@@ -8,9 +8,9 @@ internal static class Program
 
     public static int Main(string[] args)
     {
-        if (args is ["--monogame-frame"])
+        if (args is ["--monogame-frame"] or ["--monogame-layers"])
         {
-            try { GraphicsTests.CheckFrame(); return 0; }
+            try { GraphicsTests.CheckFrame(args[0] == "--monogame-layers"); return 0; }
             catch (NoSuitableGraphicsDeviceException error)
             {
                 Console.Error.WriteLine(error.Message);
