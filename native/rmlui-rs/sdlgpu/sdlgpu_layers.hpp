@@ -4,14 +4,18 @@
 #include <cmath>
 #include <memory>
 
+#include "sdlgpu_spatial_filters.hpp"
+
 void RenderInterface_SDL_GPU::CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target,
-    SDL_GPUShader* color, SDL_GPUShader* texture, SDL_GPUShader* color_transform) {
+    SDL_GPUShader* color, SDL_GPUShader* texture, SDL_GPUShader* color_transform, SDL_GPUShader* spatial) {
     target.blend_state.enable_blend = false;
     info.target_info.color_target_descriptions = &target;
     info.fragment_shader = texture;
     replace_texture_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
     info.fragment_shader = color_transform;
     color_transform_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    info.fragment_shader = spatial;
+    spatial_filter_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
     info.fragment_shader = texture;
     // Filter the scratch target in place through fixed-function blending.
     // The pinned texture shader supplies mask alpha while the destination provides the premultiplied content.
@@ -125,6 +129,8 @@ void RenderInterface_SDL_GPU::ReleaseLayerFrame() {
     alias_scratch = {};
     if (color_scratch.texture) SDL_ReleaseGPUTexture(device, color_scratch.texture);
     color_scratch = {};
+    if (shadow_scratch.texture) SDL_ReleaseGPUTexture(device, shadow_scratch.texture);
+    shadow_scratch = {};
     playing_layer = nullptr;
     frame_layers.clear();
     layer_stack.clear();
@@ -249,11 +255,26 @@ void RenderInterface_SDL_GPU::ApplyLayerFilters(const FilterList& filters, SDL_G
     scissor = {0, 0, static_cast<int>(swapchain_width), static_cast<int>(swapchain_height)};
     clip_enabled = false;
 
+    const auto full_target = scissor;
+    const auto clip_axis = [](int offset, int64_t extent, int limit) {
+        return static_cast<int>(std::clamp(int64_t(offset) + extent, int64_t(0), int64_t(limit)));
+    };
+    SDL_Rect bounds{clip_axis(original_scissor.x, 0, full_target.w), clip_axis(original_scissor.y, 0, full_target.h), 0, 0};
+    bounds.w = clip_axis(original_scissor.x, original_scissor.w, full_target.w) - bounds.x;
+    bounds.h = clip_axis(original_scissor.y, original_scissor.h, full_target.h) - bounds.y;
+
     Layer* scratch = &alias_scratch;
     for (const auto& filter : filters) {
+        auto* next = scratch == &alias_scratch ? &color_scratch : &alias_scratch;
+        if (const auto& spatial = filter->spatial) {
+            if (bounds.w <= 0 || bounds.h <= 0) continue;
+            scratch = ApplySpatialFilter(*scratch, *next, bounds, *spatial);
+            scissor = full_target;
+            if (layer_error) break;
+            continue;
+        }
         if (const auto& color = filter->color_transform) {
             // Each color transform samples the previous result and fully replaces a separate target.
-            auto* next = scratch == &alias_scratch ? &color_scratch : &alias_scratch;
             if (!next->texture) next->texture = CreateLayerTexture(swapchain_width, swapchain_height);
             if (!next->texture) {
                 layer_error = true;
@@ -330,6 +351,24 @@ CompiledFilterHandle RenderInterface_SDL_GPU::RegisterFilter(Rml::SharedPtr<Laye
 
 CompiledFilterHandle RenderInterface_SDL_GPU::CompileFilter(const String& name, const Dictionary& parameters) {
     if (!layers_enabled) return 0;
+    if (name == "blur" || name == "drop-shadow") {
+        const auto sigma = Rml::Get(parameters, "sigma", name == "blur" ? 1.f : 0.f);
+        if (!std::isfinite(sigma)) return 0;
+        // The GL3 implementation reaches sigma 3 at the tenth downscale level.
+        SdlGpuSpatialFilter effect;
+        effect.sigma = std::clamp(sigma, 0.f, 3.f * (1 << 10));
+        if (name == "drop-shadow") {
+            const auto offset = Rml::Get(parameters, "offset", Vector2f(0.f));
+            if (!std::isfinite(offset.x) || !std::isfinite(offset.y)) return 0;
+            const auto color = Rml::Get(parameters, "color", Colourb()).ToPremultiplied();
+            const auto normalize = [](byte channel) { return static_cast<float>(channel) / 255.f; };
+            effect.shadow = SdlGpuShadow{offset, {normalize(color.red), normalize(color.green), normalize(color.blue), normalize(color.alpha)}};
+        }
+        auto filter = std::make_shared<LayerFilter>();
+        filter->spatial = effect;
+        return RegisterFilter(std::move(filter));
+    }
+
     const auto value = Rml::Get(parameters, "value", 1.f);
     if (!std::isfinite(value)) return 0;
     auto filter = std::make_shared<LayerFilter>();

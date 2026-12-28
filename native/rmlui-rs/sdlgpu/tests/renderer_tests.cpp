@@ -1,9 +1,11 @@
 #include "RmlUi_Renderer_SDL_GPU.h"
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Dictionary.h>
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
+#include <limits>
 
 extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_clip_masks(SDL_GPUDevice*, SDL_Window*) noexcept;
 extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_layers(SDL_GPUDevice*, SDL_Window*, int) noexcept;
@@ -287,6 +289,104 @@ void TestColorTransforms(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUT
     Rml::SetRenderInterface(nullptr);
 }
 
+void TestSpatialFilters(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    Rml::SetRenderInterface(renderer);
+    Require(Rml::Initialise(), "Initialize RmlUi spatial filters");
+    auto* context = Rml::CreateContext("sdl-spatial-filter", {Size, Size}, renderer);
+    Require(context, "Create spatial filter context");
+    auto* document = context->LoadDocumentFromMemory(R"RML(<rml><head><style>
+        body {margin:0}
+        div {position:absolute; width:4px; height:4px; background-color:#00ff00;}
+        #small {left:5px; top:4px; filter:blur(1px);}
+        #large {left:22px; top:5px; filter:blur(4px);}
+        #hard {left:4px; top:20px; filter:drop-shadow(#00ff0080 6px 0px 0px);}
+        #soft {left:18px; top:20px; background-color:#000000;
+             filter:drop-shadow(#00ff00 6px 0px 1px);}
+        </style></head><body>
+        <div id="small"/><div id="large"/><div id="hard"/><div id="soft"/>
+        </body></rml>)RML");
+    Require(document, "Load native blur and drop shadow fixture");
+    document->Show();
+    context->Update();
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin frame with native blur and drop shadow");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "End blur and drop shadow frame");
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map blur and drop shadow readback");
+    auto g = [pixels](int x, int y) { return pixels[(y * PitchPixels + x) * 4 + 1]; };
+    std::printf("blur center=%u left=%u right=%u far=%u large center=%u large neighbor=%u hard original=%u shadow=%u exterior=%u soft center=%u tail=%u\n",
+        g(6,5), g(4,5), g(9,5), g(1,5), g(23,6), g(20,6), g(5,21), g(11,21), g(15,21), g(25,21), g(28,21));
+    Require(g(6, 5) >= 210 && g(6, 5) <= 235 && g(4, 5) >= 65 && g(4, 5) <= 79 && g(4, 5) == g(9, 5),
+        "Seven-tap blur matches a symmetric finite Gaussian");
+    Require(g(1, 5) == 0 && g(23, 6) > g(20, 6) && g(20, 6) > 0, "Downscale and upscale broaden the blur");
+    Require(g(5, 21) == 255 && g(11, 21) >= 127 && g(11, 21) <= 128 && g(15, 21) == 0,
+        "Hard shadow preserves the source and offsets its premultiplied color");
+    Require(g(25, 21) >= 210 && g(25, 21) <= 235 && g(28, 21) >= 65 && g(28, 21) <= 79,
+        "Soft shadow blurs the tinted offset alpha");
+    Require(pixels[(21 * PitchPixels + 11) * 4] >= 127 && pixels[(21 * PitchPixels + 11) * 4] <= 128,
+        "The half-opacity green shadow blends over the existing magenta");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+
+    auto* box = document->GetElementById("small");
+    Require(box && box->SetProperty("filter", "drop-shadow(#00ff00 5px 0px 6px) drop-shadow(#00ff00 5px 0px 1px)"),
+        "Set consecutive shadows with different downscale levels");
+    context->Update();
+    command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin frame with consecutive drop shadows");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "Consecutive shadows never sample their output attachment");
+    ReadPixels(device, command, target, transfer);
+    pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map consecutive-shadow readback");
+    Require(pixels[(5 * PitchPixels + 6) * 4 + 1] == 255, "Consecutive shadows preserve the original source");
+    const auto second_shadow = pixels[(5 * PitchPixels + 11) * 4 + 1];
+    Require(second_shadow >= 210 && second_shadow <= 255, "A second shadow includes the preceding filtered source");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+    Rml::Shutdown();
+    Rml::SetRenderInterface(nullptr);
+}
+
+void TestSpatialBounds(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin bounded spatial filter frame");
+    const Rml::ColourbPremultiplied green(0, 255, 0, 255);
+    const Rml::Vertex quad[] = {{{0, 0}, green, {}}, {{8, 0}, green, {}},
+        {{8, Size}, green, {}}, {{0, Size}, green, {}}};
+    const int indices[] = {0, 1, 2, 0, 2, 3};
+    const auto geometry = renderer->CompileGeometry({quad, 4}, {indices, 6});
+    const auto layer = renderer->PushLayer();
+    renderer->RenderGeometry(geometry, {}, 0);
+    renderer->EnableScissorRegion(true);
+    renderer->SetScissorRegion(Rml::Rectanglei::FromPositionSize({8, 0}, {24, Size}));
+    const auto huge = std::numeric_limits<float>::max();
+    const auto blur = renderer->CompileFilter("blur", {{"sigma", Rml::Variant(huge)}});
+    const auto shadow = renderer->CompileFilter("drop-shadow", {{"sigma", Rml::Variant(1.f)},
+        {"offset", Rml::Variant(Rml::Vector2f(huge, -huge))}});
+    Require(blur && shadow, "Clamp finite maximum blur without overflow");
+    const auto infinity = std::numeric_limits<float>::infinity();
+    Require(!renderer->CompileFilter("blur", {{"sigma", Rml::Variant(infinity)}}), "Reject nonfinite sigma");
+    Require(!renderer->CompileFilter("drop-shadow", {{"offset", Rml::Variant(Rml::Vector2f(infinity, 0.f))}}),
+        "Reject nonfinite shadow offsets");
+    const Rml::CompiledFilterHandle filters[] = {blur, shadow};
+    renderer->CompositeLayers(layer, 0, Rml::BlendMode::Blend, {filters, 2});
+    renderer->ReleaseFilter(blur);
+    renderer->ReleaseFilter(shadow);
+    renderer->PopLayer();
+    renderer->ReleaseGeometry(geometry);
+    Require(sharp_sdlgpu_end(renderer) == 1, "End bounded spatial filter frame");
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map bounded spatial filter readback");
+    for (uint32_t y = 0; y < Size; ++y)
+        for (uint32_t x = 0; x < Size; ++x)
+            Require(pixels[(y * PitchPixels + x) * 4 + 1] == 0, "Blur cannot sample green pixels outside its scissor");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+}
+
 void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
     Rml::RenderInterface* renderer) {
     Rml::SetRenderInterface(renderer);
@@ -319,6 +419,25 @@ void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, S
     const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
     Require(pixels, "Map box-shadow readback");
     Require(pixels[(9 * PitchPixels + 17) * 4 + 1] == 255, "Recover the cached box-shadow texture");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+
+    auto* box = document->GetElementById("box");
+    Require(box && box->SetProperty("box-shadow", "#00ff00 6px 0px 4px 0px"), "Set blurred box shadow");
+    context->Update();
+    auto* blurred = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, blurred, target, Size, Size), "Begin blurred box-shadow frame");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "Complete capture with blur and inverse stencil");
+    ReadPixels(device, blurred, target, transfer);
+    pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map blurred box-shadow readback");
+    const auto inside = pixels[(9 * PitchPixels + 5) * 4 + 1];
+    const auto near_shadow = pixels[(9 * PitchPixels + 17) * 4 + 1];
+    const auto far_shadow = pixels[(9 * PitchPixels + 23) * 4 + 1];
+    const auto exterior = pixels[(9 * PitchPixels + 31) * 4 + 1];
+    std::printf("blurred box shadow: inside=%u near=%u far=%u exterior=%u\n", inside, near_shadow, far_shadow, exterior);
+    Require(inside == 0 && near_shadow > far_shadow && far_shadow > 0 && exterior == 0,
+        "Blurred captured shadow falls off beyond source while preserving the original element");
     SDL_UnmapGPUTransferBuffer(device, transfer);
     Rml::Shutdown();
     Rml::SetRenderInterface(nullptr);
@@ -364,11 +483,13 @@ int main(int argc, char** argv) {
     TestSequentialMasks(device, target, transfer, layers_only);
     TestCanceledMask(device, target, layers_only);
     TestColorTransforms(device, target, transfer, texture_info.format, layers_only);
+    TestSpatialFilters(device, target, transfer, layers_only);
+    TestSpatialBounds(device, target, transfer, layers_only);
     sharp_sdlgpu_destroy(layers_only);
 
     SDL_ReleaseGPUTransferBuffer(device, transfer);
     SDL_ReleaseGPUTexture(device, target);
-    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling and color transforms passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling, color transforms and spatial filters passed on %s.\n", SDL_GetGPUDeviceDriver(device));
     SDL_ReleaseWindowFromGPUDevice(device, window);
     SDL_DestroyGPUDevice(device);
     SDL_DestroyWindow(window);
