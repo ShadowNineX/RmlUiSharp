@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parent
 SDK_DXC = "1.9.2602.17"
 SPIRV_DXC = "1.9.0.5402"
-SHADERS = ("color_transform", "spatial_filter")
+SHADERS = ("color_transform", "spatial_filter", "gradient")
 
 def verify_compiler(executable, version):
     output = subprocess.check_output([executable, "--version"], text=True)

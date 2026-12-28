@@ -72,7 +72,7 @@ public sealed partial class SdlGpuRendererTests
     {
         var renderer = SdlGpuRenderer.CreateWithLayers(device, window);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters));
-        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("sdl-filter-test", 32, 32);
         using var document = context.LoadDocumentFromMemory("""
@@ -105,6 +105,27 @@ public sealed partial class SdlGpuRendererTests
             Assert.InRange((int)filtered[offset + 2], 253 - green, 257 - green);
             Assert.Equal(255, filtered[offset + 3]);
         }
+    });
+
+    [Fact]
+    public void GradientsRenderWithTheDefaultRenderer() => WithGpuWindow((device, window) =>
+    {
+        var renderer = new SdlGpuRenderer(device, window);
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("sdl-gradient-test", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0}
+            #gradient {position:absolute; left:4px; top:4px; width:10px; height:12px;
+                decorator:linear-gradient(to right,#000000,#00ff00);}
+            </style></head><body><div id="gradient"/></body></rml>
+            """).Show();
+
+        byte[] pixels = RenderPixels(device, window, renderer, context, 32, 32);
+        Assert.InRange((int)pixels[9 * ReadbackPitch + 6 * 4 + 1], 38, 42);
+        Assert.InRange((int)pixels[9 * ReadbackPitch + 11 * 4 + 1], 213, 217);
+        AssertPixel(pixels, 3, 9, Magenta);
     });
 
     private static void AssertPixel(byte[] pixels, int x, int y, byte[] expected) =>

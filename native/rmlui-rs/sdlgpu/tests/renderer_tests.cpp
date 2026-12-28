@@ -1,12 +1,14 @@
 #include "RmlUi_Renderer_SDL_GPU.h"
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Dictionary.h>
+#include <RmlUi/Core/DecorationTypes.h>
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
 #include <limits>
 
+extern "C" Rml::RenderInterface* sharp_sdlgpu_create(SDL_GPUDevice*, SDL_Window*) noexcept;
 extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_clip_masks(SDL_GPUDevice*, SDL_Window*) noexcept;
 extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_layers(SDL_GPUDevice*, SDL_Window*, int) noexcept;
 extern "C" void sharp_sdlgpu_destroy(Rml::RenderInterface*) noexcept;
@@ -289,6 +291,134 @@ void TestColorTransforms(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUT
     Rml::SetRenderInterface(nullptr);
 }
 
+void TestRmlGradients(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer, bool stencil, bool layers) {
+    Rml::SetRenderInterface(renderer);
+    Require(Rml::Initialise(), "Initialize RmlUi gradient test");
+    auto* context = Rml::CreateContext("sdl-gradients", {Size, Size}, renderer);
+    Require(context, "Create gradient context");
+    auto* document = context->LoadDocumentFromMemory(R"RML(<rml><head><style>
+        body {margin:0}
+        .gradient {position:absolute; width:10px; height:12px;}
+        #linear {left:0; top:0; decorator:linear-gradient(to right, #000000, #00ff00);}
+        #radial {left:10px; top:0; decorator:radial-gradient(circle 5px at center, #00ff00, #000000);}
+        #conic {left:20px; top:0; decorator:conic-gradient(from 0deg at center, #000000 0deg, #00ff00 360deg);}
+        #repeat-linear {left:0; top:11px; decorator:repeating-linear-gradient(to right, #000000 0%, #00ff00 50%);}
+        #repeat-radial {left:10px; top:11px; decorator:repeating-radial-gradient(circle 5px at center, #000000 0%, #00ff00 50%);}
+        #repeat-conic {left:20px; top:11px; decorator:repeating-conic-gradient(from 0deg at center, #000000 0deg, #00ff00 180deg);}
+        #premult {left:0; top:24px; width:6px; height:8px; opacity:0.5;
+             decorator:linear-gradient(to right, #00ff0080, #00ff0080);}
+        #clip {position:absolute; left:6px; top:23px; width:20px; height:9px; border-radius:4px; overflow:hidden;}
+        #fill {display:block; width:24px; height:9px; decorator:linear-gradient(to right, #00ff00, #00ff00); filter:opacity(0.5);}
+        </style></head><body>
+        <div class="gradient" id="linear"/><div class="gradient" id="radial"/><div class="gradient" id="conic"/>
+        <div class="gradient" id="repeat-linear"/><div class="gradient" id="repeat-radial"/><div class="gradient" id="repeat-conic"/>
+        <div class="gradient" id="premult"/><div id="clip"><div id="fill"/></div>
+        </body></rml>)RML");
+    Require(document, "Load native RML gradient decorators");
+    if (!layers) {
+        auto* fill = document->GetElementById("fill");
+        Require(fill && fill->SetProperty("filter", "none"), "Disable the layer filter for the direct renderer");
+    }
+    document->Show();
+    context->Update();
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin frame with gradient decorators");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "Complete frame with gradient decorators");
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map gradient readback");
+    auto g = [pixels](int x, int y) { return pixels[(y * PitchPixels + x) * 4 + 1]; };
+    auto near = [](int actual, int expected) { return std::abs(actual - expected) <= 2; };
+    std::printf("gradients: linear=%u/%u radial=%u/%u conic=%u/%u repeat-linear=%u/%u repeat-radial=%u/%u/%u repeat-conic=%u/%u premult=%u clip=%u/%u/%u\n",
+        g(2, 5), g(7, 5), g(14, 5), g(11, 5), g(27, 5), g(22, 6), g(2, 15), g(7, 15),
+        g(14, 16), g(12, 16), g(11, 16), g(27, 16), g(22, 17), g(2, 27), g(6, 23), g(10, 27), g(27, 27));
+    Require(near(g(2, 5), 40) && near(g(7, 5), 215), "Linear gradient uses smoothstep interpolation");
+    Require(near(g(14, 5), 241) && near(g(11, 5), 53), "Radial gradient normalizes by its radius");
+    Require(near(g(27, 5), 31) && near(g(22, 6), 206), "Conic gradient follows RmlUi angular orientation");
+    Require(near(g(2, 15), 128) && near(g(7, 15), 128), "Repeating linear restarts at the last stop");
+    Require(near(g(14, 16), 50) && near(g(12, 16), 0) && near(g(11, 16), 95), "Repeating radial restarts at each ring");
+    Require(near(g(27, 16), 104) && near(g(22, 17), 104), "Repeating conic restarts at each sector");
+    const auto* premult = pixels + (27 * PitchPixels + 2) * 4;
+    Require(near(premult[1], 64) && near(premult[0], 191) && near(premult[2], 191) && premult[3] == 255,
+        "Gradient colors use premultiplied stop and vertex opacity over host pixels");
+    if (stencil) {
+        Require(g(6, 23) == 0 && g(27, 27) == 0 && near(g(10, 27), layers ? 128 : 255),
+            "Gradient respects scissor and rounded stencil clipping inside or outside an offscreen layer");
+    }
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+    Rml::Shutdown();
+    Rml::SetRenderInterface(nullptr);
+}
+
+void TestGradientArguments(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    const auto number = Rml::Unit::NUMBER;
+    const Rml::ColourbPremultiplied black(0, 0, 0, 255), green(0, 255, 0, 255), white(255, 255, 255, 255);
+    const Rml::ColorStopList stops{{black, {0.f, number}}, {black, {0.5f, number}}, {green, {0.5f, number}}, {green, {1.f, number}}};
+    Rml::Dictionary parameters{{"p1", Rml::Variant(Rml::Vector2f(8.f, 0.f))}, {"color_stop_list", Rml::Variant(stops)}};
+    const auto hard = renderer->CompileShader("linear-gradient", parameters);
+    Require(hard != 0, "Compile coincident stops");
+    auto degenerate = parameters;
+    degenerate["p1"] = Rml::Variant(Rml::Vector2f(0.f));
+    const auto collapsed = renderer->CompileShader("linear-gradient", degenerate);
+    Require(collapsed != 0, "Compile collapsed axis");
+    auto repeating = parameters;
+    repeating["repeating"] = Rml::Variant(true);
+    repeating["color_stop_list"] = Rml::Variant(Rml::ColorStopList{{black, {.5f, number}}, {green, {.5f, number}}});
+    const auto zero_period = renderer->CompileShader("linear-gradient", repeating);
+    Require(zero_period != 0, "Compile zero-period gradient");
+    Rml::ColorStopList many;
+    for (int i = 0; i < 17; ++i)
+        many.push_back({i == 15 ? green : black, {static_cast<float>(i) / 16.f, number}});
+    auto truncated = parameters;
+    truncated["color_stop_list"] = Rml::Variant(many);
+    auto ellipse = parameters;
+    ellipse["radius"] = Rml::Variant(Rml::Vector2f(8.f, 4.f));
+    ellipse["color_stop_list"] = Rml::Variant(Rml::ColorStopList{{black, {0.f, number}}, {green, {1.f, number}}});
+    const auto radial = renderer->CompileShader("radial-gradient", ellipse);
+    Require(radial != 0, "Compile elliptical radial gradient");
+    const auto capped = renderer->CompileShader("linear-gradient", truncated);
+    Require(capped != 0, "Compile gradient with the pinned first-sixteen-stop behavior");
+    const auto infinity = std::numeric_limits<float>::infinity();
+    auto invalid = parameters;
+    invalid["p1"] = Rml::Variant(Rml::Vector2f(infinity, 0.f));
+    invalid["radius"] = Rml::Variant(Rml::Vector2f(-1.f, 0.f));
+    invalid["angle"] = Rml::Variant(infinity);
+    Require(!renderer->CompileShader("linear-gradient", invalid) && !renderer->CompileShader("radial-gradient", invalid) &&
+        !renderer->CompileShader("conic-gradient", invalid), "Reject invalid gradient axes and angles");
+    invalid = parameters;
+    invalid["color_stop_list"] = Rml::Variant(Rml::ColorStopList{{black, {0.f, Rml::Unit::PX}}});
+    Require(!renderer->CompileShader("linear-gradient", invalid) && !renderer->CompileShader("shader", {}), "Reject unresolved stops and unknown shader");
+    const Rml::Vertex quad[] = {{{0, 0}, white, {0, 0}}, {{8, 0}, white, {8, 0}},
+        {{8, 8}, white, {8, 8}}, {{0, 8}, white, {0, 8}}};
+    const int indices[] = {0, 1, 2, 0, 2, 3};
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin shader argument frame");
+    const auto geometry = renderer->CompileGeometry({quad, 4}, {indices, 6});
+    Require(geometry != 0, "Compile argument test geometry");
+    renderer->RenderShader(hard, geometry, {}, 0);
+    renderer->RenderShader(collapsed, geometry, {8.f, 0.f}, 0);
+    renderer->RenderShader(zero_period, geometry, {16.f, 0.f}, 0);
+    renderer->RenderShader(capped, geometry, {24.f, 0.f}, 0);
+    renderer->RenderShader(radial, geometry, {0.f, 8.f}, 0);
+    for (auto handle : {hard, collapsed, zero_period, capped, radial}) renderer->ReleaseShader(handle);
+    renderer->ReleaseGeometry(geometry);
+    Require(sharp_sdlgpu_end(renderer) == 1, "Queued draws retain released shader records");
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map argument test frame");
+    auto g = [pixels](int x) { return pixels[(3 * PitchPixels + x) * 4 + 1]; };
+    Require(g(3) == 0 && g(4) == 255, "Coincident stops make a hard transition");
+    Require(g(11) == 255 && g(19) == 255 && g(31) == 255, "Collapsed and truncated gradients retain the pinned final accepted color");
+    const auto horizontal = pixels[(8 * PitchPixels + 3) * 4 + 1];
+    const auto vertical = pixels[(11 * PitchPixels + 0) * 4 + 1];
+    Require(horizontal >= 105 && horizontal <= 113 && vertical >= 243 && vertical <= 248,
+        "An elliptical gradient scales its two axes independently");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+}
+
 void TestSpatialFilters(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
     Rml::RenderInterface* renderer) {
     Rml::SetRenderInterface(renderer);
@@ -474,9 +604,16 @@ int main(int argc, char** argv) {
         TestFrame(device, target, transfer, renderer, true);
         TestFrame(device, target, transfer, renderer, false, true);
         TestFrame(device, target, transfer, renderer, false);
+        TestRmlGradients(device, target, transfer, renderer, true, layers);
         if (layers) TestTextureCaptureRecovery(device, target, transfer, renderer);
         sharp_sdlgpu_destroy(renderer);
     }
+    auto* plain = sharp_sdlgpu_create(device, window);
+    Require(plain, "Create SDL GPU plain gradient renderer");
+    TestRmlGradients(device, target, transfer, plain, false, false);
+    TestGradientArguments(device, target, transfer, plain);
+    sharp_sdlgpu_destroy(plain);
+
     auto* layers_only = sharp_sdlgpu_create_with_layers(device, window, 0);
     Require(layers_only, "Create SDL GPU layer renderer without stencil");
     TestSiblingLayers(device, target, transfer, layers_only);
@@ -489,7 +626,7 @@ int main(int argc, char** argv) {
 
     SDL_ReleaseGPUTransferBuffer(device, transfer);
     SDL_ReleaseGPUTexture(device, target);
-    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling, color transforms and spatial filters passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling, color transforms, spatial filters and gradients passed on %s.\n", SDL_GetGPUDeviceDriver(device));
     SDL_ReleaseWindowFromGPUDevice(device, window);
     SDL_DestroyGPUDevice(device);
     SDL_DestroyWindow(window);

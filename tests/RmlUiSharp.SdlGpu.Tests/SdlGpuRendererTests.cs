@@ -22,7 +22,7 @@ public sealed partial class SdlGpuRendererTests
         // Nonzero placeholders are only stored, never passed to native code in this test.
         var renderer = new SdlGpuRenderer(1, 1);
         Assert.Equal(RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
-            RmlRendererCapabilities.Transform, renderer.Capabilities);
+            RmlRendererCapabilities.Transform | RmlRendererCapabilities.Shaders, renderer.Capabilities);
         Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(1, 1, 1, 1));
         Assert.Throws<InvalidOperationException>(renderer.EndFrame);
     }
