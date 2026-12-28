@@ -6,6 +6,8 @@ The [header audit](header-coverage.md) accounts for all 133 files under `Include
 
 Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` for a JSON record of the 1,277 detected signature spellings, their source locations, matching inventory rows and selected exact test evidence. The verification workflow uploads this file as `rmlui-header-declarations`. See the [header audit](header-coverage.md) for the extraction limits and links to the behavioral inventories.
 
+The header audit lists how many distinct signatures in each header have linked behavioral tests. In schema 4, follow a declaration's `testEvidenceIndices` into `behavioralTestEvidence.entries` in the same manifest. An empty array identifies a candidate for evidence review. Each entry describes the assertions it covers. Regenerate the report with `--write-header-coverage` when adding evidence.
+
 | Area | Detailed inventories |
 | --- | --- |
 | Session, input, DOM and extensions | [Core](api-inventory.md), [host interfaces and events](interface-inventory.md), [controls](control-inventory.md), [factory and utility interfaces](factory-inventory.md) |

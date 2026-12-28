@@ -183,6 +183,9 @@ var signatureCount = headerSignatures.Values.Sum(signatures => signatures.Count)
 var evidencePath = Path.Combine(root, "docs", "header-test-evidence.json");
 var evidence = ReadEvidence(evidencePath);
 var evidenceValid = evidence is not null && ValidateEvidence(root, headerDirectory, pinnedRoot, evidence, headerSignatures);
+var evidenceIndex = IndexEvidence(evidenceValid ? evidence!.Entries : []);
+var linkedByHeader = evidenceIndex.Select(group => group.Key.Header).CountBy(header => header, StringComparer.Ordinal)
+    .ToDictionary(StringComparer.Ordinal);
 var report = new StringBuilder();
 report.AppendLine($"# Pinned RmlUi {DeclarationManifest.CurrentPin} header inventory coverage").AppendLine();
 report.AppendLine("This audit covers every `.h`, `.hpp` and `.inl` file under the pinned `Include/RmlUi` tree. CI checks each detected function name against its linked inventory. **Manual** covers files with no names detected by the line-based check, including type definitions and inline implementations. **Dependency** identifies third-party containers excluded by the native configuration. The linked inventories describe available APIs, narrowed implementations and remaining gaps. Review test and ownership evidence there.").AppendLine();
@@ -192,11 +195,13 @@ report.AppendLine("Each detected spelling can link to matching inventory entries
 report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review.").AppendLine();
 report.AppendLine("The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed and authored transforms, native instancers, XML and document headers, scalar data models, text utilities, URL editing, byte colors, property dictionaries, sprite sheets and manual layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records a Windows x64 pass on .NET 10 and 11 and lists the prior macOS arm64 compositor qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
 report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
+report.AppendLine($"**{evidenceIndex.Count} spellings** have at least one linked behavioral test. **{signatureCount - evidenceIndex.Count} spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.").AppendLine();
+report.AppendLine("In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.").AppendLine();
 foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.LastIndexOf('/')] : ".", StringComparer.Ordinal)
     .OrderBy(group => group.Key, StringComparer.Ordinal))
 {
     report.AppendLine($"## {(group.Key == "." ? "Root" : group.Key)}").AppendLine();
-    report.AppendLine("| Header | Inventory status |").AppendLine("| --- | --- |");
+    report.AppendLine("| Header | Inventory status | Linked / detected |").AppendLine("| --- | --- | ---: |");
     foreach (var path in group)
     {
         var check = checkedNames.TryGetValue(path, out var count) ? $"{count} checked" :
@@ -204,7 +209,10 @@ foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.Las
         var status = scoped.TryGetValue(path, out var pages)
             ? check + " · " + string.Join(", ", pages.Select(page => $"[{page}]({page})"))
             : "Unmapped";
-        report.AppendLine($"| `{path}` | {status} |");
+        var relative = Path.GetRelativePath(headerDirectory, Path.Combine(pinnedRoot, path)).Replace('\\', '/');
+        int detected = headerSignatures.GetValueOrDefault(relative)?.Count ?? 0;
+        var linked = detected == 0 ? "—" : $"{linkedByHeader.GetValueOrDefault(path)} / {detected}";
+        report.AppendLine($"| `{path}` | {status} | {linked} |");
     }
     report.AppendLine();
 }
@@ -243,7 +251,8 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
         var entries = signatures?.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
             .ThenBy(pair => pair.Key.Signature, StringComparer.Ordinal)
             .Select(pair => new DeclarationEntry(pair.Key.Name, pair.Key.Signature, [.. pair.Value],
-                inventoryReferences.GetValueOrDefault((relative, pair.Key.Name)) ?? [])).ToArray() ?? [];
+                inventoryReferences.GetValueOrDefault((relative, pair.Key.Name)) ?? [],
+                [.. evidenceIndex[(path, pair.Key.Signature)]])).ToArray() ?? [];
         var scope = path switch
         {
             _ when checkedNames.ContainsKey(path) => "name-checked",
@@ -254,7 +263,7 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
             .Except(entries.Select(entry => entry.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return new HeaderEntry(path, scope, scoped[path], entries, unresolvedNames);
     }).ToArray();
-    var manifest = new DeclarationManifest(3, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventory-families", "selected-behavioral-tests", headers, evidence!);
+    var manifest = new DeclarationManifest(4, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventory-families", "selected-behavioral-tests", headers, evidence!);
     var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
     Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
     File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
@@ -291,6 +300,11 @@ static bool TestInventoryReferences()
         ("Release", new(file, 7, "Internal"))
     });
 }
+
+static ILookup<(string Header, string Signature), int> IndexEvidence(BehavioralTestEvidence[] entries) =>
+    entries.SelectMany((entry, index) => entry.Signatures.Distinct(StringComparer.Ordinal)
+        .Select(signature => (entry.Header, Signature: signature, Index: index)))
+        .ToLookup(item => (item.Header, item.Signature), item => item.Index);
 
 static TestEvidenceCatalog? ReadEvidence(string path)
 {
@@ -364,8 +378,12 @@ static bool TestEvidenceMatching(BehavioralTestEvidence entry, string headerDire
     Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>> headerSignatures)
 {
     var changedOverload = entry with { Signatures = ["unlisted " + entry.Signatures[0]] };
+    var index = IndexEvidence([entry, changedOverload, entry with { Header = "other.h" }, entry]);
     const string fixture = "[Fact]\npublic void UsesNativeLayer() {}\npublic void Helper() {}";
-    return HasEvidenceSignatures(entry, headerDirectory, pinnedRoot, headerSignatures) &&
+    return index[(entry.Header, entry.Signatures[0])].SequenceEqual([0, 3]) &&
+        index[(entry.Header, changedOverload.Signatures[0])].SequenceEqual([1]) &&
+        !index[("missing.h", entry.Signatures[0])].Any() &&
+        HasEvidenceSignatures(entry, headerDirectory, pinnedRoot, headerSignatures) &&
         !HasEvidenceSignatures(changedOverload, headerDirectory, pinnedRoot, headerSignatures) &&
         IsTestMethod(fixture, "UsesNativeLayer") && !IsTestMethod(fixture, "Helper") && !IsTestMethod(fixture, "RenamedLayerTest");
 }
@@ -401,7 +419,8 @@ static bool TestSignatureExtraction()
 }
 
 sealed record InventoryReference(string Path, int Line, string? FamilyStatus);
-sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines, List<InventoryReference> InventoryReferences);
+sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines, List<InventoryReference> InventoryReferences,
+    int[] TestEvidenceIndices);
 sealed record HeaderEntry(string Path, string Scope, List<string> InventoryPages, DeclarationEntry[] Declarations, string[] UnresolvedNames);
 sealed record DeclarationManifest(int SchemaVersion, string PinnedVersion, string MappingEvidence, string ImplementationEvidence,
     string TestEvidence, HeaderEntry[] Headers, TestEvidenceCatalog BehavioralTestEvidence)

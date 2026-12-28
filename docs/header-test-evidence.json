@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "73ee10c629e2da9779aa3930558d227d46813df5",
+    "sourceRevision": "559afa1f416dbb417462b9b91217187c8017e3cb",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v20-qualified.log",
-    "result": "The Windows x64 suite passed 1,762 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,688 managed tests with 74 skips, 15 Rust tests and four clean consumers. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
+    "log": "artifacts/verify-swarm-v24-qualified.log",
+    "result": "The Windows x64 suite passed 1,826 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,752 managed tests with 74 skips, 15 Rust tests and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
     {
@@ -868,6 +868,134 @@
       "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
       "testMethod": "NativeTransformCanApplyCurrentAndAncestorCssMatrices",
       "scope": "Drawing can switch between resolved CSS transforms on the current element and its ancestor. Submitted geometry receives the selected transform, and rendering restores the renderer state."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "DocumentHeader* GetDocumentHeader()",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "SnapshotsNativeFramesAndAccumulatedHeaderWithoutBorrowingParserState",
+      "scope": "Opted-in XML handlers retain owned copies of title, source URL, templates, ordered styles and scripts, and inline source locations. Frame snapshots identify the parent at start and end and the active element at data events for both node creation modes."
+    },
+    {
+      "header": "Core/ElementScroll.h",
+      "signatures": [
+        "void DisableScrollbar(Orientation orientation)",
+        "void EnableScrollbar(Orientation orientation, float element_width)",
+        "void FormatScrollbars()",
+        "Element* GetScrollbar(Orientation orientation)",
+        "float GetScrollbarSize(Orientation orientation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "ScrollbarWidgetsCanBeSizedHiddenAndReusedWithoutExposingNativeChildren",
+      "scope": "Explicit scrollbar creation and formatting produce the RCSS width and height independently. Disabling reduces thickness to zero while preserving the widget, reenabling restores its size, and a snapshot survives document disposal."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* AppendChild(ElementPtr element, bool dom_element = true)",
+        "ElementPtr RemoveChild(Element* element)",
+        "ElementPtr ReplaceChild(ElementPtr inserted_element, Element* replaced_element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "HitTestingDoesNotTransferOwnershipOfScrollbarParts",
+      "scope": "Managed ownership checks reject detaching or replacing a native scrollbar part found through hit testing. An application-owned non-DOM child can still be detached, and the scrollbar retains its thickness after layout."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "RenderManager& GetRenderManager()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ContextsWithTheSameRendererShareAFileCache",
+      "scope": "Contexts using the same renderer report shared native render resources. A context with a different renderer has a separate cache and observes its own texture dimensions."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "RenderManager* GetRenderManager() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ElementManagerFollowsNativeAttachment",
+      "scope": "An attached element shares its context's manager. A detached element has no managed access to a render manager, including after removal from an attached subtree."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "Vector2i GetDimensions() const",
+        "Texture GetTexture(RenderManager& render_manager) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ContextsWithTheSameRendererShareAFileCache",
+      "scope": "Resolving a definition-relative source defers renderer loading until texture dimensions are requested. Shared manager views reuse one load, different managers load independently, and releasing one manager's texture allows a later reload."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Texture LoadTexture(const String& source, const String& document_path = String())"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ThrowingPathResolverLeavesTextureUnresolvedUntilRetry",
+      "scope": "A path resolver exception prevents a texture load and leaves the source unresolved. Retrying resolves the path and reuses a single native texture load."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API StringList GetTextureSourceList()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ThrowingPathResolverLeavesTextureUnresolvedUntilRetry",
+      "scope": "A path resolver exception does not publish an invalid file source in the native cache."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API bool ReleaseTexture(const String& source, RenderInterface* render_interface = nullptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ContextsWithTheSameRendererShareAFileCache",
+      "scope": "Releasing one resolved source for a selected renderer releases only that renderer's handle. A sibling context can still resolve and reload its texture."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseRenderManagers()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "RetiredManagerNeverAliasesARecreatedContextOrSession",
+      "scope": "Releasing unused managers retires their textures and clears the old identity. A same-named context or later session obtains a distinct manager and reloads the direct texture source."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API GetVariant(lua_State* L, int index, Variant* variant)",
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NamedGlobalsUsePinnedVariantRulesWithoutCallingMetamethods",
+      "scope": "Named globals preserve native Boolean, number and UTF-8 conversion, distinguish binary string writes from the pinned reader's NUL truncation, and return no variant for tables, functions or missing globals. Raw access bypasses global metamethods."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API GetVariant(lua_State* L, int index, Variant* variant)",
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "GlobalIntegersRespectTheInterpreterPrecisionBoundary",
+      "scope": "Integer-capable interpreters preserve the written value in a chunk result. The managed boundary rejects integers beyond exact double precision on number-only interpreters. The native variant reader returns numbers as double across the supported interpreters."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "int RMLUILUA_API GetIndex(lua_State* L, int index)",
+        "void RMLUILUA_API PushIndex(lua_State* L, int index)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NamedGlobalIndicesConvertBasesAndRejectInvalidValues",
+      "scope": "Named globals use the native zero-to-one-based conversion, including the absent sentinel and maximum representable index. Managed validation rejects fractional, overflow, negative native indices, wrong types and missing values."
     }
   ]
 }
