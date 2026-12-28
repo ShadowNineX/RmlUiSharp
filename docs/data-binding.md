@@ -281,6 +281,20 @@ internal sealed class Row<T>
 ```
 
 The model must be defined in the assembly that selects it, so different consumers cannot register competing schemas for the same type. The generator substitutes the closed type arguments before checking the graph and emits ordinary typed accessors. Select a generic base class separately if its declared properties supply a nested schema inherited by another model. Unselected forms, private generic models inaccessible from an assembly-level initializer, and unsupported member types require explicit schemas.
+## Inspect native variables
+
+Use `model.Variable("players").At(0).Member("name")` to navigate a native binding. `GetDefinition()` reports the current shape and copies the member names of structures. `GetArraySize()` reads the current length of an array. A missing address has no definition.
+
+```csharp
+var name = model.Variable("players").At(0).Member("name");
+if (name.TryGetValue(out var currentName) && currentName is string)
+    name.TrySetValue("Pilot");
+```
+
+The view resolves its address on each call, so the same index can identify a different item after a collection change. Writes run through the native scalar's conversion and setter. Successful writes mark the bound root dirty. Access views on the session thread while their model is live. A definition snapshot can outlive the model.
+
+Use `context.GetRegisteredScalarDefinition<T>()` to inspect a custom scalar registered through any model in the same context. This reports the type of its native variant representation and whether the registration supplies a decoder.
+
 ## Advanced control
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.

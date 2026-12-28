@@ -3,6 +3,7 @@
 #include "rust/cxx.h"
 #include "services.hpp"
 #include "data_model.hpp"
+#include "data_variable_access.hpp"
 #include "data_instancer_core.hpp"
 #include "tree.hpp"
 #include "text_lines.hpp"
@@ -640,6 +641,10 @@ public:
     void model_bind_scalar(int64_t id, rust::Str name, int64_t definition, int64_t token, bool writable) {
         auto& current = model(id);
         current.bind_scalar(str(name), *scalar_definitions.at(current.context_name).at(definition), token, writable);
+    }
+    int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
+                                  size_t transfer, size_t read, size_t write) {
+        return access_data_variable(model(id), str(root), operation, transfer, read, write);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));

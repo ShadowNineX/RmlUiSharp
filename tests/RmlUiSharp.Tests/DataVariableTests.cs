@@ -1,0 +1,97 @@
+using System.Collections.ObjectModel;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class DataVariableTests
+{
+    [Fact]
+    public void ReadsNativeShapesAndUpdatesWritableVariables()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-variables", 200, 150);
+        var source = new Player { Name = "Amy", Score = 2 };
+        using var model = context.CreateDataModel("model").BindStructure("player", source, schema => schema
+            .Member("name", value => value.Name, (value, name) => value.Name = name)
+            .Member("score", value => value.Score));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><p id="name">{{player.name}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        var root = model.Variable("player");
+        var definition = Assert.IsType<RmlDataVariableDefinition>(root.GetDefinition());
+        Assert.Equal(RmlDataVariableKind.Struct, definition.Kind);
+        Assert.Equal(["name", "score"], definition.MemberNames);
+        Assert.Null(root.GetArraySize());
+        Assert.False(root.TryGetValue(out _));
+        Assert.False(root.TrySetValue("Sonic"));
+        Assert.False(root.Member("score").TrySetValue(5));
+        Assert.False(model.IsDirty("player"));
+
+        var name = root.Member("name");
+        Assert.Equal(RmlDataVariableKind.Scalar, name.GetDefinition()?.Kind);
+        Assert.True(name.TryGetValue(out var before));
+        Assert.Equal("Amy", before);
+        Assert.True(name.TrySetValue("Sonic"));
+        Assert.Equal("Sonic", source.Name);
+        Assert.True(model.IsDirty("player"));
+        context.Update();
+        Assert.Equal("Sonic", document["name"].TextContent);
+
+        document.Dispose();
+        model.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => name.TryGetValue(out _));
+        Assert.Equal(["name", "score"], definition.MemberNames);
+    }
+
+    [Fact]
+    public void RejectsNonFiniteNumbersWithoutDirtyingTheRoot()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-number", 100, 50);
+        using var model = context.CreateDataModel("model").Bind("number", 3d);
+        using var document = context.LoadDocumentFromMemory("<rml><body data-model='model'>{{number}}</body></rml>").Show();
+        context.Update();
+
+        var variable = model.Variable("number");
+        Assert.False(variable.TrySetValue(double.NaN));
+        Assert.False(variable.TrySetValue("1e9999"));
+        Assert.True(variable.TryGetValue(out var retained));
+        Assert.Equal(3d, Assert.IsType<double>(retained));
+        Assert.False(model.IsDirty("number"));
+    }
+
+    [Fact]
+    public void ResolvesArrayPositionsAgainAfterCollectionChanges()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-array", 100, 50);
+        var items = new ObservableCollection<string> { "first", "second" };
+        using var model = context.CreateDataModel("model").Bind("items", items);
+
+        var array = model.Variable("items");
+        var position = array.At(1);
+        Assert.Equal(RmlDataVariableKind.Array, array.GetDefinition()?.Kind);
+        Assert.Equal(2, array.GetArraySize());
+        Assert.True(array.Member("size").TryGetValue(out var size));
+        Assert.Equal(2, size);
+        Assert.True(position.TryGetValue(out var original));
+        Assert.Equal("second", original);
+
+        items.RemoveAt(0);
+        Assert.Equal(1, array.GetArraySize());
+        Assert.False(position.TryGetValue(out _));
+        items.Add("replacement");
+        Assert.True(position.TryGetValue(out var replacement));
+        Assert.Equal("replacement", replacement);
+        Assert.Null(model.Variable("missing").GetDefinition());
+        Assert.Throws<ArgumentOutOfRangeException>(() => array.At(-1));
+    }
+
+    private sealed class Player
+    {
+        public string Name { get; set; } = "";
+        public int Score { get; init; }
+    }
+}

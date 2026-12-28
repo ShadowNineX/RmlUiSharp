@@ -3,10 +3,16 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.Interop;
 
-internal sealed class TransformTransfer(object?[] arguments)
+internal sealed class TransformTransfer(object?[] arguments, Action<object?>? receive = null)
 {
     internal object?[] Arguments { get; } = arguments;
-    internal object? Result { get; set; }
+    internal object? Result { get; private set; }
+
+    internal void Write(object? result)
+    {
+        Result = result;
+        receive?.Invoke(result);
+    }
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
@@ -38,8 +44,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         {
             var result = value->Read();
             if (result is null && value->Type != '-')
-                throw new NotSupportedException("The transform returned a native variant that cannot be represented in managed code.");
-            GCHandle<TransformTransfer>.FromIntPtr(destination).Target!.Result = result;
+                throw new NotSupportedException("A native variant cannot be represented in managed code.");
+            GCHandle<TransformTransfer>.FromIntPtr(destination).Target!.Write(result);
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

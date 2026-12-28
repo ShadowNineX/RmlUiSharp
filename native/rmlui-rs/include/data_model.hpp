@@ -5,6 +5,7 @@
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/Variant.h>
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
@@ -52,7 +53,12 @@ struct DataValue {
     bool set(const Rml::Variant& input, int index = 0) {
         switch (kind) {
         case 0: if (!input.GetInto(text)) return false; break;
-        case 1: if (!input.GetInto(number)) return false; break;
+        case 1: {
+            double next = 0;
+            if (!input.GetInto(next) || !std::isfinite(next)) return false;
+            number = next;
+            break;
+        }
         case 2: if (!input.GetInto(boolean)) return false; break;
         }
         return write(index);

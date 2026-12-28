@@ -286,6 +286,15 @@ mod ffi {
             writable: bool,
         ) -> Result<()>;
         fn model_dirty_variable(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
+        fn model_access_variable(
+            self: Pin<&mut Engine>,
+            id: i64,
+            root: &str,
+            operation: i32,
+            transfer: usize,
+            read: usize,
+            write: usize,
+        ) -> Result<i64>;
         fn model_bind_array(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2155,6 +2164,16 @@ export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable:
 export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write: usize));
 export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
+export!(
+    model_access_variable(
+        id: i64,
+        root: str,
+        operation: i32,
+        transfer: usize,
+        read: usize,
+        write: usize,
+    )
+);
 export!(model_bind_array(id: i64, name: str, kind: i32, token: i64));
 export!(default_scroll(name: str, behavior: i32, speed: f32));
 export!(scroll_into_view(id: i64, vertical: i32, horizontal: i32, behavior: i32, parentage: i32));

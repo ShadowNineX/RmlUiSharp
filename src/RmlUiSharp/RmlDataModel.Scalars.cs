@@ -8,7 +8,14 @@ namespace RmlUiSharp;
 /// <returns>True to apply the assignment, false to reject it.</returns>
 public delegate bool RmlTryDecodeScalar<T, TValue>(TValue value, out T result);
 
-internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, Func<object?, Action<T>, bool>? Decode);
+/// <summary>Describes a managed scalar registered in the native context.</summary>
+/// <param name="ManagedType">The registered CLR type.</param>
+/// <param name="Representation">The CLR type of the corresponding RmlUi variant.</param>
+/// <param name="CanDecode">Whether the definition accepts assignments for writable bindings.</param>
+public sealed record RmlDataScalarDefinition(Type ManagedType, Type Representation, bool CanDecode);
+
+internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, Func<object?, Action<T>, bool>? Decode,
+    Type Representation);
 internal sealed record RegisteredScalarSlot(Func<object> Get, Func<object?, bool>? Set);
 
 public sealed partial class RmlDataModel
@@ -36,7 +43,7 @@ public sealed partial class RmlDataModel
                 if (value is not TValue typed || !decode(typed, out var result)) return false;
                 apply(result);
                 return true;
-            });
+            }, typeof(TValue));
         if (!_context.ScalarDefinitions.TryAdd(typeof(T), definition))
             throw new InvalidOperationException($"{typeof(T)} already has a registered scalar definition in this context.");
         try { ui.Check(Native.ModelRegisterScalar(_id, token, kind, Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback)); }
@@ -88,6 +95,17 @@ public sealed partial class RmlDataModel
 public sealed partial class RmlContext
 {
     internal Dictionary<Type, object> ScalarDefinitions { get; } = [];
+
+    /// <summary>Gets the definition of a custom scalar registered through any model in this context.</summary>
+    /// <typeparam name="T">The managed type used when registering the scalar.</typeparam>
+    /// <returns>An owned snapshot, or null when this context has no matching custom registration.</returns>
+    public RmlDataScalarDefinition? GetRegisteredScalarDefinition<T>()
+    {
+        Guard();
+        return ScalarDefinitions.GetValueOrDefault(typeof(T)) is RegisteredScalar<T> definition
+            ? new(typeof(T), definition.Representation, definition.Decode is not null)
+            : null;
+    }
 }
 
 public sealed partial class RmlUi

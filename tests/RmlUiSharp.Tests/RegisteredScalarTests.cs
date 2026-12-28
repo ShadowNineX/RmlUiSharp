@@ -59,10 +59,14 @@ public sealed class RegisteredScalarTests
         using var second = ui.CreateContext("scalar-two", 160, 80);
         using var a = first.CreateDataModel("custom_scalar");
         using var b = second.CreateDataModel("custom_scalar");
+        Assert.Null(first.GetRegisteredScalarDefinition<Quantity>());
         Assert.Throws<InvalidOperationException>(() => b.BindScalar("value", static () => new Quantity(4)));
         Assert.Throws<NotSupportedException>(() => a.RegisterScalar<Quantity, decimal>(static quantity => quantity.Value));
         a.RegisterScalar<Quantity, int>(static quantity => quantity.Value).BindScalar("value", static () => new Quantity(4));
+        Assert.Equal(new(typeof(Quantity), typeof(int), false), first.GetRegisteredScalarDefinition<Quantity>());
+        Assert.Null(second.GetRegisteredScalarDefinition<Quantity>());
         b.RegisterScalar<Quantity, string>(static quantity => $"quantity-{quantity.Value}").BindScalar("value", static () => new Quantity(2));
+        Assert.Equal(new(typeof(Quantity), typeof(string), false), second.GetRegisteredScalarDefinition<Quantity>());
         Assert.Throws<ArgumentException>(() => b.BindScalar("other", static () => new Quantity(9), static _ => { }));
         const string rml = "<rml><body data-model='custom_scalar'><p id='text'>{{value}}</p></body></rml>";
         using var firstDoc = first.LoadDocumentFromMemory(rml).Show();

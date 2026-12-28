@@ -33,7 +33,9 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | --- | --- |
 | `Register` | Partial through `RmlDataModel.RegisterTransform`, which registers a managed transform for the context and restricts values to supported managed variants. |
 | `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native context registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
-| `RegisterDefinition`, `GetDefinition`, `GetTransformFuncRegister` | Gap. Managed callers do not directly manipulate native definitions or registry pointers. |
+| `RegisterDefinition` | Partial through `RegisterScalar<T, TValue>`, which registers a native definition for a managed scalar. Caller-created C++ definitions and arbitrary native family IDs remain open. |
+| `GetDefinition` | Partial through `RmlContext.GetRegisteredScalarDefinition<T>`, which describes the managed scalar registered for that CLR type, including its native variant representation and whether it can decode assignments. Lookup of arbitrary native C++ template types remains open. |
+| `GetTransformFuncRegister` | Partial through context-wide `RegisterTransform` and `TryInvokeTransform` on a model. These operations use the owning context's native registry. Direct access to the register object remains open. |
 
 ## DataVariable.h
 
@@ -41,9 +43,10 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Get`, `Set`, `Size`, `Child`, `Type` | Partial as model-level scalar and collection binding behavior. Managed getters, setters and row/list access are exposed through binding APIs, not through general `DataVariable` or `VariableDefinition` objects. Arbitrary native variants, child addresses and definitions remain unavailable. |
-| `ReflectMemberNames`, `AddMember` | Partial through discovery of marked public scalar row properties. Managed callers can also build a typed nested schema through `RmlStructure<T>` or use generated attributed schemas. Direct inspection or mutation of native `StructDefinition` instances is not exposed. |
-| `GetDefinition` | Gap for direct access to an underlying native variable definition. |
+| `Get`, `Set`, `Size`, `Child`, `Type` | Partial through `RmlDataModel.Variable(name)` and the returned `RmlDataVariable`. Each call resolves its named members and zero-based indices against the live native model. Reads and writes use managed variants. Successful scalar writes dirty the root. |
+| `ReflectMemberNames` | Available through `RmlDataVariable.GetDefinition().MemberNames` for bound structure addresses. |
+| `AddMember` | Partial through typed nested `RmlStructure<T>` schemas and generated attributed schemas. Changing an existing native definition remains open. |
+| `GetDefinition` | Partial through `RmlDataVariable.GetDefinition`, which uses the native accessor and copies the definition's kind and reflected members. The returned snapshot remains valid when the binding changes or the model is disposed. |
 
 The free function `MakeLiteralIntVariable`, native definition constructors, pointer and member definition templates are not exposed as direct managed equivalents. The check does not inventory free functions in this header. [DataTypes.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) defines native callbacks, addresses and pointer traits rather than a corresponding managed registry API. Managed callback signatures and snapshots differ from those native aliases.
 
