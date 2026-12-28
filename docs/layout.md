@@ -21,6 +21,14 @@ Intrinsic dimensions come from replaced elements such as images when provided by
 
 After detaching an element, its old layout may refer to an offset parent that no longer exists. `Layout` throws `RmlException` in that case. Reattach the element and update the context before inspecting its layout.
 
+## Text measurement and window coordinates
+
+`element.MeasureText(text, previousCharacter)` passes the element's resolved font, language, direction, kerning and letter spacing to the active font engine. Pass an optional `Rune` for the preceding character. RmlUi returns zero if no font face is resolved.
+
+`element.TryGetWindowBounds(out bounds)` projects the main border box into the window and includes the box-shadow overflow reported by RmlUi 6.3. Filter overflow and descendants are outside this calculation. Pass a `RmlBoxArea` to project only that area's rectangle. Render after an update when inspecting changed transforms. The native projection can fail if a corner lies beyond a depth clip plane.
+
+`element.GetScissorRegion()` queries the rectangular clipping geometry of the element's layout ancestors. Use `forceClipSelf: true` to include the element's border area. This rectangular query follows native layout coordinates, with no projection or clip-mask geometry. The renderer can produce different clipping for transformed or rounded elements.
+
 ## Boxes and offsets
 
 `GetBox()` returns the main content size and margin, border and padding edges. `BoxCount` includes the main box and any additional boxes. `GetBox(index, out offset)` returns an additional box and its offset, while an out-of-range index falls back to the main box with a zero offset. `GetRenderBox` calculates fill dimensions, border widths, border radii and offsets for the requested area. Its fill area can be border, padding or content.

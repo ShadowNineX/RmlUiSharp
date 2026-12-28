@@ -978,6 +978,30 @@ public:
         output = {point.x, point.y};
     }
     void font_face_handle(int64_t id, size_t& output) { output = node(id).GetFontFaceHandle(); }
+    void element_measure_text(int64_t id, rust::Str text, uint32_t previous, int32_t& width) {
+        width = Rml::ElementUtilities::GetStringWidth(&node(id), Rml::StringView(text.data(), text.data() + text.size()), Rml::Character(previous));
+    }
+    bool element_window_bounds(int64_t id, int area, std::array<float, 4>& output) {
+        auto& el = node(id);
+        check_offset_chain(el);
+        Rml::Rectanglef rect;
+        const auto bounds_area = area == -1 ? Rml::BoxArea::Auto : box_area(area);
+        output = {};
+        if (!Rml::ElementUtilities::GetBoundingBox(rect, &el, bounds_area)) return false;
+        const std::array<float, 4> bounds{rect.Left(), rect.Top(), rect.Width(), rect.Height()};
+        if (!std::all_of(bounds.begin(), bounds.end(), [](float value) { return std::isfinite(value); })) return false;
+        output = bounds;
+        return true;
+    }
+    bool element_scissor_region(int64_t id, bool force_clip_self, std::array<int32_t, 4>& output) {
+        auto& el = node(id);
+        check_offset_chain(el);
+        Rml::Rectanglei rect;
+        output = {};
+        if (!Rml::ElementUtilities::GetClippingRegion(&el, rect, nullptr, force_clip_self)) return false;
+        output = {rect.Left(), rect.Top(), rect.Width(), rect.Height()};
+        return true;
+    }
     void element_layout(int64_t id, std::array<float, 15>& output) {
         auto& el = node(id);
         checked_offset_parent(el);

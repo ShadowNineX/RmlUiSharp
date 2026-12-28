@@ -71,8 +71,10 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `GetElementById` | Partial through `RmlElement.GetById` and document ID lookup. The standalone utility, including its exact root and tree semantics, is not directly exposed. |
 | `GetElementsByTagName`, `GetElementsByClassName` | Partial through same-named `RmlElement` descendant queries. The tag utility's `stop_tag` argument and caller-supplied output list are not exposed. |
 | `GetDensityIndependentPixelRatio` | Partial through a context's scale APIs. There is no standalone element utility with the native detached-element fallback. |
-| `GetStringWidth` | Gap for the native element utility and its preceding-character kerning argument. Font-engine callbacks are a separate host interface. |
-| `GetClippingRegion`, `SetClippingRegion`, `GetBoundingBox` | Gap for these standalone utilities, including clip-mask geometry and force-self options. Element layout bounds and the text input context's projected bounding box have narrower semantics. |
+| `GetStringWidth` | Available through `RmlElement.MeasureText`, including the preceding Unicode character for native kerning and shaping. |
+| `GetBoundingBox` | Available through `RmlElement.TryGetWindowBounds` for each concrete box area and the native automatic area that includes box-shadow ink overflow. |
+| `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
+| `SetClippingRegion` | Gap for directly changing a render manager's clipping state. |
 | `FormatElement`, `BuildBox`, `PositionElement` | Gap as standalone layout utilities. Box snapshots and `SetBox` or `SetOffset` are lower-level element operations and do not implement these helpers. |
 | `ApplyTransform`, `ApplyDataViewsControllers` | Gap as standalone native utilities. Renderer transforms and data-model bindings do not expose these utility calls. |
 

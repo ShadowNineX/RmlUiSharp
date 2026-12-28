@@ -672,6 +672,25 @@ mod ffi {
             output: &mut [f32; 2],
         ) -> Result<()>;
         fn font_face_handle(self: Pin<&mut Engine>, id: i64, output: &mut usize) -> Result<()>;
+        fn element_measure_text(
+            self: Pin<&mut Engine>,
+            id: i64,
+            text: &str,
+            previous: u32,
+            width: &mut i32,
+        ) -> Result<()>;
+        fn element_window_bounds(
+            self: Pin<&mut Engine>,
+            id: i64,
+            area: i32,
+            output: &mut [f32; 4],
+        ) -> Result<bool>;
+        fn element_scissor_region(
+            self: Pin<&mut Engine>,
+            id: i64,
+            force_clip_self: bool,
+            output: &mut [i32; 4],
+        ) -> Result<bool>;
         fn element_layout(self: Pin<&mut Engine>, id: i64, output: &mut [f32; 15]) -> Result<()>;
         fn intrinsic_dimensions(
             self: Pin<&mut Engine>,
@@ -1187,6 +1206,45 @@ unsafe extern "C" fn rml_font_face_handle(id: i64, output: &mut usize) -> i64 {
         engine
             .font_face_handle(id, output)
             .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_measure_text(
+    id: i64,
+    text: *const c_char,
+    previous: u32,
+    width: &mut i32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_measure_text(id, unsafe { utf8(text)? }, previous, width)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_window_bounds(id: i64, area: i32, output: &mut [f32; 4]) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_window_bounds(id, area, output)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_scissor_region(
+    id: i64,
+    force_clip_self: u8,
+    output: &mut [i32; 4],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_scissor_region(id, force_clip_self != 0, output)
+            .map(i64::from)
             .map_err(|e| e.to_string())
     })
 }
