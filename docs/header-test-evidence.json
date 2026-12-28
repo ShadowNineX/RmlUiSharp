@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "162c3d710f875278d3c505a7ca68649082b277d1",
+    "sourceRevision": "31f26a67858889e1a2010d1e28fba3394a736630",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v15-qualified.log",
-    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,626 passes, zero failures and zero skips.",
-    "platformQualification": "The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
+    "log": "artifacts/verify-swarm-v17-qualified.log",
+    "result": "The managed suite reported 1,704 passes, zero failures and zero skips. After isolating consumer MSBuild settings, the separate smoke and AOT runs passed against the same packages.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,630 managed tests with 74 skips, 15 Rust tests and four clean consumers. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
     {
@@ -394,6 +394,181 @@
       "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
       "testMethod": "FirstScissorUsesViewportWhenClippingIsDisabled",
       "scope": "An initially disabled scissor uses the viewport for intersection and returns to disabled after explicit and automatic restoration."
+    },
+    {
+      "header": "Core/Elements/ElementTabSet.h",
+      "signatures": [
+        "void ProcessDefaultAction(Event& event) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TabDefaultActionTests.cs",
+      "testMethod": "DirectTabClickInvokesSelectionAndTabChangeWithoutDispatchingClick",
+      "scope": "The direct click action activates the tab containing its target and emits tabchange without delivering a click event. Repeating the action or targeting the panel or tab set leaves the selection unchanged."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API double Round(double value)",
+        "RMLUICORE_API float Round(float value)",
+        "RMLUICORE_API float RoundDown(float value)",
+        "RMLUICORE_API int RoundDownToInteger(float value)",
+        "RMLUICORE_API int RoundToInteger(float value)",
+        "RMLUICORE_API float RoundUp(float value)",
+        "RMLUICORE_API int RoundUpToInteger(float value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "FloatingAndIntegerRoundingUseDifferentNegativeTieRules",
+      "scope": "Both floating Round overloads and the three integer conversions preserve the pinned positive and negative half-way rules. Floating RoundUp and RoundDown also cover signed inputs."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API int Absolute(int value)",
+        "RMLUICORE_API int RoundDownToInteger(float value)",
+        "RMLUICORE_API int RoundToInteger(float value)",
+        "RMLUICORE_API int RoundUpToInteger(float value)",
+        "RMLUICORE_API int ToPowerOfTwo(int value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "CheckedConversionsRejectUnrepresentableValues",
+      "scope": "Power-of-two rounding preserves zero and the highest supported positive power. Managed integer conversion rejects unrepresentable values and signed integer absolute value rejects the minimum integer."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "Type Clamp(Type value, Type min, Type max)",
+        "Type Max(Type a, Type b)",
+        "Type Min(Type a, Type b)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "OrderedComparisonsApplyToScalarAndVectorComponents",
+      "scope": "Managed specializations preserve native operand ordering for NaN and inverted scalar bounds. Float and integer vector operations compare each component independently."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API void ExpandToPixelGrid(Rectanglef& rectangle)",
+        "RMLUICORE_API void ExpandToPixelGrid(Vector2f& position, Vector2f& size)",
+        "RMLUICORE_API void SnapToPixelGrid(Rectanglef& rectangle)",
+        "RMLUICORE_API void SnapToPixelGrid(Vector2f& position, Vector2f& size)",
+        "RMLUICORE_API void SnapToPixelGrid(float& x, float& width)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "PixelOperationsRoundTheEdgesInsteadOfTheDimensions",
+      "scope": "Scalar snapping, vector snapping and expansion, and rectangle snapping and expansion round the two edges before computing extents."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "Type Lerp(float t, Type v0, Type v1)",
+        "RMLUICORE_API ColourbPremultiplied RoundedLerp(float t, ColourbPremultiplied c0, ColourbPremultiplied c1)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "InterpolationUsesNativeWeightedSumAndPerChannelColorRounding",
+      "scope": "Scalar, vector and floating color interpolation use the native weighted sum. Byte color interpolation rounds each channel, including alpha."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API Vector2f Absolute(Vector2f value)",
+        "RMLUICORE_API float DecomposeFractionalIntegral(float value, float* integral)",
+        "RMLUICORE_API int HexToDecimal(char hex_digit)",
+        "RMLUICORE_API bool IsCloseToZero(float value)",
+        "RMLUICORE_API int Log2(int value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "ScalarHelpersPreserveThresholdsAndSignedFractionalParts",
+      "scope": "Checks the near-zero threshold, vector absolute value, signed fractions including negative zero for negative infinity, integer log and ASCII hex conversion."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API float ACos(float value)",
+        "RMLUICORE_API float ASin(float value)",
+        "RMLUICORE_API float ATan2(float y, float x)",
+        "RMLUICORE_API float Cos(float angle)",
+        "RMLUICORE_API float DegreesToRadians(float angle)",
+        "RMLUICORE_API float Exp(float value)",
+        "RMLUICORE_API float NormaliseAngle(float angle)",
+        "RMLUICORE_API float RadiansToDegrees(float angle)",
+        "RMLUICORE_API float Sin(float angle)",
+        "RMLUICORE_API float SquareRoot(float value)",
+        "RMLUICORE_API float Tan(float angle)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles",
+      "scope": "Checks radian trigonometry, angle conversion, the negative pi normalization boundary, exponential and square root."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API int RandomInteger(int max_value)",
+        "RMLUICORE_API float RandomReal(float max_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "NativeRandomHelpersHonorBoundsWithoutASession",
+      "scope": "Real and integer draws respect the supplied bounds without a UI session. Invalid bounds fail through the managed wrapper."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const",
+        "void SetPropertyDefaults(PropertyDictionary& dictionary) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "TypedDeclarationsAndDefaultsPreserveExplicitValuesAndVariableShorthands",
+      "scope": "Property and shorthand IDs parse declarations. Invalid shorthand parsing preserves prior state. Defaults fill missing properties while preserving explicit values, their source metadata and pending variable shorthands."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static const SmallUnorderedSet<String>& GetStructuralDataViewAttributeNames()",
+        "static DataViewPtr InstanceDataView(const String& type_name, Element* element)",
+        "static bool IsStructuralDataView(const String& type_name)",
+        "static void RegisterDataViewInstancer(DataViewInstancer* instancer, const String& type_name, bool is_structural_view = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructuralDataViewTests.cs",
+      "testMethod": "CapturesOriginalMarkupAndRebindsRenderedChildren",
+      "scope": "Managed structural registration appears in native lookup and receives the original child markup. The instantiated view suppresses an ordinary view on the same element, rebuilds bound children as needed and releases on model disposal."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static DataViewPtr InstanceDataView(const String& type_name, Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructuralDataViewTests.cs",
+      "testMethod": "ReattachedStructuralViewReceivesTheSameOriginalTemplate",
+      "scope": "Detaching and reattaching a structural host creates a new native view from the same original template and releases each instance."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const",
+        "Texture GetTexture(RenderManager& render_manager) const",
+        "void SetTextureHandle(TextureHandle handle, Vector2i dimensions) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "TransferredGlyphTextureRetriesAndRoutesEachHandleToItsRenderer",
+      "scope": "Transferred glyph textures use the active renderer, reuse handles per render manager, retry after a failed transfer and release only the affected renderer's handle on texture eviction."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "Texture GetTexture(RenderManager& render_manager) const",
+        "void SaveLayerAsTexture() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CapturedGlyphTextureSamplesItsLayerAndReleasesTheCapture",
+      "scope": "An active scissored layer supplies the glyph texture. A failed capture retries, successful draws reuse the capture, and texture eviction releases it and allows a new capture."
+    },
+    {
+      "header": "Core/FontEffect.h",
+      "signatures": [
+        "virtual bool HasUniqueTexture() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
+      "testMethod": "NativeShadowAndOutlineUseDistinctListsEvenWithOneManagedHandle",
+      "scope": "The managed font engine observes shared-texture shadow and unique-texture outline metadata and renders them to the corresponding glyph atlases."
     }
   ]
 }
