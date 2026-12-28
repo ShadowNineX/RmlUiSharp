@@ -52,6 +52,18 @@ An event handler receives `event`, `element` and `document`. A top-level script 
 
 Use `ui.IsLuaEnabled` to check registration. The C# interpreter methods throw `InvalidOperationException` when the plugin is disabled and `RmlException` for a failed Lua load or execution. Use `WithSystemInterface` to capture the interpreter's diagnostic via `LogMessage`. The document methods `LoadInlineScript` and `LoadExternalScript` follow the native virtual functions. Their base implementation does nothing without a scripting plugin, and errors are reported through logging.
 
+## Compile a reusable chunk
+
+`CompileLua` compiles trusted text without running it. Invoke the chunk on the session thread and ask Lua to return a specific number of values.
+
+```csharp
+using var chunk = ui.CompileLua("local prefix, name = ...; return prefix .. ' ' .. name", "greeting");
+var values = chunk.Invoke(["Hello", "Miles"], resultCount: 1);
+Console.WriteLine((string)values[0]!);
+```
+
+Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. Results are owned C# values. Lua 5.3 and later preserve integers as `long`; older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
+
 ## Host-owned state
 
 ```csharp

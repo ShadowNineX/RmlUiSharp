@@ -118,7 +118,8 @@ The public `ParseFrame` struct contains tag, element and handler pointers; no ma
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `DoString`, `LoadFile` | Partial as `ui.ExecuteLua` and `ui.ExecuteLuaFile` from a Lua package. Managed execution reports failures as exceptions and requires an enabled Lua session. |
-| `GetLuaState`, `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Gap for direct access to the plugin interpreter's native state, compile-only stack operations and call stack helpers. `RmlLuaState.Create` can create a package-owned state for `WithLua(state)` but is not a general managed stack API. |
+| `GetLuaState` | Gap for the raw plugin interpreter pointer. `RmlLuaState.Create` supplies a package-owned state for `WithLua(state)`. |
+| `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Partial through `CompileLua` and `RmlLuaChunk.Invoke`. The managed chunk owns a session-scoped compiled function. Calls pass supported primitive arguments, return fixed-count owned results, and restore the stack on success or error. Raw registry references and direct stack manipulation remain unavailable. |
 
 ## ../Lua/Lua.h
 

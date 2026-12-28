@@ -33,6 +33,10 @@ namespace extension = Rml::Lua;
 #define SHARP_EXPORT __attribute__((visibility("default")))
 #endif
 
+#if defined(rmlui_lua_entry)
+#include "lua_chunks.hpp"
+#endif
+
 // The managed builder calls this once, after native startup and before any
 // context exists. The plugin and bridge link to the same shared engine.
 extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
@@ -40,6 +44,10 @@ extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
         if (!Rml::GetRenderInterface() || Rml::GetVersion() != "6.3")
             return 0;
         extension::Initialise();
+#if defined(rmlui_lua_entry)
+        // RmlUi shuts plugins down in reverse registration order.
+        Rml::RegisterPlugin(&sharp_lua::registry_plugin);
+#endif
         return 1;
     } catch (...) {
         return 0;
@@ -98,6 +106,7 @@ extern "C" SHARP_EXPORT int rmlui_initialize_lua_state(lua_State* state) noexcep
         if (!state || !Rml::GetRenderInterface() || Rml::GetVersion() != "6.3")
             return 0;
         extension::Initialise(state);
+        Rml::RegisterPlugin(&sharp_lua::registry_plugin);
         return 1;
     } catch (...) { return 0; }
 }

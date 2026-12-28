@@ -5,3 +5,6 @@ _rmlui_lua_create_state
 _rmlui_lua_close_state
 _rmlui_lua_do_string
 _rmlui_lua_load_file
+_rmlui_lua_compile_chunk
+_rmlui_lua_call_chunk
+_rmlui_lua_release_chunk

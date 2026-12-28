@@ -142,6 +142,68 @@ public sealed class LuaTests
         Assert.True(next.IsLuaEnabled);
     }
 
+    [Fact]
+    public void CompiledChunksRunOnlyWhenCalledAndReturnOwnedTypedValues()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var chunk = ui.CompileLua("""
+            calls = (calls or 0) + 1
+            local flag, absent, label, count = ...
+            return flag, absent, label, count, 3.25, calls
+            """);
+        ui.ExecuteLua("assert(calls == nil)");
+        var first = chunk.Invoke([true, null, "東京\0pad", 42], 7);
+        Assert.True(Assert.IsType<bool>(first[0]));
+        Assert.Null(first[1]);
+        Assert.Equal("東京\0pad", Assert.IsType<string>(first[2]));
+#if LUA51 || LUA52 || LUAJIT
+        Assert.Equal(42.0, Assert.IsType<double>(first[3]));
+        Assert.Equal(1.0, Assert.IsType<double>(first[5]));
+#else
+        Assert.Equal(42L, Assert.IsType<long>(first[3]));
+        Assert.Equal(1L, Assert.IsType<long>(first[5]));
+#endif
+        Assert.Equal(3.25, Assert.IsType<double>(first[4]));
+        Assert.Null(first[6]);
+        Assert.Equal(new object?[] { false }, chunk.Invoke([false], 1));
+        ui.ExecuteLua("assert(calls == 2)");
+        Assert.Equal("東京\0pad", Assert.IsType<string>(first[2]));
+        chunk.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => chunk.Invoke([], 0));
+    }
+
+    [Fact]
+    public void FailedCompileAndProtectedCallsLeaveTheHostStateUsable()
+    {
+        var log = new Log();
+        using var state = RmlLuaState.Create();
+        using (var ui = RmlUi.CreateBuilder().WithLua(state).WithSystemInterface(log).Build())
+        {
+            Assert.Throws<RmlException>(() => ui.CompileLua("if", "broken-source"));
+            using var broken = ui.CompileLua("error('broken protected call')");
+            Assert.Throws<RmlException>(() => broken.Invoke([], 0));
+            Assert.Contains(log.Messages, line => line.Contains("broken protected call", StringComparison.Ordinal));
+            using var unsupported = ui.CompileLua("return {}");
+            Assert.Throws<RmlException>(() => unsupported.Invoke([], 1));
+            using var live = ui.CompileLua("return ...");
+            Assert.Throws<ArgumentException>(() => live.Invoke([new object()], 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => live.Invoke([], -1));
+#if LUA51 || LUA52 || LUAJIT
+            Assert.Throws<RmlException>(() => live.Invoke([long.MaxValue], 1));
+#else
+            Assert.Equal(long.MaxValue, Assert.IsType<long>(Assert.Single(live.Invoke([long.MaxValue], 1))));
+#endif
+            state.Dispose();
+            Assert.Equal("after errors", Assert.IsType<string>(Assert.Single(live.Invoke(["after errors"], 1))));
+            ui.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => live.Invoke([], 0));
+        }
+        Assert.True(state.IsClosed);
+        using var next = RmlUi.CreateBuilder().WithLua().Build();
+        using var chunk = next.CompileLua("return true");
+        Assert.True(Assert.IsType<bool>(Assert.Single(chunk.Invoke([], 1))));
+    }
+
     private sealed class Log : IRmlSystemInterface
     {
         public List<string> Messages { get; } = [];

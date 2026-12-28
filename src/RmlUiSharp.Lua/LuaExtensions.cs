@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
 
@@ -26,6 +28,36 @@ public sealed class RmlLuaState : SafeHandle
     {
         LuaExtensions.CloseState(handle);
         return true;
+    }
+}
+
+/// <summary>A compiled trusted Lua chunk owned by one RmlUi session.</summary>
+/// <remarks>Use and dispose the chunk on the session thread. The session releases any chunks still registered at shutdown.</remarks>
+public sealed class RmlLuaChunk : IDisposable
+{
+    private readonly RmlUi _ui;
+    private readonly string _name;
+    private int _reference;
+
+    internal RmlLuaChunk(RmlUi ui, string name, int reference) => (_ui, _name, _reference) = (ui, name, reference);
+
+    /// <summary>Runs this compiled chunk with an isolated Lua stack frame.</summary>
+    /// <param name="arguments">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, or <see cref="double"/> values.</param>
+    /// <param name="resultCount">The number of results to return. Lua pads missing results with nil and discards extra results.</param>
+    /// <returns>Owned nil, Boolean, string or number values. Lua 5.3 and later return integral values as <see cref="long"/> when tagged as integers.</returns>
+    /// <exception cref="RmlException">Lua failed to execute the chunk or could not represent a value.</exception>
+    public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0)
+    {
+        ObjectDisposedException.ThrowIf(_reference == 0 || _ui.IsDisposed, this);
+        return LuaExtensions.InvokeChunk(_ui, _reference, _name, arguments, resultCount);
+    }
+
+    /// <summary>Releases the compiled Lua chunk.</summary>
+    public void Dispose()
+    {
+        if (_reference == 0) return;
+        if (!_ui.IsDisposed) LuaExtensions.ReleaseChunk(_ui, _reference);
+        _reference = 0;
     }
 }
 
@@ -60,6 +92,13 @@ public static partial class LuaExtensions
     private static partial int DoString(string code, string name);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_load_file", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int LoadFile(string path);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int CompileChunk(string code, string name);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_call_chunk")]
+    private static unsafe partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
+        delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_release_chunk")]
+    private static partial int FreeChunk(int reference);
 
     /// <summary>Gets the interpreter version compiled into the selected native plugin.</summary>
     public static string LuaVersion => Marshal.PtrToStringUTF8(Version())!;
@@ -84,6 +123,27 @@ public static partial class LuaExtensions
         /// <summary>Gets whether Lua was initialized for this session.</summary>
         public bool IsLuaEnabled => ui.HasPlugin("Lua");
 
+        /// <summary>Compiles trusted Lua source without executing it or modifying the caller's Lua stack.</summary>
+        /// <param name="code">Lua source text.</param>
+        /// <param name="name">Chunk name used in Lua diagnostics.</param>
+        /// <returns>A reusable chunk tied to this session.</returns>
+        public RmlLuaChunk CompileLua(string code, string name = "managed")
+        {
+            EnsureLua(ui);
+            int reference = CompileChunk(RmlUi.Text(code), RmlUi.Name(name));
+            try
+            {
+                if (ui.Check(reference) == 0)
+                    throw new RmlException($"Lua could not compile '{name}'. See the RmlUi log for details.");
+                return new(ui, name, reference);
+            }
+            catch
+            {
+                if (reference > 0) FreeChunk(reference);
+                throw;
+            }
+        }
+
         /// <summary>Runs a trusted Lua chunk in this session's interpreter.</summary>
         /// <param name="code">Lua source code.</param>
         /// <param name="name">Chunk name to include in Lua diagnostics.</param>
@@ -107,6 +167,86 @@ public static partial class LuaExtensions
     {
         if (!ui.IsLuaEnabled)
             throw new InvalidOperationException("Enable Lua on the builder with WithLua() before running scripts.");
+    }
+
+    private enum LuaValueKind { Nil, Boolean, Integer, Number, String }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LuaWireValue
+    {
+        public nint Text;
+        public nuint Length;
+        public long Integer;
+        public double Number;
+        public LuaValueKind Kind;
+    }
+
+    internal static unsafe object?[] InvokeChunk(RmlUi ui, int reference, string name, ReadOnlySpan<object?> arguments, int resultCount)
+    {
+        EnsureLua(ui);
+        ArgumentOutOfRangeException.ThrowIfNegative(resultCount);
+        var wire = new LuaWireValue[arguments.Length];
+        var values = new object?[resultCount];
+        using var destination = new GCHandle<object?[]>(values);
+        try
+        {
+            for (int i = 0; i < arguments.Length; i++) wire[i] = MakeArgument(arguments[i]);
+            int status;
+            fixed (LuaWireValue* input = wire)
+                status = CallChunk(reference, input, wire.Length, resultCount, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);
+            Complete(ui, status, name);
+            return values;
+        }
+        finally
+        {
+            foreach (var value in wire) if (value.Text != 0) Marshal.FreeCoTaskMem(value.Text);
+        }
+    }
+
+    private static LuaWireValue MakeArgument(object? value)
+    {
+        if (value is string text)
+        {
+            nuint length = (nuint)Encoding.UTF8.GetByteCount(text);
+            return new() { Kind = LuaValueKind.String, Text = Marshal.StringToCoTaskMemUTF8(text), Length = length };
+        }
+        return value switch
+        {
+            null => default,
+            bool flag => new() { Kind = LuaValueKind.Boolean, Integer = flag ? 1 : 0 },
+            int integer => new() { Kind = LuaValueKind.Integer, Integer = integer },
+            long integer => new() { Kind = LuaValueKind.Integer, Integer = integer },
+            double number => new() { Kind = LuaValueKind.Number, Number = number },
+            _ => throw new ArgumentException($"Unsupported Lua argument type {value.GetType()}.", nameof(value))
+        };
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe int WriteResult(nint destination, int index, LuaWireValue* wire)
+    {
+        var ui = RmlUi.Current;
+        using var scope = ui.EnterCallback();
+        try
+        {
+            var results = GCHandle<object?[]>.FromIntPtr(destination).Target!;
+            results[index] = wire->Kind switch
+            {
+                LuaValueKind.Nil => null,
+                LuaValueKind.Boolean => wire->Integer != 0,
+                LuaValueKind.Integer => wire->Integer,
+                LuaValueKind.Number => wire->Number,
+                LuaValueKind.String => Marshal.PtrToStringUTF8(wire->Text, checked((int)wire->Length)),
+                _ => throw new RmlException("Lua returned an unsupported value.")
+            };
+            return 1;
+        }
+        catch (Exception ex) { ui.Capture(ex); return 0; }
+    }
+
+    internal static void ReleaseChunk(RmlUi ui, int reference)
+    {
+        EnsureLua(ui);
+        if (ui.Check(FreeChunk(reference)) == 0) throw new RmlException("Lua could not release the compiled chunk.");
     }
 
     private static RmlUi Complete(RmlUi ui, int status, string name)
