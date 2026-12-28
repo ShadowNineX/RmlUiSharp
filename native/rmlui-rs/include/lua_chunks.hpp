@@ -2,7 +2,10 @@
 
 #include <RmlUi/Core/Log.h>
 #include <RmlUi/Core/Plugin.h>
+#include <RmlUi/Core/Variant.h>
+#include <RmlUi/Lua/Utilities.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -11,7 +14,7 @@ namespace sharp_lua {
 // Lua 5.5 limits fixed-result calls to 250 results. Use the same limit for every supported ABI.
 constexpr int max_result_count = 250;
 
-enum Kind : int { Nil, Boolean, Integer, Number, String };
+enum Kind : int { Nil, Boolean, Integer, Number, String, Index };
 
 struct Value {
     const char* text = nullptr;
@@ -21,7 +24,7 @@ struct Value {
     int kind = Nil;
 };
 
-enum class Action { Compile, Invoke, Release, Shutdown };
+enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal };
 struct Request {
     Action action;
     const char* code = nullptr;
@@ -30,6 +33,8 @@ struct Request {
     int argument_count = 0;
     int result_count = 0;
     int reference = 0;
+    Rml::Variant* variant = nullptr;
+    int index = 0;
     void* destination = nullptr;
     int (*write)(void*, int, const Value*) = nullptr;
     bool complete = false;
@@ -96,9 +101,91 @@ inline bool read_value(lua_State* state, int index, Value& value) {
     }
 }
 
+inline bool make_variant(const Value& value, Rml::Variant& variant) {
+    switch (value.kind) {
+    case Nil: return true;
+    case Boolean: variant = value.integer != 0; return true;
+    case Number: variant = value.number; return true;
+    case String:
+        if (!value.text) return false;
+        variant = Rml::String(value.text, value.length);
+        return true;
+    case Integer:
+        if (value.integer < (std::numeric_limits<lua_Integer>::min)() ||
+            value.integer > (std::numeric_limits<lua_Integer>::max)()) return false;
+#if LUA_VERSION_NUM < 503
+        if (value.integer < -9007199254740992LL || value.integer > 9007199254740992LL) return false;
+#endif
+        variant = value.integer;
+        return true;
+    default: return false;
+    }
+}
+
+inline int access_global(lua_State* state, Request& request) {
+#if LUA_VERSION_NUM == 501
+    lua_pushvalue(state, LUA_GLOBALSINDEX);
+#else
+    lua_pushglobaltable(state);
+#endif
+    lua_pushstring(state, request.name);
+    if (request.action == Action::SetGlobal) {
+        if (request.variant) Rml::Lua::PushVariant(state, request.variant);
+        else Rml::Lua::PushIndex(state, request.index);
+        lua_rawset(state, -3);
+        request.complete = true;
+        return 0;
+    }
+
+    lua_rawget(state, -2);
+    Value snapshot;
+    if (!request.variant) {
+        if (lua_type(state, -1) != LUA_TNUMBER)
+            return luaL_error(state, "Expected a numeric Lua index.");
+        const double number = lua_tonumber(state, -1);
+        if (!std::isfinite(number) || std::trunc(number) != number ||
+            number < 0 || number > (std::numeric_limits<int>::max)())
+            return luaL_error(state, "The Lua index is outside the supported integer range.");
+        snapshot.kind = Index;
+        snapshot.integer = Rml::Lua::GetIndex(state, -1);
+    } else {
+        if (lua_type(state, -1) == LUA_TLIGHTUSERDATA)
+            return luaL_error(state, "A native pointer cannot be copied to a managed Lua variant.");
+        // The Variant is owned by the native entry point, beyond the protected frame.
+        bool converted = false;
+        try {
+            Rml::Lua::GetVariant(state, -1, request.variant);
+            converted = true;
+        } catch (...) {}
+        if (!converted) return luaL_error(state, "Could not copy the Lua variant.");
+        switch (request.variant->GetType()) {
+        case Rml::Variant::BOOL:
+            snapshot.kind = Boolean;
+            snapshot.integer = request.variant->GetReference<bool>();
+            break;
+        case Rml::Variant::DOUBLE:
+            snapshot.kind = Number;
+            snapshot.number = request.variant->GetReference<double>();
+            break;
+        case Rml::Variant::STRING: {
+            const auto& text = request.variant->GetReference<Rml::String>();
+            snapshot.kind = String;
+            snapshot.text = text.data();
+            snapshot.length = text.size();
+            break;
+        }
+        default: break;
+        }
+    }
+    request.complete = request.write(request.destination, 0, &snapshot) != 0;
+    return 0;
+}
+
 // Only trivial local objects live in the protected C trampoline. Lua errors may longjmp out of it.
 inline int dispatch(lua_State* state) {
     auto& request = *static_cast<Request*>(lua_touserdata(state, 1));
+    if (request.action == Action::SetGlobal || request.action == Action::GetGlobal)
+        return access_global(state, request);
     if (request.action == Action::Shutdown) {
         if (push_registry(state, false)) {
             lua_pushlightuserdata(state, &chunk_registry_key);
@@ -203,6 +290,37 @@ extern "C" SHARP_EXPORT int rmlui_lua_release_chunk(int reference) noexcept {
         if (reference <= 0) return 0;
         sharp_lua::Request request{sharp_lua::Action::Release};
         request.reference = reference;
+        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_set_global(const char* name, const sharp_lua::Value* value) noexcept {
+    try {
+        if (!name || !*name || !value) return 0;
+        Rml::Variant variant;
+        sharp_lua::Request request{sharp_lua::Action::SetGlobal};
+        request.name = name;
+        if (value->kind == sharp_lua::Index) {
+            if (value->integer < -1 || value->integer >= (std::numeric_limits<int>::max)()) return 0;
+            request.index = static_cast<int>(value->integer);
+        } else {
+            if (!sharp_lua::make_variant(*value, variant)) return 0;
+            request.variant = &variant;
+        }
+        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_get_global(const char* name, uint8_t index, void* destination,
+    int (*write)(void*, int, const sharp_lua::Value*)) noexcept {
+    try {
+        if (!name || !*name || !write) return 0;
+        Rml::Variant variant;
+        sharp_lua::Request request{sharp_lua::Action::GetGlobal};
+        request.name = name;
+        request.variant = index ? nullptr : &variant;
+        request.destination = destination;
+        request.write = write;
         return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
     } catch (...) { return 0; }
 }

@@ -165,7 +165,8 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `PushVariant`, `GetVariant`, `PushIndex`, `GetIndex` | Gap for native Lua stack conversions and index helpers. |
+| `PushVariant`, `GetVariant` | Partial through session `SetLuaGlobalVariant` and `GetLuaGlobalVariant`. They copy scalar values through the pinned native conversions with stack restoration. Raw stack positions, native pointers and pushing color or vector userdata remain outside the managed contract. |
+| `PushIndex`, `GetIndex` | Partial through session `SetLuaGlobalIndex` and `GetLuaGlobalIndex`. These methods apply the native one-based conversion to named globals with checked integer ranges. Raw stack positions remain private. |
 | `CastFromElementTo`, `AddTypeToElementAsTable` | Gap for native template helpers registering element casts in Lua. |
 | `lua_absindex`, `lua_len`, `luaL_len` | Gap for the conditional Lua 5.1 compatibility helpers. Their existence depends on the native Lua version. |
 

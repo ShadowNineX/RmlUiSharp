@@ -64,6 +64,20 @@ Console.WriteLine((string)values[0]!);
 
 Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. Results are owned C# values. Lua 5.3 and later preserve integers as `long`; older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
 
+## Exchange scalar globals
+
+The session can copy scalar entries into and out of the selected interpreter's global table. Global names are exact strings and reads and writes bypass table metamethods.
+
+```csharp
+ui.SetLuaGlobalVariant("active", true).SetLuaGlobalIndex("selected", 0);
+ui.ExecuteLua("assert(active and selected == 1); selected = 2");
+int selectedIndex = ui.GetLuaGlobalIndex("selected"); // 1 in C#
+```
+
+`SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs. It uses RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. `GetLuaGlobalVariant` copies an owned snapshot using the native reader. That reader represents every Lua number as a double, ends strings at the first NUL byte, and maps missing globals, nil, tables, functions and regular userdata to null. Native light userdata cannot cross the managed boundary. Use chunk results when you need an integer tag on Lua 5.3 or later or a string containing NUL.
+
+`SetLuaGlobalIndex` and `GetLuaGlobalIndex` use the upstream zero-based to one-based conversion. They support minus one in C# as the no-selection value, represented by zero in Lua. The getter accepts whole numeric values in the range from zero through `int.MaxValue`. Use these methods on the session thread. Each call restores the interpreter stack on return, including conversion failures.
+
 ## Host-owned state
 
 ```csharp

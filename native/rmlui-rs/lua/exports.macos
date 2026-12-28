@@ -8,3 +8,5 @@ _rmlui_lua_load_file
 _rmlui_lua_compile_chunk
 _rmlui_lua_call_chunk
 _rmlui_lua_release_chunk
+_rmlui_lua_set_global
+_rmlui_lua_get_global

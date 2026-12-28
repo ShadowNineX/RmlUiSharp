@@ -4,6 +4,97 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void NamedGlobalsUsePinnedVariantRulesWithoutCallingMetamethods()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.ExecuteLua("""
+            table_value = {}
+            function_value = function() end
+            setmetatable(_G, {
+                __newindex = function() error('raw write expected') end,
+                __index = function() error('raw read expected') end
+            })
+            """);
+
+        Assert.Same(ui, ui.SetLuaGlobalVariant("integer", 42));
+        ui.SetLuaGlobalVariant("number", -2.25)
+            .SetLuaGlobalVariant("active", true)
+            .SetLuaGlobalVariant("caption", "Café 航空")
+            .SetLuaGlobalVariant("binary", "prefix\0suffix");
+        ui.ExecuteLua("""
+            assert(integer == 42 and number == -2.25 and active)
+            assert(#binary == 13 and string.byte(binary, 7) == 0)
+            """);
+        Assert.Equal(42d, Assert.IsType<double>(ui.GetLuaGlobalVariant("integer")));
+        Assert.Equal(-2.25d, Assert.IsType<double>(ui.GetLuaGlobalVariant("number")));
+        Assert.True(Assert.IsType<bool>(ui.GetLuaGlobalVariant("active")));
+        Assert.Equal("Café 航空", Assert.IsType<string>(ui.GetLuaGlobalVariant("caption")));
+        Assert.Equal("prefix", Assert.IsType<string>(ui.GetLuaGlobalVariant("binary")));
+        Assert.Null(ui.GetLuaGlobalVariant("table_value"));
+        Assert.Null(ui.GetLuaGlobalVariant("function_value"));
+        Assert.Null(ui.GetLuaGlobalVariant("rmlui"));
+        Assert.Null(ui.GetLuaGlobalVariant("missing"));
+        ui.SetLuaGlobalVariant("active", null);
+        Assert.Null(ui.GetLuaGlobalVariant("active"));
+        Assert.Throws<ArgumentException>(() => ui.SetLuaGlobalVariant("unsupported", new object()));
+        Assert.Throws<ArgumentException>(() => ui.GetLuaGlobalVariant("bad\0name"));
+    }
+
+    [Fact]
+    public void GlobalIntegersRespectTheInterpreterPrecisionBoundary()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        const long exact = 1L << 53;
+        ui.SetLuaGlobalVariant("wide", exact);
+        Assert.Equal((double)exact, Assert.IsType<double>(ui.GetLuaGlobalVariant("wide")));
+#if LUA51 || LUA52 || LUAJIT
+        Assert.Throws<RmlException>(() => ui.SetLuaGlobalVariant("wide", exact + 1));
+#else
+        ui.SetLuaGlobalVariant("wide", exact + 1);
+        using var chunk = ui.CompileLua("return wide");
+        Assert.Equal(exact + 1, Assert.IsType<long>(Assert.Single(chunk.Invoke([], 1))));
+#endif
+        // The pinned variant reader uses lua_tonumber on every interpreter.
+        Assert.Equal((double)exact, Assert.IsType<double>(ui.GetLuaGlobalVariant("wide")));
+    }
+
+    [Fact]
+    public void NamedGlobalIndicesConvertBasesAndRejectInvalidValues()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        Assert.Same(ui, ui.SetLuaGlobalIndex("first", 0));
+        ui.SetLuaGlobalIndex("absent", -1).SetLuaGlobalIndex("largest", int.MaxValue - 1);
+        ui.ExecuteLua("""
+            assert(first == 1 and absent == 0 and largest == 2147483647)
+            fractional = 1.5
+            too_large = 2147483648
+            negative = -1
+            text = '1'
+            infinite = math.huge
+            """);
+        Assert.Equal(0, ui.GetLuaGlobalIndex("first"));
+        Assert.Equal(-1, ui.GetLuaGlobalIndex("absent"));
+        Assert.Equal(int.MaxValue - 1, ui.GetLuaGlobalIndex("largest"));
+        foreach (var name in new[] { "fractional", "too_large", "negative", "text", "infinite", "missing" })
+            Assert.Throws<RmlException>(() => ui.GetLuaGlobalIndex(name));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.SetLuaGlobalIndex("invalid", -2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.SetLuaGlobalIndex("invalid", int.MaxValue));
+        using var chunk = ui.CompileLua("return first == 1");
+        Assert.True(Assert.IsType<bool>(Assert.Single(chunk.Invoke([], resultCount: 1))));
+    }
+
+    [Fact]
+    public void LuaGlobalAccessRequiresAnActiveInterpreter()
+    {
+        using var ui = RmlUi.Create();
+        Assert.Throws<InvalidOperationException>(() => ui.SetLuaGlobalVariant("value", true));
+        Assert.Throws<InvalidOperationException>(() => ui.GetLuaGlobalVariant("value"));
+        Assert.Throws<InvalidOperationException>(() => ui.SetLuaGlobalIndex("value", 0));
+        Assert.Throws<InvalidOperationException>(() => ui.GetLuaGlobalIndex("value"));
+    }
+
+    [Fact]
     public void InlineListenerRegistrationCannotReplaceLua()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
