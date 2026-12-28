@@ -37,6 +37,43 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void IndependentScrollAxesClampAndDispatchOnlyWhenChanged()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scroll-axes", 240, 240);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        var inner = document["inner"];
+        var events = 0;
+        using var subscription = inner.Subscribe("scroll", _ => events++);
+        Assert.Same(inner, inner.SetScrollLeft(15));
+        Assert.Equal(15, inner.ScrollLeft);
+        Assert.Equal(0, inner.ScrollTop);
+        Assert.Same(inner, inner.SetScrollTop(25));
+        Assert.Equal((15f, 25f), inner.ScrollOffset);
+        inner.SetScrollLeft(15).SetScrollTop(25);
+        ui.DispatchEvents();
+        Assert.Equal(2, events);
+        inner.SetScrollLeft(-100);
+        Assert.Equal((0f, 25f), inner.ScrollOffset);
+        inner.SetScrollTop(10_000);
+        Assert.Equal(0, inner.ScrollLeft);
+        Assert.InRange(inner.ScrollTop, 26, 9999);
+        ui.DispatchEvents();
+        Assert.Equal(4, events);
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.SetScrollLeft(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => inner.SetScrollTop(float.PositiveInfinity));
+        ui.DispatchEvents();
+        Assert.Equal(4, events);
+        subscription.Dispose();
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => inner.SetScrollLeft(0));
+        Assert.Throws<ObjectDisposedException>(() => inner.SetScrollTop(0));
+        Assert.Throws<ObjectDisposedException>(() => inner.ScrollLeft);
+        Assert.Throws<ObjectDisposedException>(() => inner.ScrollTop);
+    }
+
+    [Fact]
     public void ScrollIntoViewAlignsAndHonorsClosestParent()
     {
         using var ui = RmlUi.Create();

@@ -78,6 +78,25 @@ public sealed partial class RmlElement
     {
         get { Ui.Check(Native.Scroll(Id, out var left, out var top)); return (left, top); }
     }
+    /// <summary>Gets the horizontal scroll offset in pixels.</summary>
+    public float ScrollLeft => ScrollOffset.Left;
+    /// <summary>Gets the vertical scroll offset in pixels.</summary>
+    public float ScrollTop => ScrollOffset.Top;
+
+    /// <summary>Sets only the horizontal scroll offset, clamped by native RmlUi layout.</summary>
+    public RmlElement SetScrollLeft(float value)
+    {
+        if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        return Changed(Native.SetScrollLeft(Id, value));
+    }
+
+    /// <summary>Sets only the vertical scroll offset, clamped by native RmlUi layout.</summary>
+    public RmlElement SetScrollTop(float value)
+    {
+        if (!float.IsFinite(value)) throw new ArgumentOutOfRangeException(nameof(value));
+        return Changed(Native.SetScrollTop(Id, value));
+    }
+
     /// <summary>Sets the horizontal and vertical scroll offsets in pixels.</summary>
     public RmlElement SetScroll(float left, float top)
     {

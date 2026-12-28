@@ -197,7 +197,35 @@ public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/un
         CheckState(_operations->SetTransform(_writer, &transform));
     }
 
-    /// <summary>Restores the scissor and transform inherited when the current callback began.</summary>
+    /// <summary>Replaces the current scissor and clip mask with those of this element or its ancestor.</summary>
+    /// <param name="ancestorDepth">Zero for this element, one for its parent, and so on, up to the owning document.</param>
+    /// <param name="forceClipSelf">Whether to also clip to the target's border box, including rounded or transformed masks.</param>
+    /// <returns>False if the requested ancestor is not in this document or has no render context.</returns>
+    /// <remarks>This replaces, rather than intersects with, the current clip. RestoreDrawingState restores the inherited clip and mask.
+    /// Geometry still draws relative to this custom element's content box.</remarks>
+    public bool TryApplyElementClipping(int ancestorDepth = 0, bool forceClipSelf = false)
+    {
+        Guard();
+        if (ancestorDepth < 0) throw new ArgumentOutOfRangeException(nameof(ancestorDepth));
+        var result = _operations->ApplyElementClip(_writer, ancestorDepth, forceClipSelf ? 1 : 0);
+        if (result < 0) throw new RmlException("RmlUi could not apply the element's clipping region.");
+        return result != 0;
+    }
+
+    /// <summary>Applies the accumulated native CSS transform of this element or its ancestor for subsequent draws.</summary>
+    /// <param name="ancestorDepth">Zero for this element, one for its parent, and so on, up to the owning document.</param>
+    /// <returns>False if the requested ancestor is not in this document or has no render context.</returns>
+    /// <remarks>Geometry translation remains relative to the custom element's content box.</remarks>
+    public bool TryApplyElementTransform(int ancestorDepth = 0)
+    {
+        Guard();
+        if (ancestorDepth < 0) throw new ArgumentOutOfRangeException(nameof(ancestorDepth));
+        var result = _operations->ApplyElementTransform(_writer, ancestorDepth);
+        if (result < 0) throw new RmlException("RmlUi could not apply the element's transform.");
+        return result != 0;
+    }
+
+    /// <summary>Restores the scissor, clip mask and transform inherited when the current callback began.</summary>
     public void RestoreDrawingState()
     {
         Guard();

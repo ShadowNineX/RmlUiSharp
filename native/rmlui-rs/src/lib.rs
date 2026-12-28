@@ -452,6 +452,18 @@ mod ffi {
             source: i64,
         ) -> Result<()>;
         fn property_dictionary_set(self: Pin<&mut Engine>, id: i64, property: i64) -> Result<()>;
+        fn property_dictionary_retain_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: i32,
+            destination: usize,
+        ) -> Result<i64>;
+        fn element_apply_property_dictionary(
+            self: Pin<&mut Engine>,
+            id: i64,
+            dictionary: i64,
+        ) -> Result<()>;
+
         fn property_dictionary_read(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1098,6 +1110,8 @@ mod ffi {
         fn set_pseudo(self: Pin<&mut Engine>, id: i64, name: &str, value: bool) -> Result<()>;
         fn scroll(self: Pin<&mut Engine>, id: i64, left: &mut f32, top: &mut f32) -> Result<()>;
         fn set_scroll(self: Pin<&mut Engine>, id: i64, left: f32, top: f32) -> Result<()>;
+        fn set_scroll_left(self: Pin<&mut Engine>, id: i64, value: f32) -> Result<()>;
+        fn set_scroll_top(self: Pin<&mut Engine>, id: i64, value: f32) -> Result<()>;
         fn resize(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
         fn scale(self: Pin<&mut Engine>, name: &str, ratio: f32) -> Result<()>;
         fn update(self: Pin<&mut Engine>, name: &str) -> Result<()>;
@@ -2141,6 +2155,8 @@ export!(property_dictionary_prepare_parse_id(id: i64, key: i32, shorthand: bool,
 export!(property_dictionary_set_defaults(id: i64));
 export!(property_dictionary_replace(target: i64, source: i64));
 export!(property_dictionary_set(id: i64, property: i64));
+export!(property_dictionary_retain_property(id: i64, property: i32, destination: usize));
+export!(element_apply_property_dictionary(id: i64, dictionary: i64));
 export!(property_dictionary_read(id: i64, name: str, destination: usize));
 export!(property_dictionary_remove(id: i64, name: str));
 export!(property_dictionary_copy(target: i64, source: i64, name: str));
@@ -2477,6 +2493,8 @@ export!(matches(id: i64, selector: str));
 export!(pseudo(id: i64, name: str));
 export!(set_pseudo(id: i64, name: str, value: bool));
 export!(set_scroll(id: i64, left: f32, top: f32));
+export!(set_scroll_left(id: i64, value: f32));
+export!(set_scroll_top(id: i64, value: f32));
 export!(resize(name: str, width: i32, height: i32));
 export!(scale(name: str, ratio: f32));
 export!(update(name: str));
@@ -2653,6 +2671,8 @@ mod tests {
         );
         assert_eq!(unsafe { rml_element_offset(1, 1, 1, &mut offset) }, -1);
         assert_eq!(unsafe { rml_font_face_handle(1, &mut handle) }, -1);
+        assert_eq!(unsafe { set_scroll_left(1, 15.0) }, -1);
+        assert_eq!(unsafe { set_scroll_top(1, 20.0) }, -1);
         assert_eq!(
             unsafe { rml_query_all(1, c"div".as_ptr(), 1, &mut matches) },
             -1

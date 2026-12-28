@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -11,7 +12,7 @@ public sealed class RmlPropertyDictionary : IDisposable
 
     internal RmlPropertyDictionary(RmlUi owner, long handle) => (_owner, _handle) = (owner, handle);
 
-    private long GetHandle(RmlUi ui)
+    internal long GetHandle(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);
         if (_owner != ui) throw new ArgumentException("The property dictionary belongs to another RmlUi session.", nameof(ui));
@@ -34,13 +35,13 @@ public sealed class RmlPropertyDictionary : IDisposable
     }
 
     /// <summary>Parses a global longhand by ID, preserving variable references for later resolution.</summary>
-    /// <param name="property">A built-in or session-registered property ID.</param>
+    /// <param name="id">A built-in or session-registered property ID.</param>
     /// <param name="value">RCSS declaration value without the property name.</param>
     /// <returns>False for unknown IDs or rejected values. Failed parses preserve the dictionary.</returns>
-    public bool TryParseDeclaration(RmlPropertyId property, string value)
+    public bool TryParseDeclaration(RmlPropertyId id, string value)
     {
         var target = GetHandle(_owner);
-        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)property, false, RmlUi.Text(value)));
+        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)id, false, RmlUi.Text(value)));
     }
 
     /// <summary>Expands a global shorthand by ID into this dictionary in a single operation.</summary>
@@ -75,12 +76,39 @@ public sealed class RmlPropertyDictionary : IDisposable
         }
     }
 
+    /// <summary>Parses and stores a registered shorthand by its session shorthand ID.</summary>
+    /// <returns>False for an unknown identifier or an unsuccessful parse; the dictionary is unchanged.</returns>
+    public bool TryParseDeclaration(RmlShorthandId id, string value) => TryParseShorthand(id, value);
+
+    private string? NameOf(RmlPropertyId id)
+    {
+        GetHandle(_owner);
+        return _owner.GetPropertyName(id);
+    }
+
+    private string? NameOf(RmlShorthandId id)
+    {
+        GetHandle(_owner);
+        return _owner.GetShorthandName(id);
+    }
+
     /// <summary>Copies an already parsed property into the dictionary, overwriting an existing entry.</summary>
     public RmlPropertyDictionary Set(RmlParsedProperty property)
     {
         ArgumentNullException.ThrowIfNull(property);
         _owner.Check(Native.PropertyDictionarySet(GetHandle(_owner), property.GetHandle(_owner)));
         return this;
+    }
+
+    /// <summary>Copies an already parsed concrete longhand to an independent reusable native property.</summary>
+    /// <returns>False for absent or unknown IDs, variable expressions, or unresolved shorthand placeholders.</returns>
+    /// <remarks>The returned property can be used after the dictionary is changed or disposed. Dispose it when finished.</remarks>
+    public bool TryGetParsedProperty(RmlPropertyId id, [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
+        var dictionary = GetHandle(_owner);
+        using var transfer = new StyleTransfer();
+        var handle = Native.PropertyDictionaryRetainProperty(dictionary, (int)id, transfer.Destination);
+        return _owner.TryAdoptParsedProperty(id, handle, transfer, out property);
     }
 
     /// <summary>Gets a snapshot of a named property, custom property or variable shorthand, or null if absent.</summary>
@@ -92,8 +120,22 @@ public sealed class RmlPropertyDictionary : IDisposable
         return transfer.Properties.SingleOrDefault();
     }
 
+    /// <summary>Gets an ordinary property snapshot by its session property ID, or null if absent.</summary>
+    public RmlStyleProperty? Get(RmlPropertyId id) => NameOf(id) is { } name ? Get(name) : null;
+
+    /// <summary>Gets an unresolved variable shorthand by its session shorthand ID, or null if absent.</summary>
+    /// <remarks>Expanded shorthands are stored as ordinary longhands, not as shorthand entries.</remarks>
+    public RmlStyleProperty? Get(RmlShorthandId id) => NameOf(id) is { } name ? Get(name) : null;
+
     /// <summary>Removes the named entry and reports whether it existed.</summary>
     public bool Remove(string name) => _owner.Check(Native.PropertyDictionaryRemove(GetHandle(_owner), RmlUi.Name(name))) != 0;
+
+    /// <summary>Removes an ordinary property by its session property ID and reports whether it existed.</summary>
+    public bool Remove(RmlPropertyId id) => NameOf(id) is { } name && Remove(name);
+
+    /// <summary>Removes an unresolved variable shorthand by its session shorthand ID.</summary>
+    /// <remarks>This removes the unresolved shorthand entry only, not expanded longhands.</remarks>
+    public bool Remove(RmlShorthandId id) => NameOf(id) is { } name && Remove(name);
 
     /// <summary>Copies the named entry, overwriting an existing entry regardless of specificity.</summary>
     /// <returns>Whether the source had an entry with this name.</returns>
@@ -101,6 +143,19 @@ public sealed class RmlPropertyDictionary : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         return _owner.Check(Native.PropertyDictionaryCopy(GetHandle(_owner), source.GetHandle(_owner), RmlUi.Name(name))) != 0;
+    }
+
+    /// <summary>Copies an ordinary property by its session property ID without reparsing.</summary>
+    public bool CopyFrom(RmlPropertyDictionary source, RmlPropertyId id) => CopyKnownEntry(source, NameOf(id));
+
+    /// <summary>Copies an unresolved variable shorthand by its session shorthand ID without reparsing.</summary>
+    public bool CopyFrom(RmlPropertyDictionary source, RmlShorthandId id) => CopyKnownEntry(source, NameOf(id));
+
+    private bool CopyKnownEntry(RmlPropertyDictionary source, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        source.GetHandle(_owner);
+        return name is not null && CopyFrom(source, name);
     }
 
     /// <summary>Gets owned snapshots of all ordinary, custom and variable shorthand entries.</summary>
@@ -182,5 +237,18 @@ public sealed partial class RmlUi
         var handle = Check(Native.PropertyDictionaryCreate());
         try { return new(this, handle); }
         catch { DiscardPropertyDictionary(handle); throw; }
+    }
+}
+
+public sealed partial class RmlElement
+{
+    /// <summary>Applies the ordinary declarations in a native property dictionary as inline styles without reparsing.</summary>
+    /// <remarks>Existing inline declarations that are not in the dictionary remain unchanged.
+    /// Custom properties and unresolved variable shorthands are rejected before applying any entries.
+    /// Apply these by name using <see cref="SetStyle(string, string)"/> instead. Ordinary variable longhands are supported.</remarks>
+    public RmlElement SetStyles(RmlPropertyDictionary dictionary)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        return Changed(Native.ElementApplyPropertyDictionary(Id, dictionary.GetHandle(Ui)));
     }
 }

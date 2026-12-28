@@ -13,6 +13,8 @@ document["selected"].ScrollIntoView(
     parentage: RmlScrollParentage.Closest);
 ```
 
+For independent immediate offsets, use `element.ScrollLeft`, `element.ScrollTop`, `element.SetScrollLeft(x)` and `element.SetScrollTop(y)`. Each native setter changes only its own axis, clamps to the available range and emits a scroll event only when its offset changes. Managed subscriptions receive queued events on `ui.DispatchEvents()` or the next context update. `ScrollOffset` and `SetScroll` remain available for both axes.
+
 `ScrollTo` accepts either separate coordinates or a `Vector2`, and clamps the destination to the element's scrollable range. `ScrollIntoView()` defaults to vertical start, horizontal nearest, instant scrolling, and all scrollable ancestors, matching RmlUi 6.3. Its boolean overload selects top or bottom alignment with the other defaults unchanged. `Adaptive` leaves an already visible element in place and otherwise centers it. `Closest` limits the operation to the nearest scrollable ancestor; `All` adjusts each as needed.
 
 Use `context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant)` to prefer immediate context-driven scrolling, or `Smooth` to prefer animation. The optional speed factor defaults to 1 and must be finite and positive. `Auto` uses that context preference; an explicitly requested `Smooth` animation remains smooth. Keep calling `context.Update()` as the host clock advances for smooth scrolling to progress. RmlUi allows one smooth-scroll target at a time; when scrolling several ancestors into view, further ancestors move instantly.

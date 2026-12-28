@@ -50,6 +50,10 @@ internal static unsafe partial class Native
     internal static partial long Scroll(long id, out float left, out float top);
     [LibraryImport(Library, EntryPoint = "rml_set_scroll")]
     internal static partial long SetScroll(long id, float left, float top);
+    [LibraryImport(Library, EntryPoint = "rml_set_scroll_left")]
+    internal static partial long SetScrollLeft(long id, float value);
+    [LibraryImport(Library, EntryPoint = "rml_set_scroll_top")]
+    internal static partial long SetScrollTop(long id, float value);
 
     [LibraryImport(Library, EntryPoint = "rml_start")]
     internal static partial long Start(in Callbacks callbacks, nuint size, [MarshalAs(UnmanagedType.U1)] bool customFonts);

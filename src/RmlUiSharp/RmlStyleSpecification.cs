@@ -150,6 +150,14 @@ public sealed partial class RmlUi
         Guard();
         using var transfer = new StyleTransfer();
         var handle = Native.ParseProperty((int)id, Text(value), transfer.Destination);
+        return TryAdoptParsedProperty(id, handle, transfer, out property);
+    }
+
+    // All parsed-property producers use the same checked ownership transfer, including
+    // release of a positive native handle when a managed callback fails.
+    internal bool TryAdoptParsedProperty(RmlPropertyId id, long handle, StyleTransfer transfer,
+        [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
         try
         {
             Check(handle);
@@ -178,6 +186,16 @@ public sealed partial class RmlElement
         Ui.Check(Native.StylePropertyById(Id, (int)id, local, transfer.Destination));
         return transfer.Properties.SingleOrDefault();
     }
+
+    /// <summary>Parses and applies an inline RCSS longhand by its registered session property ID.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The property ID is not registered.</exception>
+    public RmlElement SetStyle(RmlPropertyId id, string value) => Changed(Native.SetProperty(Id,
+        Ui.GetPropertyName(id) ?? throw new ArgumentOutOfRangeException(nameof(id)), RmlUi.Text(value)));
+
+    /// <summary>Parses and applies an inline RCSS shorthand by its registered session shorthand ID.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The shorthand ID is not registered.</exception>
+    public RmlElement SetStyle(RmlShorthandId id, string value) => Changed(Native.SetProperty(Id,
+        Ui.GetShorthandName(id) ?? throw new ArgumentOutOfRangeException(nameof(id)), RmlUi.Text(value)));
 
     /// <summary>Applies an already parsed property as an inline style and returns this element.</summary>
     public RmlElement SetStyle(RmlParsedProperty property)

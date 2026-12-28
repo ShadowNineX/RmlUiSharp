@@ -7,6 +7,7 @@
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -33,22 +34,19 @@ struct ElementMeshWriter {
     Rml::Element& element;
     Rml::RenderManager* manager;
     Cache& cache;
-    Rml::Rectanglei initial_scissor = Rml::Rectanglei::MakeInvalid();
-    Rml::Matrix4f initial_transform = Rml::Matrix4f::Identity();
+    Rml::RenderState initial_state;
     bool state_dirty = false;
 
     ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, Cache& cache)
         : element(element), manager(manager), cache(cache) {
-        if (manager) {
-            initial_scissor = manager->GetScissorRegion();
-            initial_transform = manager->GetState().transform;
-        }
+        // The native clip geometry and transform pointers remain valid while the
+        // synchronous callback runs: no DOM mutation or context re-entry is permitted.
+        if (manager) initial_state = manager->GetState();
     }
 
     void restore_state() {
         if (!state_dirty) return;
-        manager->SetScissorRegion(initial_scissor);
-        manager->SetTransform(&initial_transform);
+        manager->SetState(initial_state);
         state_dirty = false;
     }
 
@@ -91,6 +89,41 @@ struct ElementMeshWriter {
             writer->manager->SetTransform(&matrix);
             return 1;
         } catch (...) { return 0; }
+    }
+
+    Rml::Element* drawing_ancestor(int depth) const {
+        if (!manager || depth < 0) return nullptr;
+        auto* document = element.GetOwnerDocument();
+        if (!document) return nullptr;
+        auto* ancestor = &element;
+        while (depth-- > 0) {
+            if (ancestor == document) return nullptr;
+            ancestor = ancestor->GetParentNode();
+            if (!ancestor) return nullptr;
+        }
+        // Only current/already entered ancestors in this document are exposed.
+        // Another element may not yet have refreshed its native render transform.
+        return ancestor->GetRenderManager() == manager ? ancestor : nullptr;
+    }
+
+    static int apply_element_clip(ElementMeshWriter* writer, int depth, int force_self) noexcept {
+        if (!writer) return 0;
+        try {
+            auto* target = writer->drawing_ancestor(depth);
+            if (!target) return 0;
+            writer->state_dirty = true;
+            return Rml::ElementUtilities::SetClippingRegion(target, force_self != 0) ? 1 : 0;
+        } catch (...) { return -1; }
+    }
+
+    static int apply_element_transform(ElementMeshWriter* writer, int depth) noexcept {
+        if (!writer) return 0;
+        try {
+            auto* target = writer->drawing_ancestor(depth);
+            if (!target) return 0;
+            writer->state_dirty = true;
+            return Rml::ElementUtilities::ApplyTransform(*target) ? 1 : 0;
+        } catch (...) { return -1; }
     }
 
     static int reset_state(ElementMeshWriter* writer) noexcept {
@@ -146,6 +179,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::intersect_scissor) intersect_scissor;
     decltype(&ElementMeshWriter::set_transform) set_transform;
     decltype(&ElementMeshWriter::reset_state) reset_state;
+    decltype(&ElementMeshWriter::apply_element_clip) apply_element_clip;
+    decltype(&ElementMeshWriter::apply_element_transform) apply_element_transform;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -235,7 +270,8 @@ protected:
         for (auto& entry : geometry) entry.second.used = false;
         ElementMeshWriter writer{*this, manager, geometry};
         static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
-            ElementMeshWriter::set_transform, ElementMeshWriter::reset_state};
+            ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
+            ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         writer.restore_state();

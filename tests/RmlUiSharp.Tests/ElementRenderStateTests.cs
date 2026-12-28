@@ -153,6 +153,112 @@ public sealed class ElementRenderStateTests
         Assert.True(hasMask);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeOwnAndAncestorClippingRestoresActualMasks(bool fail)
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RmlElementRenderState? inherited = null;
+        RmlElementRenderState? sibling = null;
+        int originalMaskOperations = 0;
+        var error = new InvalidOperationException("Mask callback failed.");
+        ui.RegisterElementInstancer("custom-clip-target", _ => new Behavior(draw =>
+        {
+            inherited = draw.State;
+            originalMaskOperations = renderer.ActiveMask.Count;
+            Assert.True(inherited.Value.HasClipMask);
+            Assert.Equal(1, originalMaskOperations);
+            Assert.True(draw.TryApplyElementClipping(forceClipSelf: true));
+            Assert.True(draw.State.HasClipMask);
+            Assert.Equal(2, renderer.ActiveMask.Count);
+            Assert.Equal(RmlClipMaskOperation.Intersect, renderer.ActiveMask[1]);
+            draw.Draw(Triangle, [0, 1, 2]);
+            Assert.True(draw.TryApplyElementClipping(ancestorDepth: 1));
+            Assert.False(draw.State.HasClipMask);
+            Assert.Empty(renderer.ActiveMask);
+            draw.RestoreDrawingState();
+            Assert.Equal(inherited, draw.State);
+            Assert.Equal(originalMaskOperations, renderer.ActiveMask.Count);
+            Assert.False(draw.TryApplyElementClipping(int.MaxValue));
+            try
+            {
+                draw.TryApplyElementClipping(-1);
+                Assert.Fail("Negative ancestor depth must be rejected.");
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                Assert.Equal("ancestorDepth", exception.ParamName);
+            }
+            Assert.Equal(inherited, draw.State);
+            Assert.True(draw.TryApplyElementClipping(forceClipSelf: true));
+            if (fail) throw error;
+        }));
+        ui.RegisterElementInstancer("custom-clip-sibling", _ => new Behavior(draw =>
+        {
+            sibling = draw.State;
+            Assert.Equal(originalMaskOperations, renderer.ActiveMask.Count);
+            draw.Draw(Triangle, [0, 1, 2]);
+        }));
+        using var context = ui.CreateContext("native-clip-state", 48, 48);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0;}
+            #clip {display:block;width:24px;height:24px;border-radius:6px;overflow:hidden;}
+            custom-clip-target {display:block;width:32px;height:12px;border-radius:3px;}
+            custom-clip-sibling {display:block;width:32px;height:12px;}
+            </style></head><body><div id="clip"><custom-clip-target/><custom-clip-sibling/></div></body></rml>
+            """).Show();
+        context.Update();
+        if (fail) Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        else context.Render();
+        Assert.NotNull(inherited);
+        Assert.Equal(inherited, sibling);
+        Assert.Empty(renderer.ActiveMask);
+    }
+
+    [Fact]
+    public void NativeTransformCanApplyCurrentAndAncestorCssMatrices()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var parentTransform = Matrix4x4.CreateTranslation(3, 4, 0);
+        var childTransform = Matrix4x4.CreateTranslation(8, 10, 0);
+        ui.RegisterElementInstancer("custom-transform-target", _ => new Behavior(draw =>
+        {
+            Assert.Equal(childTransform, draw.State.Transform);
+            Assert.True(draw.TryApplyElementTransform(ancestorDepth: 1));
+            Assert.Equal(parentTransform, draw.State.Transform);
+            Assert.False(draw.TryApplyElementTransform(int.MaxValue));
+            try
+            {
+                draw.TryApplyElementTransform(-1);
+                Assert.Fail("Negative ancestor depth must be rejected.");
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                Assert.Equal("ancestorDepth", exception.ParamName);
+            }
+            Assert.Equal(parentTransform, draw.State.Transform);
+            draw.Draw(Triangle, [0, 1, 2]);
+            Assert.True(draw.TryApplyElementTransform());
+            Assert.Equal(childTransform, draw.State.Transform);
+            draw.Draw(Triangle, [0, 1, 2]);
+        }));
+        using var context = ui.CreateContext("native-transform-state", 48, 48);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0;}
+            #parent {display:block;transform:translate(3px,4px);transform-origin:0 0;}
+            custom-transform-target {display:block;width:12px;height:12px;transform:translate(5px,6px);transform-origin:0 0;}
+            </style></head><body><div id="parent"><custom-transform-target/></div></body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Equal(new[] { parentTransform, childTransform }, renderer.Draws.Select(draw => draw.Transform));
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+    }
+
     [Fact]
     public void RestoresBeforeReleasingUnusedRetainedGeometry()
     {
@@ -200,6 +306,17 @@ public sealed class ElementRenderStateTests
         public List<nuint> Layers { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Draws { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Releases { get; } = [];
+        public List<RmlClipMaskOperation> ActiveMask { get; } = [];
+        public void EnableClipMask(bool enable) => ActiveMask.Clear();
+        public void RenderToClipMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices,
+            ReadOnlySpan<int> indices, Vector2 translation)
+        {
+            Assert.NotEmpty(vertices.ToArray());
+            Assert.NotEmpty(indices.ToArray());
+            if (operation is RmlClipMaskOperation.Set or RmlClipMaskOperation.SetInverse) ActiveMask.Clear();
+            ActiveMask.Add(operation);
+        }
+
 
         public void SetScissor(RmlClip? region) => Scissor = region;
         public void SetTransform(Matrix4x4 transform) => Transform = transform;

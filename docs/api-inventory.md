@@ -74,8 +74,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetBaseline`, `GetZIndex`, `GetContainingBlock`, `GetLineHeight` | Available through the [Layout snapshot](layout.md). |
 | `GetIntrinsicDimensions`, `IsReplaced`, `IsPointWithinElement`, `Project` | Available through `TryGetIntrinsicDimensions`, `IsReplaced`, `IsPointWithin` and `TryProject`. |
 | `IsVisible` | Available through `GetVisibility(includeAncestors)` and the ancestor-aware `IsVisible` property. |
-| `SetProperty`, `RemoveProperty`, `GetProperty` | Partial through `SetStyle`, `RemoveStyle`, `GetStyle` and typed [GetStyleProperty](styles.md) snapshots. The ID overloads support reading and removing styles, and `SetStyle(RmlParsedProperty)` copies the reusable value into an element. |
-| `GetLocalProperty` | Partial through `GetLocalStyle` and `GetLocalStyleProperty` by name. |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Partial through `SetStyle`, `RemoveStyle`, `GetStyle` and typed [GetStyleProperty](styles.md) snapshots. The ID overloads support reading, setting and removing longhands, setting shorthands, and custom session IDs. `SetStyle(RmlParsedProperty)` copies the reusable value into an element; `SetStyles(RmlPropertyDictionary)` copies ordinary longhands together without reparsing. Custom variables and variable shorthand entries require the named setter. |
+| `GetLocalProperty` | Partial through `GetLocalStyle` by name and `GetLocalStyleProperty` snapshots by name or property ID. Arbitrary native property references remain private. |
 | `GetLocalStyleProperties`, `IterateLocalProperties` | Partial through same-named snapshot methods. The optional inheritance filter must belong to the same document. |
 | `ResolveLength`, `ResolveNumericValue`, `GetPosition`, `GetFloat`, `GetDisplay` | Available through `ResolveLength`, `ResolveNumericValue` and the computed `Position`, `Float` and `Display` properties. |
 | `Animate`, `AddAnimationKey` | Partial through [native animation](animation.md) with RCSS strings, `TimeSpan`, native curves, mixed curves and custom easing callbacks. The `RmlParsedProperty` overloads pass the property ID and parsed values directly. |
@@ -89,7 +89,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetAbsoluteLeft`, `GetAbsoluteTop`, `GetOffsetWidth`, `GetOffsetHeight` | Partial through components of `Bounds`. |
 | `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight` | Available through `Layout.Client`, `Layout.Offset`, `Layout.ScrollSize` and `OffsetParent` within the document. |
 | `GetStyle` | Gap for native element style objects. |
-| `GetScrollLeft`, `GetScrollTop`, `SetScrollLeft`, `SetScrollTop` | Partial as `ScrollOffset` and `SetScroll`, which set both offsets. |
+| `GetScrollLeft`, `GetScrollTop`, `SetScrollLeft`, `SetScrollTop` | Available as `ScrollLeft`, `ScrollTop`, `SetScrollLeft` and `SetScrollTop`, alongside the combined `ScrollOffset` and `SetScroll`. Each single-axis native setter clamps the offset and dispatches a scroll event only on change. |
 | `GetParentNode`, `Closest`, `GetNextSibling`, `GetPreviousSibling`, `GetChild`, `GetNumChildren` | Partial as `Parent`, `Closest`, sibling properties, `GetChild`, `ChildCount` and `GetChildCount(true)` for internal children. Traversal stays within the owning document. |
 | `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Available as `FirstChild`, `LastChild` and `HasChildNodes`. |
 | `GetInnerRML`, `SetInnerRML` | Available as `InnerRml`, `SetInnerRml`. `SetText` and `TextContent` are managed conveniences with distinct plain-text behavior. |

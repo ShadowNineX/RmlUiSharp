@@ -75,9 +75,9 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `GetStringWidth` | Available through `RmlElement.MeasureText`, including the preceding Unicode character for native kerning and shaping. |
 | `GetBoundingBox` | Available through `RmlElement.TryGetWindowBounds` for each concrete box area and the native automatic area that includes box-shadow ink overflow. |
 | `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
-| `SetClippingRegion` | Gap for applying another element's clipping region and mask. During a custom-element render callback, `RmlElementRenderContext.IntersectScissor` can narrow the current rectangular scissor while preserving the native mask. |
+| `SetClippingRegion` | Partial through `RmlElementRenderContext.TryApplyElementClipping` during a custom-element render callback, with the current element or a same-document ancestor and optional forced border clipping. It replaces both the scissor and native mask, restored on callback exit. Arbitrary elements and out-of-render calls remain deliberately unexposed. |
 | `FormatElement`, `BuildBox`, `PositionElement` | Available through `RmlElement.FormatLayout`, `BuildLayoutBox` and `TryPositionInParent`. These use pinned native layout helpers with an optional inline box and native edge anchoring. `BuildLayoutBox` returns an owned snapshot. |
-| `ApplyTransform` | Gap as a standalone native operation. Renderer transform callbacks receive the native drawing state. |
+| `ApplyTransform` | Partial through `RmlElementRenderContext.TryApplyElementTransform` for current element or same-document ancestors in a custom render callback. Arbitrary elements and out-of-render calls remain unexposed. |
 | `ApplyDataViewsControllers` | Partial through `RmlElement.ApplyDataViewsAndControllers`. Applies new nonstructural views and controllers on a model-bound element using the pinned native factories. Bindings already attached on that element keep their original expressions and lifetime. Structural bindings use the ordinary attachment path. |
 
 `RmlPositionAnchor` represents the native `PositionAnchor` flags and corner combinations.
