@@ -10,7 +10,7 @@
     "command": "dotnet run tools/verify.cs",
     "log": "artifacts/verify-swarm-integrated.log",
     "result": "Passed on the integrated source corresponding to this revision. The full managed suite reported 1,014 passes, zero failures and zero skips.",
-    "platformQualification": "MonoGame pixel evidence applies to DesktopGL on Windows x64. The macOS arm64 compositor rerun for this revision was pending when this evidence was recorded."
+    "platformQualification": "MonoGame DesktopGL also passed all 30 cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
     {
