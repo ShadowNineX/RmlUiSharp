@@ -65,10 +65,11 @@ class Engine {
         Rml::RenderInterface* interface_ptr = nullptr;
 
         Backend(const Callbacks& cb, int id) {
-            if (!cb.create_renderer(id, &interface_ptr))
+            int compile_geometry = 0;
+            if (!cb.create_renderer(id, &interface_ptr, &compile_geometry))
                 throw std::runtime_error("Could not initialize the host renderer.");
             if (!interface_ptr) {
-                managed = std::make_unique<Renderer>(cb, id);
+                managed = std::make_unique<Renderer>(cb, id, compile_geometry != 0);
                 interface_ptr = managed.get();
             }
         }
@@ -1552,7 +1553,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 9)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 10)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

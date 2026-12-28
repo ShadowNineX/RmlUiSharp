@@ -53,7 +53,7 @@ Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and m
 
 ## Filter shaders
 
-The backend embeds the generated shader headers. It builds and runs without a local shader compiler. The [generator and source files](../native/rmlui-rs/sdlgpu/shaders) use Windows SDK DXC 1.9.2602.17 for DXIL and the DXC 1.9.0.5402 bundled with the MonoGame 3.8.6.1 effect tool for SPIR-V. Run the generator with the full paths to those existing executables to reproduce the headers.
+The backend embeds checked-in DXIL and SPIR-V binaries and Metal source. CMake verifies their SHA-256 checksums and generates the embed headers in the build directory. Building and running the SDK requires no shader compiler. The [generator and source files](../native/rmlui-rs/sdlgpu/shaders) use Windows SDK DXC 1.9.2602.17 for DXIL and the DXC 1.9.0.5402 bundled with the MonoGame 3.8.6.1 effect tool for SPIR-V. Run the generator with the full paths to those existing executables to reproduce the binaries and checksum manifest.
 
 ```text
 python native/rmlui-rs/sdlgpu/shaders/compile_shaders.py <sdk-dxc> <spirv-dxc>

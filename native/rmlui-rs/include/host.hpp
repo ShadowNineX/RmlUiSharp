@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
@@ -242,7 +243,7 @@ struct Callbacks {
                     MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas),
                     const Effect*, size_t, decltype(&MeshWriter::evaluate_glyph));
     int (*version)(uintptr_t);
-    int (*create_renderer)(int, Rml::RenderInterface**);
+    int (*create_renderer)(int, Rml::RenderInterface**, int*);
     using WriteBytes = int (*)(void*, const uint8_t*, size_t);
     uintptr_t (*open_file)(const char*);
     void (*close_file)(uintptr_t);
@@ -263,6 +264,11 @@ struct Callbacks {
     int (*write_property)(int64_t, int, const char*, double, int);
     int (*list_size)(int64_t);
     EffectCallbacks render_effects;
+    struct {
+        int (*compile)(int, const Rml::Vertex*, size_t, const int*, size_t, uintptr_t*);
+        void (*render)(int, uintptr_t, float, float, uintptr_t);
+        void (*release)(int, uintptr_t);
+    } geometry;
 };
 
 class Renderer final : public Rml::RenderInterface {
@@ -270,23 +276,34 @@ class Renderer final : public Rml::RenderInterface {
     struct Geometry {
         Rml::Span<const Rml::Vertex> vertices;
         Rml::Span<const int> indices;
+        uintptr_t handle = 0;
     };
     const Callbacks& cb;
     const int id;
+    const bool compile_geometry;
     Rml::Rectanglei clip = Rml::Rectanglei::FromSize({0, 0});
     bool enabled = false;
 
 public:
-    Renderer(const Callbacks& cb, int id) : cb(cb), id(id) {}
+    Renderer(const Callbacks& cb, int id, bool compile_geometry) : cb(cb), id(id), compile_geometry(compile_geometry) {}
 
     uintptr_t CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> i) override {
-        return reinterpret_cast<uintptr_t>(new Geometry{v, i});
+        auto geometry = std::make_unique<Geometry>(Geometry{v, i});
+        // A callback error returns no native handle, so the render manager can retry compilation.
+        if (compile_geometry && !cb.geometry.compile(id, v.data(), v.size(), i.data(), i.size(), &geometry->handle)) return 0;
+        return reinterpret_cast<uintptr_t>(geometry.release());
     }
     void RenderGeometry(uintptr_t geometry, Rml::Vector2f offset, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.draw(id, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), offset.x, offset.y, texture);
+        if (g.handle)
+            cb.geometry.render(id, g.handle, offset.x, offset.y, texture);
+        else
+            cb.draw(id, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), offset.x, offset.y, texture);
     }
-    void ReleaseGeometry(uintptr_t geometry) override { delete reinterpret_cast<Geometry*>(geometry); }
+    void ReleaseGeometry(uintptr_t geometry) override {
+        std::unique_ptr<Geometry> g(reinterpret_cast<Geometry*>(geometry));
+        if (g && g->handle) cb.geometry.release(id, g->handle);
+    }
 
     uintptr_t LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
         if (source.empty()) return 0;

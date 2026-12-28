@@ -104,10 +104,10 @@ Install only the renderers and extensions you use. A single session can [use dif
 | [RmlUiSharp.MonoGame](docs/monogame.md) | MonoGame graphics and input integration with a [DesktopGL sample](samples/MonoGameDemo/Program.cs) |
 | [RmlUiSharp.OpenGL](docs/opengl.md) | Upstream OpenGL 2 and OpenGL 3 renderers in a host GL context |
 | [RmlUiSharp.Direct3D11](docs/direct3d11.md) | Upstream Direct3D 11 renderer on Windows |
-| [RmlUiSharp.SdlGpu](docs/sdlgpu.md) | Upstream SDL GPU renderer and SDL3 image loading |
+| [RmlUiSharp.SdlGpu](docs/sdlgpu.md) | SDL GPU renderer with SDL3 image loading and opt-in stencil masks, layers and built-in filters |
 | [RmlUiSharp.Svg](docs/extensions.md) | SVG documents and elements through `WithSvg()` |
 | [RmlUiSharp.Lottie](docs/extensions.md) | JSON animations through `WithLottie()` |
-| [RmlUiSharp.Lua](docs/lua.md) | Lua 5.4 scripting through `WithLua()`. Choose `RmlUiSharp.Lua51`, `.Lua52`, `.Lua53`, `.Lua55` or `.LuaJit` for other interpreters. |
+| [RmlUiSharp.Lua](docs/lua.md) | Lua 5.4 scripting through `WithLua()`, with compiled chunks and typed calls. Choose `RmlUiSharp.Lua51`, `.Lua52`, `.Lua53`, `.Lua55` or `.LuaJit` for other interpreters. |
 
 ## Learn the API
 

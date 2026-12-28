@@ -15,6 +15,13 @@ var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 builder.WithSvg().WithLottie().WithLua();
 #endif
 using var ui = builder.Build();
+#if SMOKE_EXTENSIONS
+using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
+{
+    if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])
+        throw new InvalidOperationException("The packaged Lua chunk did not return its typed result.");
+}
+#endif
 ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
     parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);
 var customStyle = ui.RegisterStyleProperty("smoke-length", "small", "smoke-parser", "small=8,large=16");
@@ -257,6 +264,9 @@ document["button"].Click();
 if (document.Title != "after") throw new InvalidOperationException("Lua event did not execute.");
 if (renderer.GeneratedTextures < 2) throw new InvalidOperationException("SVG and Lottie did not both produce textures.");
 #endif
+ui.ReleaseCompiledGeometry(renderer);
+if (renderer.GeometryDraws == 0 || renderer.ReleasedGeometries == 0 || renderer.LiveGeometries != 0)
+    throw new InvalidOperationException("The packaged compiled geometry callbacks did not draw and release their handles.");
 Console.WriteLine($"Package smoke passed: RmlUi {ui.Version}, {renderer.Draws} draw calls.");
 
 #if SMOKE_EXTENSIONS
@@ -439,9 +449,35 @@ sealed class SmokeFontEffect : IRmlCustomFontEffect
     public void OnRelease() => Releases++;
 }
 
-sealed class SmokeRenderer : IRmlRenderer
+sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
 {
+    private readonly HashSet<nuint> _geometry = [];
+    private nuint _nextGeometry;
     public int Draws { get; private set; }
+    public int GeometryDraws { get; private set; }
+    public int ReleasedGeometries { get; private set; }
+    public int LiveGeometries => _geometry.Count;
+
+    public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
+    {
+        if (vertices.IsEmpty || indices.IsEmpty) return 0;
+        var handle = ++_nextGeometry;
+        _geometry.Add(handle);
+        return handle;
+    }
+
+    public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
+    {
+        if (!_geometry.Contains(geometry)) throw new InvalidOperationException("The packaged renderer received an expired geometry handle.");
+        GeometryDraws++;
+        Draws++;
+    }
+
+    public void ReleaseGeometry(nuint geometry)
+    {
+        if (!_geometry.Remove(geometry)) throw new InvalidOperationException("The packaged renderer released an unknown geometry handle.");
+        ReleasedGeometries++;
+    }
     public int GeneratedTextures { get; private set; }
     public int ReleasedFilters { get; private set; }
     public int FilterComposites { get; private set; }

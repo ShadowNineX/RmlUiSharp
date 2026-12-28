@@ -30,7 +30,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `CompileGeometry`, `RenderGeometry`, `ReleaseGeometry` | Partial. The bridge owns compiled native geometry and calls `Draw` with borrowed vertex and index spans each time. Managed renderers do not receive compile or release callbacks for geometry. |
+| `CompileGeometry`, `RenderGeometry`, `ReleaseGeometry` | Available through `IRmlCompiledGeometryRenderer`. The renderer supplies its own handle, which RmlUi caches and releases with the native mesh. `IRmlRenderer.Draw` remains available for span-based drawing. Clip mask and shader draws still supply borrowed spans. |
 | `LoadTexture`, `GenerateTexture`, `ReleaseTexture` | Partial through same-named callbacks using `RmlTexture`, borrowed RGBA bytes and managed integer handles. |
 | `EnableScissorRegion`, `SetScissorRegion` | Partial through nullable `SetScissor`, combining enablement and rectangle state. |
 | `EnableClipMask`, `RenderToClipMask`, `SetTransform` | Partial through same-named callbacks. Mask geometry arrives as borrowed spans and an identity matrix represents native reset. Support depends on renderer capabilities. |

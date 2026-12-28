@@ -17,7 +17,7 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 9;
+    private readonly ulong _abiVersion = 10;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -44,7 +44,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         RmlFontEffect*, nuint, EvaluateGlyph, int> _generate = &Generate;
     private delegate* unmanaged[Cdecl]<nuint, int> _version = &Version;
 
-    private delegate* unmanaged[Cdecl]<int, nint*, int> _createRenderer = &CreateRenderer;
+    private delegate* unmanaged[Cdecl]<int, nint*, int*, int> _createRenderer = &CreateRenderer;
 
     private delegate* unmanaged[Cdecl]<byte*, nuint> _openFile;
     private delegate* unmanaged[Cdecl]<nuint, void> _closeFile = &CloseFile;
@@ -65,6 +65,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<long, int, byte*, double, int, int> _writeProperty = &WriteProperty;
     private delegate* unmanaged[Cdecl]<long, int> _listSize = &ListSize;
     private EffectCallbacks _effectsTable = new();
+    private GeometryCallbacks _geometryTable = new();
 
     internal Callbacks(RmlUi ui)
     {
@@ -309,12 +310,13 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int CreateRenderer(int rendererId, nint* result)
+    private static int CreateRenderer(int rendererId, nint* result, int* compileGeometry)
     {
         using var scope = Host.EnterCallback();
         try
         {
             *result = Host.AttachRenderer(rendererId);
+            *compileGeometry = Host.RendererFor(rendererId) is IRmlCompiledGeometryRenderer ? 1 : 0;
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

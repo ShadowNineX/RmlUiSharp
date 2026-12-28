@@ -1,5 +1,6 @@
 # Extend only the pinned SDL backend's private command queue and render pass.
 include("${CMAKE_CURRENT_LIST_DIR}/prepare_layers.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/shaders/embed_shaders.cmake")
 
 function(rmlui_prepare_sdlgpu source_path output_path)
     set(header "${source_path}/RmlUi_Renderer_SDL_GPU.h")
@@ -128,6 +129,7 @@ private:
 
 ]=] "${suffix}" "\n#include \"sdlgpu_stencil.hpp\"\n")
     rmlui_add_sdlgpu_layers(header_text source_text)
+    rmlui_embed_sdlgpu_shaders("${output_path}/shaders" color_transform spatial_filter)
     file(MAKE_DIRECTORY "${output_path}")
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.h" CONTENT "${header_text}" @ONLY)
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.cpp" CONTENT "${source_text}" @ONLY)

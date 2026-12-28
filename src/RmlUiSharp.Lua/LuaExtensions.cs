@@ -65,17 +65,17 @@ public sealed class RmlLuaChunk : IDisposable
 public static partial class LuaExtensions
 {
 #if LUA51
-    private const string Library = "rmlui_lua51";
+    internal const string Library = "rmlui_lua51";
 #elif LUA52
-    private const string Library = "rmlui_lua52";
+    internal const string Library = "rmlui_lua52";
 #elif LUA53
-    private const string Library = "rmlui_lua53";
+    internal const string Library = "rmlui_lua53";
 #elif LUA55
-    private const string Library = "rmlui_lua55";
+    internal const string Library = "rmlui_lua55";
 #elif LUAJIT
-    private const string Library = "rmlui_luajit";
+    internal const string Library = "rmlui_luajit";
 #else
-    private const string Library = "rmlui_lua";
+    internal const string Library = "rmlui_lua";
 #endif
 
     [LibraryImport(Library, EntryPoint = "rmlui_initialize_lua")]
@@ -92,14 +92,6 @@ public static partial class LuaExtensions
     private static partial int DoString(string code, string name);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_load_file", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int LoadFile(string path);
-    [LibraryImport(Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int CompileChunk(string code, string name);
-    [LibraryImport(Library, EntryPoint = "rmlui_lua_call_chunk")]
-    private static unsafe partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
-        delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
-    [LibraryImport(Library, EntryPoint = "rmlui_lua_release_chunk")]
-    private static partial int FreeChunk(int reference);
-
     /// <summary>Gets the interpreter version compiled into the selected native plugin.</summary>
     public static string LuaVersion => Marshal.PtrToStringUTF8(Version())!;
 
@@ -130,7 +122,7 @@ public static partial class LuaExtensions
         public RmlLuaChunk CompileLua(string code, string name = "managed")
         {
             EnsureLua(ui);
-            int reference = CompileChunk(RmlUi.Text(code), RmlUi.Name(name));
+            int reference = LuaChunkInterop.CompileChunk(RmlUi.Text(code), RmlUi.Name(name));
             try
             {
                 if (ui.Check(reference) == 0)
@@ -139,7 +131,7 @@ public static partial class LuaExtensions
             }
             catch
             {
-                if (reference > 0) FreeChunk(reference);
+                if (reference > 0) LuaChunkInterop.FreeChunk(reference);
                 throw;
             }
         }
@@ -169,6 +161,40 @@ public static partial class LuaExtensions
             throw new InvalidOperationException("Enable Lua on the builder with WithLua() before running scripts.");
     }
 
+    internal static object?[] InvokeChunk(RmlUi ui, int reference, string name, ReadOnlySpan<object?> arguments, int resultCount)
+    {
+        EnsureLua(ui);
+        Complete(ui, LuaChunkInterop.InvokeChunk(reference, arguments, resultCount, out var values), name);
+        return values;
+    }
+
+    internal static void ReleaseChunk(RmlUi ui, int reference)
+    {
+        EnsureLua(ui);
+        if (ui.Check(LuaChunkInterop.FreeChunk(reference)) == 0) throw new RmlException("Lua could not release the compiled chunk.");
+    }
+
+    private static RmlUi Complete(RmlUi ui, int status, string name)
+    {
+        if (ui.Check(status) == 0)
+            throw new RmlException($"Lua could not execute '{name}'. See the RmlUi log for details.");
+        ui.DispatchEvents();
+        return ui;
+    }
+}
+
+// Native Lua owns the result pointers only until the callback returns. Keep the pinned input
+// and immediate result copies in this adapter so no pointer or borrowed value reaches the public API.
+internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-code
+{
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int CompileChunk(string code, string name);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_call_chunk")]
+    private static partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
+        delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_release_chunk")]
+    internal static partial int FreeChunk(int reference);
+
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -181,12 +207,11 @@ public static partial class LuaExtensions
         public LuaValueKind Kind;
     }
 
-    internal static unsafe object?[] InvokeChunk(RmlUi ui, int reference, string name, ReadOnlySpan<object?> arguments, int resultCount)
+    internal static int InvokeChunk(int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)
     {
-        EnsureLua(ui);
         ArgumentOutOfRangeException.ThrowIfNegative(resultCount);
         var wire = new LuaWireValue[arguments.Length];
-        var values = new object?[resultCount];
+        values = new object?[resultCount];
         using var destination = new GCHandle<object?[]>(values);
         try
         {
@@ -194,8 +219,7 @@ public static partial class LuaExtensions
             int status;
             fixed (LuaWireValue* input = wire)
                 status = CallChunk(reference, input, wire.Length, resultCount, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);
-            Complete(ui, status, name);
-            return values;
+            return status;
         }
         finally
         {
@@ -222,7 +246,7 @@ public static partial class LuaExtensions
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static unsafe int WriteResult(nint destination, int index, LuaWireValue* wire)
+    private static int WriteResult(nint destination, int index, LuaWireValue* wire)
     {
         var ui = RmlUi.Current;
         using var scope = ui.EnterCallback();
@@ -243,17 +267,4 @@ public static partial class LuaExtensions
         catch (Exception ex) { ui.Capture(ex); return 0; }
     }
 
-    internal static void ReleaseChunk(RmlUi ui, int reference)
-    {
-        EnsureLua(ui);
-        if (ui.Check(FreeChunk(reference)) == 0) throw new RmlException("Lua could not release the compiled chunk.");
-    }
-
-    private static RmlUi Complete(RmlUi ui, int status, string name)
-    {
-        if (ui.Check(status) == 0)
-            throw new RmlException($"Lua could not execute '{name}'. See the RmlUi log for details.");
-        ui.DispatchEvents();
-        return ui;
-    }
 }
