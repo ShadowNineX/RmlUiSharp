@@ -30,3 +30,5 @@ The WARP tests also verify composition into a host texture, restoration of the p
 During a UI frame the adapter suspends any host geometry shader so it cannot change the UI triangles. It restores the shader and its class-instance bindings when compositing finishes. The adapter resolves multisampled color layers and copies single-sample postprocess surfaces directly. The WARP tests cover the geometry shader transition and exercise both transfer paths through blur and box-shadow rendering.
 
 `BeginFrame` rejects either dimension above 16,384 pixels before modifying the host pipeline. It allocates the base layer and the final postprocess surface before starting a frame. If a later layer or effect target cannot be allocated, `EndFrame` restores the host pipeline, discards the incomplete UI frame, and throws `RmlException`. WARP tests verify that session creation declines a feature level 10.1 device and that a supported device can render after a rejected frame size.
+
+Allocation failures for blit geometry or a nonempty layer capture also discard the frame. Empty capture regions produce no texture.

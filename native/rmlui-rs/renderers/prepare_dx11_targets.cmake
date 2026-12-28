@@ -58,6 +58,50 @@ function(sharp_prepare_dx11_targets source)
         "\n\tMicrosoft::WRL::ComPtr<ID3D11ShaderResourceView> capture;\n\tcapture.Attach(reinterpret_cast<ID3D11ShaderResourceView*>(render_texture));\n\tBlitLayerToPostprocessPrimary(m_render_layers.GetTopLayerHandle());\n\n\tEnableScissorRegion(false);"
         text "${text}")
     string(REPLACE "\n\treturn render_texture;" "\n\treturn reinterpret_cast<Rml::TextureHandle>(capture.Detach());" text "${text}")
+    string(REPLACE [=[	RMLUI_ASSERT(m_scissor_state.Valid());
+	const Rml::Rectanglei bounds = m_scissor_state;
+
+	Rml::TextureHandle render_texture = GenerateTexture({}, bounds.Size());
+	if (!render_texture)
+	{
+		return {};
+	}]=] [=[	const Rml::Rectanglei bounds = m_scissor_state;
+	if (!bounds.Valid() || bounds.Width() <= 0 || bounds.Height() <= 0) return {};
+
+	Rml::TextureHandle render_texture = GenerateTexture({}, bounds.Size());
+	if (!render_texture) throw std::runtime_error("Failed to allocate a Direct3D 11 layer capture.");]=] text "${text}")
+
+    # The pinned blit paths use temporary quads directly, so a failed buffer allocation must stop the frame.
+    string(REGEX REPLACE "\n(\t+)const Rml::CompiledGeometryHandle geometry = CompileGeometry\\(mesh.vertices, mesh.indices\\);"
+        "\n\\1const Rml::CompiledGeometryHandle geometry = CompileGeometry(mesh.vertices, mesh.indices);\n\\1if (!geometry) throw std::runtime_error(\"Failed to allocate a Direct3D 11 blit quad.\");"
+        text "${text}")
+
+    string(REPLACE [=[	Rml::Mesh mesh;
+	Rml::MeshUtilities::GenerateQuad(mesh, Rml::Vector2f(-1), Rml::Vector2f(2), {});
+	m_fullscreen_quad_geometry = RenderInterface_DX11::CompileGeometry(mesh.vertices, mesh.indices);]=] [=[	try
+	{
+		Rml::Mesh mesh;
+		Rml::MeshUtilities::GenerateQuad(mesh, Rml::Vector2f(-1), Rml::Vector2f(2), {});
+		m_fullscreen_quad_geometry = RenderInterface_DX11::CompileGeometry(mesh.vertices, mesh.indices);
+		if (!m_fullscreen_quad_geometry) throw std::runtime_error("Failed to allocate the Direct3D 11 fullscreen quad.");
+	}
+	catch (...)
+	{
+		Dx11CleanupResourceIfCreated(m_d3d_context);
+		Dx11CleanupResourceIfCreated(m_d3d_device_1);
+		Dx11CleanupResourceIfCreated(m_d3d_device);
+		throw;
+	}]=] text "${text}")
+    string(REPLACE [=[	DX11_GeometryData* geometryData = new DX11_GeometryData;
+
+	geometryData->vertex_buffer = vertex_buffer;
+	geometryData->index_buffer = index_buffer;]=] [=[	Microsoft::WRL::ComPtr<ID3D11Buffer> vertex_owner, index_owner;
+	vertex_owner.Attach(vertex_buffer);
+	index_owner.Attach(index_buffer);
+	DX11_GeometryData* geometryData = new DX11_GeometryData;
+
+	geometryData->vertex_buffer = vertex_owner.Detach();
+	geometryData->index_buffer = index_owner.Detach();]=] text "${text}")
 
     # End a discarded frame by restoring tracked state without compositing partial output.
     string(REPLACE "RMLUI_ASSERTMSG(p_render_target_view, \"p_render_target_view cannot be nullptr!\");" "if (p_render_target_view)\n\t{" text "${text}")
