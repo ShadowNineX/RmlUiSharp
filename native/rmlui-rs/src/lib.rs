@@ -760,6 +760,32 @@ mod ffi {
             layout: bool,
             relative: i32,
         ) -> Result<i64>;
+        fn register_local_property_with_id(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            name: &str,
+            value: &str,
+            parsers: usize,
+            count: usize,
+            inherited: bool,
+            layout: bool,
+            relative: i32,
+            id: i32,
+        ) -> Result<i64>;
+        fn register_local_shorthand_with_id(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            name: &str,
+            properties: &str,
+            type_: i32,
+            id: i32,
+        ) -> Result<i64>;
+        fn set_local_property_relative_target(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            id: i32,
+            relative: i32,
+        ) -> Result<()>;
         fn register_local_shorthand(
             self: Pin<&mut Engine>,
             spec: &str,
@@ -2586,6 +2612,23 @@ export!(
     )
 );
 export!(register_local_shorthand(spec: str, name: str, properties: str, type_: i32));
+export!(
+    register_local_property_with_id(
+        spec: str,
+        name: str,
+        value: str,
+        parsers: usize,
+        count: usize,
+        inherited: bool,
+        layout: bool,
+        relative: i32,
+        id: i32,
+    )
+);
+export!(
+    register_local_shorthand_with_id(spec: str, name: str, properties: str, type_: i32, id: i32)
+);
+export!(set_local_property_relative_target(spec: str, id: i32, relative: i32));
 export!(
     register_style_property(
         name: str,

@@ -56,7 +56,7 @@ public sealed partial class RmlUi
 
     // The UTF-8 allocations and pinned descriptor array are borrowed only during synchronous native registration.
     internal unsafe long RegisterPropertyWithParserChain(string? specification, string name, string defaultValue, // sonda-ignore: cs/unsafe-code
-        IReadOnlyList<RmlStyleParserBinding> parsers, bool inherited, bool forcesLayout, RmlRelativeTarget relativeTarget)
+        IReadOnlyList<RmlStyleParserBinding> parsers, bool inherited, bool forcesLayout, RmlRelativeTarget relativeTarget, byte? id = null)
     {
         Guard();
         RequireStyleName(name);
@@ -79,8 +79,10 @@ public sealed partial class RmlUi
             {
                 var address = (nuint)pointer;
                 var count = (nuint)descriptors.Length;
-                return Check(specification is null
-                    ? Native.RegisterStylePropertyWithParsers(name, defaultValue, address, count, inherited, forcesLayout, relativeTarget)
+                if (specification is null)
+                    return Check(Native.RegisterStylePropertyWithParsers(name, defaultValue, address, count, inherited, forcesLayout, relativeTarget));
+                return Check(id is { } explicitId
+                    ? Native.RegisterLocalPropertyWithId(specification, name, defaultValue, address, count, inherited, forcesLayout, relativeTarget, explicitId)
                     : Native.RegisterLocalProperty(specification, name, defaultValue, address, count, inherited, forcesLayout, relativeTarget));
             }
         }
@@ -103,7 +105,7 @@ public sealed partial class RmlUi
     public RmlShorthandId RegisterStyleShorthand(string name, IReadOnlyList<string> properties, RmlShorthandType type) =>
         (RmlShorthandId)RegisterShorthand(null, name, properties, type);
 
-    internal long RegisterShorthand(string? specification, string name, IReadOnlyList<string> properties, RmlShorthandType type)
+    internal long RegisterShorthand(string? specification, string name, IReadOnlyList<string> properties, RmlShorthandType type, byte? id = null)
     {
         Guard();
         RequireStyleName(name);
@@ -117,8 +119,10 @@ public sealed partial class RmlUi
             RequireStyleName(member.EndsWith('?') || member.EndsWith('#') ? member[..^1] : member);
         }
         var members = string.Join(",", properties);
-        return Check(specification is null
-            ? Native.RegisterStyleShorthand(name, members, type)
+        if (specification is null)
+            return Check(Native.RegisterStyleShorthand(name, members, type));
+        return Check(id is { } explicitId
+            ? Native.RegisterLocalShorthandWithId(specification, name, members, type, explicitId)
             : Native.RegisterLocalShorthand(specification, name, members, type));
     }
 

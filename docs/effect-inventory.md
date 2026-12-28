@@ -74,9 +74,11 @@ var spec = ui.CreatePropertySpecification("outline-options")
 spec.View.TryParseDeclaration("outline", "4px blue", out var declaration);
 ```
 
+Independent specifications accept explicit numeric IDs using overloads with the ID first. Longhand IDs range from 1 to 127 and shorthand IDs range from 1 to 254. Each declaration kind automatically allocates the lowest free ID when omitted, even when explicit IDs leave gaps. An ID is stable for the session once registered. `SetRelativeTarget(id, target)` changes a local longhand's reference target and leaves existing snapshots unchanged.
+
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterProperty`, `RegisterShorthand` | Partial through `RmlPropertySpecification` on an independent specification. Supports ordered parser chains, property flags, relative targets and local shorthand members. Explicit native numeric IDs and mutation of existing effect specifications remain open. |
+| `RegisterProperty`, `RegisterShorthand` | Partial through `RmlPropertySpecification` on an independent specification. Supports ordered parser chains, property flags, relative targets, explicit local IDs and local shorthand members. Existing effect specifications remain read-only. |
 | `GetProperty` | Available through global and local property definition snapshots by name or ID. Local definitions include the property flags, relative target, and parsed default. |
 | `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through the three registered property list methods on the global session and the local effect view. |
 | `GetShorthand` | Available through global and local shorthand definitions by name or ID, with each direct item and its flags in declaration order. Local names are accepted for lookup. The native local definitions contain IDs without reverse-name lookup. |

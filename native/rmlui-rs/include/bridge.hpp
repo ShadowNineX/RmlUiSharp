@@ -884,26 +884,68 @@ public:
             throw std::invalid_argument("Local property or shorthand is already registered: " + key);
         return local;
     }
+    template <typename Id, typename Lookup>
+    static Id local_registration_id(int32_t requested, Lookup lookup) {
+        const int32_t limit = int32_t(Id::MaxNumIds);
+        if (requested < 0 || requested >= limit)
+            throw std::invalid_argument("Local declaration ID is outside its supported range.");
+        if (requested) {
+            if (lookup(Id(requested))) throw std::invalid_argument("Local declaration ID is already registered.");
+            return Id(requested);
+        }
+        // Even automatic registrations pass an explicit ID. IdNameMap's automatic
+        // allocation assumes the map is dense, which sparse explicit IDs break.
+        for (int32_t candidate = 1; candidate < limit; ++candidate)
+            if (!lookup(Id(candidate))) return Id(candidate);
+        throw std::runtime_error("No local declaration identifiers remain.");
+    }
     int64_t register_local_property(rust::Str spec, rust::Str name, rust::Str value, size_t parsers, size_t count,
                                     bool inherited, bool layout, int32_t relative) {
+        return register_local_property_impl(spec, name, value, parsers, count, inherited, layout, relative, 0);
+    }
+    int64_t register_local_property_with_id(rust::Str spec, rust::Str name, rust::Str value, size_t parsers, size_t count,
+                                           bool inherited, bool layout, int32_t relative, int32_t id) {
+        if (id <= 0) throw std::invalid_argument("Local property ID must be positive.");
+        return register_local_property_impl(spec, name, value, parsers, count, inherited, layout, relative, id);
+    }
+    int64_t register_local_property_impl(rust::Str spec, rust::Str name, rust::Str value, size_t parsers, size_t count,
+                                         bool inherited, bool layout, int32_t relative, int32_t requested_id) {
         const auto key = str(name);
         auto& local = local_for_registration(spec, key);
         if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
             throw std::invalid_argument("Invalid relative target.");
-        if (local.GetRegisteredProperties().Size() + 1 >= size_t(Rml::PropertyId::MaxNumIds))
-            throw std::runtime_error("No local property identifiers remain.");
+        const auto id = local_registration_id<Rml::PropertyId>(requested_id,
+            [&local](Rml::PropertyId candidate) { return local.GetProperty(candidate); });
         return register_property_parser_chain(key, str(value), reinterpret_cast<const StyleParserDescriptor*>(parsers), count,
-            inherited, layout, Rml::RelativeTarget(relative), &local);
+            inherited, layout, Rml::RelativeTarget(relative), &local, id);
     }
     int64_t register_local_shorthand(rust::Str spec, rust::Str name, rust::Str properties, int32_t type) {
+        return register_local_shorthand_impl(spec, name, properties, type, 0);
+    }
+    int64_t register_local_shorthand_with_id(rust::Str spec, rust::Str name, rust::Str properties, int32_t type, int32_t id) {
+        if (id <= 0) throw std::invalid_argument("Local shorthand ID must be positive.");
+        return register_local_shorthand_impl(spec, name, properties, type, id);
+    }
+    int64_t register_local_shorthand_impl(rust::Str spec, rust::Str name, rust::Str properties, int32_t type, int32_t requested_id) {
         const auto key = str(name);
         auto& local = local_for_registration(spec, key);
-        if (local.GetShorthand(Rml::ShorthandId(int(Rml::ShorthandId::MaxNumIds) - 1)))
-            throw std::runtime_error("No local shorthand identifiers remain.");
+        const auto requested = local_registration_id<Rml::ShorthandId>(requested_id,
+            [&local](Rml::ShorthandId candidate) { return local.GetShorthand(candidate); });
         validate_shorthand(local, properties, type);
-        const auto id = local.RegisterShorthand(key, str(properties), Rml::ShorthandType(type));
+        const auto id = local.RegisterShorthand(key, str(properties), Rml::ShorthandType(type), requested);
         if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the local shorthand.");
         return int64_t(id);
+    }
+    void set_local_property_relative_target(rust::Str spec, int32_t id, int32_t relative) {
+        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative target.");
+        if (id <= 0 || id >= int(Rml::PropertyId::MaxNumIds))
+            throw std::invalid_argument("Local property ID is outside its supported range.");
+        const auto* definition = local_specs.at(str(spec))->GetProperty(Rml::PropertyId(id));
+        if (!definition) throw std::invalid_argument("Unknown local property ID.");
+        // GetProperty exposes a const view. This definition was allocated mutable by
+        // the independent specification, which this session owns exclusively.
+        const_cast<Rml::PropertyDefinition*>(definition)->SetRelativeTarget(Rml::RelativeTarget(relative));
     }
     bool has_effect_specification(int kind, rust::Str effect) {
         return effect_specification(kind, str(effect)) != nullptr;

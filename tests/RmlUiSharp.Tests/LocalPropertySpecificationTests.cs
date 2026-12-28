@@ -4,6 +4,86 @@ namespace RmlUiSharp.Tests;
 public sealed class LocalPropertySpecificationTests
 {
     [Fact]
+    public void SparseIdsStayStableAndAutomaticRegistrationFillsTheLowestFreeSlots()
+    {
+        using var ui = RmlUi.Create();
+        var local = ui.CreatePropertySpecification("numeric-ids");
+        var view = local.View;
+        local.RegisterProperty(127, "wide", "12px", "length")
+            .RegisterProperty(2, "short", "2px", [new("length")])
+            .RegisterProperty("first", "1px", "length")
+            .RegisterProperty("third", "3px", "length")
+            .RegisterShorthand(254, "wide-pair", ["wide", "short"], RmlShorthandType.Replicate)
+            .RegisterShorthand("first-pair", ["first", "third"], RmlShorthandType.Replicate)
+            .RegisterShorthand(2, "nested-pair", ["wide-pair"], RmlShorthandType.RecursiveRepeat)
+            .RegisterShorthand("third-pair", ["third"], RmlShorthandType.Replicate);
+
+        Assert.Equal<byte>([1, 2, 3, 127], view.GetRegisteredProperties());
+        Assert.Equal((byte)127, view.GetPropertyId("wide"));
+        Assert.Equal((byte)3, view.GetPropertyId("third"));
+        Assert.Equal((byte)254, view.GetShorthandId("wide-pair"));
+        Assert.Equal((byte)1, view.GetShorthandId("first-pair"));
+        Assert.Equal((byte)3, view.GetShorthandId("third-pair"));
+        Assert.Null(view.GetPropertyDefinition(4));
+        Assert.True(view.TryParseShorthand(2, "5px 7px", out var declaration));
+        Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), declaration.Properties[127].NumericValue);
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), declaration.Properties[2].NumericValue);
+        Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("wide"));
+    }
+
+    [Fact]
+    public void FailedExplicitRegistrationsLeaveTheirNamesAndIdsAvailable()
+    {
+        using var ui = RmlUi.Create();
+        int parserCalls = 0;
+        ui.RegisterStyleParser("counted-default", (_, _) =>
+        {
+            parserCalls++;
+            return RmlParserValue.FromNumber(5, RmlUnit.Px);
+        });
+        var local = ui.CreatePropertySpecification("atomic-ids").RegisterProperty(7, "extent", "2px", "length");
+        var view = local.View;
+        Assert.Throws<RmlException>(() => local.RegisterProperty(7, "unused", "5px", "counted-default"));
+        Assert.Equal(0, parserCalls);
+        Assert.Throws<RmlException>(() => local.RegisterProperty(9, "reuse", "not-a-length", "length"));
+        Assert.Null(view.GetPropertyId("reuse"));
+        Assert.Null(view.GetPropertyDefinition(9));
+        local.RegisterProperty(9, "reuse", "5px", "counted-default");
+        Assert.Equal(1, parserCalls);
+        Assert.Equal((byte)9, view.GetPropertyId("reuse"));
+
+        local.RegisterShorthand(6, "taken", ["extent"], RmlShorthandType.Replicate);
+        Assert.Throws<RmlException>(() => local.RegisterShorthand(6, "unused", ["extent"], RmlShorthandType.Replicate));
+        Assert.Throws<RmlException>(() => local.RegisterShorthand(8, "pair", ["unregistered"], RmlShorthandType.Replicate));
+        Assert.Null(view.GetShorthandId("pair"));
+        Assert.Null(view.GetShorthandDefinition(8));
+        local.RegisterShorthand(8, "pair", ["reuse"], RmlShorthandType.Replicate);
+        Assert.Equal((byte)8, view.GetShorthandId("pair"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => local.RegisterProperty(0, "bad", "1px", "length"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => local.RegisterProperty(128, "bad", "1px", "length"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => local.RegisterShorthand(0, "bad", ["extent"], RmlShorthandType.Replicate));
+        Assert.Throws<ArgumentOutOfRangeException>(() => local.RegisterShorthand(255, "bad", ["extent"], RmlShorthandType.Replicate));
+    }
+
+    [Fact]
+    public void RelativeTargetEditsStayLocalAndSnapshotsRemainIndependent()
+    {
+        using var ui = RmlUi.Create();
+        var first = ui.CreatePropertySpecification("relative-one").RegisterProperty(9, "extent", "2em", "length");
+        var second = ui.CreatePropertySpecification("relative-two").RegisterProperty(9, "extent", "3em", "length");
+        var before = Assert.IsType<RmlEffectPropertyDefinition>(first.View.GetPropertyDefinition(9));
+        Assert.Same(first, first.SetRelativeTarget(9, RmlRelativeTarget.ParentFontSize));
+        Assert.Equal(RmlRelativeTarget.ParentFontSize, first.View.GetPropertyDefinition(9)?.RelativeTarget);
+        Assert.Equal(RmlRelativeTarget.None, before.RelativeTarget);
+        Assert.Equal(RmlRelativeTarget.None, second.View.GetPropertyDefinition(9)?.RelativeTarget);
+        Assert.Equal(before.DefaultValue, first.View.GetDefaultValue(9));
+        Assert.Throws<RmlException>(() => first.SetRelativeTarget(10, RmlRelativeTarget.LineHeight));
+        Assert.Throws<ArgumentOutOfRangeException>(() => first.SetRelativeTarget(9, (RmlRelativeTarget)99));
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.SetRelativeTarget(9, RmlRelativeTarget.FontSize));
+    }
+
+    [Fact]
     public void LocalParserChainsAndNestedShorthandsStayInTheirOwnSpecification()
     {
         using var ui = RmlUi.Create();

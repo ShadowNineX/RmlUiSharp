@@ -49,7 +49,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` and `RegisterStylePropertyWithParsers`. A new global definition accepts an ordered chain of registered parsers, per-parser arguments and a relative target. Modification after registration remains open. |
+| `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` and `RegisterStylePropertyWithParsers`. A new definition accepts an ordered parser chain, per-parser arguments and a relative target. After registration, `RmlPropertySpecification.SetRelativeTarget` edits an independent local definition. Existing global and effect definitions and parser chains remain read-only. |
 | `ParseValue`, `GetValue` | Partial through `RmlUi.TryParseProperty` and `RmlParsedProperty.Value.Text`. Native formatting invokes the definition’s conversion function. The separate conversion status is not exposed. |
 | `IsInherited`, `IsLayoutForced`, `GetDefaultValue`, `GetRelativeTarget`, `GetId` | Available on [RmlPropertyDefinition](styles.md#property-ids-and-definitions) returned by `RmlUi.GetPropertyDefinition` by ID or name. |
 

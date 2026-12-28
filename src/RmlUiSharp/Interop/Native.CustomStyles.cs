@@ -33,4 +33,15 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_register_local_shorthand", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterLocalShorthand(string specification, string name, string properties, RmlShorthandType type);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_local_property_with_id", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long RegisterLocalPropertyWithId(string specification, string name, string value, nuint parsers, nuint count,
+        [MarshalAs(UnmanagedType.U1)] bool inherited, [MarshalAs(UnmanagedType.U1)] bool layout, RmlRelativeTarget relative, int id);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_local_shorthand_with_id", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long RegisterLocalShorthandWithId(string specification, string name, string properties,
+        RmlShorthandType type, int id);
+
+    [LibraryImport(Library, EntryPoint = "rml_set_local_property_relative_target", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long SetLocalPropertyRelativeTarget(string specification, int id, RmlRelativeTarget target);
 }
