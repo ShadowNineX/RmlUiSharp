@@ -20,7 +20,7 @@ public sealed partial class RmlUi
 /// <summary>Identifies the native render manager and resource cache used by a context.</summary>
 /// <remarks>Operations use the originating context on its session thread. Contexts sharing a renderer can share one manager.
 /// A new context can obtain another reference even after the original context is disposed.</remarks>
-public sealed class RmlRenderManager
+public sealed partial class RmlRenderManager
 {
     private readonly RmlContext _context;
     private readonly long _id;

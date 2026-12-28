@@ -69,6 +69,7 @@ class Engine {
     struct Backend {
         std::unique_ptr<Renderer> managed;
         Rml::RenderInterface* interface_ptr = nullptr;
+        Rml::RenderManager* manager = nullptr;
 
         Backend(const Callbacks& cb, int id) {
             int compile_geometry = 0;
@@ -422,6 +423,17 @@ public:
         for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
         fonts.forget_unused_renderers();
         render_manager_identities.forget_unused();
+        for (auto& backend : renderers) {
+            if (!backend.manager) continue;
+            bool used = false;
+            for (int i = 0; i < Rml::GetNumContexts(); ++i) {
+                if (&Rml::GetContext(i)->GetRenderManager() == backend.manager) {
+                    used = true;
+                    break;
+                }
+            }
+            if (!used) backend.manager = nullptr;
+        }
         Rml::ReleaseRenderManagers();
     }
     int64_t render_manager_identity(rust::Str name, int64_t node_id) {
@@ -439,6 +451,34 @@ public:
         const auto size = read_dimensions ? texture.GetDimensions() : Rml::Vector2i(0, 0);
         width = size.x;
         height = size.y;
+    }
+    int64_t make_pixel_callback_texture(rust::Str name, int64_t id, rust::Slice<const uint8_t> pixels,
+                                        int32_t width, int32_t height) {
+        return render_manager_identities.make_pixel_texture(context(name).GetRenderManager(), id,
+            pixels.data(), pixels.size(), width, height);
+    }
+    int64_t make_factory_callback_texture(rust::Str name, int64_t id, int32_t renderer_id, size_t state,
+                                          size_t generate, size_t drop, int32_t& accepted) {
+        auto& manager = context(name).GetRenderManager();
+        auto* backend = match_renderer(renderer_id);
+        const auto known = std::find_if(renderers.begin(), renderers.end(), [&](const Backend& entry) {
+            return entry.manager == &manager;
+        });
+        // Lua creates contexts through Core without an explicit renderer.
+        const auto* actual = known == renderers.end() ? Rml::GetRenderInterface() : known->interface_ptr;
+        if (!backend || backend != actual)
+            throw std::invalid_argument("The callback factory renderer must belong to this context.");
+        return render_manager_identities.make_factory_texture(manager, *backend, id,
+            reinterpret_cast<void*>(state), reinterpret_cast<RenderManagerIdentity::Generate>(generate),
+            reinterpret_cast<RenderManagerIdentity::Drop>(drop), accepted);
+    }
+    void callback_texture_dimensions(rust::Str name, int64_t id, int64_t texture, int32_t& width, int32_t& height) {
+        const auto size = render_manager_identities.callback_texture_dimensions(context(name).GetRenderManager(), id, texture);
+        width = size.x;
+        height = size.y;
+    }
+    void release_callback_texture(int64_t id, int64_t texture) {
+        render_manager_identities.release_callback_texture(id, texture);
     }
     int64_t snapshot_textures() {
         texture_sources = Rml::GetTextureSourceList();
@@ -494,7 +534,9 @@ public:
         if (custom_fonts) fonts.prepare_renderer(renderer_id);
         const auto context_name = str(name);
         inputs.create(context_name, {width, height}, render_interface, custom_input);
-        if (custom_fonts) fonts.associate_renderer(renderer_id, Rml::GetContext(context_name)->GetRenderManager());
+        auto& manager = Rml::GetContext(context_name)->GetRenderManager();
+        renderers.at(renderer_id).manager = &manager;
+        if (custom_fonts) fonts.associate_renderer(renderer_id, manager);
     }
     bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
         Rml::Rectanglef box;

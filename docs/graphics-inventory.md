@@ -14,7 +14,7 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 | `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |
 | `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform, mask presence and layer identifiers. `RestoreDrawingState` restores the inherited scissor, mask and transform, also restored automatically on callback exit. Current-element and ancestor clip/transform selection is available through the scoped drawing context. Arbitrary native state replacement and global reset remain native. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
-| `LoadTexture`, `MakeCallbackTexture` | Partial. `RmlRenderManager.GetTexture` resolves a file source in the manager's native cache. `RmlMeshWriter.AddWithAtlas` and `AddWithTexture` request native callback textures for glyph meshes. General-purpose callback texture construction remains open. |
+| `LoadTexture`, `MakeCallbackTexture` | Available through `RmlRenderManager.GetTexture` for cached file sources and `RmlRenderManager.MakeCallbackTexture` for owned lazy textures from premultiplied RGBA8 pixels or a renderer factory. Glyph meshes also support atlases and callback texture sources through `RmlMeshWriter`. |
 | `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` contracts receive named dictionaries of supported managed variants. Native manager-owned objects remain in RmlUi. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
 | `GetTopLayer`, `GetNextLayer` | Available through `RmlElementRenderContext.State.TopLayer` and `NextLayer`. Opaque identifiers compare with handles from the same renderer during the callback. Both return the base identity when no offscreen handle is active. The native manager owns and mutates the layer stack. |
@@ -66,11 +66,11 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Release` | Gap for the native `CallbackTexture` resource. Renderer-owned handles are separately released through `IRmlRenderer.ReleaseTexture`. |
-| `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks, callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer` for custom glyph meshes. |
+| `Release` | Available through `RmlCallbackTexture.Dispose`. Retiring the render manager and closing the session also release its callback resources and any generated handles. |
+| `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks, owned callback textures from pixels, callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer` for custom glyph meshes. |
 | `SetTextureHandle`, `GetRenderManager`, `GetTexture` | Partial. A `RmlGlyphTexture` factory receives the selected renderer and transfers its texture handle. `RmlMeshWriter.AddWithTexture` resolves the source for the native render manager. Explicit render-manager or callback-texture queries remain open. |
 
-`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. The native texture resource owns the transferred or captured handle until RmlUi releases it.
+`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. `RmlRenderManager.MakeCallbackTexture` also accepts a factory that transfers a fresh backend handle. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries. Drawing a general callback resource and exposing other native callback interface operations remain open.
 
 ## CompiledFilterShader.h
 

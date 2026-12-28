@@ -177,6 +177,33 @@ mod ffi {
             width: &mut i32,
             height: &mut i32,
         ) -> Result<()>;
+        fn make_pixel_callback_texture(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            pixels: &[u8],
+            width: i32,
+            height: i32,
+        ) -> Result<i64>;
+        fn make_factory_callback_texture(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            renderer_id: i32,
+            state: usize,
+            generate: usize,
+            drop: usize,
+            accepted: &mut i32,
+        ) -> Result<i64>;
+        fn callback_texture_dimensions(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            texture: i64,
+            width: &mut i32,
+            height: &mut i32,
+        ) -> Result<()>;
+        fn release_callback_texture(self: Pin<&mut Engine>, id: i64, texture: i64) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
         fn register_event_type(
@@ -2058,6 +2085,42 @@ export!(
         height: out_int,
     )
 );
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_make_pixel_callback_texture(
+    name: *const c_char,
+    id: i64,
+    pixels: *const u8,
+    length: usize,
+    width: i32,
+    height: i32,
+) -> i64 {
+    with_engine(|engine| {
+        if pixels.is_null() || length == 0 || length > isize::MAX as usize {
+            return Err("Invalid callback texture buffer".into());
+        }
+        // SAFETY: the managed caller pins the buffer until the native copy returns.
+        let data = unsafe { std::slice::from_raw_parts(pixels, length) };
+        engine
+            .make_pixel_callback_texture(unsafe { utf8(name)? }, id, data, width, height)
+            .map_err(|e| e.to_string())
+    })
+}
+
+export!(
+    make_factory_callback_texture(
+        name: str,
+        id: i64,
+        renderer_id: i32,
+        state: usize,
+        generate: usize,
+        drop: usize,
+        accepted: out_int,
+    )
+);
+export!(
+    callback_texture_dimensions(name: str, id: i64, texture: i64, width: out_int, height: out_int)
+);
+export!(release_callback_texture(id: i64, texture: i64));
 export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));
