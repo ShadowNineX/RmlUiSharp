@@ -1,8 +1,21 @@
 #pragma once
 #include "export.hpp"
-#include "RmlUi_Renderer_DX11.cpp"
+#include "RmlUi_Renderer_DX11.h"
 #include "safe_tga.hpp"
 #include <cmath>
+
+namespace sharp {
+inline void copy_or_resolve_dx11(ID3D11DeviceContext* context, ID3D11Texture2D* destination, ID3D11Texture2D* source) {
+    D3D11_TEXTURE2D_DESC description{};
+    source->GetDesc(&description);
+    if (description.SampleDesc.Count > 1)
+        context->ResolveSubresource(destination, 0, source, 0, description.Format);
+    else
+        context->CopySubresourceRegion(destination, 0, 0, 0, 0, source, 0, nullptr);
+}
+}
+
+#include "RmlUi_Renderer_DX11_patched.cpp"
 
 class SafeDX11 final : public RenderInterface_DX11 {
 public:
@@ -10,7 +23,7 @@ public:
         device->GetImmediateContext(&context_);
     }
     ~SafeDX11() override {
-        ReleaseHostOutputs();
+        ReleaseHostState();
         Dx11CleanupResourceIfCreated(context_);
     }
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
@@ -41,11 +54,15 @@ public:
     void BeginHostFrame(int width, int height) {
         context_->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, host_color_, &host_depth_);
         context_->PSGetShaderResources(0, 1, &host_texture_);
+        host_geometry_count_ = D3D11_SHADER_MAX_INTERFACES;
+        context_->GSGetShader(&host_geometry_, host_geometry_classes_, &host_geometry_count_);
+        // Upstream backs up the active geometry shader but draws the UI without replacing it.
+        context_->GSSetShader(nullptr, nullptr, 0);
         try {
             SetViewport(width, height);
             BeginFrame();
         } catch (...) {
-            RestoreHostOutputs();
+            RestoreHostState();
             throw;
         }
     }
@@ -54,30 +71,37 @@ public:
         try {
             EndFrame(target);
         } catch (...) {
-            RestoreHostOutputs();
+            RestoreHostState();
             throw;
         }
-        RestoreHostOutputs();
+        RestoreHostState();
     }
 
 private:
-    void RestoreHostOutputs() noexcept {
+    void RestoreHostState() noexcept {
         context_->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, host_color_, host_depth_);
         // Restore slot zero after unbinding the UI destination, which may have been a host input before BeginFrame.
         context_->PSSetShaderResources(0, 1, &host_texture_);
-        ReleaseHostOutputs();
+        context_->GSSetShader(host_geometry_, host_geometry_classes_, host_geometry_count_);
+        ReleaseHostState();
     }
 
-    void ReleaseHostOutputs() noexcept {
+    void ReleaseHostState() noexcept {
         for (auto*& color : host_color_) Dx11CleanupResourceIfCreated(color);
         Dx11CleanupResourceIfCreated(host_depth_);
         Dx11CleanupResourceIfCreated(host_texture_);
+        Dx11CleanupResourceIfCreated(host_geometry_);
+        for (auto*& binding : host_geometry_classes_) Dx11CleanupResourceIfCreated(binding);
+        host_geometry_count_ = 0;
     }
 
     ID3D11DeviceContext* context_ = nullptr;
     ID3D11RenderTargetView* host_color_[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* host_depth_ = nullptr;
     ID3D11ShaderResourceView* host_texture_ = nullptr;
+    ID3D11GeometryShader* host_geometry_ = nullptr;
+    ID3D11ClassInstance* host_geometry_classes_[D3D11_SHADER_MAX_INTERFACES] = {};
+    UINT host_geometry_count_ = 0;
 };
 
 SHARP_RENDERER_EXPORT Rml::RenderInterface* sharp_dx11_create(ID3D11Device* device) noexcept {

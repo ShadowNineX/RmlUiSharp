@@ -24,9 +24,11 @@ set_target_properties(rmlui_opengl PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_RELEASE "
 add_dependencies(sharp_modules rmlui_opengl)
 
 if(WIN32)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/prepare_dx11.cmake")
+    sharp_prepare_dx11("${rmlui_SOURCE_DIR}/Backends/RmlUi_Renderer_DX11.cpp" "${CMAKE_CURRENT_BINARY_DIR}/RmlUi_Renderer_DX11_patched.cpp")
     sharp_renderer(rmlui_d3d11 dx11)
     add_library(rmlui_d3d11 SHARED "${rmlui_d3d11_dx11_entry}")
-    target_include_directories(rmlui_d3d11 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${rmlui_SOURCE_DIR}/Backends")
+    target_include_directories(rmlui_d3d11 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}" "${rmlui_SOURCE_DIR}/Backends")
     target_link_libraries(rmlui_d3d11 PRIVATE rmlui_core d3d11 dxgi d3dcompiler)
     set_target_properties(rmlui_d3d11 PROPERTIES ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib" LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib" RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
     add_dependencies(sharp_modules rmlui_d3d11)

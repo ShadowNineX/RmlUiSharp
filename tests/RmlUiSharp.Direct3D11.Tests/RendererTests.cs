@@ -76,6 +76,31 @@ public sealed class RendererTests
         }
     }
 
+    [Fact]
+    public void SuspendsTheHostGeometryShaderWhileRenderingUi()
+    {
+        if (!OperatingSystem.IsWindows()) Assert.Skip("Direct3D 11 WARP is available on Windows only.");
+        using var graphics = new WarpTarget();
+        var renderer = new Direct3D11Renderer(graphics.Device);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("dx11-geometry-shader", 64, 64);
+        using var document = context.LoadDocumentFromMemory("<rml><body style='margin:0;width:64px;height:64px;background-color:red'/></rml>").Show();
+        context.Update();
+
+        var shader = graphics.BindDiscardingGeometryShader();
+        try
+        {
+            Assert.Equal(shader, graphics.GeometryShader());
+            renderer.BeginFrame(64, 64);
+            context.Render();
+            renderer.EndFrame(graphics.View);
+            Assert.Equal(shader, graphics.GeometryShader());
+            Assert.Equal(((byte)255, (byte)0, (byte)0, (byte)255), graphics.ReadPixel());
+        }
+        finally { Marshal.Release(shader); }
+    }
+
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -230,6 +255,55 @@ internal sealed unsafe partial class WarpTarget : IDisposable
         if (_context != 0) { Marshal.Release(_context); _context = 0; }
         if (Device != 0) { Marshal.Release(Device); Device = 0; }
     }
+
+    public nint BindDiscardingGeometryShader()
+    {
+        ReadOnlySpan<byte> source = """
+            struct Vertex { float4 position : SV_Position; float4 color : COLOR0; float2 uv : TEXCOORD0; };
+            [maxvertexcount(3)]
+            void Main(triangle Vertex vertices[3], inout TriangleStream<Vertex> stream)
+            {
+                if (vertices[0].position.x < -10.0)
+                {
+                    stream.Append(vertices[0]);
+                    stream.Append(vertices[1]);
+                    stream.Append(vertices[2]);
+                }
+            }
+            """u8;
+        nint code = 0;
+        try
+        {
+            fixed (byte* text = source)
+            fixed (byte* entry = "Main\0"u8)
+            fixed (byte* profile = "gs_4_0\0"u8)
+                Check(D3DCompile(text, (nuint)source.Length, null, null, null, entry, profile, 0, 0, &code, null));
+
+            var data = (delegate* unmanaged[Stdcall]<nint, void*>)(*(nint**)code)[3];
+            var size = (delegate* unmanaged[Stdcall]<nint, nuint>)(*(nint**)code)[4];
+            var create = (delegate* unmanaged[Stdcall]<nint, void*, nuint, nint, nint*, int>)(*(nint**)Device)[13];
+            nint shader = 0;
+            Check(create(Device, data(code), size(code), 0, &shader));
+            var bind = (delegate* unmanaged[Stdcall]<nint, nint, nint*, uint, void>)(*(nint**)_context)[23];
+            bind(_context, shader, null, 0);
+            return shader;
+        }
+        finally { if (code != 0) Marshal.Release(code); }
+    }
+
+    public nint GeometryShader()
+    {
+        nint shader = 0;
+        var get = (delegate* unmanaged[Stdcall]<nint, nint*, nint*, uint*, void>)(*(nint**)_context)[82];
+        get(_context, &shader, null, null);
+        if (shader != 0) Marshal.Release(shader);
+        return shader;
+    }
+
+    [LibraryImport("d3dcompiler_47")]
+    private static partial int D3DCompile(byte* source, nuint length, byte* sourceName, void* defines, void* include,
+        byte* entry, byte* target, uint flags1, uint flags2, nint* code, nint* errors);
+
 
     private static void Check(int result) => Marshal.ThrowExceptionForHR(result);
 
