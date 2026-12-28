@@ -100,6 +100,45 @@ public sealed class RmlEffectSpecification
     /// <summary>Gets a local shorthand definition by ID, or null for an unknown shorthand.</summary>
     public RmlEffectShorthandDefinition? GetShorthandDefinition(byte id) => ReadShorthandDefinition(id, "");
 
+    /// <summary>Gets the distinct local longhand IDs reachable from a named shorthand.</summary>
+    /// <param name="name">Name of a shorthand in this specification.</param>
+    /// <returns>A snapshot in ascending ID order, or an empty list when the shorthand is unknown.</returns>
+    /// <remarks>Includes members of nested shorthands and optional members. Use <see cref="GetShorthandDefinition(string)"/>
+    /// to inspect order, repetition and optionality of the direct items.</remarks>
+    public IReadOnlyList<byte> GetShorthandUnderlyingProperties(string name) =>
+        CollectUnderlyingProperties(GetShorthandDefinition(name));
+
+    /// <summary>Gets the distinct local longhand IDs reachable from a shorthand ID.</summary>
+    /// <param name="id">A shorthand ID in this specification.</param>
+    /// <returns>A snapshot in ascending ID order, or an empty list when the shorthand is unknown.</returns>
+    /// <remarks>Local IDs belong to this specification. They are separate from the global stylesheet ID space.</remarks>
+    public IReadOnlyList<byte> GetShorthandUnderlyingProperties(byte id) =>
+        CollectUnderlyingProperties(GetShorthandDefinition(id));
+
+    private IReadOnlyList<byte> CollectUnderlyingProperties(RmlEffectShorthandDefinition? shorthand)
+    {
+        if (shorthand is null) return [];
+        var properties = new SortedSet<byte>();
+        var visited = new HashSet<byte> { shorthand.Id };
+        Visit(shorthand);
+        return Array.AsReadOnly(properties.ToArray());
+
+        void Visit(RmlEffectShorthandDefinition definition)
+        {
+            foreach (var item in definition.Items)
+            {
+                if (item.Property is { } property)
+                {
+                    properties.Add(property);
+                }
+                else if (item.Shorthand is { } nested && visited.Add(nested) && GetShorthandDefinition(nested) is { } child)
+                {
+                    Visit(child);
+                }
+            }
+        }
+    }
+
     private RmlEffectShorthandDefinition? ReadShorthandDefinition(int id, string name)
     {
         _ui.Guard();
