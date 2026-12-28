@@ -1571,6 +1571,11 @@ public:
                                                  bool include_context, rust::Str child_handler) {
         register_managed_xml_node_handler(tag, token, visitor, include_context, str(child_handler));
     }
+    void register_xml_node_handler_with_child_selector(rust::Str tag, size_t token, size_t visitor,
+        size_t start_visitor, bool include_context, rust::Str child_handler) {
+        if (!start_visitor) throw std::invalid_argument("An XML start callback is required.");
+        register_managed_xml_node_handler(tag, token, visitor, include_context, str(child_handler), start_visitor);
+    }
     int64_t load_stream(rust::Str name, rust::Slice<const uint8_t> data, rust::Str source) {
         const auto location = str(source);
         require_resource_source_url(location);

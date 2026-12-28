@@ -1,5 +1,8 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
+
+using unsafe WriteXmlChild = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
 
 namespace RmlUiSharp.Interop;
 
@@ -49,6 +52,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler)
     {
         var visitor = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, int>)&VisitXmlNode;
+        if (handler.SelectChildHandler is not null)
+        {
+            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlChild, int>)&VisitXmlNodeStart;
+            return Native.RegisterXmlNodeHandlerWithChildSelector(tag, token, visitor, start, handler.IncludeParserContext,
+                handler.ChildHandler ?? "");
+        }
         if (handler.ChildHandler is { } childHandler)
             return Native.RegisterXmlNodeHandlerWithChildren(tag, token, visitor, handler.IncludeParserContext, childHandler);
         return handler.IncludeParserContext
@@ -73,6 +82,52 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int VisitXmlNodeStart(nuint token, XmlNodeView* view, nint destination, WriteXmlChild write)
+    {
+        using var scope = Host.EnterCallback();
+        int creation = 0;
+        try
+        {
+            var handler = Host.GetManagedXmlNodeHandler(token);
+            if (handler?.SelectChildHandler is not { } select) return 0;
+            var opening = CopyXmlOpening(view, handler.IncludeParserContext);
+            creation = CreateXmlNode(handler.OnStart, opening);
+            var selection = select(opening);
+            if (selection.OverridesConfiguration)
+            {
+                var name = selection.Tag is { } tag ? Encoding.UTF8.GetBytes(tag) : [];
+                fixed (byte* bytes = name)
+                {
+                    switch (write(destination, bytes, (nuint)name.Length))
+                    {
+                        case -1: throw new OutOfMemoryException("Could not copy the selected XML child handler.");
+                        case 0: throw new RmlException("The selected XML child handler must be a registered managed handler.");
+                    }
+                }
+            }
+            return creation;
+        }
+        catch (Exception ex) { Host.Capture(ex); return creation; }
+    }
+
+    private static RmlXmlElementStart CopyXmlOpening(XmlNodeView* view, bool includeContext)
+    {
+        var node = &view->Event;
+        var location = new RmlXmlLocation(DecodeXml(view->Source, view->SourceLength), node->Line, node->OpenTagLine);
+        return new(location, DecodeXml(node->Text, node->TextLength), CopyXmlAttributes(node))
+        {
+            ParserContext = includeContext ? CopyXmlParserContext(view->Context) : null,
+        };
+    }
+
+    private static int CreateXmlNode(Func<RmlXmlElementStart, RmlXmlNodeCreation>? start, RmlXmlElementStart opening)
+    {
+        var creation = start?.Invoke(opening) ?? RmlXmlNodeCreation.CreateElement;
+        if (!Enum.IsDefined(creation)) throw new InvalidOperationException("Unknown XML node creation action.");
+        return (int)creation;
+    }
+
     private static int DispatchXmlNode(RmlXmlNodeHandler handler, XmlNodeView* view)
     {
         var node = &view->Event;
@@ -81,12 +136,10 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         switch (node->Kind)
         {
             case XmlEventKind.Start when handler.OnStart is { } start:
-                var creation = start(new(location, text, CopyXmlAttributes(node))
+                return CreateXmlNode(start, new(location, text, CopyXmlAttributes(node))
                 {
                     ParserContext = handler.IncludeParserContext ? CopyXmlParserContext(view->Context) : null,
                 });
-                if (!Enum.IsDefined(creation)) throw new InvalidOperationException("Unknown XML node creation action.");
-                return (int)creation;
             case XmlEventKind.End when handler.OnEnd is { } end:
                 end(new(location, DecodeXml(view->OpeningName, view->OpeningNameLength), text)
                 {

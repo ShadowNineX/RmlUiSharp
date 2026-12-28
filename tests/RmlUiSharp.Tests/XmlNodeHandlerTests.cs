@@ -6,6 +6,109 @@ namespace RmlUiSharp.Tests;
 public sealed class XmlNodeHandlerTests
 {
     [Fact]
+    public void OpeningSelectorUsesOwnedSnapshotAndSelectsNativeChildHandlersPerElement()
+    {
+        using var ui = RmlUi.Create();
+        var observed = new List<string>();
+        var explicitTags = new List<string>();
+        RmlXmlElementStart? previousStart = null;
+        RmlXmlElementStart? retained = null;
+        ui.RegisterXmlNodeHandler("observe-node", new(start =>
+        {
+            observed.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        }) { ChildHandler = "observe-node" });
+        ui.RegisterXmlNodeHandler("explicit-node", new(start =>
+        {
+            explicitTags.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        }));
+        ui.RegisterXmlNodeHandler("switch-node", new(start =>
+        {
+            previousStart = start;
+            return RmlXmlNodeCreation.UseParent;
+        })
+        {
+            ChildHandler = "observe-node",
+            IncludeParserContext = true,
+            SelectChildHandler = start =>
+            {
+                Assert.Same(previousStart, start);
+                Assert.Equal("body", start.ParserContext?.Frame.TagName);
+                retained = start;
+                return start.Attributes["mode"] switch
+                {
+                    "default" => RmlXmlChildHandlerSelection.UseDefault,
+                    "named" => RmlXmlChildHandlerSelection.UseManaged("OBSERVE-NODE"),
+                    _ => RmlXmlChildHandlerSelection.UseConfigured,
+                };
+            },
+        });
+        using var context = ui.CreateContext("dynamic-child-handler", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body>
+                <switch-node mode="named"><named-child/><explicit-node><explicit-grandchild/></explicit-node><restored/></switch-node>
+                <switch-node mode="default"><default-child id="default"/></switch-node>
+                <switch-node mode="fallback"><configured-child/></switch-node>
+                <outside id="outside"/>
+            </body></rml>
+            """);
+        Assert.Equal(["named-child", "restored", "configured-child"], observed);
+        Assert.Equal(["explicit-node"], explicitTags);
+        Assert.Equal("default-child", document["default"].TagName);
+        Assert.Equal("outside", document["outside"].TagName);
+        Assert.Equal("fallback", retained?.Attributes["mode"]);
+        Assert.Equal("body", retained?.ParserContext?.Frame.TagName);
+    }
+
+    [Theory]
+    [InlineData("head")]
+    [InlineData("missing-handler")]
+    public void OpeningSelectorRejectsBuiltInAndUnknownHandlersAndTheNextDocumentCanLoad(string tag)
+    {
+        using var ui = RmlUi.Create();
+        var registered = false;
+        ui.RegisterXmlNodeHandler("selector-error", new()
+        {
+            SelectChildHandler = _ => registered ? RmlXmlChildHandlerSelection.UseDefault : RmlXmlChildHandlerSelection.UseManaged(tag)
+        });
+        using var context = ui.CreateContext("invalid-child-selection", 100, 100);
+        const string markup = "<rml><body><selector-error><div id='inside'/></selector-error></body></rml>";
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(markup));
+        registered = true;
+        using var recovered = context.LoadDocumentFromMemory(markup);
+        Assert.Equal("div", recovered["inside"].TagName);
+    }
+
+    [Fact]
+    public void ThrowingChildSelectorPreservesTheOpeningDecisionAndAllowsRetry()
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("The child selector failed.");
+        var fail = true;
+        int endCalls = 0;
+        ui.RegisterXmlNodeHandler("selector-throw", new(_ => RmlXmlNodeCreation.UseParent, _ => endCalls++)
+        {
+            SelectChildHandler = _ => fail ? throw error : RmlXmlChildHandlerSelection.UseDefault
+        });
+        using var context = ui.CreateContext("throwing-child-selector", 100, 100);
+        const string fragment = "<selector-throw><div id='inside'/></selector-throw>";
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() =>
+            context.LoadDocumentFromMemory("<rml><body>" + fragment + "</body></rml>")));
+        Assert.Equal(0, context.DocumentCount);
+        Assert.Equal(0, endCalls);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='host'/></body></rml>");
+        var host = document["host"];
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => host.SetInnerRml(fragment)));
+        Assert.Empty(host.GetElementsByTagName("selector-throw"));
+        Assert.Equal(0, endCalls);
+        fail = false;
+        host.SetInnerRml(fragment);
+        Assert.Single(host.GetElementsByTagName("div"));
+        Assert.Equal(1, endCalls);
+    }
+
+    [Fact]
     public void ChildHandlerInheritsUntilTheNativeParserRestoresTheParentFrame()
     {
         using var ui = RmlUi.Create();

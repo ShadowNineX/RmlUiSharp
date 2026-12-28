@@ -7,6 +7,7 @@
 #include <RmlUi/Core/XMLNodeHandler.h>
 #include <algorithm>
 #include <array>
+#include <optional>
 
 namespace sharp {
 
@@ -70,9 +71,13 @@ struct ManagedXmlNodeView {
 class ManagedXmlNodeHandler final : public Rml::XMLNodeHandler {
 public:
     using Visit = int (*)(uintptr_t, const ManagedXmlNodeView*);
+    using WriteChildHandler = int (*)(void*, const char*, size_t);
+    using VisitStart = int (*)(uintptr_t, const ManagedXmlNodeView*, void*, WriteChildHandler);
 
-    ManagedXmlNodeHandler(Rml::String tag, uintptr_t token, Visit visit, bool include_context, Rml::String child_handler)
-        : tag(std::move(tag)), child_handler(std::move(child_handler)), token(token), visit(visit), include_context(include_context) {}
+    ManagedXmlNodeHandler(Rml::String tag, uintptr_t token, Visit visit, bool include_context, Rml::String child_handler,
+                          VisitStart visit_start)
+        : tag(std::move(tag)), child_handler(std::move(child_handler)), token(token), visit(visit),
+          include_context(include_context), visit_start(visit_start) {}
 
     ~ManagedXmlNodeHandler() override { visit(token, nullptr); }
 
@@ -80,9 +85,11 @@ public:
         auto* parent = parser->GetParseFrame()->element;
         if (!parent) return nullptr;
         const auto views = snapshot_xml_attributes(attributes);
-        const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0);
+        std::optional<Rml::String> selected_child_handler;
+        const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0, &selected_child_handler);
+        const auto& children = selected_child_handler ? *selected_child_handler : child_handler;
         // Explicit native handlers still take precedence for matching child tags.
-        if (child_handler.empty() || !parser->PushHandler(child_handler)) parser->PushDefaultHandler();
+        if (children.empty() || !parser->PushHandler(children)) parser->PushDefaultHandler();
         if (action == 1) return nullptr;
 
         auto element = Rml::Factory::InstanceElement(parent, name, name, attributes);
@@ -117,9 +124,28 @@ private:
     const uintptr_t token;
     const Visit visit;
     const bool include_context;
+    const VisitStart visit_start;
+
+    static int SelectChildHandler(void* destination, const char* data, size_t size) noexcept {
+        try {
+            Rml::String name;
+            if (size) {
+                name = Rml::StringUtilities::ToLower(Rml::String(data, size));
+                if (!dynamic_cast<ManagedXmlNodeHandler*>(Rml::XMLParser::GetNodeHandler(name))) return 0;
+            }
+            *static_cast<std::optional<Rml::String>*>(destination) = std::move(name);
+            return 1;
+        } catch (...) { return -1; }
+    }
+
+    int VisitNode(const ManagedXmlNodeView& node, std::optional<Rml::String>* selection) const {
+        if (selection && visit_start) return visit_start(token, &node, selection, SelectChildHandler);
+        return visit(token, &node);
+    }
 
     int Emit(Rml::XMLParser& parser, XmlEventView::Kind kind, const Rml::String& text,
-             Rml::Span<const XmlAttributeView> attributes, int data_type) const {
+             Rml::Span<const XmlAttributeView> attributes, int data_type,
+             std::optional<Rml::String>* selection = nullptr) const {
         const auto& source = parser.GetSourceURL().GetURL();
         const XmlEventView event{text.data(), text.size(), attributes.data(), attributes.size(), kind, data_type,
             parser.GetLineNumber(), parser.GetLineNumberOpenTag()};
@@ -127,14 +153,14 @@ private:
         if (include_context) {
             const auto context = ManagedXmlParserContextView::Snapshot(parser);
             node.context = &context;
-            return visit(token, &node);
+            return VisitNode(node, selection);
         }
-        return visit(token, &node);
+        return VisitNode(node, selection);
     }
 };
 
 inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false,
-                                              Rml::String child_handler = {}) {
+                                              Rml::String child_handler = {}, size_t start_visitor = 0) {
     if (!token || !visitor) throw std::invalid_argument("An XML node callback is required.");
     auto tag = Rml::StringUtilities::ToLower(Rml::String(name.data(), name.size()));
     if (tag.empty() || tag.find_first_of(" \t\r\n/<>=\"'") != Rml::String::npos)
@@ -153,7 +179,7 @@ inline void register_managed_xml_node_handler(rust::Str name, size_t token, size
 
     Rml::XMLParser::RegisterNodeHandler(tag,
         Rml::MakeShared<ManagedXmlNodeHandler>(tag, token, reinterpret_cast<ManagedXmlNodeHandler::Visit>(visitor),
-            include_context, std::move(child_handler)));
+            include_context, std::move(child_handler), reinterpret_cast<ManagedXmlNodeHandler::VisitStart>(start_visitor)));
 }
 
 } // namespace sharp

@@ -75,6 +75,26 @@ public sealed record RmlXmlHeaderResource(string Path, string? Content, int Sour
     public bool IsInline => Content is not null;
 }
 
+/// <summary>Selects which handler the native XML parser uses for unregistered child tags.</summary>
+public readonly struct RmlXmlChildHandlerSelection
+{
+    internal bool OverridesConfiguration { get; }
+    internal string? Tag { get; }
+
+    private RmlXmlChildHandlerSelection(string? tag) => (OverridesConfiguration, Tag) = (true, tag);
+
+    /// <summary>Keeps the registration's configured child handler.</summary>
+    public static RmlXmlChildHandlerSelection UseConfigured => default;
+
+    /// <summary>Selects the native default handler for this element's children.</summary>
+    public static RmlXmlChildHandlerSelection UseDefault => new(null);
+
+    /// <summary>Selects an existing managed node handler for this element's children.</summary>
+    /// <param name="tag">The registered tag name, compared without ASCII case distinctions.</param>
+    /// <returns>A selection that the session validates when the opening callback returns.</returns>
+    public static RmlXmlChildHandlerSelection UseManaged(string tag) => new(RmlUi.Name(tag));
+}
+
 /// <summary>Managed callbacks for a native, tag-specific XML node handler.</summary>
 /// <param name="OnStart">An optional opening callback. The default creates the element.</param>
 /// <param name="OnEnd">An optional closing callback.</param>
@@ -90,6 +110,12 @@ public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreati
     /// <remarks>Use the registration tag to inherit this handler or an already registered managed tag to select another.
     /// When null, the parser uses its default handler. Explicit native handlers still take precedence.</remarks>
     public string? ChildHandler { get; init; }
+
+    /// <summary>Chooses a child handler for this opening tag after the creation callback.</summary>
+    /// <remarks>The selector and creation callback receive the same owned start snapshot. Return
+    /// <see cref="RmlXmlChildHandlerSelection.UseConfigured"/> to use <see cref="ChildHandler"/>.
+    /// Explicit native handlers still take priority. A selected tag must name a registered managed handler.</remarks>
+    public Func<RmlXmlElementStart, RmlXmlChildHandlerSelection>? SelectChildHandler { get; init; }
 }
 
 public sealed partial class RmlUi
@@ -102,7 +128,8 @@ public sealed partial class RmlUi
     /// <param name="handler">The session-owned callbacks for the tag.</param>
     /// <returns>This session for further configuration.</returns>
     /// <remarks>The custom tag selects its handler wherever the native parser encounters it. Its children use
-    /// <see cref="RmlXmlNodeHandler.ChildHandler"/> or the native default. Existing native handler names and
+    /// <see cref="RmlXmlNodeHandler.SelectChildHandler"/>, the configured <see cref="RmlXmlNodeHandler.ChildHandler"/>,
+    /// or the native default. Existing native handler names and
     /// reserved markup tags cannot be registered. RmlUi releases the handler at shutdown.</remarks>
     public RmlUi RegisterXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {

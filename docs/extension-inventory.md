@@ -29,7 +29,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetScriptObject` | Gap. Native script object pointers and a general managed `ScriptInterface` extension point are not exposed. The optional Lua package provides specific scripting operations instead. |
+| `GetScriptObject` | Gap for custom native script associations. The pinned base method returns a null pointer, and the bundled Core and Lua implementations do not override it. The Lua package manages its userdata separately through the interpreter, including objects registered by `BindLuaObject`. |
 
 ## StreamMemory.h
 
@@ -105,7 +105,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 | `GetNodeHandler`, `ReleaseHandlers` | Partial through collision detection at registration and automatic registry cleanup at session shutdown. Public native handler lookup, replacement and removal remain open. |
 | `GetSourceURL`, `HandleData` | Partial through source and data snapshots in `RmlXmlNodeHandler` callbacks and the standalone `RmlXmlParser.Parse` visitor. `RmlDocument.SourceUrl` also exposes the loaded document's source string. |
 | `GetDocumentHeader`, `GetParseFrame` | Available as owned snapshots via `RmlXmlNodeHandler.IncludeParserContext` and the callback event's `ParserContext`. The start and end events observe the parent frame. A data event observes its own frame, whose element can differ from its tag after `UseParent`. The header includes its accumulated title, template link order, and inline or resolved linked resources with native source lines. |
-| `PushHandler`, `PushDefaultHandler` | Partial through `RmlXmlNodeHandler.ChildHandler`. Choose the registering handler or another registered managed handler for children without an explicit handler. Null selects the native default. The native parser restores the parent frame on closing a child. Per-node dynamic selection and pushing built-in handlers remain open. |
+| `PushHandler`, `PushDefaultHandler` | Partial through `RmlXmlNodeHandler.ChildHandler` and `SelectChildHandler`. The selector can choose a registered managed tag or the native default for each opening node. Explicit handlers for descendant tags retain priority. The native parser restores the parent frame on closing a child. Built-in handler pushes and out-of-callback stack mutation remain private. |
 
 The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and handler availability. The parser, element and handler pointers stay in Core. `RmlXmlDocumentHeaderSnapshot` describes what that parser has accumulated at the callback, including resources with paths already resolved by native header parsing. The writable document header API accepts authoring input separately. Protected `HandleElementStart` and `HandleElementEnd` overrides remain outside the public managed callback surface.
 
