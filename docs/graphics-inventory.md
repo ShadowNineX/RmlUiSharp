@@ -14,7 +14,7 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 | `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |
 | `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform, mask presence and layer identifiers. `RestoreDrawingState` restores the inherited scissor, mask and transform, also restored automatically on callback exit. Current-element and ancestor clip/transform selection is available through the scoped drawing context. Arbitrary native state replacement and global reset remain native. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
-| `LoadTexture`, `MakeCallbackTexture` | Partial through renderer callbacks `IRmlRenderer.LoadTexture`, `IRmlRenderer.GenerateTexture` and `IRmlRenderer.SaveLayerAsTexture`. `RmlMeshWriter.AddWithAtlas` and `AddWithTexture` request native callback textures for glyph meshes. Direct render-manager texture views and general-purpose callback texture construction remain open. |
+| `LoadTexture`, `MakeCallbackTexture` | Partial. `RmlRenderManager.GetTexture` resolves a file source in the manager's native cache. `RmlMeshWriter.AddWithAtlas` and `AddWithTexture` request native callback textures for glyph meshes. General-purpose callback texture construction remains open. |
 | `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` contracts receive named dictionaries of supported managed variants. Native manager-owned objects remain in RmlUi. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
 | `GetTopLayer`, `GetNextLayer` | Available through `RmlElementRenderContext.State.TopLayer` and `NextLayer`. Opaque identifiers compare with handles from the same renderer during the callback. Both return the base identity when no offscreen handle is active. The native manager owns and mutates the layer stack. |
@@ -54,11 +54,11 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetDimensions` | Partial through `RmlTexture.Width` and `RmlTexture.Height` on renderer-loaded textures. Native copyable `Texture` views and their validity semantics are not exposed. |
-| `GetTexture` | Gap for `TextureSource` lookup by render manager. |
-| `GetSource`, `GetDefinitionSource` | Partial through `RmlSprite.ImageSource` and `RmlSprite.DefinitionSource` for stylesheet sprites; there is no general `TextureSource` object. `RmlUi.GetTextureSourceList` separately returns the session's source list. |
+| `GetDimensions` | Available through `RmlTextureView.GetDimensions` for cached file textures. The view guards access through its originating context. Native callback textures and texture equality remain outside this view API. |
+| `GetTexture` | Available through `RmlTextureSource.GetTexture(manager)` or `RmlRenderManager.GetTexture(source)`. The source and definition path pair resolves once per manager, and a region that needs its dimensions can trigger loading. |
+| `GetSource`, `GetDefinitionSource` | Available as `RmlTextureSource.Source` and `DefinitionSource`. The sprite API also exposes its source paths. |
 
-`RmlTexture` is a renderer handle plus dimensions, not the native non-owning `Texture` view. Texture allocation and release remain renderer callbacks; `RmlUi.ReleaseTexture` and `RmlUi.ReleaseTextures` operate on RmlUi's cached resources with optional backend selection.
+`RmlTexture` carries a renderer handle and dimensions for renderer callbacks. `RmlTextureView` carries a manager and declaration for queries on its native file cache. `RmlUi.ReleaseTexture` and `RmlUi.ReleaseTextures` can release the GPU resources by backend. A later view query can load the file again.
 
 ## CallbackTexture.h
 

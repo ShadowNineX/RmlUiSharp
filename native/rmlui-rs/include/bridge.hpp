@@ -11,6 +11,7 @@
 #include "stylesheets.hpp"
 #include "property_dictionaries.hpp"
 #include "data_binding_apply.hpp"
+#include "render_manager_identity.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
@@ -105,6 +106,7 @@ class Engine {
     StyleSheets sheets;
     std::unordered_map<int64_t, std::unique_ptr<ManagedPlugin>> managed_plugins;
     Rml::StringList texture_sources;
+    RenderManagerIdentity render_manager_identities;
     Rml::StringList pseudo_classes;
     int64_t next_id = 1;
     int64_t next_model_id = 1;
@@ -229,6 +231,7 @@ public:
         tree.clear();
         nodes.clear();
         ids.clear();
+        render_manager_identities.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
         Rml::SharpDataBindingApplication::Clear();
         data_binding_registry.reset();
@@ -411,7 +414,24 @@ public:
         // A detached element can outlive the context and render manager it last drew to.
         for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
         fonts.forget_unused_renderers();
+        render_manager_identities.forget_unused();
         Rml::ReleaseRenderManagers();
+    }
+    int64_t render_manager_identity(rust::Str name, int64_t node_id) {
+        auto& ctx = context(name);
+        if (!node_id) return render_manager_identities.remember(ctx.GetRenderManager());
+        auto& element = node(node_id);
+        if (element.GetContext() != &ctx) return 0;
+        auto* manager = element.GetRenderManager();
+        return manager ? render_manager_identities.remember(*manager) : 0;
+    }
+    void manager_texture(rust::Str name, int64_t id, rust::Str source, rust::Str definition_source,
+                         bool read_dimensions, int32_t& width, int32_t& height) {
+        const auto texture = render_manager_identities.texture(system, context(name).GetRenderManager(), id,
+            str(source), str(definition_source));
+        const auto size = read_dimensions ? texture.GetDimensions() : Rml::Vector2i(0, 0);
+        width = size.x;
+        height = size.y;
     }
     int64_t snapshot_textures() {
         texture_sources = Rml::GetTextureSourceList();

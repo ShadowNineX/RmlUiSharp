@@ -39,7 +39,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `ProcessKeyDown`, `ProcessKeyUp`, `ProcessTextInput`, `ProcessMouseMove`, `ProcessMouseButtonDown`, `ProcessMouseButtonUp`, `ProcessMouseWheel`, `ProcessMouseLeave`, `ProcessTouchMove`, `ProcessTouchStart`, `ProcessTouchEnd`, `ProcessTouchCancel`, `IsMouseInteracting` | Partial through corresponding `Key`, `TextInput`, `Mouse` and `Touch` methods and `IsMouseInteracting`. The key identifiers match `Input.h` and extra mouse buttons accept native integer indices. `TextInput` accepts strings, Unicode scalars, non-surrogate characters and ASCII bytes. |
 | `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
 | `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
-| `GetRenderManager` | Partial. `RmlContext.Renderer` exposes the configured backend. The native render manager itself is internal. |
+| `GetRenderManager` | Available through `RmlContext.GetRenderManager`, which returns a context-checked manager identity and supports file texture lookup. |
 | `SetInstancer` | Partial. `RmlUi.RegisterContextInstancer` lets the pinned native factory associate its managed-backed instancer with newly created contexts. Existing contexts retain their original instancer. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
@@ -84,7 +84,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` | Partial through string and [typed attributes](attributes.md) with native conversion and fallback values. Engine-owned variants remain native. |
 | `GetNumAttributes`, `GetFocusLeafNode`, `GetContext`, `GetOwnerDocument` | Available through `AttributeCount`, `FocusLeaf`, `Context` and `OwnerDocument`. |
 | `SetAttributes`, `GetAttributes` | Partial through bulk updates and read-only snapshots. Scalars, vectors and colors retain their types. Opaque engine objects read as null. |
-| `GetRenderManager` | Gap as a public element API. |
+| `GetRenderManager` | Available through `RmlElement.GetRenderManager`. Returns null for a detached element and identifies the same manager as its context when attached. |
 | `GetTagName`, `GetId`, `SetId` | Available as `TagName`, `ElementId` and `SetElementId`. |
 | `GetAbsoluteLeft`, `GetAbsoluteTop`, `GetOffsetWidth`, `GetOffsetHeight` | Partial through components of `Bounds`. |
 | `GetClientLeft`, `GetClientTop`, `GetClientWidth`, `GetClientHeight`, `GetOffsetParent`, `GetOffsetLeft`, `GetOffsetTop`, `GetScrollWidth`, `GetScrollHeight` | Available through `Layout.Client`, `Layout.Offset`, `Layout.ScrollSize` and `OffsetParent` within the document. |

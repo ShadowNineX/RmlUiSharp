@@ -6,6 +6,8 @@
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/Stream.h>
 #include <cmath>
+#include <stdexcept>
+#include <utility>
 
 namespace sharp {
 
@@ -62,8 +64,21 @@ public:
 
 class System final : public Rml::SystemInterface {
     const Callbacks& cb;
+    bool require_path_join = false;
+
 public:
+    class CheckedPathJoin {
+        bool& required;
+        const bool previous;
+    public:
+        explicit CheckedPathJoin(bool& required) noexcept : required(required), previous(std::exchange(required, true)) {}
+        ~CheckedPathJoin() { required = previous; }
+        CheckedPathJoin(const CheckedPathJoin&) = delete;
+        CheckedPathJoin& operator=(const CheckedPathJoin&) = delete;
+    };
+
     explicit System(const Callbacks& cb) : cb(cb) {}
+    CheckedPathJoin check_path_join() noexcept { return CheckedPathJoin(require_path_join); }
     double GetElapsedTime() override {
         if (!cb.elapsed_time) return SystemInterface::GetElapsedTime();
         const double seconds = cb.elapsed_time();
@@ -81,7 +96,10 @@ public:
     void JoinPath(Rml::String& output, const Rml::String& document, const Rml::String& path) override {
         DecoratorPathCapture::on_join_path(document, path);
         Rml::String joined;
-        if (!cb.elapsed_time || !cb.join_path(document.c_str(), path.c_str(), &joined, append_bytes)) {
+        const int status = cb.elapsed_time ? cb.join_path(document.c_str(), path.c_str(), &joined, append_bytes) : 0;
+        if (status < 0 && require_path_join)
+            throw std::runtime_error("The texture path resolver failed.");
+        if (status <= 0) {
             if (!default_resource_join_supported(document, path)) {
                 output.clear();
                 Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path or URL.");

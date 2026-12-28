@@ -265,7 +265,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { return Send(Services.JoinPath(Utf8(document), Utf8(path)), destination, write); }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex); return -1; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

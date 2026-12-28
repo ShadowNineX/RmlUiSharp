@@ -32,6 +32,16 @@ Use the same renderer instance to share a native render manager and its texture 
 
 Run each backend's frame setup and teardown around the appropriate context's `Render()`. Finish a frame before switching backends. RmlUi can release cached resources after the last context using them closes. Keep every renderer and its graphics device alive until the session is disposed. `ReleaseRenderManagers()` frees unused native managers and also invalidates cached font faces. A subsequent context can reuse the same renderer.
 
+Use `context.GetRenderManager()` or `element.GetRenderManager()` to identify a native file texture cache. A detached element returns null. `SharesResourcesWith` compares manager identity across contexts in the same session, including contexts that use the same backend. A manager reference and its texture views support queries while their originating context is open.
+
+```csharp
+var source = new RmlTextureSource("atlas.tga", "themes/panel.rcss");
+var texture = source.GetTexture(context.GetRenderManager());
+var (width, height) = texture.GetDimensions();
+```
+
+The lookup registers the resolved path in the native cache. If the managed path resolver throws, the lookup reports that exception and a later call can resolve the source again. Reading dimensions can load the texture on the renderer. After `ReleaseTextures` or `ReleaseTexture`, the same view can load it again. When a render manager is released, a later context can create a new manager identity for that backend.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.

@@ -157,6 +157,18 @@ mod ffi {
         fn release_texture(self: Pin<&mut Engine>, source: &str, id: i32) -> Result<bool>;
         fn release_compiled_geometry(self: Pin<&mut Engine>, id: i32) -> Result<()>;
         fn release_render_managers(self: Pin<&mut Engine>) -> Result<()>;
+        fn render_manager_identity(self: Pin<&mut Engine>, name: &str, node_id: i64)
+        -> Result<i64>;
+        fn manager_texture(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            source: &str,
+            definition_source: &str,
+            read_dimensions: bool,
+            width: &mut i32,
+            height: &mut i32,
+        ) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
         fn register_event_type(
@@ -1992,6 +2004,18 @@ export!(release_textures(id: i32));
 export!(release_texture(source: str, id: i32));
 export!(release_compiled_geometry(id: i32));
 export!(release_render_managers());
+export!(render_manager_identity(name: str, node_id: i64));
+export!(
+    manager_texture(
+        name: str,
+        id: i64,
+        source: str,
+        definition_source: str,
+        read_dimensions: bool,
+        width: out_int,
+        height: out_int,
+    )
+);
 export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));
