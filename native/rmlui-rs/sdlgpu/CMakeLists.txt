@@ -62,6 +62,6 @@ add_dependencies(sharp_modules rmlui_sdlgpu)
 
 # This hardware test runs only when explicitly built and launched.
 add_executable(rmlui_sdlgpu_tests EXCLUDE_FROM_ALL tests/renderer_tests.cpp)
-target_include_directories(rmlui_sdlgpu_tests PRIVATE "${sdlgpu_backend}")
+target_include_directories(rmlui_sdlgpu_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${sdlgpu_backend}")
 target_link_libraries(rmlui_sdlgpu_tests PRIVATE rmlui_sdlgpu rmlui_core SDL3::SDL3)
 set_target_properties(rmlui_sdlgpu_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")

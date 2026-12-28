@@ -11,7 +11,7 @@ Choose a backend for the graphics API your application already uses. Pass the re
 | [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
 | [OpenGL 2](opengl.md) | Yes | No | No | No | TGA |
 | [Direct3D 11](direct3d11.md) | Yes | Yes | Built-in filters with Windows WARP pixel checks | Yes | TGA |
-| [SDL GPU](sdlgpu.md) | With `CreateWithClipMasks` or `CreateWithLayers(..., enableStencilClipMask: true)` | With `CreateWithLayers` | Opacity and mask images with `CreateWithLayers` | No | SDL3_image |
+| [SDL GPU](sdlgpu.md) | With `CreateWithClipMasks` or `CreateWithLayers(..., enableStencilClipMask: true)` | With `CreateWithLayers` | Opacity, color transforms and mask images with `CreateWithLayers` | No | SDL3_image |
 
 The table describes bindings available in this repository. OpenGL, Direct3D 11 and SDL GPU use native upstream renderers. Vulkan and Direct3D 12 record into a host render pass or command list. Both support gradient shaders, `shader("creation")` and opt-in clip masks with a host-provided stencil attachment. Vulkan automatically records offscreen passes for UI layers and filters. Direct3D 12 requires the host color target view for the final composite. Use `CreateWithLayers` and `BeginLayerFrame` for that path. A filter capability indicates that the backend implements the filter interface. Specific effects and platform behavior need verification. The built-in TGA loaders accept uncompressed true-color 24-bit or 32-bit images and limit decoded pixel storage to 256 MiB.
 

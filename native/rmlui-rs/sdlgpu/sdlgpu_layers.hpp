@@ -5,11 +5,14 @@
 #include <memory>
 
 void RenderInterface_SDL_GPU::CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target,
-    SDL_GPUShader* color, SDL_GPUShader* texture) {
+    SDL_GPUShader* color, SDL_GPUShader* texture, SDL_GPUShader* color_transform) {
     target.blend_state.enable_blend = false;
     info.target_info.color_target_descriptions = &target;
     info.fragment_shader = texture;
     replace_texture_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    info.fragment_shader = color_transform;
+    color_transform_pipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    info.fragment_shader = texture;
     // Filter the scratch target in place through fixed-function blending.
     // The pinned texture shader supplies mask alpha while the destination provides the premultiplied content.
     target.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -120,6 +123,8 @@ void RenderInterface_SDL_GPU::ReleaseLayerFrame() {
     mask_surfaces.clear();
     if (alias_scratch.texture) SDL_ReleaseGPUTexture(device, alias_scratch.texture);
     alias_scratch = {};
+    if (color_scratch.texture) SDL_ReleaseGPUTexture(device, color_scratch.texture);
+    color_scratch = {};
     playing_layer = nullptr;
     frame_layers.clear();
     layer_stack.clear();
@@ -221,31 +226,7 @@ void RenderInterface_SDL_GPU::DrawLayerComposite(Layer* from, Layer* to, BlendMo
         }
         input = alias_scratch.texture;
 
-        if (!layer_error && !filters.empty()) {
-            const auto matrix = transform;
-            const auto original_scissor = scissor;
-            const auto original_clip = clip_enabled;
-            SelectLayer(&alias_scratch);
-            transform = proj;
-            scissor = full_target;
-            clip_enabled = false;
-            for (const auto& filter : filters) {
-                const auto& mask = filter->mask;
-                if (mask && (!mask->usable || mask->width != swapchain_width || mask->height != swapchain_height)) {
-                    layer_error = true;
-                    break;
-                }
-                const auto pipeline = mask ? mask_filter_pipeline : opacity_filter_pipeline;
-                const auto texture = reinterpret_cast<TextureHandle>(mask ? mask->texture : nullptr);
-                if (!DrawGeometry(layer_quad, {}, texture, pipeline, 0, filter->opacity)) {
-                    layer_error = true;
-                    break;
-                }
-            }
-            transform = matrix;
-            scissor = original_scissor;
-            clip_enabled = original_clip;
-        }
+        if (!layer_error && !filters.empty()) ApplyLayerFilters(filters, input);
     }
     if (!layer_error) {
         SelectLayer(to);
@@ -258,6 +239,58 @@ void RenderInterface_SDL_GPU::DrawLayerComposite(Layer* from, Layer* to, BlendMo
         transform = matrix;
     }
     SelectLayer(previous);
+}
+
+void RenderInterface_SDL_GPU::ApplyLayerFilters(const FilterList& filters, SDL_GPUTexture*& input) {
+    const auto matrix = transform;
+    const auto original_scissor = scissor;
+    const auto original_clip = clip_enabled;
+    transform = proj;
+    scissor = {0, 0, static_cast<int>(swapchain_width), static_cast<int>(swapchain_height)};
+    clip_enabled = false;
+
+    Layer* scratch = &alias_scratch;
+    for (const auto& filter : filters) {
+        if (const auto& color = filter->color_transform) {
+            // Each color transform samples the previous result and fully replaces a separate target.
+            auto* next = scratch == &alias_scratch ? &color_scratch : &alias_scratch;
+            if (!next->texture) next->texture = CreateLayerTexture(swapchain_width, swapchain_height);
+            if (!next->texture) {
+                layer_error = true;
+                break;
+            }
+            SelectLayer(next);
+            if (!BeginRenderPass()) {
+                layer_error = true;
+                break;
+            }
+            SDL_PushGPUFragmentUniformData(command_buffer, 0, &*color, sizeof(*color));
+            if (!DrawGeometry(layer_quad, {}, reinterpret_cast<TextureHandle>(scratch->texture), color_transform_pipeline, 0)) {
+                layer_error = true;
+                break;
+            }
+            scratch = next;
+            continue;
+        }
+
+        const auto& mask = filter->mask;
+        if (mask && (!mask->usable || mask->width != swapchain_width || mask->height != swapchain_height)) {
+            layer_error = true;
+            break;
+        }
+        SelectLayer(scratch);
+        const auto pipeline = mask ? mask_filter_pipeline : opacity_filter_pipeline;
+        const auto texture = reinterpret_cast<TextureHandle>(mask ? mask->texture : nullptr);
+        if (!DrawGeometry(layer_quad, {}, texture, pipeline, 0, filter->opacity)) {
+            layer_error = true;
+            break;
+        }
+    }
+
+    input = scratch->texture;
+    transform = matrix;
+    scissor = original_scissor;
+    clip_enabled = original_clip;
 }
 
 void RenderInterface_SDL_GPU::CopyLayerTexture(Layer* from, SDL_GPUTexture* to, SDL_Rect region) {
@@ -296,11 +329,16 @@ CompiledFilterHandle RenderInterface_SDL_GPU::RegisterFilter(Rml::SharedPtr<Laye
 }
 
 CompiledFilterHandle RenderInterface_SDL_GPU::CompileFilter(const String& name, const Dictionary& parameters) {
-    if (!layers_enabled || name != "opacity") return 0;
+    if (!layers_enabled) return 0;
     const auto value = Rml::Get(parameters, "value", 1.f);
     if (!std::isfinite(value)) return 0;
     auto filter = std::make_shared<LayerFilter>();
-    filter->opacity = std::clamp(value, 0.f, 1.f);
+    if (name == "opacity")
+        filter->opacity = std::clamp(value, 0.f, 1.f);
+    else {
+        filter->color_transform = MakeColorTransform(name, value);
+        if (!filter->color_transform) return 0;
+    }
     return RegisterFilter(std::move(filter));
 }
 

@@ -25,7 +25,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     /// <returns>A renderer that requires an SDL GPU stencil texture format.</returns>
     public static SdlGpuRenderer CreateWithClipMasks(nint device, nint window) => new(device, window, true);
 
-    /// <summary>Creates a renderer with offscreen layers, GPU texture capture, opacity and layer-mask filters, and optional stencil clip masks.</summary>
+    /// <summary>Creates a renderer with offscreen layers, GPU texture capture, opacity, color transforms, layer masks, and optional stencil clip masks.</summary>
     /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
     /// <param name="window">A valid SDL_Window pointer claimed by the device.</param>
     /// <param name="enableStencilClipMask">Whether to use a backend-owned stencil attachment for clip masks.</param>

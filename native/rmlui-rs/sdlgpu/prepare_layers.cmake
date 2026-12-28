@@ -2,6 +2,12 @@
 function(rmlui_add_sdlgpu_layers header source)
     set(h "${${header}}")
     set(c "${${source}}")
+    string(REPLACE "#include <stdexcept>" "#include <stdexcept>\n#include \"shaders/color_transform_compiled.hpp\"" c "${c}")
+    string(REPLACE "\tShaderTypeVert,\n\tShaderTypeCount,"
+        "\tShaderTypeVert,\n\tShaderTypeColorTransform,\n\tShaderTypeCount," c "${c}")
+    string(REPLACE "0, SDL_GPU_SHADERSTAGE_VERTEX}};"
+        "0, SDL_GPU_SHADERSTAGE_VERTEX},\n\t{{X(sdl_color_transform_spirv), X(sdl_color_transform_msl), X(sdl_color_transform_dxil)}, 1, 1, SDL_GPU_SHADERSTAGE_FRAGMENT}};" c "${c}")
+    string(REPLACE "#pragma once" "#pragma once\n#include \"sdlgpu_color_transform.hpp\"" h "${h}")
     string(REPLACE "SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID);"
         "SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID, bool enable_layers = false);" h "${h}")
     string(REPLACE "\nprivate:" [=[
@@ -32,6 +38,7 @@ private:
     struct LayerFilter {
         Rml::SharedPtr<MaskSurface> mask;
         float opacity = 1.f;
+        std::optional<SdlGpuColorTransform> color_transform;
     };
     using FilterList = Rml::Vector<Rml::SharedPtr<LayerFilter>>;
     Rml::UnorderedMap<Rml::CompiledFilterHandle, Rml::SharedPtr<LayerFilter>> layer_filters;
@@ -42,6 +49,8 @@ private:
     SDL_GPUGraphicsPipeline* replace_texture_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* replace_masked_texture_pipeline = nullptr;
     Layer alias_scratch;
+    Layer color_scratch;
+    SDL_GPUGraphicsPipeline* color_transform_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* opacity_filter_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* mask_filter_pipeline = nullptr;
     Rml::CompiledGeometryHandle layer_quad = 0;
@@ -52,7 +61,7 @@ private:
     Rml::Vector<Layer*> layer_stack;
     SDL_Rect capture_scissor{};
 
-    void CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* color, SDL_GPUShader* texture);
+    void CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* color, SDL_GPUShader* texture, SDL_GPUShader* color_transform);
     void PrepareLayerFrame();
     void PresentLayers();
     void ReleaseLayerFrame();
@@ -62,6 +71,7 @@ private:
     void SelectLayer(Layer* layer);
     bool EnsureLayerInitialized(Layer* layer);
     void DrawLayerComposite(Layer* source, Layer* destination, Rml::BlendMode mode, const FilterList& filters);
+    void ApplyLayerFilters(const FilterList& filters, SDL_GPUTexture*& input);
     Rml::CompiledFilterHandle RegisterFilter(Rml::SharedPtr<LayerFilter> filter);
     Rml::SharedPtr<MaskSurface> AcquireMaskSurface();
     void CopyLayerTexture(Layer* source, SDL_GPUTexture* destination, SDL_Rect region);
@@ -107,11 +117,11 @@ private:
         "SDL_GPUTextureFormat stencil_format, bool enable_layers) :\n\tlayers_enabled(enable_layers), color_format(SDL_GetGPUSwapchainTextureFormat(device, window)), stencil_format(stencil_format), device(device)" c "${c}")
     string(REPLACE "target.format = SDL_GetGPUSwapchainTextureFormat(device, window);" "target.format = color_format;" c "${c}")
     string(REPLACE "\tSDL_ReleaseGPUShader(device, color_shader);"
-        "\tif (layers_enabled)\n\t\tCreateLayerPipelines(info, target, color_shader, texture_shader);\n\tSDL_ReleaseGPUShader(device, color_shader);" c "${c}")
+        "\tif (layers_enabled)\n\t{\n\t\tSDL_GPUShader* filter_shader = CreateShaderFromMemory(device, ShaderTypeColorTransform);\n\t\tif (filter_shader)\n\t\t{\n\t\t\tCreateLayerPipelines(info, target, color_shader, texture_shader, filter_shader);\n\t\t\tSDL_ReleaseGPUShader(device, filter_shader);\n\t\t}\n\t}\n\tSDL_ReleaseGPUShader(device, color_shader);" c "${c}")
     string(REPLACE "\tCreatePipelines();"
-        "\tCreatePipelines();\n\tif (layers_enabled && (!replace_texture_pipeline || !opacity_filter_pipeline || !mask_filter_pipeline || (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID && !replace_masked_texture_pipeline)))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU layer pipelines.\");\n\t}" c "${c}")
+        "\tCreatePipelines();\n\tif (layers_enabled && (!replace_texture_pipeline || !color_transform_pipeline || !opacity_filter_pipeline || !mask_filter_pipeline || (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID && !replace_masked_texture_pipeline)))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU layer pipelines.\");\n\t}" c "${c}")
     string(REPLACE "\tReleaseStencilResources();"
-        "\tReleaseStencilResources();\n\tReleaseLayerFrame();\n\tif (opacity_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, opacity_filter_pipeline);\n\tif (mask_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, mask_filter_pipeline);\n\tif (replace_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_texture_pipeline);\n\tif (replace_masked_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_masked_texture_pipeline);" c "${c}")
+        "\tReleaseStencilResources();\n\tReleaseLayerFrame();\n\tif (color_transform_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, color_transform_pipeline);\n\tif (opacity_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, opacity_filter_pipeline);\n\tif (mask_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, mask_filter_pipeline);\n\tif (replace_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_texture_pipeline);\n\tif (replace_masked_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_masked_texture_pipeline);" c "${c}")
     string(REPLACE "\tSetTransform(nullptr);\n\tEnableScissorRegion(false);"
         "\tPrepareLayerFrame();\n\tSetTransform(nullptr);\n\tEnableScissorRegion(false);" c "${c}")
     string(REPLACE "\tcommands.clear();" "\tcommands.clear();\n\tPresentLayers();" c "${c}")

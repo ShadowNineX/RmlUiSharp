@@ -42,11 +42,19 @@ The renderer creates a private transparent UI base and reuses an offscreen color
 | `CompositeLayers` | Premultiplied blend or replace, with optional filters, scissor and stencil. In-place and filtered composites use a separate GPU texture. |
 | `SaveLayerAsTexture` | GPU copy of the active scissor region into an independently owned texture. |
 | `SaveLayerAsMaskImage` | Captures the active layer as a per-pixel alpha mask for composites at the same target size. Releasing the handle allows later masks in the current frame to reuse its target. A retained mask from a failed frame becomes invalid. |
-| `CompileFilter`, `ReleaseFilter` | Supports `opacity` and releases compiled opacity and captured mask handles. |
+| `CompileFilter`, `ReleaseFilter` | Compiles `opacity`, `brightness`, `contrast`, `invert`, `grayscale`, `sepia`, `hue-rotate`, and `saturate`. Releases compiled filters and captured mask handles. |
 | `CompileShader` | Unavailable. |
 
-Opacity and mask images use the bundled shaders and SDL GPU blending. Other named filters, including blur, drop shadow and color transforms, remain unavailable. A backdrop filter can process the private UI layers. The application's own pixels are outside that source.
+Opacity and mask images use the bundled shaders and SDL GPU blending. Color transforms process RGB in premultiplied space, preserve alpha and apply in filter-list order. Blur and drop-shadow filters remain unavailable. A backdrop filter can process the private UI layers. The application's own pixels are outside that source.
 
 The native module and shared SDL3 runtime are required in the application output. SDL3_image is statically linked to the module and uses its bundled image support. The backend owns GPU pipelines and resources, while the host controls the device and window. See [coverage](coverage.md) for broader API limits.
 
-Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, independent captures across repeated sibling layers, a failed geometry upload, and alternating sibling masks that share a single target. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Other platform and driver combinations await qualification.
+Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, independent captures across repeated sibling layers, a failed geometry upload, alternating sibling masks that share a single target, and all seven color transforms over host pixels. The color tests include an ordered chain with opacity and a transform followed by a gradient alpha mask. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Color transforms were verified with DXIL on Windows Direct3D 12 and SPIR-V on Windows Vulkan. The embedded Metal shader source awaits macOS qualification. Other platform and driver combinations also await qualification.
+
+## Color transform shaders
+
+The backend embeds the generated shader header. It builds and runs without a local shader compiler. The [generator and source files](../native/rmlui-rs/sdlgpu/shaders) use Windows SDK DXC 1.9.2602.17 for DXIL and the DXC 1.9.0.5402 bundled with the MonoGame 3.8.6.1 effect tool for SPIR-V. Run the generator with the full paths to those existing executables to reproduce the header.
+
+```text
+python native/rmlui-rs/sdlgpu/shaders/compile_shaders.py <sdk-dxc> <spirv-dxc>
+```

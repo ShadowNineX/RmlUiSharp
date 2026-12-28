@@ -229,6 +229,64 @@ void TestCanceledMask(SDL_GPUDevice* device, SDL_GPUTexture* target, Rml::Render
     Require(SDL_CancelGPUCommandBuffer(retry), "Cancel the retry");
 }
 
+void TestColorTransforms(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    SDL_GPUTextureFormat format, Rml::RenderInterface* renderer) {
+    Rml::SetRenderInterface(renderer);
+    Require(Rml::Initialise(), "Initialize RmlUi color transforms");
+    auto* context = Rml::CreateContext("sdl-color-transform", {Size, Size}, renderer);
+    Require(context, "Create color transform context");
+    auto* document = context->LoadDocumentFromMemory(R"RML(<rml><head><style>
+        body {margin:0}
+        div {position:absolute; width:4px; height:8px; background-color:#00ff0080;}
+        #brightness {left:0px; filter:brightness(0.5);}
+        #contrast {left:4px; filter:contrast(0);}
+        #invert {left:8px; filter:invert(1);}
+        #grayscale {left:12px; filter:grayscale(1);}
+        #sepia {left:16px; filter:sepia(1);}
+        #hue {left:20px; filter:hue-rotate(180deg);}
+        #saturate {left:24px; filter:saturate(0);}
+        #chain {left:28px; filter:brightness(4) opacity(0.5) brightness(0.25);}
+        #masked {left:4px; top:10px; width:24px; filter:brightness(0.5); mask-image:horizontal-gradient(black transparent);}
+        </style></head><body>
+        <div id="brightness"/><div id="contrast"/><div id="invert"/><div id="grayscale"/>
+        <div id="sepia"/><div id="hue"/><div id="saturate"/><div id="chain"/><div id="masked"/>
+        </body></rml>)RML");
+    Require(document, "Load color transform RML");
+    document->Show();
+    context->Update();
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin color transform frame");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "End color transform frame");
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map color transform readback");
+
+    const bool bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM || format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB;
+    auto assert_pixel = [pixels, bgra](int x, int y, int r, int g, int b, const char* message) {
+        const auto* pixel = pixels + (y * PitchPixels + x) * 4;
+        const int red = pixel[bgra ? 2 : 0], green = pixel[1], blue = pixel[bgra ? 0 : 2];
+        if (std::abs(red - r) > 2 || std::abs(green - g) > 2 || std::abs(blue - b) > 2 || pixel[3] != 255)
+            std::fprintf(stderr, "%s expected [%d,%d,%d], actual [%d,%d,%d,%d]\n", message, r, g, b, red, green, blue, pixel[3]);
+        Require(std::abs(red - r) <= 2 && std::abs(green - g) <= 2 && std::abs(blue - b) <= 2 && pixel[3] == 255, message);
+    };
+    assert_pixel(2, 4, 127, 64, 127, "Brightness scales premultiplied green");
+    assert_pixel(6, 4, 191, 64, 191, "Contrast scales bias by source alpha");
+    assert_pixel(10, 4, 255, 0, 255, "Inversion preserves source alpha");
+    assert_pixel(14, 4, 219, 92, 219, "Grayscale uses linear coefficients");
+    assert_pixel(18, 4, 225, 88, 195, "Sepia has distinct red and blue");
+    assert_pixel(22, 4, 255, 55, 255, "Hue rotation accepts RmlUi angles");
+    assert_pixel(26, 4, 219, 92, 219, "Desaturation uses RmlUi coefficients");
+    assert_pixel(30, 4, 191, 32, 191, "Color transforms preserve pass clamping and opacity order");
+    assert_pixel(6, 14, 140, 57, 140, "Color transform then mask uses the captured alpha");
+    assert_pixel(25, 14, 242, 7, 242, "Color transform then mask follows gradient coordinates");
+    assert_pixel(3, 14, 255, 0, 255, "Color transforms preserve untouched host pixels");
+
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+    Rml::Shutdown();
+    Rml::SetRenderInterface(nullptr);
+}
+
 void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
     Rml::RenderInterface* renderer) {
     Rml::SetRenderInterface(renderer);
@@ -269,7 +327,7 @@ void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, S
 
 int main(int argc, char** argv) {
     Require(SDL_Init(SDL_INIT_VIDEO), "Initialize SDL video");
-    auto* window = SDL_CreateWindow("RmlUi SDL GPU stencil failure test", Size, Size, SDL_WINDOW_HIDDEN);
+    auto* window = SDL_CreateWindow("RmlUi SDL GPU renderer tests", Size, Size, SDL_WINDOW_HIDDEN);
     Require(window, "Create SDL window");
     auto* device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
         true, argc > 1 ? argv[1] : nullptr);
@@ -305,11 +363,12 @@ int main(int argc, char** argv) {
     TestSiblingLayers(device, target, transfer, layers_only);
     TestSequentialMasks(device, target, transfer, layers_only);
     TestCanceledMask(device, target, layers_only);
+    TestColorTransforms(device, target, transfer, texture_info.format, layers_only);
     sharp_sdlgpu_destroy(layers_only);
 
     SDL_ReleaseGPUTransferBuffer(device, transfer);
     SDL_ReleaseGPUTexture(device, target);
-    std::printf("SDL GPU stencil, upload recovery, sibling layers and mask recycling passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling and color transforms passed on %s.\n", SDL_GetGPUDeviceDriver(device));
     SDL_ReleaseWindowFromGPUDevice(device, window);
     SDL_DestroyGPUDevice(device);
     SDL_DestroyWindow(window);
