@@ -112,6 +112,63 @@ public sealed class CustomStyleTests
     }
 
     [Fact]
+    public void ParserChainPreservesDefaultFallbackPrecedenceAndParserIndexes()
+    {
+        using var ui = RmlUi.Create();
+        var attempts = new List<string>();
+        ui.RegisterStyleParser("preset-size", (value, arguments) =>
+        {
+            attempts.Add(Assert.Single(arguments).Key);
+            return arguments.TryGetValue(value, out var length) ? RmlParserValue.FromNumber(length, RmlUnit.Px) : null;
+        });
+        var id = ui.RegisterStylePropertyWithParsers("brush-size", "small",
+            [new("preset-size", "4px=9"), new("preset-size", "small=3"), new("length")], inherited: true);
+        Assert.Equal(new[] { "4px", "small" }, attempts);
+
+        var definition = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(id));
+        Assert.True(definition.IsInherited);
+        Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), definition.DefaultValue.NumericValue);
+        Assert.Equal(1, definition.DefaultValue.ParserIndex);
+
+        using var context = ui.CreateContext("parser-chain", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#outer { brush-size: 4px; }</style></head>
+            <body><div id="outer"><div id="child"/></div></body></rml>
+            """).Show();
+        context.Update();
+        var first = Assert.IsType<RmlStyleProperty>(document["child"].GetStyleProperty(id));
+        Assert.Equal(new RmlNumericValue(9, RmlUnit.Px), first.NumericValue);
+        Assert.Equal(0, first.ParserIndex);
+        Assert.True(ui.TryParseProperty(id, "16px", out var native));
+        using (native)
+        {
+            Assert.Equal(new RmlNumericValue(16, RmlUnit.Px), native.Value.NumericValue);
+            Assert.Equal(2, native.Value.ParserIndex);
+        }
+        Assert.False(ui.TryParseProperty(id, "invalid", out _));
+    }
+
+    [Fact]
+    public void InvalidParserChainLeavesPropertyIdentifierAvailable()
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("default failed");
+        ui.RegisterStyleParser("throws-on-default", (value, _) => value == "3px" ? throw error : null);
+        Assert.Throws<ArgumentException>(() => ui.RegisterStylePropertyWithParsers("brush-size", "3px", []));
+        Assert.Throws<RmlException>(() => ui.RegisterStylePropertyWithParsers("brush-size", "3px", [new("length"), new("missing-parser")]));
+        Assert.Throws<RmlException>(() => ui.RegisterStylePropertyWithParsers("brush-size", "3px", [new("length"), new("keyword", "auto=abc")]));
+        Assert.Throws<RmlException>(() => ui.RegisterStylePropertyWithParsers("brush-size", "wide", [new("length"), new("number")]));
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() =>
+            ui.RegisterStylePropertyWithParsers("brush-size", "3px", [new("throws-on-default"), new("length")])));
+        Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("brush-size"));
+
+        var id = ui.RegisterStylePropertyWithParsers("brush-size", "6px", [new("throws-on-default"), new("length")]);
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => ui.TryParseProperty(id, "3px", out _)));
+        Assert.True(ui.TryParseProperty(id, "7px", out var property));
+        using (property) Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), property.Value.NumericValue);
+    }
+
+    [Fact]
     public void ManagedParserErrorsAndDuplicateNamesDoNotPoisonRegistry()
     {
         using (var ui = RmlUi.Create())

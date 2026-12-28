@@ -4,6 +4,9 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct StyleParserDescriptor(nint Name, nint Parameters);
+
     [LibraryImport(Library, EntryPoint = "rml_register_style_parser", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterStyleParser(string name, long token, nuint callback);
 
@@ -12,6 +15,10 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_register_style_property", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterStyleProperty(string name, string value, string parser, string parameters,
+        [MarshalAs(UnmanagedType.U1)] bool inherited, [MarshalAs(UnmanagedType.U1)] bool layout, RmlRelativeTarget relative);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_style_property_with_parsers", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long RegisterStylePropertyWithParsers(string name, string value, nuint parsers, nuint count,
         [MarshalAs(UnmanagedType.U1)] bool inherited, [MarshalAs(UnmanagedType.U1)] bool layout, RmlRelativeTarget relative);
 
     [LibraryImport(Library, EntryPoint = "rml_register_style_shorthand", StringMarshalling = StringMarshalling.Utf8)]

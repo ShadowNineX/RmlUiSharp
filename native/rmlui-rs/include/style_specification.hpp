@@ -4,6 +4,8 @@
 #include "styles.hpp"
 #include <Core/PropertyShorthandDefinition.h>
 #include <RmlUi/Core/PropertyIdSet.h>
+#include <RmlUi/Core/StringUtilities.h>
+#include <RmlUi/Core/TypeConverter.h>
 #include <array>
 #include <limits>
 #include <optional>
@@ -44,26 +46,36 @@ class ManagedRcssParser final : public Rml::PropertyParser {
     // RegisterProperty validates a temporary default first. Replay that exact result when
     // AddParser initializes the actual native definition, without invoking user code twice.
     mutable std::optional<std::pair<Rml::Variant, Rml::Unit>> replay;
+    mutable bool callback_failed = false;
 public:
     ManagedRcssParser(int64_t token, ParseRcss callback) : token(token), callback(callback) {
         if (!callback) throw std::invalid_argument("A custom property parser requires a callback.");
     }
-    void replay_default(const Rml::Property& property) { replay.emplace(property.value, property.unit); }
-    void clear_replay() { replay.reset(); }
+    bool callback_failed_last_parse() const { return callback_failed; }
+    void add_with_replayed_default(Rml::PropertyDefinition& definition, const Rml::String& name,
+                                   const Rml::String& parameters, const Rml::Property& property) {
+        replay.emplace(property.value, property.unit);
+        try { definition.AddParser(name, parameters); }
+        catch (...) { replay.reset(); throw; }
+        replay.reset();
+    }
     bool ParseValue(Rml::Property& property, const Rml::String& value, const Rml::ParameterMap& parameters) const override {
+        callback_failed = false;
         if (replay) {
             property.value = replay->first;
             property.unit = replay->second;
             replay.reset();
-            return true;
+            return property.unit != Rml::Unit::UNKNOWN;
         }
         std::vector<RcssParameter> args;
         args.reserve(parameters.size());
         for (const auto& pair : parameters) args.push_back({pair.first.c_str(), pair.second});
         Rml::String text;
         RcssResult result{};
-        if (!callback(token, reinterpret_cast<const uint8_t*>(value.data()), value.size(), args.data(), args.size(),
-                      &text, append_bytes, &result)) return false;
+        const auto status = callback(token, reinterpret_cast<const uint8_t*>(value.data()), value.size(), args.data(), args.size(),
+                                     &text, append_bytes, &result);
+        callback_failed = status < 0;
+        if (status <= 0) return false;
         const auto unit = Rml::Unit(result.unit);
         switch (unit) {
         case Rml::Unit::STRING: property.value = std::move(text); break;
@@ -83,6 +95,59 @@ public:
         return true;
     }
 };
+
+struct StyleParserDescriptor { const char* name; const char* parameters; };
+
+inline void validate_style_parser_parameters(const Rml::String& parameters) {
+    Rml::StringList entries;
+    Rml::StringUtilities::ExpandString(entries, parameters);
+    for (const auto& entry : entries) {
+        const auto equal = entry.find('=');
+        int value;
+        if (equal != Rml::String::npos && !Rml::TypeConverter<Rml::String, int>::Convert(entry.substr(equal + 1), value))
+            throw std::invalid_argument("Invalid property parser parameter: " + entry);
+    }
+}
+
+inline int64_t register_property_parser_chain(const Rml::String& key, const Rml::String& value,
+    Rml::Span<const StyleParserDescriptor> descriptors, bool inherited, bool layout, Rml::RelativeTarget relative,
+    const std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>>& managed) {
+    struct Binding {
+        Rml::String name;
+        Rml::String parameters;
+        ManagedRcssParser* custom;
+        std::optional<Rml::Property> default_result;
+    };
+    std::vector<Binding> parsers;
+    parsers.reserve(descriptors.size());
+    for (const auto& descriptor : descriptors) {
+        if (!descriptor.name || !descriptor.parameters) throw std::invalid_argument("Invalid style parser binding.");
+        Rml::String name = descriptor.name, parameters = descriptor.parameters;
+        if (!Specification::GetParser(name)) throw std::invalid_argument("Unknown property parser: " + name);
+        validate_style_parser_parameters(parameters);
+        const auto custom = managed.find(name);
+        parsers.push_back({std::move(name), std::move(parameters), custom == managed.end() ? nullptr : custom->second.get(), {}});
+    }
+
+    Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, value, inherited, layout);
+    for (auto& parser : parsers) {
+        const bool capture_default = parser.custom && probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN;
+        probe.AddParser(parser.name, parser.parameters);
+        if (capture_default) {
+            if (parser.custom->callback_failed_last_parse()) throw std::runtime_error("A property parser failed while parsing its default.");
+            parser.default_result = *probe.GetDefaultValue();
+        }
+    }
+    if (probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
+        throw std::invalid_argument("The property parsers rejected the default value.");
+
+    auto& definition = Specification::RegisterProperty(key, value, inherited, layout);
+    for (const auto& parser : parsers) {
+        if (parser.default_result) parser.custom->add_with_replayed_default(definition, parser.name, parser.parameters, *parser.default_result);
+        else definition.AddParser(parser.name, parser.parameters);
+    }
+    return int64_t(definition.SetRelativeTarget(relative).GetId());
+}
 
 // Property definitions and parser-owned values are valid only within one RmlUi session.
 class ParsedProperties {

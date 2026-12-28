@@ -784,33 +784,24 @@ public:
     bool has_property_parser(rust::Str name) { return Specification::GetParser(str(name)) != nullptr; }
     int64_t register_style_property(rust::Str name, rust::Str value, rust::Str parser, rust::Str parameters,
                                     bool inherited, bool layout, int32_t relative) {
+        const auto parser_name = str(parser), parser_parameters = str(parameters);
+        const StyleParserDescriptor binding{parser_name.c_str(), parser_parameters.c_str()};
+        return register_style_property_with_parsers(name, value, reinterpret_cast<size_t>(&binding), 1, inherited, layout, relative);
+    }
+    int64_t register_style_property_with_parsers(rust::Str name, rust::Str value, size_t parsers, size_t count,
+                                                 bool inherited, bool layout, int32_t relative) {
         const auto key = str(name);
-        const auto parser_name = str(parser);
         if (key == "invalid" || Specification::GetPropertyId(key) != Rml::PropertyId::Invalid ||
             Specification::GetShorthandId(key) != Rml::ShorthandId::Invalid)
             throw std::invalid_argument("Style property name is already registered: " + key);
-        if (!Specification::GetParser(parser_name))
-            throw std::invalid_argument("Unknown property parser: " + parser_name);
         if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
             throw std::invalid_argument("Invalid relative target.");
         if (Specification::GetPropertyName(Rml::PropertyId(int(Rml::PropertyId::MaxNumIds) - 1)) != "invalid")
             throw std::runtime_error("No custom property identifiers remain.");
-        // Check the default on a temporary definition before allocating a session-wide ID.
-        Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, str(value), inherited, layout);
-        probe.AddParser(parser_name, str(parameters));
-        if (probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
-            throw std::invalid_argument("The property parser rejected its default value.");
-        auto custom = style_parsers.find(parser_name);
-        if (custom != style_parsers.end()) custom->second->replay_default(*probe.GetDefaultValue());
-        try {
-            auto& definition = Specification::RegisterProperty(key, str(value), inherited, layout);
-            definition.AddParser(parser_name, str(parameters)).SetRelativeTarget(Rml::RelativeTarget(relative));
-            if (custom != style_parsers.end()) custom->second->clear_replay();
-            return int64_t(definition.GetId());
-        } catch (...) {
-            if (custom != style_parsers.end()) custom->second->clear_replay();
-            throw;
-        }
+        if (!parsers || count == 0 || count > size_t(std::numeric_limits<int>::max()))
+            throw std::invalid_argument("A style property requires a nonempty parser chain.");
+        return register_property_parser_chain(key, str(value), {reinterpret_cast<const StyleParserDescriptor*>(parsers), count},
+            inherited, layout, Rml::RelativeTarget(relative), style_parsers);
     }
     int64_t register_style_shorthand(rust::Str name, rust::Str properties, int32_t type) {
         const auto key = str(name);

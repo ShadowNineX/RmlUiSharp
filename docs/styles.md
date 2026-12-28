@@ -76,9 +76,20 @@ context.Update();
 Console.WriteLine(element.GetStyleProperty(radius)?.NumericValue.Number); // 16
 ```
 
+Use an ordered chain when the same property accepts multiple RCSS syntaxes. For example, try named sizes before lengths.
+
+```csharp
+RmlPropertyId width = ui.RegisterStylePropertyWithParsers("brush-width", "small",
+    [new("brush-size", "small=4,large=16"), new("length")]);
+
+element.SetStyle("brush-width", "24px");
+```
+
+The first parser that accepts a value supplies its result. The same order applies to the default. `RmlStyleProperty.ParserIndex` identifies the selected parser by its zero-based index in the chain. Registering a chain validates all parser names and parameters before allocating a property ID.
+
 - A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
 - Property IDs and parser registrations are scoped to one RmlUi session, with finite native ID capacity. Duplicate property or shorthand names, unknown parsers, invalid defaults and invalid shorthand references are rejected before reserving an ID. The session owns parser delegates and native adapters until shutdown.
-- Custom RCSS properties are style data, not a new layout or draw implementation by themselves. Register one parser per property for now. Multiple-parser chains, arbitrary effect specifications, and opaque native property-value types remain open.
+- Custom RCSS properties provide style data. Custom effect schemas accept one parser per property. Arbitrary effect specifications and opaque native property-value types remain open.
 
 ## Native computed styles
 

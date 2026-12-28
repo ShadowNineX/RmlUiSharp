@@ -49,7 +49,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` on new definitions, with a registered parser, parameters and relative target. Appending additional parsers or modifying existing definitions remains open. |
+| `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` and `RegisterStylePropertyWithParsers`. A new global definition accepts an ordered chain of registered parsers, per-parser arguments and a relative target. Modification after registration remains open. |
 | `ParseValue`, `GetValue` | Partial through `RmlUi.TryParseProperty` and `RmlParsedProperty.Value.Text`. Native formatting invokes the definition’s conversion function. The separate conversion status is not exposed. |
 | `IsInherited`, `IsLayoutForced`, `GetDefaultValue`, `GetRelativeTarget`, `GetId` | Available on [RmlPropertyDefinition](styles.md#property-ids-and-definitions) returned by `RmlUi.GetPropertyDefinition` by ID or name. |
 
@@ -60,7 +60,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown. Individual stylesheet specification lifecycle calls are not exposed. |
-| `RegisterParser`, `GetParser`, `RegisterProperty`, `RegisterShorthand` | Partial through `RegisterStyleParser`, `HasPropertyParser`, `RegisterStyleProperty` and `RegisterStyleShorthand`. Native definitions are registered in the session registry. Parser pointers, additional parser chains and the flex-specific custom shorthand mode are not exposed. |
+| `RegisterParser`, `GetParser`, `RegisterProperty`, `RegisterShorthand` | Partial through `RegisterStyleParser`, `HasPropertyParser`, `RegisterStyleProperty`, `RegisterStylePropertyWithParsers` and `RegisterStyleShorthand`. Native definitions are registered in the session registry. Parser pointers and the flex-specific custom shorthand mode remain native. |
 | `GetProperty`, `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through `RmlUi.GetPropertyDefinition` and the corresponding property ID sets on the session. |
 | `GetShorthandUnderlyingProperties` | Available through `RmlUi.GetShorthandUnderlyingProperties`. |
 | `GetShorthand` | Available through `RmlUi.GetShorthandDefinition` by name or ID, including ordered items, parser type and inheritance. |

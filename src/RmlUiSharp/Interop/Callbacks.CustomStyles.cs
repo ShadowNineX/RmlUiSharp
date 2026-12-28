@@ -43,6 +43,6 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             *result = new() { Unit = parsed.Unit, Number = parsed.Number, Keyword = parsed.Keyword, Rgba = parsed.Rgba };
             return parsed.Unit == RmlUnit.String ? Send(parsed.Text, text, write) : 1;
         }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex); return -1; }
     }
 }

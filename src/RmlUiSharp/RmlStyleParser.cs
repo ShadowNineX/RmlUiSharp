@@ -45,7 +45,7 @@ public sealed partial class RmlUi
 
     internal RmlStyleParser StyleParser(long token) => _styleParsers[token];
 
-    /// <summary>Registers a managed property parser for use in <see cref="RegisterStyleProperty"/>.</summary>
+    /// <summary>Registers a managed parser for custom style properties and effect properties.</summary>
     /// <remarks>The session retains the parser until shutdown. Callbacks run on the UI thread and
     /// must not re-enter RmlUi. Return null for rejected values; exceptions are reported to the calling
     /// managed operation. The parser should be deterministic and free of side effects.</remarks>

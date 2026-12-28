@@ -1,6 +1,12 @@
+using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
+
+/// <summary>One registered parser and its arguments in an RCSS property's parser chain.</summary>
+/// <param name="Name">The registered native or managed parser name.</param>
+/// <param name="Parameters">Parser-specific comma-separated arguments.</param>
+public sealed record RmlStyleParserBinding(string Name, string Parameters = "");
 
 public sealed partial class RmlUi
 {
@@ -31,6 +37,52 @@ public sealed partial class RmlUi
         if (!Enum.IsDefined(relativeTarget)) throw new ArgumentOutOfRangeException(nameof(relativeTarget));
         return (RmlPropertyId)Check(Native.RegisterStyleProperty(name, Text(defaultValue), Name(parser), Text(parameters),
             inherited, forcesLayout, relativeTarget));
+    }
+
+    /// <summary>Registers a custom RCSS longhand with parsers tried in declaration order.</summary>
+    /// <param name="name">Unique lower-case RCSS identifier, excluding CSS variables.</param>
+    /// <param name="defaultValue">Value accepted by at least one parser. The first accepting parser supplies the default.</param>
+    /// <param name="parsers">Nonempty chain of registered native or managed parsers with their arguments.</param>
+    /// <param name="inherited">Whether descendants inherit the property.</param>
+    /// <param name="forcesLayout">Whether changes can invalidate layout.</param>
+    /// <param name="relativeTarget">Reference used for relative values.</param>
+    /// <returns>The session-scoped property identifier.</returns>
+    /// <remarks>Each declaration uses the first accepting parser. Register before loading stylesheets that use the property.
+    /// Missing parsers, invalid parameters, and a rejected default fail before RmlUi reserves the identifier.</remarks>
+    // The UTF-8 allocations and pinned descriptor array are borrowed only during synchronous native registration.
+    public unsafe RmlPropertyId RegisterStylePropertyWithParsers(string name, string defaultValue, // sonda-ignore: cs/unsafe-code
+        IReadOnlyList<RmlStyleParserBinding> parsers, bool inherited = false, bool forcesLayout = false,
+        RmlRelativeTarget relativeTarget = RmlRelativeTarget.None)
+    {
+        Guard();
+        RequireStyleName(name);
+        Text(defaultValue);
+        ArgumentNullException.ThrowIfNull(parsers);
+        if (parsers.Count == 0) throw new ArgumentException("Supply at least one parser.", nameof(parsers));
+        if (!Enum.IsDefined(relativeTarget)) throw new ArgumentOutOfRangeException(nameof(relativeTarget));
+
+        var descriptors = new Native.StyleParserDescriptor[parsers.Count];
+        try
+        {
+            for (int i = 0; i < descriptors.Length; i++)
+            {
+                var parser = parsers[i];
+                ArgumentNullException.ThrowIfNull(parser);
+                descriptors[i] = new(Marshal.StringToCoTaskMemUTF8(Name(parser.Name)), 0);
+                descriptors[i] = descriptors[i] with { Parameters = Marshal.StringToCoTaskMemUTF8(Text(parser.Parameters)) };
+            }
+            fixed (Native.StyleParserDescriptor* pointer = descriptors)
+                return (RmlPropertyId)Check(Native.RegisterStylePropertyWithParsers(name, defaultValue, (nuint)pointer,
+                    (nuint)descriptors.Length, inherited, forcesLayout, relativeTarget));
+        }
+        finally
+        {
+            foreach (var descriptor in descriptors)
+            {
+                Marshal.FreeCoTaskMem(descriptor.Name);
+                Marshal.FreeCoTaskMem(descriptor.Parameters);
+            }
+        }
     }
 
     /// <summary>Registers a custom RCSS shorthand over existing property or shorthand names.</summary>

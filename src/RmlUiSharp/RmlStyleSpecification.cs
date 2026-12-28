@@ -149,9 +149,18 @@ public sealed partial class RmlUi
     {
         Guard();
         using var transfer = new StyleTransfer();
-        var handle = Check(Native.ParseProperty((int)id, Text(value), transfer.Destination));
-        property = handle == 0 ? null : new(this, handle, id, transfer.Properties.Single());
-        return property is not null;
+        var handle = Native.ParseProperty((int)id, Text(value), transfer.Destination);
+        try
+        {
+            Check(handle);
+            property = handle == 0 ? null : new(this, handle, id, transfer.Properties.Single());
+            return property is not null;
+        }
+        catch
+        {
+            if (handle > 0) Native.ReleaseProperty(handle);
+            throw;
+        }
     }
 }
 

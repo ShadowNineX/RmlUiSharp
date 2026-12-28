@@ -432,6 +432,16 @@ mod ffi {
             layout: bool,
             relative: i32,
         ) -> Result<i64>;
+        fn register_style_property_with_parsers(
+            self: Pin<&mut Engine>,
+            name: &str,
+            value: &str,
+            parsers: usize,
+            count: usize,
+            inherited: bool,
+            layout: bool,
+            relative: i32,
+        ) -> Result<i64>;
         fn register_style_shorthand(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1547,6 +1557,17 @@ export!(
         value: str,
         parser: str,
         parameters: str,
+        inherited: bool,
+        layout: bool,
+        relative: i32,
+    )
+);
+export!(
+    register_style_property_with_parsers(
+        name: str,
+        value: str,
+        parsers: usize,
+        count: usize,
         inherited: bool,
         layout: bool,
         relative: i32,
