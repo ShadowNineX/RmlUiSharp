@@ -4,7 +4,7 @@ using RmlUiSharp.Interop;
 namespace RmlUiSharp;
 
 /// <summary>RmlUi 6.3 math, color interpolation, and pixel-grid helpers.</summary>
-public static class RmlMath
+public static partial class RmlMath
 {
     /// <summary>The single-precision value of pi used by RmlUi.</summary>
     public const float Pi = 3.141592653f;

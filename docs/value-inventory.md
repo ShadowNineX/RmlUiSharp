@@ -101,11 +101,11 @@ The inline implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `S
 
 **Partial**
 
-`System.Numerics.Vector2` supplies floating-point coordinates in managed renderer, layout and effect APIs. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`, `DotProduct` and `Rotate`, the integer template specializations, arithmetic operators and pointer conversions are not direct RmlUi bindings. .NET has related length, normalization and dot-product operations. Native near-zero normalization and rounding need not match.
+`System.Numerics.Vector2` supplies floating-point coordinates in managed renderer, layout and effect APIs. [RmlMath](../src/RmlUiSharp/RmlMath.Vectors.cs) exposes `Magnitude`, `SquaredMagnitude`, `Normalize` (native `Normalise`), `Round`, `DotProduct` and `Rotate`. Normalization preserves vectors shorter than 0.0001. Floating-point rounding sends midpoint ties toward positive infinity. Integer tuples support the native integer operations with checked intermediates and checked rotation truncation. Arithmetic operators use the managed value type. Native pointer access and arbitrary C++ template types remain private.
 
 ## Vector2.inl
 
-The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`, `DotProduct` and `Rotate` and the template operators implement the preceding header. They are not independently exposed through the binding.
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`, `DotProduct` and `Rotate` supply the semantics for the managed operations above. The template operators and pointer conversions remain native.
 
 ## Vector3.h
 
@@ -113,11 +113,11 @@ The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `Round`,
 
 **Partial**
 
-managed variant snapshots can contain `System.Numerics.Vector3`. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `CrossProduct`, generic/integer vectors, component conversions and pointer access are not direct RmlUi bindings. `Vector3` provides related floating-point operations with its own .NET semantics.
+Managed variant snapshots can contain `System.Numerics.Vector3`. `RmlMath` exposes `Magnitude`, `SquaredMagnitude`, `Normalize` (native `Normalise`), `DotProduct` and `CrossProduct`, including checked integer counterparts for the native integer operations. Normalization preserves vectors shorter than 0.0001. Native pointer access and arbitrary C++ template types remain private.
 
 ## Vector3.inl
 
-The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `CrossProduct`, conversion operators and arithmetic implement the preceding header. They are not separate managed RmlUi methods.
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `CrossProduct` supply the semantics for the managed operations above. The template operators and pointer conversions remain native.
 
 ## Vector4.h
 
@@ -125,11 +125,11 @@ The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProd
 
 **Partial**
 
-managed variant snapshots can contain `System.Numerics.Vector4`. Native `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `PerspectiveDivide`, generic/integer types and pointer conversions are not direct RmlUi bindings. .NET's vector operations are related but do not expose the native template or its edge-case contract.
+Managed variant snapshots can contain `System.Numerics.Vector4`. `RmlMath` exposes `Magnitude`, `SquaredMagnitude`, `Normalize` (native `Normalise`), `DotProduct` and `PerspectiveDivide`. Normalization preserves vectors shorter than 0.0001. Perspective division divides X, Y and Z by W, with IEEE 754 semantics for floating-point values and checked division for integer tuples. Native pointer access and arbitrary C++ template types remain private.
 
 ## Vector4.inl
 
-The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `PerspectiveDivide`, conversions and operators implement the preceding header. They are not separate managed RmlUi methods.
+The inline definitions of `Magnitude`, `SquaredMagnitude`, `Normalise`, `DotProduct` and `PerspectiveDivide` supply the semantics for the managed operations above. The template operators and pointer conversions remain native.
 
 ## Vertex.h
 
