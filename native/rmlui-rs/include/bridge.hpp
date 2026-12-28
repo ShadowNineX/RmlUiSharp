@@ -10,6 +10,7 @@
 #include "text_input.hpp"
 #include "transform_authoring.hpp"
 #include "stylesheets.hpp"
+#include "stylesheet_decorators.hpp"
 #include "property_dictionaries.hpp"
 #include "data_binding_apply.hpp"
 #include "render_manager_identity.hpp"
@@ -1178,6 +1179,9 @@ public:
     }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
     void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
+    int64_t instance_element_decorators(int64_t id, int64_t declaration) {
+        return sharp::instance_element_decorators(node(id), parsed_properties.value(declaration));
+    }
     void remove_property_by_id(int64_t id, int property) {
         auto& el = node(id);
         if (property_definition(property)) el.RemoveProperty(Rml::PropertyId(property));

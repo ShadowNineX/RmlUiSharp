@@ -752,6 +752,11 @@ mod ffi {
         ) -> Result<i64>;
         fn release_property(self: Pin<&mut Engine>, handle: i64) -> Result<()>;
         fn set_parsed_property(self: Pin<&mut Engine>, id: i64, handle: i64) -> Result<()>;
+        fn instance_element_decorators(
+            self: Pin<&mut Engine>,
+            id: i64,
+            declaration: i64,
+        ) -> Result<i64>;
         fn remove_property_by_id(self: Pin<&mut Engine>, id: i64, property: i32) -> Result<()>;
         fn style_property_by_id(
             self: Pin<&mut Engine>,
@@ -2507,6 +2512,7 @@ export!(create_transform_property(input: usize, count: usize, destination: usize
 export!(parse_property(id: i32, text: str, destination: usize));
 export!(release_property(handle: i64));
 export!(set_parsed_property(id: i64, handle: i64));
+export!(instance_element_decorators(id: i64, declaration: i64));
 export!(remove_property_by_id(id: i64, property: i32));
 export!(style_property_by_id(id: i64, property: i32, local: bool, destination: usize));
 export!(register_plugin(token: i64, events: i32));
