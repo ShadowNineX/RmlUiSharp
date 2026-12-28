@@ -36,6 +36,10 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int, int> EndLayer;
     public delegate* unmanaged[Cdecl]<nint, long, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> DrawShader;
     public delegate* unmanaged[Cdecl]<nint, long, long, ulong, RmlVertex*, nuint, int*, nuint, int> DrawCallbackTexture;
+    public delegate* unmanaged[Cdecl]<nint, int, int, int, int, int, int> ReplaceScissor;
+    public delegate* unmanaged[Cdecl]<nint, int, RmlVertex*, nuint, int*, nuint, float, float, Matrix4x4*, int> ApplyMask;
+    public delegate* unmanaged[Cdecl]<nint, int> DisableMask;
+    public delegate* unmanaged[Cdecl]<nint, long, long> CaptureLayerTexture;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
@@ -64,7 +68,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     internal static nuint ElementCreateCallback =>
-        (nuint)(delegate* unmanaged[Cdecl]<long, byte*, byte*, byte*, VariantData*, nuint, long>)&CreateElementInstance;
+        (nuint)(delegate* unmanaged[Cdecl]<long, byte*, byte*, byte*, VariantData*, nuint, int*, long>)&CreateElementInstance;
     internal static nuint ElementReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseElementInstance;
     internal static nuint ElementNotifyCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, ElementNotification, void*, nuint, void>)&NotifyElementInstance;
@@ -88,13 +92,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateElementInstance(long factory, byte* tag, byte* parent, byte* parentId,
-        VariantData* attributes, nuint count)
+        VariantData* attributes, nuint count, int* hasScriptObject)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            return Host.CreateCustomElement(factory, new(Utf8(tag), parent is null ? null : Utf8(parent),
-                parentId is null ? null : Utf8(parentId), SnapshotDictionary(attributes, count)));
+            var token = Host.CreateCustomElement(factory, new(Utf8(tag), parent is null ? null : Utf8(parent),
+                parentId is null ? null : Utf8(parentId), SnapshotDictionary(attributes, count)), out var associated);
+            *hasScriptObject = associated ? 1 : 0;
+            return token;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

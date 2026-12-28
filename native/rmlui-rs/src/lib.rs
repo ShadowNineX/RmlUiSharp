@@ -682,6 +682,18 @@ mod ffi {
             default_action: usize,
             render: usize,
         ) -> Result<()>;
+        fn register_element_instancer_with_script(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: i64,
+            create: usize,
+            release: usize,
+            notify: usize,
+            intrinsic: usize,
+            default_action: usize,
+            render: usize,
+        ) -> Result<()>;
+        fn element_script_object(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn register_decorator_instancer(
             self: Pin<&mut Engine>,
             name: &str,
@@ -2495,6 +2507,19 @@ export!(
     )
 );
 export!(
+    register_element_instancer_with_script(
+        tag: str,
+        token: i64,
+        create: usize,
+        release: usize,
+        notify: usize,
+        intrinsic: usize,
+        default_action: usize,
+        render: usize,
+    )
+);
+export!(element_script_object(id: i64));
+export!(
     register_decorator_instancer(
         name: str,
         token: i64,
@@ -2917,6 +2942,28 @@ mod tests {
         assert_eq!(unsafe { update(c"missing".as_ptr()) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
         assert_eq!(rml_stop(), -1);
+    }
+
+    #[test]
+    fn render_resource_exports_preserve_caller_outputs_without_a_session() {
+        let context = c"missing".as_ptr();
+        let effect = c"custom".as_ptr();
+        let mut accepted = 27;
+        let mut width = 31;
+        let mut height = 37;
+        assert_eq!(
+            unsafe { make_factory_callback_texture(context, 1, 0, 0, 0, 0, &mut accepted) },
+            -1
+        );
+        assert_eq!(accepted, 27);
+        assert_eq!(
+            unsafe { callback_texture_dimensions(context, 1, 2, &mut width, &mut height) },
+            -1
+        );
+        assert_eq!((width, height), (31, 37));
+        assert_eq!(unsafe { compile_manager_filter(context, 1, effect, 0) }, -1);
+        assert_eq!(unsafe { compile_manager_shader(context, 1, effect, 0) }, -1);
+        assert!(last_output().contains("Initialize RmlUi"));
     }
 
     #[test]

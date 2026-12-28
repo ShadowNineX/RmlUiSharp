@@ -33,6 +33,11 @@ public readonly record struct RmlIntrinsicDimensions(Vector2 Size, float Ratio =
 /// Use the render-context overload for custom geometry.</remarks>
 public interface IRmlCustomElement
 {
+    /// <summary>Gets the CLR object associated with the native element for script hosts, or null.</summary>
+    /// <remarks>RmlUiSharp reads this property once at creation and retains the returned object for the element's lifetime.
+    /// The association is available through <see cref="RmlElement.GetScriptObject"/>. Lua uses its own userdata registry.</remarks>
+    object? ScriptObject => null;
+
     /// <summary>Called after the native element's ordinary update handling.</summary>
     void OnUpdate() { }
     /// <summary>Called during native layout.</summary>
@@ -61,7 +66,7 @@ public interface IRmlCustomElement
     RmlIntrinsicDimensions? GetIntrinsicDimensions() => null;
     /// <summary>Observes the native default-action event after the base element's behavior.</summary>
     void OnDefaultAction(RmlEvent value) { }
-    /// <summary>Called once when the native element is destroyed.</summary>
+    /// <summary>Releases the behavior when its element is destroyed or setup fails after the factory returns it.</summary>
     void OnRelease() { }
 }
 
@@ -275,8 +280,10 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
 
 public sealed partial class RmlUi
 {
+    private sealed record CustomElementInstance(IRmlCustomElement Behavior, object? ScriptObject);
+
     private readonly Dictionary<long, Func<RmlElementInstantiation, IRmlCustomElement?>> _elementFactories = [];
-    private readonly Dictionary<long, IRmlCustomElement> _customElements = [];
+    private readonly Dictionary<long, CustomElementInstance> _customElements = [];
     private long _nextElementFactory;
     private long _nextCustomElement;
 
@@ -305,7 +312,7 @@ public sealed partial class RmlUi
         _elementFactories.Add(token, factory);
         try
         {
-            Check(Native.RegisterElementInstancer(tag, token, Callbacks.ElementCreateCallback,
+            Check(Native.RegisterElementInstancerWithScript(tag, token, Callbacks.ElementCreateCallback,
                 Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
                 Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback));
         }
@@ -317,19 +324,43 @@ public sealed partial class RmlUi
         return this;
     }
 
-    internal long CreateCustomElement(long factory, RmlElementInstantiation instance)
+    internal long CreateCustomElement(long factory, RmlElementInstantiation instance, out bool hasScriptObject)
     {
+        hasScriptObject = false;
         var behavior = _elementFactories[factory](instance);
         if (behavior is null) return 0;
-        var token = checked(++_nextCustomElement);
-        _customElements.Add(token, behavior);
-        return token;
+        try
+        {
+            var scriptObject = behavior.ScriptObject;
+            var token = checked(++_nextCustomElement);
+            _customElements.Add(token, new(behavior, scriptObject));
+            hasScriptObject = scriptObject is not null;
+            return token;
+        }
+        catch (Exception error)
+        {
+            Capture(error);
+            try { behavior.OnRelease(); }
+            catch (Exception cleanupError) { Capture(cleanupError); }
+            return 0;
+        }
     }
 
-    internal IRmlCustomElement GetCustomElement(long token) => _customElements[token];
+    internal IRmlCustomElement GetCustomElement(long token) => _customElements[token].Behavior;
+
+    internal object? GetCustomElementScriptObject(long token) => token == 0 ? null : _customElements[token].ScriptObject;
 
     internal void ReleaseCustomElement(long token)
     {
-        if (_customElements.Remove(token, out var behavior)) behavior.OnRelease();
+        if (_customElements.Remove(token, out var instance)) instance.Behavior.OnRelease();
     }
+}
+
+public sealed partial class RmlElement
+{
+    /// <summary>Gets the CLR object associated with this custom element at creation, or null.</summary>
+    /// <returns>The associated object by reference. Unassociated custom elements and built-in elements return null.</returns>
+    /// <remarks>This operation follows the element's lifetime and session thread. The object can be retained
+    /// independently. No native script pointer is exposed.</remarks>
+    public object? GetScriptObject() => Ui.GetCustomElementScriptObject(Ui.Check(Native.ElementScriptObject(Id)));
 }

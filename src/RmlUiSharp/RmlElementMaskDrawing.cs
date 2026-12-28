@@ -1,0 +1,62 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp;
+
+// Native operations synchronously copy the pinned mask geometry and optional transform.
+public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
+{
+    /// <summary>Replaces the current scissor rectangle, or disables scissoring when passed null.</summary>
+    /// <param name="region">Viewport-relative pixel bounds with nonnegative dimensions. Bounds are clamped to the viewport.</param>
+    /// <remarks>This can widen an inherited scissor. Use <see cref="IntersectScissor"/> to narrow without replacing it.
+    /// The enclosing layer or render callback restores its inherited scissor on exit.</remarks>
+    public void SetScissor(RmlClip? region)
+    {
+        Guard();
+        var bounds = region.GetValueOrDefault();
+        if (bounds.Width < 0 || bounds.Height < 0) throw new ArgumentOutOfRangeException(nameof(region));
+        uint initialFailure = _owner.CallbackFailureVersion;
+        CheckDrawingChange(_operations->ReplaceScissor(_writer, region.HasValue ? 1 : 0,
+            bounds.X, bounds.Y, bounds.Width, bounds.Height), initialFailure);
+    }
+
+    /// <summary>Replaces or intersects the active native clip mask using indexed triangles.</summary>
+    /// <param name="operation">Either Set to keep the interior, SetInverse to keep the exterior, or Intersect to narrow an active mask.</param>
+    /// <param name="vertices">The finite vertices copied into temporary native geometry.</param>
+    /// <param name="indices">Indices defining triangles in the vertex buffer.</param>
+    /// <param name="offset">Translation relative to the element's content box. The combined translation rounds to whole pixels.</param>
+    /// <param name="transform">Optional finite transform to apply to the mask. Null uses the identity matrix.</param>
+    /// <remarks>The renderer must support stencil or geometry masking. The enclosing layer or callback restores its inherited mask.
+    /// Choose Set or SetInverse before intersecting when no mask is active.</remarks>
+    public void ApplyClipMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+        Vector2 offset = default, Matrix4x4? transform = null)
+    {
+        Guard();
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
+        RmlElementGeometry.Validate(vertices, indices);
+        Matrix4x4 matrix = transform.GetValueOrDefault();
+        foreach (float component in MemoryMarshal.CreateReadOnlySpan(ref matrix.M11, 16))
+            if (!float.IsFinite(component)) throw new ArgumentOutOfRangeException(nameof(transform));
+
+        uint initialFailure = _owner.CallbackFailureVersion;
+        fixed (RmlVertex* v = vertices)
+        fixed (int* i = indices)
+            CheckDrawingChange(_operations->ApplyMask(_writer, (int)operation, v, (nuint)vertices.Length,
+                i, (nuint)indices.Length, offset.X, offset.Y, transform.HasValue ? &matrix : null), initialFailure);
+    }
+
+    /// <summary>Disables the current native clip mask until drawing state is restored or a new mask is applied.</summary>
+    public void DisableClipMask()
+    {
+        Guard();
+        uint initialFailure = _owner.CallbackFailureVersion;
+        CheckDrawingChange(_operations->DisableMask(_writer), initialFailure);
+    }
+
+    private void CheckDrawingChange(int status, uint initialFailure)
+    {
+        if (status == 0 || initialFailure != _owner.CallbackFailureVersion)
+            throw new RmlException("RmlUi could not change the custom element's clipping state.");
+    }
+}

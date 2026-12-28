@@ -29,7 +29,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetScriptObject` | Gap for custom native script associations. The pinned base method returns a null pointer, and the bundled Core and Lua implementations do not override it. The Lua package manages its userdata separately through the interpreter, including objects registered by `BindLuaObject`. |
+| `GetScriptObject` | Partial through `IRmlCustomElement.ScriptObject` and `RmlElement.GetScriptObject()`. The bridge snapshots a CLR reference at element creation and uses an opaque native marker for its lifetime. Built-in and unassociated elements return null. Native pointers and arbitrary script-interface implementations remain private. Lua userdata is configured separately through the interpreter. |
 
 ## StreamMemory.h
 

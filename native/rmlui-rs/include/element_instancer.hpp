@@ -11,8 +11,11 @@
 #include <RmlUi/Core/ElementUtilities.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <deque>
+#include <optional>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -29,6 +32,15 @@ struct ElementRenderStateData {
 static_assert(offsetof(ElementRenderStateData, top_layer) == 96);
 
 struct ElementMeshWriter {
+    static int64_t capture_layer_texture(ElementMeshWriter* writer, int64_t manager_id) noexcept {
+        try {
+            if (!writer || !writer->manager) return -1;
+            if (writer->layers.empty()) return 0;
+            const auto& layer = writer->layers.back();
+            return writer->resources.capture_layer_texture(*writer->manager, manager_id, layer.source, layer.state.scissor_region);
+        } catch (...) { return -1; }
+    }
+
     struct Entry { Rml::Geometry geometry; bool used; };
     using Cache = std::unordered_map<uint64_t, Entry>;
 
@@ -45,8 +57,16 @@ struct ElementMeshWriter {
         Rml::BlendMode blend;
         bool state_dirty;
         bool synthetic_scissor = false;
+        Rml::LayerHandle source = {};
+        bool restore_failed = false;
     };
     std::vector<LayerFrame> layers;
+    struct OwnedMask {
+        Rml::Geometry geometry;
+        std::optional<Rml::Matrix4f> transform;
+    };
+    // Both mask lists and saved layer states borrow addresses from this deque.
+    std::deque<OwnedMask> masks;
 
     ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
         : element(element), manager(manager), resources(resources), cache(cache) {
@@ -55,16 +75,116 @@ struct ElementMeshWriter {
         if (manager) initial_state = manager->GetState();
     }
 
+    static bool expands_scissor(Rml::RenderManager& manager, Rml::Rectanglei previous) {
+        if (!previous.Valid()) return false;
+        auto current = manager.GetScissorRegion();
+        if (!current.Valid()) current = Rml::Rectanglei::FromSize(manager.GetViewport());
+        return current.Left() < previous.Left() || current.Top() < previous.Top() ||
+            current.Right() > previous.Right() || current.Bottom() > previous.Bottom();
+    }
+
+    static void replay_mask(Rml::RenderManager& manager) {
+        auto clips = manager.GetState().clip_mask_list;
+        if (clips.empty()) return;
+        // Native SetClipMask skips an unchanged list. Force replay after scissor expansion,
+        // since some renderers only rasterized the existing stencil inside the old scissor.
+        manager.DisableClipMask();
+        manager.SetClipMask(std::move(clips));
+    }
+
+    static void set_state(Rml::RenderManager& manager, const Rml::RenderState& state) {
+        const auto previous = manager.GetScissorRegion();
+        const bool same_mask = manager.GetState().clip_mask_list == state.clip_mask_list;
+        manager.SetState(state);
+        if (same_mask && expands_scissor(manager, previous)) replay_mask(manager);
+    }
+
     void restore_state() {
         if (!state_dirty) return;
         if (layers.empty()) {
-            manager->SetState(initial_state);
+            set_state(*manager, initial_state);
             state_dirty = false;
         } else {
             const auto& layer = layers.back();
-            manager->SetState(layer.state);
+            set_state(*manager, layer.state);
             state_dirty = layer.state_dirty;
         }
+    }
+
+    void finish_drawing_state() {
+        try { restore_state(); }
+        catch (...) {
+            if (!masks.empty()) {
+                // Clear any borrowed geometry pointers before destroying owned masks.
+                // RmlUi clears its list before it notifies the backend.
+                try { manager->DisableClipMask(); }
+                catch (...) {}
+            }
+            throw;
+        }
+    }
+
+    static int replace_scissor(ElementMeshWriter* writer, int enabled, int x, int y, int width, int height) noexcept {
+        if (!writer || !writer->manager || width < 0 || height < 0) return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto previous = manager.GetScissorRegion();
+            writer->state_dirty = true;
+            if (!enabled) {
+                manager.DisableScissorRegion();
+            } else {
+                const auto view = manager.GetViewport();
+                const auto clamp = [](int64_t value, int limit) { return int(std::clamp<int64_t>(value, 0, std::max(0, limit))); };
+                const auto region = Rml::Rectanglei::FromCorners(
+                    {clamp(x, view.x), clamp(y, view.y)},
+                    {clamp(int64_t(x) + width, view.x), clamp(int64_t(y) + height, view.y)});
+                manager.SetScissorRegion(region);
+            }
+            if (expands_scissor(manager, previous)) replay_mask(manager);
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int apply_mask(ElementMeshWriter* writer, int operation, const Rml::Vertex* vertices, size_t count,
+                          const int* indices, size_t index_count, float x, float y, const float* transform) noexcept {
+        if (!writer || !writer->manager || operation < 0 || operation > int(Rml::ClipMaskOperation::Intersect) ||
+            !vertices || count == 0 || !indices || index_count == 0 || index_count % 3 != 0)
+            return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto op = Rml::ClipMaskOperation(operation);
+            Rml::ClipMaskGeometryList clips;
+            if (op == Rml::ClipMaskOperation::Intersect) {
+                clips = manager.GetState().clip_mask_list;
+                if (clips.empty()) return 0;
+            }
+
+            const auto translation = writer->element.GetAbsoluteOffset(Rml::BoxArea::Content) + Rml::Vector2f(x, y);
+            if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
+            for (size_t i = 0; i < index_count; ++i)
+                if (indices[i] < 0 || static_cast<size_t>(indices[i]) >= count) return 0;
+            Rml::Mesh mesh;
+            mesh.vertices.assign(vertices, vertices + count);
+            mesh.indices.assign(indices, indices + index_count);
+            auto geometry = manager.MakeGeometry(std::move(mesh));
+            if (!geometry) return 0;
+
+            auto& mask = writer->masks.emplace_back(OwnedMask{std::move(geometry), std::nullopt});
+            if (transform) mask.transform.emplace(Rml::Matrix4f::FromColumnMajor(transform));
+            clips.push_back({op, &mask.geometry, translation.Round(), mask.transform ? &*mask.transform : nullptr});
+            writer->state_dirty = true;
+            manager.SetClipMask(std::move(clips));
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int disable_mask(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager) return 0;
+        try {
+            writer->state_dirty = true;
+            writer->manager->DisableClipMask();
+            return 1;
+        } catch (...) { return 0; }
     }
 
     static int begin_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count, int blend) noexcept {
@@ -86,6 +206,7 @@ struct ElementMeshWriter {
                 discard_empty_custom_layer = previous;
                 return 0;
             }
+            writer->layers.back().source = source;
             return 1;
         } catch (...) { return -1; }
     }
@@ -95,14 +216,14 @@ struct ElementMeshWriter {
         auto& frame = writer->layers.back();
         try {
             auto& manager = *writer->manager;
-            manager.SetState(frame.state);
+            set_state(manager, frame.state);
             if (composite && !frame.state.scissor_region.Valid()) {
                 frame.synthetic_scissor = true;
                 manager.SetScissorRegion(Rml::Rectanglei::FromSize(manager.GetViewport()));
             }
             return 1;
         } catch (...) {
-            writer->state_dirty = true;
+            frame.restore_failed = true;
             return 0;
         }
     }
@@ -122,7 +243,7 @@ struct ElementMeshWriter {
             try { manager.SetScissorRegion(frame.state.scissor_region); }
             catch (...) { success = 0; }
         }
-        writer->state_dirty = frame.state_dirty || !success;
+        writer->state_dirty = frame.state_dirty || frame.restore_failed || !success;
         writer->layers.pop_back();
         return success;
     }
@@ -188,8 +309,14 @@ struct ElementMeshWriter {
         try {
             auto* target = writer->drawing_ancestor(depth);
             if (!target) return 0;
+            auto& manager = *writer->manager;
+            const auto previous = manager.GetScissorRegion();
+            const auto previous_mask = previous.Valid() ? manager.GetState().clip_mask_list : Rml::ClipMaskGeometryList{};
             writer->state_dirty = true;
-            return Rml::ElementUtilities::SetClippingRegion(target, force_self != 0) ? 1 : 0;
+            if (!Rml::ElementUtilities::SetClippingRegion(target, force_self != 0)) return 0;
+            if (expands_scissor(manager, previous) && previous_mask == manager.GetState().clip_mask_list)
+                replay_mask(manager);
+            return 1;
         } catch (...) { return -1; }
     }
 
@@ -290,12 +417,17 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::end_layer) end_layer;
     decltype(&ElementMeshWriter::draw_shader) draw_shader;
     decltype(&ElementMeshWriter::draw_callback_texture) draw_callback_texture;
+    decltype(&ElementMeshWriter::replace_scissor) replace_scissor;
+    decltype(&ElementMeshWriter::apply_mask) apply_mask;
+    decltype(&ElementMeshWriter::disable_mask) disable_mask;
+    decltype(&ElementMeshWriter::capture_layer_texture) capture_layer_texture;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
 // allocates ManagedElement also deletes it; only managed instance tokens cross the ABI.
 struct ElementCallbacks {
     int64_t (*create)(int64_t, const char*, const char*, const char*, const VariantData*, size_t);
+    int64_t (*create_with_script)(int64_t, const char*, const char*, const char*, const VariantData*, size_t, int32_t*);
     void (*release)(int64_t);
     void (*notify)(int64_t, int32_t, const void*, size_t);
     int (*intrinsic)(int64_t, float*, float*, float*);
@@ -314,6 +446,8 @@ struct ElementChildData { const char* tag; const char* id; int32_t depth; };
 class ManagedElement final : public Rml::Element {
     const ElementCallbacks& cb;
     const int64_t token;
+    const bool has_script_object;
+    mutable unsigned char script_marker = 0;
     std::unordered_set<ManagedElement*>& instances;
     RenderManagerIdentity& resources;
     ElementMeshWriter::Cache geometry;
@@ -332,12 +466,22 @@ class ManagedElement final : public Rml::Element {
 
 public:
     ManagedElement(const Rml::String& tag, const ElementCallbacks& cb, int64_t token,
-        std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
-        : Rml::Element(tag), cb(cb), token(token), instances(instances), resources(resources) { instances.insert(this); }
+        bool has_script_object, std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
+        : Rml::Element(tag), cb(cb), token(token), has_script_object(has_script_object), instances(instances),
+          resources(resources) { instances.insert(this); }
     ~ManagedElement() override {
         clear_geometry();
         instances.erase(this);
         cb.release(token);
+    }
+
+    Rml::ScriptObject GetScriptObject() const override {
+        return has_script_object ? &script_marker : nullptr;
+    }
+
+    int64_t script_object_token() const {
+        // Only recognize our own marker. Nothing reads through a ScriptObject pointer.
+        return GetScriptObject() == &script_marker ? token : 0;
     }
 
     void clear_geometry() {
@@ -383,14 +527,16 @@ protected:
             ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
             ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform,
             ElementMeshWriter::begin_layer, ElementMeshWriter::restore_layer_state, ElementMeshWriter::end_layer,
-            ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture};
+            ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture,
+            ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
+            ElementMeshWriter::capture_layer_texture};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {
             ElementMeshWriter::restore_layer_state(&writer, 0);
             ElementMeshWriter::end_layer(&writer, 0);
         }
-        writer.restore_state();
+        writer.finish_drawing_state();
         for (auto it = geometry.begin(); it != geometry.end();) {
             if (it->second.used) ++it;
             else it = geometry.erase(it);
@@ -435,20 +581,24 @@ class ManagedElementInstancer final : public Rml::ElementInstancer {
 public:
     ManagedElementInstancer(int64_t factory, ElementCallbacks cb, RenderManagerIdentity& resources)
         : factory(factory), cb(cb), resources(resources) {
-        if (factory <= 0 || !cb.create || !cb.release || !cb.notify || !cb.intrinsic || !cb.default_action || !cb.render)
+        if (factory <= 0 || (!cb.create && !cb.create_with_script) || !cb.release || !cb.notify ||
+            !cb.intrinsic || !cb.default_action || !cb.render)
             throw std::invalid_argument("Invalid managed element instancer callbacks.");
     }
 
     Rml::ElementPtr InstanceElement(Rml::Element* parent, const Rml::String& tag,
                                       const Rml::XMLAttributes& attributes) override {
         const auto values = named_values(attributes);
-        const auto instance = cb.create(factory, tag.c_str(),
-            parent ? parent->GetTagName().c_str() : nullptr, parent ? parent->GetId().c_str() : nullptr,
-            values.data(), values.size());
+        const char* parent_tag = parent ? parent->GetTagName().c_str() : nullptr;
+        const char* parent_id = parent ? parent->GetId().c_str() : nullptr;
+        int32_t has_script_object = 0;
+        const auto instance = cb.create_with_script
+            ? cb.create_with_script(factory, tag.c_str(), parent_tag, parent_id, values.data(), values.size(), &has_script_object)
+            : cb.create(factory, tag.c_str(), parent_tag, parent_id, values.data(), values.size());
         if (instance <= 0) return nullptr;
 
         try {
-            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, instances, resources));
+            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, has_script_object != 0, instances, resources));
         } catch (...) {
             cb.release(instance);
             throw;

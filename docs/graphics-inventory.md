@@ -9,8 +9,8 @@ This inventory compares the pinned public headers with the C# API. **Available**
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `PrepareRender`, `SetViewport`, `GetViewport` | Partial. `RmlElementRenderContext.State.ViewportSize` reads the render-manager viewport during a custom-element draw callback. Frame preparation and viewport mutation remain native. |
-| `DisableScissorRegion`, `SetScissorRegion`, `GetScissorRegion` | Partial. A custom-element draw callback can read `State.Scissor` and tighten it through `IntersectScissor`. It cannot widen or disable the inherited scissor. The `IRmlRenderer.SetScissor` callback separately receives changes made by the native manager. |
-| `DisableClipMask`, `SetClipMask` | Partial through `IRmlRenderer.EnableClipMask` and `IRmlRenderer.RenderToClipMask`. `RmlElementRenderContext.State.HasClipMask` reports presence without access to the borrowed native geometry. The geometry-list and single-geometry setters remain native. |
+| `DisableScissorRegion`, `SetScissorRegion`, `GetScissorRegion` | Available inside custom drawing through `State.Scissor`, `SetScissor` and `IntersectScissor`. A null scissor disables clipping. Native rectangles clamp to the viewport. |
+| `DisableClipMask`, `SetClipMask` | Available inside custom drawing through `DisableClipMask` and `ApplyClipMask`. Callers can replace the mask with one mesh, keep its exterior, or append an intersection. The adapter owns copied geometry and optional transforms while the native mask list borrows them. |
 | `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |
 | `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform, mask presence and layer identifiers. `RestoreDrawingState` restores the inherited scissor, mask and transform, also restored automatically on callback exit. Current-element and ancestor clip/transform selection is available through the scoped drawing context. Arbitrary native state replacement and global reset remain native. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
@@ -20,7 +20,7 @@ This inventory compares the pinned public headers with the C# API. **Available**
 | `SaveLayerAsMaskImage` | Partial through the corresponding `IRmlRenderer` callback. The selected backend determines mask capture support. |
 | `GetTopLayer`, `GetNextLayer` | Available through `RmlElementRenderContext.State.TopLayer` and `NextLayer`. Opaque identifiers compare with handles from the same renderer during the callback. Both return the base identity when no offscreen handle is active. The native manager owns and mutates the layer stack. |
 
-Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform. The `RmlElementRenderState` snapshot excludes the native clip-mask geometry list. `RmlClipMaskOperation`, borrowed triangle spans and `Matrix4x4` cover parts of the renderer callback contract with different lifetime rules.
+Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform. The drawing context accepts these values through `ApplyClipMask` and restores the inherited list after each scope. `RmlElementRenderState` exposes mask presence.
 
 ## Geometry.h
 
@@ -68,7 +68,7 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Release` | Available through `RmlCallbackTexture.Dispose`. Retiring the render manager and closing the session also release its callback resources and any generated handles. |
-| `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks, owned callback textures from pixels, callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer` for custom glyph meshes. |
+| `GenerateTexture`, `SaveLayerAsTexture` | Available through same-named `IRmlRenderer` callbacks, owned callback textures from pixels and `RmlElementRenderContext.TryCaptureLayerTexture`. The latter captures one of the drawing context's offscreen layers under a positive scissor within its initially cleared region. Custom glyph meshes support callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer`. |
 | `SetTextureHandle`, `GetRenderManager`, `GetTexture` | Partial. A `RmlGlyphTexture` factory receives the selected renderer and transfers its texture handle. `RmlMeshWriter.AddWithTexture` resolves the source for the native render manager. Explicit render-manager or callback-texture queries remain open. |
 
 `RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. `RmlRenderManager.MakeCallbackTexture` also accepts a factory that transfers a fresh backend handle. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries and `RmlElementRenderContext.DrawWithTexture`. The latter draws transient or retained geometry on the same manager. Native callback interface operations beyond the existing pixel, factory and glyph capture paths remain open.

@@ -112,6 +112,37 @@ public:
         return Rml::Texture(owned).GetDimensions();
     }
 
+    int64_t capture_layer_texture(Rml::RenderManager& manager, int64_t id, Rml::LayerHandle layer,
+                                  Rml::Rectanglei entry_scissor) {
+        require_manager(manager, id);
+        if (!layer || manager.GetTopLayer() != layer) return 0;
+        const auto region = manager.GetScissorRegion();
+        // PushLayer only guarantees the new layer was cleared inside the incoming scissor.
+        const auto viewport = Rml::Rectanglei::FromSize(manager.GetViewport());
+        const auto cleared = viewport.IntersectIfValid(entry_scissor);
+        if (!region.Valid() || region.Right() <= region.Left() || region.Bottom() <= region.Top() ||
+            region.Left() < cleared.Left() || region.Top() < cleared.Top() ||
+            region.Right() > cleared.Right() || region.Bottom() > cleared.Bottom())
+            return 0;
+
+        const auto texture_id = make_texture(manager, id, [captured = false](const Rml::CallbackTextureInterface& texture) mutable {
+            // A GPU snapshot belongs to this layer and draw. A texture eviction cannot recreate it.
+            if (std::exchange(captured, true)) return false;
+            texture.SaveLayerAsTexture();
+            return true;
+        });
+        try {
+            // Callback textures generate on demand. Force capture now, while this layer is still active.
+            const auto size = callback_texture_dimensions(manager, id, texture_id);
+            if (size.x > 0 && size.y > 0) return texture_id;
+        } catch (...) {
+            release_callback_texture(id, texture_id);
+            throw;
+        }
+        release_callback_texture(id, texture_id);
+        return 0;
+    }
+
     Rml::Texture find_callback_texture(Rml::RenderManager& manager, int64_t id, int64_t texture_id) const {
         const auto entry = managers.find(&manager);
         if (entry == managers.end() || entry->second.id != id) return {};

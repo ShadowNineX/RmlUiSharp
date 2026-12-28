@@ -44,6 +44,8 @@ The lookup registers the resolved path in the native cache. If the managed path 
 
 Inside a resource-aware decorator factory, `context.GetRenderManager()` provides a temporary view of the manager that instantiated the effect. Compare its `Identity` with a context's `RmlRenderManager.Identity`, or call `GetTextureDimensions(source)` to read an explicit texture source from the same cache. A reused decorator can draw on another manager. Use `RmlDecoratorGeometryContext.GetTextureSize` for the actual paint-time renderer.
 
+Inside `TryDrawLayer`, use `layer.IntersectScissor(region)` and `layer.TryCaptureLayerTexture(manager)` to take an owned snapshot of the active offscreen layer. The manager must match the drawing resource owner. Capture requires a positive scissor inside the layer's entry scissor, or inside the viewport if that entry scissor was disabled. A wider capture or an unsupported backend returns no texture. You can draw the snapshot later with `DrawWithTexture`. Dispose it on the session thread outside the render callback. Eviction expires the snapshot, so capture the layer again if you need a later frame.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.
@@ -96,3 +98,18 @@ Create a texture with `context.GetRenderManager().MakeCallbackTexture(...)` and 
 The texture and drawing context must use the same native render manager. The span overload draws temporary geometry.
 Both overloads return false if the lazy upload produced no texture handle, allowing another attempt next frame.
 Retained meshes cache their geometry separately. Disposing the callback texture releases its renderer handle.
+
+### Set a custom element's scissor or clip mask
+
+`drawing.SetScissor(bounds)` replaces the viewport-relative scissor and can widen an inherited rectangle.
+The native manager clamps it to the viewport. Pass null to disable scissoring, or call `IntersectScissor`
+when drawing should stay inside the inherited rectangle. Expanding the scissor replays any unchanged mask
+so the newly visible region has the correct stencil.
+
+`drawing.ApplyClipMask(RmlClipMaskOperation.Set, vertices, indices)` keeps the area within the triangles.
+Use SetInverse to keep the exterior. Intersect narrows a mask after it exists. An optional offset is relative
+to the element's content box. The default transform is identity. Pass `drawing.State.Transform` to apply
+the current drawing transform to the mask. Call `DisableClipMask` to clear the mask in the current scope.
+
+The renderer must support stencil or geometry masking. Each custom layer inherits the surrounding state,
+and disposing the drawing scope restores its inherited scissor, transform and clip mask.

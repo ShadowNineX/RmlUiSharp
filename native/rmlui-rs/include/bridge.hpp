@@ -284,11 +284,24 @@ public:
     bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
     void register_element_instancer(rust::Str tag, int64_t token, size_t create, size_t release,
                                     size_t notify, size_t intrinsic, size_t default_action, size_t render) {
+        register_element_instancer_impl(tag, token, create, 0, release, notify, intrinsic, default_action, render);
+    }
+    void register_element_instancer_with_script(rust::Str tag, int64_t token, size_t create, size_t release,
+                                                size_t notify, size_t intrinsic, size_t default_action, size_t render) {
+        register_element_instancer_impl(tag, token, 0, create, release, notify, intrinsic, default_action, render);
+    }
+    int64_t element_script_object(int64_t id) {
+        const auto* managed = dynamic_cast<const ManagedElement*>(&node(id));
+        return managed ? managed->script_object_token() : 0;
+    }
+    void register_element_instancer_impl(rust::Str tag, int64_t token, size_t create, size_t create_with_script,
+        size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render) {
         const auto name = str(tag);
         if (name.empty() || sharp::has_element_instancer(name))
             throw std::invalid_argument("Element instancer name is already registered or invalid.");
         ElementCallbacks callbacks{
             reinterpret_cast<decltype(ElementCallbacks::create)>(create),
+            reinterpret_cast<decltype(ElementCallbacks::create_with_script)>(create_with_script),
             reinterpret_cast<decltype(ElementCallbacks::release)>(release),
             reinterpret_cast<decltype(ElementCallbacks::notify)>(notify),
             reinterpret_cast<decltype(ElementCallbacks::intrinsic)>(intrinsic),
@@ -1918,7 +1931,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 17)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 18)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

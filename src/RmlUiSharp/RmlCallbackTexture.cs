@@ -6,6 +6,15 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlRenderManager
 {
+    internal (RmlCallbackTexture Texture, long ManagerId) PrepareLayerCapture(RmlUi ui)
+    {
+        // Already inside the synchronous render callback, so avoid re-entering the session guard.
+        ObjectDisposedException.ThrowIf(_context.IsDisposed, this);
+        if (!ReferenceEquals(ui, _context.Ui))
+            throw new ArgumentException("The capture render manager belongs to another RmlUi session.", nameof(ui));
+        return (new(this, _context, _id, 0), _id);
+    }
+
     /// <summary>Creates a native callback texture from copied premultiplied RGBA8 pixels.</summary>
     /// <param name="pixels">Tightly packed pixels in row order. The caller can reuse this buffer after the call.</param>
     /// <param name="width">Positive pixel width.</param>
@@ -103,6 +112,8 @@ public sealed class RmlCallbackTexture : IDisposable
     internal RmlCallbackTexture(RmlRenderManager manager, RmlContext context, long managerId, long texture) =>
         (Manager, _context, _manager, _texture) = (manager, context, managerId, texture);
 
+    internal void CompleteLayerCapture(long textureId) => _texture = textureId;
+
     /// <summary>Gets the render manager that owns this texture.</summary>
     public RmlRenderManager Manager { get; }
 
@@ -119,7 +130,8 @@ public sealed class RmlCallbackTexture : IDisposable
 
     /// <summary>Gets the native pixel dimensions, generating the texture on the renderer if needed.</summary>
     /// <returns>Zero width and height if the renderer produced no handle. A later call can retry generation.</returns>
-    /// <remarks><see cref="RmlUi.ReleaseTextures"/> can release the upload without closing this resource.</remarks>
+    /// <remarks><see cref="RmlUi.ReleaseTextures"/> can release the upload without closing this resource.
+    /// A captured layer cannot be regenerated after eviction and reports zero dimensions.</remarks>
     public (int Width, int Height) GetDimensions()
     {
         ObjectDisposedException.ThrowIf(_texture == 0, this);
