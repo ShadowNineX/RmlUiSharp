@@ -156,6 +156,23 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
+    public void RetainedDictionaryValuesRemainValidAnimationEndpointsAfterDictionaryDisposal()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("dictionary-animation", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='opacity:0'/></body></rml>").Show();
+        context.Update();
+        var box = document["box"];
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Opacity, "1"));
+        Assert.True(dictionary.TryGetParsedProperty(RmlPropertyId.Opacity, out var end));
+        using var target = Assert.IsType<RmlParsedProperty>(end);
+        dictionary.Dispose();
+        Assert.True(box.Animate(target, TimeSpan.FromSeconds(1)));
+        Assert.True(box.AddAnimationKey(target, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
     public void BatchApplyRejectsNonOrdinaryEntriesBeforeMutatingTheElement()
     {
         using var ui = RmlUi.Create();
@@ -163,6 +180,7 @@ public sealed class PropertyDictionaryTests
         using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='width:11px'/></body></rml>").Show();
         var box = document["box"];
         using var dictionary = ui.CreatePropertyDictionary();
+        Assert.Throws<ArgumentNullException>(() => box.SetStyles(null!));
         Assert.Same(box, box.SetStyles(dictionary));
         Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Width, "32px"));
         Assert.True(dictionary.TryParseDeclaration("--gap", "4px"));

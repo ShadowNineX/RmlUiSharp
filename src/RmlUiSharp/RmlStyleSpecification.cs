@@ -150,6 +150,14 @@ public sealed partial class RmlUi
         Guard();
         using var transfer = new StyleTransfer();
         var handle = Native.ParseProperty((int)id, Text(value), transfer.Destination);
+        return TryAdoptParsedProperty(id, handle, transfer, out property);
+    }
+
+    // All parsed-property producers use the same checked ownership transfer, including
+    // release of a positive native handle when a managed callback fails.
+    internal bool TryAdoptParsedProperty(RmlPropertyId id, long handle, StyleTransfer transfer,
+        [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
         try
         {
             Check(handle);

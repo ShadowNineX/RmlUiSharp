@@ -86,17 +86,7 @@ public sealed class RmlPropertyDictionary : IDisposable
         var dictionary = GetHandle(_owner);
         using var transfer = new StyleTransfer();
         var handle = Native.PropertyDictionaryRetainProperty(dictionary, (int)id, transfer.Destination);
-        try
-        {
-            _owner.Check(handle);
-            property = handle == 0 ? null : new(_owner, handle, id, transfer.Properties.Single());
-            return property is not null;
-        }
-        catch
-        {
-            if (handle > 0) Native.ReleaseProperty(handle);
-            throw;
-        }
+        return _owner.TryAdoptParsedProperty(id, handle, transfer, out property);
     }
 
     /// <summary>Gets a snapshot of a named property, custom property or variable shorthand, or null if absent.</summary>
