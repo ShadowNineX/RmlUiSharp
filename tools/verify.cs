@@ -133,9 +133,9 @@ void Smoke(string packages, string? stageRoot = null)
     return (temporary, configPath);
 }
 
-string PrepareConsumer(string temporary, string tfm, bool extensions)
+string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOnly = false)
 {
-    var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : "-core"));
+    var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : luaOnly ? "-lua" : "-core"));
     Directory.CreateDirectory(consumer);
     // Exercise the matching C# compiler, including the oldest supported SDK.
     var sdk = tfm == "net10.0" ? "10.0.100" : "11.0.100";
@@ -156,15 +156,17 @@ void AotSmoke(string packages)
 {
     var (temporary, configPath) = PrepareSmokeWorkspace(packages);
     foreach (var tfm in new[] { "net10.0", "net11.0" })
+    foreach (var luaOnly in new[] { false, true })
     {
-        var consumer = PrepareConsumer(temporary, tfm, false);
+        var consumer = PrepareConsumer(temporary, tfm, false, luaOnly);
         var output = Path.Combine(consumer, "published");
         Run("dotnet", consumer, "publish", "PackageSmoke.csproj", "-c", "Release", "-r", RuntimeInformation.RuntimeIdentifier,
-            "-p:PublishAot=true", "-p:SmokeExtensions=false", $"-p:RmlPackageVersion={version}",
+            "-p:PublishAot=true", "-p:SmokeExtensions=false", $"-p:SmokeLua={luaOnly.ToString().ToLowerInvariant()}", $"-p:RmlPackageVersion={version}",
             "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), "-o", output);
         var executable = Path.Combine(output, OperatingSystem.IsWindows() ? "PackageSmoke.exe" : "PackageSmoke");
         Run(executable, output);
-        Console.WriteLine($"Native AOT package consumer passed for {tfm} and {RuntimeInformation.RuntimeIdentifier}.");
+        var configuration = luaOnly ? "core with Lua" : "core";
+        Console.WriteLine($"Native AOT package consumer passed for {tfm} and {RuntimeInformation.RuntimeIdentifier} ({configuration}).");
     }
     Console.WriteLine($"Temporary workspace: {temporary}");
 }

@@ -12,10 +12,13 @@ if (RmlStringUtilities.DecodeRml("&lt;&#128640;") != "<🚀")
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
-builder.WithSvg().WithLottie().WithLua();
+builder.WithSvg().WithLottie();
+#endif
+#if SMOKE_LUA
+builder.WithLua();
 #endif
 using var ui = builder.Build();
-#if SMOKE_EXTENSIONS
+#if SMOKE_LUA
 using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
 {
     if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])
@@ -26,6 +29,13 @@ var stackDepth = luaState.StackDepth;
 ui.SetLuaGlobalIndex("selected", 1);
 if (ui.GetLuaGlobalIndex("selected") != 1 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua helpers did not preserve the active interpreter stack.");
+var counter = new LuaSmokeCounter();
+ui.BindLuaObject("counter", counter, new RmlLuaObject<LuaSmokeCounter>()
+    .Property("value", target => target.Value, (target, value) => target.Value = Convert.ToInt64(value))
+    .Method("next", (target, _) => ++target.Value));
+ui.ExecuteLua("counter.value = 41; assert(counter:next() == 42)");
+if (counter.Value != 42 || luaState.StackDepth != stackDepth)
+    throw new InvalidOperationException("The packaged managed Lua object lost its callbacks or changed the stack depth.");
 #endif
 ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
     parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);
@@ -516,6 +526,13 @@ sealed class SmokeFontEffect : IRmlCustomFontEffect
     public int Releases { get; private set; }
     public void OnRelease() => Releases++;
 }
+
+#if SMOKE_LUA
+sealed class LuaSmokeCounter
+{
+    public long Value { get; set; }
+}
+#endif
 
 sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
 {

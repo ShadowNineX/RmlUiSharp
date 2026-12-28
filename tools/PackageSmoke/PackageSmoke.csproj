@@ -6,12 +6,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RmlPackageVersion Condition="'$(RmlPackageVersion)' == ''">0.1.0</RmlPackageVersion>
     <DefineConstants Condition="'$(SmokeExtensions)' == 'true'">$(DefineConstants);SMOKE_EXTENSIONS</DefineConstants>
+    <DefineConstants Condition="'$(SmokeExtensions)' == 'true' Or '$(SmokeLua)' == 'true'">$(DefineConstants);SMOKE_LUA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="RmlUiSharp" Version="$(RmlPackageVersion)" />
     <PackageReference Include="RmlUiSharp.Svg" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
     <PackageReference Include="RmlUiSharp.Lottie" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
-    <PackageReference Include="RmlUiSharp.Lua" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
+    <PackageReference Include="RmlUiSharp.Lua" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true' Or '$(SmokeLua)' == 'true'" />
   </ItemGroup>
   <ItemGroup Condition="'$(SmokeExtensions)' == 'true'">
     <PackageReference Include="RmlUiSharp.Direct3D11" Version="$(RmlPackageVersion)" />
