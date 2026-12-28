@@ -1,15 +1,15 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "3ae7ac6819d9a31d510bd9c3d9b1024d82e6c7e8",
+    "sourceRevision": "162c3d710f875278d3c505a7ca68649082b277d1",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v12-qualified.log",
-    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,440 passes, zero failures and zero skips.",
+    "log": "artifacts/verify-swarm-v15-qualified.log",
+    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,626 passes, zero failures and zero skips.",
     "platformQualification": "The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
@@ -235,6 +235,165 @@
       "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
       "testMethod": "OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints",
       "scope": "Native two-way offset conversion follows UTF-8 bytes and validated Unicode scalar boundaries."
+    },
+    {
+      "header": "Core/Colour.h",
+      "signatures": [
+        "inline Colour<ColourType, AlphaDefault, false> ToNonPremultiplied() const",
+        "inline Colour<ColourType, AlphaDefault, true> ToPremultiplied() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ColorConversionTests.cs",
+      "testMethod": "ByteConversionsTruncateLikeRmlUi",
+      "scope": "Integer premultiplication and straight-color recovery truncate channels and handle zero alpha."
+    },
+    {
+      "header": "Core/Colour.h",
+      "signatures": [
+        "inline Colour<ColourType, AlphaDefault, true> ToPremultiplied(float opacity) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ColorConversionTests.cs",
+      "testMethod": "FractionalAlphaSurvivesUntilEachChannelIsConverted",
+      "scope": "Opacity is applied before truncation, including at the zero and one endpoints."
+    },
+    {
+      "header": "Core/URL.h",
+      "signatures": [
+        "bool PrefixPath(const String& prefix)",
+        "bool SetExtension(const String& extension)",
+        "bool SetFileName(const String& file_name)",
+        "bool SetPath(const String& path)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlBuilderTests.cs",
+      "testMethod": "StartsFromOwnedSnapshotAndNormalizesAnEditedResourcePath",
+      "scope": "Managed edits preserve an owned snapshot and native parsing resolves dot segments."
+    },
+    {
+      "header": "Core/URL.h",
+      "signatures": [
+        "bool SetHost(const String& host)",
+        "bool SetLogin(const String& login)",
+        "bool SetPassword(const String& password)",
+        "bool SetPort(int port)",
+        "bool SetProtocol(const String& protocol)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlBuilderTests.cs",
+      "testMethod": "AuthoritativeComponentsRoundTripIncludingExplicitZeroPort",
+      "scope": "The managed builder serializes credentials and explicit port zero and removes them on request."
+    },
+    {
+      "header": "Core/URL.h",
+      "signatures": [
+        "void ClearParameters()",
+        "void SetParameter(const String& name, const String& value)",
+        "void SetParameters(const Parameters& parameters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlBuilderTests.cs",
+      "testMethod": "ReplacingAndClearingQueriesNeverReusesSerializedOrCallerOwnedState",
+      "scope": "Managed query edits round-trip Unicode, repeated keys and empty values without reusing stale serialization."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void Clear()",
+        "bool Empty() const",
+        "int GetNumProperties() const",
+        "void Import(const PropertyDictionary& property_dictionary, int specificity = -1)",
+        "void Merge(const PropertyDictionary& property_dictionary, int specificity_offset = 0)",
+        "bool RemoveCustomProperty(const String& name)",
+        "void RemoveProperty(PropertyId id)",
+        "bool RemoveVarShorthand(ShorthandId id)",
+        "void SetSourceOfAllProperties(const SharedPtr<const PropertySource>& property_source)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "CopiesAndOverridesAllThreeKindsWithNativeSpecificity",
+      "scope": "Native specificity, source propagation, count, removal and clearing cover ordinary declarations, custom properties and variable shorthands."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "String PropertiesToString(const PropertyDictionary& dictionary, bool include_name, char delimiter) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "FormatsOrdinaryPropertiesInNativeIdOrder",
+      "scope": "The global formatter honors property ID order, optional names and delimiters and omits the separate custom map."
+    },
+    {
+      "header": "Core/Spritesheet.h",
+      "signatures": [
+        "bool AddSpriteSheet(const String& name, const String& image_source, const String& definition_source, int definition_line_number, float display_scale, const SpriteDefinitionList& sprite_definitions)",
+        "const Sprite* GetSprite(const String& name) const",
+        "void Merge(const SpritesheetList& other)",
+        "size_t NumSpriteSheets() const",
+        "size_t NumSprites() const",
+        "void Reserve(size_t size_sprite_sheets, size_t size_sprites)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SpriteSheetListTests.cs",
+      "testMethod": "ListOwnsItsDefinitionsAndMergeOverwritesOnlyMatchingNames",
+      "scope": "Managed list behavior covers owned definitions, duplicate precedence, case-sensitive names and counts. Reserve is exercised without measuring capacity."
+    },
+    {
+      "header": "Core/Spritesheet.h",
+      "signatures": [
+        "bool AddSpriteSheet(const String& name, const String& image_source, const String& definition_source, int definition_line_number, float display_scale, const SpriteDefinitionList& sprite_definitions)",
+        "const Sprite* GetSprite(const String& name) const",
+        "void Merge(const SpritesheetList& other)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SpriteSheetListTests.cs",
+      "testMethod": "AuthoredSheetsResolveTheWinningAtlasRelativeToItsDeclarationOnEachRenderer",
+      "scope": "RCSS installation resolves the winning atlas against its own source and retains separate renderer handles until release."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Rectanglei GetScissorRegion() const",
+        "const RenderState& GetState() const",
+        "Vector2i GetViewport() const",
+        "void SetScissorRegion(Rectanglei region)",
+        "void SetTransform(const Matrix4f* new_transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "ScissorAndTransformOverridesStayInsideTheCallback",
+      "scope": "Custom element rendering observes viewport, scissor and transforms, then restores inherited state on both successful and throwing callbacks."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API bool StringCompareCaseInsensitive(StringView lhs, StringView rhs)",
+        "RMLUICORE_API String ToLower(String string)",
+        "RMLUICORE_API String ToUpper(String string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "AsciiCaseAndComparisonMatchNativeByteRules",
+      "scope": "ASCII case operations preserve other Unicode scalars."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API void TrimTrailingDotZeros(String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "DecimalTrimmingPreservesTheNativeSuffixRules",
+      "scope": "Fixed-point decimal strings use the pinned native trimming rules."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "inline const char* SeekBackwardUTF8(const char* p, const char* p_begin)",
+        "inline const char* SeekForwardUTF8(const char* p, const char* p_end)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "Utf8SeekSnapsInteriorOffsetsAndPreservesBothEnds",
+      "scope": "Offsets inside multi-byte scalars snap to the requested UTF-8 boundary. Both ends are preserved."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Rectanglei GetScissorRegion() const",
+        "void SetScissorRegion(Rectanglei region)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "FirstScissorUsesViewportWhenClippingIsDisabled",
+      "scope": "An initially disabled scissor uses the viewport for intersection and returns to disabled after explicit and automatic restoration."
     }
   ]
 }
