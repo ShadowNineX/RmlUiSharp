@@ -1,5 +1,15 @@
 # Scrolling and document focus
 
+## Scrollbar widgets
+
+After layout, use `list.GetScrollbar(RmlScrollbarOrientation.Vertical)` to read a snapshot of a bar's absolute bounds and thickness. It returns null before the widget exists. A hidden bar stays allocated and reports zero thickness. Use `GetScrollbarSize` when you only need thickness, including while a moved element is waiting for layout.
+
+For custom layout, `EnableScrollbar(orientation, elementWidth)` resolves percentage sizes against the host width. Call `UpdateScrollbarProperties()` after style changes and `FormatScrollbars()` after sizing the host. `UpdateScrollbar(orientation)` synchronizes the thumb. `UpdateScrollbarArrows()` advances button repeat timers. Normal context updates already manage these widgets and may override manual visibility according to RCSS overflow.
+
+Hit testing can reach native scrollbar parts. Removing or replacing them would invalidate the native widget's references, so the binding rejects structural edits to those parts. Application-created non-DOM children remain editable.
+
+## Scroll offsets
+
 After updating layout, scroll an element immediately with `ScrollTo`, or ask an element to bring itself into view:
 
 ```csharp

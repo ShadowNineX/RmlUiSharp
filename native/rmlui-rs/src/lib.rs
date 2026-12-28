@@ -1128,6 +1128,21 @@ mod ffi {
         fn set_pseudo(self: Pin<&mut Engine>, id: i64, name: &str, value: bool) -> Result<()>;
         fn scroll(self: Pin<&mut Engine>, id: i64, left: &mut f32, top: &mut f32) -> Result<()>;
         fn set_scroll(self: Pin<&mut Engine>, id: i64, left: f32, top: f32) -> Result<()>;
+        fn scrollbar_snapshot(
+            self: Pin<&mut Engine>,
+            id: i64,
+            axis: i32,
+            include_bounds: bool,
+            bounds: &mut [f32; 4],
+            size: &mut f32,
+        ) -> Result<bool>;
+        fn scrollbar_action(
+            self: Pin<&mut Engine>,
+            id: i64,
+            action: i32,
+            axis: i32,
+            width: f32,
+        ) -> Result<()>;
         fn set_scroll_left(self: Pin<&mut Engine>, id: i64, value: f32) -> Result<()>;
         fn set_scroll_top(self: Pin<&mut Engine>, id: i64, value: f32) -> Result<()>;
         fn resize(self: Pin<&mut Engine>, name: &str, width: i32, height: i32) -> Result<()>;
@@ -2524,6 +2539,23 @@ export!(matches(id: i64, selector: str));
 export!(pseudo(id: i64, name: str));
 export!(set_pseudo(id: i64, name: str, value: bool));
 export!(set_scroll(id: i64, left: f32, top: f32));
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_scrollbar_snapshot(
+    id: i64,
+    axis: i32,
+    include_bounds: bool,
+    bounds: &mut [f32; 4],
+    size: &mut f32,
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .scrollbar_snapshot(id, axis, include_bounds, bounds, size)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+export!(scrollbar_action(id: i64, action: i32, axis: i32, width: f32));
 export!(set_scroll_left(id: i64, value: f32));
 export!(set_scroll_top(id: i64, value: f32));
 export!(resize(name: str, width: i32, height: i32));
@@ -2703,6 +2735,7 @@ mod tests {
         assert_eq!(unsafe { rml_element_offset(1, 1, 1, &mut offset) }, -1);
         assert_eq!(unsafe { rml_font_face_handle(1, &mut handle) }, -1);
         assert_eq!(unsafe { set_scroll_left(1, 15.0) }, -1);
+        assert_eq!(unsafe { scrollbar_action(1, 0, 0, 15.0) }, -1);
         assert_eq!(unsafe { set_scroll_top(1, 20.0) }, -1);
         assert_eq!(
             unsafe { rml_query_all(1, c"div".as_ptr(), 1, &mut matches) },

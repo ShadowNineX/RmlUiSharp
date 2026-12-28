@@ -59,9 +59,10 @@ The header also declares pooled and templated native instancer implementations. 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Update`, `EnableScrollbar`, `DisableScrollbar`, `UpdateScrollbar`, `GetScrollbar`, `GetScrollbarSize`, `FormatScrollbars`, `UpdateProperties` | Gap as direct operations on a native `ElementScroll` object. RmlUi manages scrollbar widgets and their layout internally. Managed element scrolling, scroll offsets and CSS overflow styles do not expose scrollbar creation, internal elements or per-orientation formatting. |
+| `Update`, `EnableScrollbar`, `DisableScrollbar`, `UpdateScrollbar`, `GetScrollbarSize`, `FormatScrollbars`, `UpdateProperties` | Available on [RmlElement](../src/RmlUiSharp/RmlElement.Scrollbars.cs). Use `UpdateScrollbarArrows` for repeat timers and `UpdateScrollbarProperties` for the widget styles. Layout may override manual visibility. |
+| `GetScrollbar` | Partial through `GetScrollbar`. Returns a nullable snapshot of bounds and thickness. The native widget retains its non-DOM element, which cannot be detached or mutated through this snapshot. |
 
-The native `Orientation` enum belongs to this unexposed helper. Context updates and CSS styling are higher-level behavior rather than substitutes for its public methods.
+Use `RmlScrollbarOrientation.Vertical` or `Horizontal`. A disabled widget can still exist and report zero thickness.
 
 ## ElementUtilities.h
 

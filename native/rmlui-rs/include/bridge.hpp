@@ -12,6 +12,7 @@
 #include "property_dictionaries.hpp"
 #include "data_binding_apply.hpp"
 #include "render_manager_identity.hpp"
+#include <RmlUi/Core/ElementScroll.h>
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
@@ -123,6 +124,8 @@ class Engine {
             throw std::runtime_error("The debugger is no longer active.");
     }
 
+    std::unordered_set<int64_t> authored_non_dom;
+
     int64_t remember(Rml::Element* value) {
         if (!value)
             return 0;
@@ -130,8 +133,10 @@ class Engine {
         if (id && nodes.at(id).get() == value)
             return id;
         // An allocator may have reused a removed element's address.
-        if (id)
+        if (id) {
+            authored_non_dom.erase(id);
             nodes.erase(id);
+        }
         id = next_id++;
         nodes.emplace(id, value->GetObserverPtr());
         return id;
@@ -143,6 +148,7 @@ class Engine {
             if (nodes.at(it->second)) {
                 ++it;
             } else {
+                authored_non_dom.erase(it->second);
                 nodes.erase(it->second);
                 it = ids.erase(it);
             }
@@ -1355,6 +1361,39 @@ public:
     void set_pseudo(int64_t id, rust::Str name, bool value) { node(id).SetPseudoClass(str(name), value); }
     void scroll(int64_t id, float& left, float& top) { auto& el = node(id); left = el.GetScrollLeft(); top = el.GetScrollTop(); }
     void set_scroll(int64_t id, float left, float top) { auto& el = node(id); el.SetScrollLeft(left); el.SetScrollTop(top); }
+    static Rml::ElementScroll::Orientation scroll_axis(int axis) {
+        if (axis != 0 && axis != 1) throw std::invalid_argument("Invalid scrollbar orientation.");
+        return Rml::ElementScroll::Orientation(axis);
+    }
+    bool scrollbar_snapshot(int64_t id, int axis, bool include_bounds, std::array<float, 4>& bounds, float& size) {
+        const auto orientation = scroll_axis(axis);
+        auto& scroll = *node(id).GetElementScroll();
+        size = scroll.GetScrollbarSize(orientation);
+        bounds = {};
+        auto* bar = scroll.GetScrollbar(orientation);
+        if (!bar || !include_bounds) return bar != nullptr;
+        // WidgetScroll retains this non-DOM child. Never give it a detachable element handle.
+        check_offset_chain(*bar);
+        bounds = {bar->GetAbsoluteLeft(), bar->GetAbsoluteTop(), bar->GetOffsetWidth(), bar->GetOffsetHeight()};
+        return true;
+    }
+    void scrollbar_action(int64_t id, int action, int axis, float width) {
+        const auto orientation = scroll_axis(axis);
+        auto& el = node(id);
+        auto& scroll = *el.GetElementScroll();
+        switch (action) {
+        case 0:
+            if (!std::isfinite(width) || width < 0) throw std::invalid_argument("Invalid scrollbar reference width.");
+            scroll.EnableScrollbar(orientation, width);
+            break;
+        case 1: scroll.DisableScrollbar(orientation); break;
+        case 2: scroll.UpdateScrollbar(orientation); break;
+        case 3: scroll.FormatScrollbars(); break;
+        case 4: scroll.UpdateProperties(); break;
+        case 5: scroll.Update(); break;
+        default: throw std::invalid_argument("Invalid scrollbar action.");
+        }
+    }
     void set_scroll_left(int64_t id, float value) {
         if (!std::isfinite(value)) throw std::invalid_argument("Scroll offset must be finite.");
         node(id).SetScrollLeft(value);
@@ -1534,11 +1573,30 @@ public:
         tree.hold(clone_id, std::move(clone), doc);
         return clone_id;
     }
+    // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
+    // Their owners keep raw pointers even when a widget is temporarily hidden.
+    void require_editable_subtree(Rml::Element& element) {
+        for (auto* child = &element; child; child = child->GetParentNode()) {
+            auto* parent = child->GetParentNode();
+            if (!parent) break;
+            auto* scroll = parent->GetElementScroll();
+            if (child != scroll->GetScrollbar(Rml::ElementScroll::VERTICAL) &&
+                child != scroll->GetScrollbar(Rml::ElementScroll::HORIZONTAL) &&
+                child->GetTagName() != "scrollbarcorner") continue;
+            for (int i = parent->GetNumChildren(); i < parent->GetNumChildren(true); ++i) {
+                if (parent->GetChild(i) == child && !authored_non_dom.count(remember(child)))
+                    throw std::runtime_error("Cannot edit the structure of a native-owned widget.");
+            }
+        }
+    }
     int64_t append_child(int64_t parent_id, int64_t child_id, bool dom) {
         auto& parent = node(parent_id);
+        require_editable_subtree(parent);
         auto& child = node(child_id);
         auto owned = tree.take(child_id, child, parent);
-        return remember(parent.AppendChild(std::move(owned), dom));
+        auto* result = parent.AppendChild(std::move(owned), dom);
+        if (result && !dom) authored_non_dom.insert(child_id);
+        return remember(result);
     }
     int64_t insert_before(int64_t parent_id, int64_t child_id, int64_t adjacent_id) {
         auto& parent = node(parent_id);
@@ -1546,6 +1604,7 @@ public:
         auto* adjacent = adjacent_id ? &node(adjacent_id) : nullptr;
         if (adjacent && adjacent->GetParentNode() != &parent)
             throw std::runtime_error("The adjacent element is not a child of this parent.");
+        require_editable_subtree(adjacent ? *adjacent : parent);
         auto owned = tree.take(child_id, child, parent);
         return remember(parent.InsertBefore(std::move(owned), adjacent));
     }
@@ -1555,10 +1614,12 @@ public:
         auto& replaced = node(replaced_id);
         if (replaced.GetParentNode() != &parent)
             throw std::runtime_error("The replaced element is not a child of this parent.");
+        require_editable_subtree(replaced);
         auto& doc = tree.owner(parent);
         auto owned = tree.take(inserted_id, inserted, parent);
         auto removed = parent.ReplaceChild(std::move(owned), &replaced);
         if (!removed) throw std::runtime_error("Could not replace the child.");
+        authored_non_dom.erase(replaced_id);
         auto id = remember(removed.get());
         tree.hold(id, std::move(removed), doc);
         return id;
@@ -1568,9 +1629,11 @@ public:
         auto& child = node(child_id);
         if (child.GetParentNode() != &parent)
             throw std::runtime_error("The element is not a child of this parent.");
+        require_editable_subtree(child);
         auto& doc = tree.owner(parent);
         auto removed = parent.RemoveChild(&child);
         if (!removed) throw std::runtime_error("Could not remove the child.");
+        authored_non_dom.erase(child_id);
         auto id = remember(removed.get());
         tree.hold(id, std::move(removed), doc);
         return id;
@@ -1603,9 +1666,14 @@ public:
     rust::String tag(int64_t id) { return node(id).GetTagName(); }
     rust::String element_id(int64_t id) { return node(id).GetId(); }
     rust::String markup(int64_t id) { return node(id).GetInnerRML(); }
-    void set_markup(int64_t id, rust::Str value) { node(id).SetInnerRML(str(value)); }
+    void set_markup(int64_t id, rust::Str value) {
+        auto& el = node(id);
+        require_editable_subtree(el);
+        el.SetInnerRML(str(value));
+    }
     void set_text(int64_t id, rust::Str text) {
         auto& el = node(id);
+        require_editable_subtree(el);
         if (auto* text_node = dynamic_cast<Rml::ElementText*>(&el)) {
             text_node->SetText(str(text));
             return;

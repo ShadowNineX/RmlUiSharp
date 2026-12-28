@@ -16,6 +16,70 @@ public sealed class ScrollingTests
         """;
 
     [Fact]
+    public void ScrollbarWidgetsCanBeSizedHiddenAndReusedWithoutExposingNativeChildren()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scrollbar", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            #host { display:block; width:100px; height:80px; }
+            scrollbarvertical { width:12px; }
+            scrollbarhorizontal { height:9px; }
+            </style></head><body><div id="host"/></body></rml>
+            """).Show();
+        context.Update();
+        var host = document["host"];
+        const RmlScrollbarOrientation vertical = RmlScrollbarOrientation.Vertical;
+        const RmlScrollbarOrientation horizontal = RmlScrollbarOrientation.Horizontal;
+        Assert.Null(host.GetScrollbar(vertical));
+        Assert.Equal(0f, host.GetScrollbarSize(horizontal));
+        Assert.Same(host, host.EnableScrollbar(vertical, 100).EnableScrollbar(horizontal, 100)
+            .UpdateScrollbarProperties().FormatScrollbars().UpdateScrollbar(vertical)
+            .UpdateScrollbar(horizontal).UpdateScrollbarArrows());
+        var bar = Assert.IsType<RmlScrollbar>(host.GetScrollbar(vertical));
+        Assert.Equal(12f, bar.Size);
+        Assert.Equal(12f, bar.Bounds.Width);
+        Assert.Equal(9f, host.GetScrollbarSize(horizontal));
+        Assert.Same(host, host.DisableScrollbar(vertical));
+        Assert.Equal(0f, host.GetScrollbar(vertical)?.Size);
+        Assert.Equal(9f, host.GetScrollbarSize(horizontal));
+        Assert.Equal(12f, host.EnableScrollbar(vertical, 100).GetScrollbarSize(vertical));
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.GetScrollbar((RmlScrollbarOrientation)2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.EnableScrollbar(vertical, float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => host.EnableScrollbar(horizontal, -1));
+        document.Dispose();
+        Assert.Equal(12f, bar.Size);
+    }
+
+    [Fact]
+    public void HitTestingDoesNotTransferOwnershipOfScrollbarParts()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("bar-hit", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin:0; }
+            #host { display:block; width:100px; height:80px; overflow:scroll; }
+            scrollbarvertical { width:12px; }
+            scrollbarhorizontal { height:9px; }
+            </style></head><body><div id="host"/></body></rml>
+            """).Show();
+        context.Update();
+        var host = document["host"];
+        var bar = host.GetScrollbar(RmlScrollbarOrientation.Vertical)!.Value.Bounds;
+        var hit = Assert.IsType<RmlElement>(context.GetElementAtPoint(new(bar.X + 4, bar.Y + 20)));
+        var parent = Assert.IsType<RmlElement>(hit.Parent);
+        var replacement = document.CreateElement("span");
+        Assert.Throws<RmlException>(() => parent.ReplaceChild(replacement, hit));
+        Assert.True(replacement.IsDetached);
+        Assert.Throws<RmlException>(() => parent.RemoveChild(hit));
+        host.AppendChild(replacement, dom: false);
+        Assert.True(host.RemoveChild(replacement).IsDetached);
+        context.Update();
+        Assert.Equal(12f, host.GetScrollbarSize(RmlScrollbarOrientation.Vertical));
+    }
+
+    [Fact]
     public void ScrollToClampsAndDefaultBehaviorCanBeInstant()
     {
         using var ui = RmlUi.Create();
