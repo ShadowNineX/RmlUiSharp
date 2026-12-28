@@ -1,0 +1,169 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class MatrixTests
+{
+    [Fact]
+    public void DiagonalTranslationAndScaleFollowTheHomogeneousAxes()
+    {
+        var point = new Vector4(2, 3, 5, 1);
+        Assert.Equal(new Vector4(4, 9, 20, 7), Vector4.Transform(point, RmlMatrix.CreateDiagonal(2, 3, 4, 7)));
+        Assert.Equal(new Vector4(3, 5, 8, 1), Vector4.Transform(point, RmlMatrix.CreateTranslation(new Vector3(1, 2, 3))));
+        Assert.Equal(RmlMatrix.CreateTranslation(1, 2, 3),
+            RmlMatrix.CreateTranslationX(1) * RmlMatrix.CreateTranslationY(2) * RmlMatrix.CreateTranslationZ(3));
+        Assert.Equal(RmlMatrix.CreateScale(2, 3, 4),
+            RmlMatrix.CreateScaleX(2) * RmlMatrix.CreateScaleY(3) * RmlMatrix.CreateScaleZ(4));
+        Assert.Equal(new Vector4(4, 9, 20, 1), Vector4.Transform(point, RmlMatrix.CreateScale(2, 3, 4)));
+    }
+
+    [Fact]
+    public void RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates()
+    {
+        const float quarter = MathF.PI / 2;
+        AssertClose(new(0, 0, 1, 1), Vector4.Transform(new Vector4(0, 1, 0, 1), RmlMatrix.CreateRotationX(quarter)));
+        AssertClose(new(1, 0, 0, 1), Vector4.Transform(new Vector4(0, 0, 1, 1), RmlMatrix.CreateRotationY(quarter)));
+        AssertClose(new(0, 1, 0, 1), Vector4.Transform(new Vector4(1, 0, 0, 1), RmlMatrix.CreateRotationZ(quarter)));
+        AssertClose(new(0, 1, 0, 1), Vector4.Transform(new Vector4(1, 0, 0, 1),
+            RmlMatrix.CreateFromAxisAngle(new Vector3(0, 0, 3), quarter)));
+
+        var point = new Vector4(2, 3, 5, 1);
+        AssertClose(new(5, 5, 5, 1), Vector4.Transform(point, RmlMatrix.CreateSkew(MathF.PI / 4, MathF.PI / 4)));
+        AssertClose(new(5, 3, 5, 1), Vector4.Transform(point, RmlMatrix.CreateSkewX(MathF.PI / 4)));
+        AssertClose(new(2, 5, 5, 1), Vector4.Transform(point, RmlMatrix.CreateSkewY(MathF.PI / 4)));
+    }
+
+    [Fact]
+    public void RotationUsesThePinnedFormulaForDegenerateAxes()
+    {
+        const float radians = MathF.PI / 3;
+        float cos = RmlMath.Cos(radians);
+        Assert.Equal(RmlMatrix.CreateDiagonal(cos, cos, cos), RmlMatrix.CreateFromAxisAngle(Vector3.Zero, radians));
+
+        const float shortAxisLength = 0.00005f;
+        var shortAxis = RmlMatrix.CreateFromAxisAngle(new Vector3(shortAxisLength, 0, 0), radians);
+        Assert.Equal(shortAxisLength * RmlMath.Sin(radians), shortAxis.M23);
+        var atThreshold = RmlMatrix.CreateFromAxisAngle(new Vector3(0.0001f, 0, 0), radians);
+        Assert.Equal(RmlMath.Sin(radians), atThreshold.M23);
+    }
+
+    [Fact]
+    public void NativeProjectionDepthAndCssPerspectiveMatchThePinnedMatrices()
+    {
+        var ortho = RmlMatrix.CreateOrthographicOffCenter(-2, 6, -1, 3, 2, 10);
+        AssertClose(new(-1, -1, -1, 1), Vector4.Transform(new Vector4(-2, -1, 2, 1), ortho));
+        AssertClose(new(1, 1, 1, 1), Vector4.Transform(new Vector4(6, 3, 10, 1), ortho));
+
+        var frustum = RmlMatrix.CreatePerspectiveOffCenter(-2, 6, -1, 3, 2, 10);
+        var near = Vector4.Transform(new Vector4(-2, -1, -2, 1), frustum);
+        var far = Vector4.Transform(new Vector4(30, 15, -10, 1), frustum);
+        AssertClose(new(-1, -1, -1, 1), near / near.W);
+        AssertClose(new(1, 1, 1, 1), far / far.W);
+
+        AssertClose(new(2, 3, 5, 0.5f),
+            Vector4.Transform(new Vector4(2, 3, 5, 1), RmlMatrix.CreatePerspective(10)));
+        Assert.Equal(float.NegativeInfinity, RmlMatrix.CreatePerspective(0).M34);
+        Assert.Equal(float.PositiveInfinity, RmlMatrix.CreateOrthographicOffCenter(1, 1, -1, 3, 2, 10).M11);
+        Assert.Equal(float.PositiveInfinity, RmlMatrix.CreatePerspectiveOffCenter(-2, 6, 1, 1, 2, 10).M22);
+    }
+
+    [Fact]
+    public void CompositionUsesRawSkewAndAppliesPerspectiveAfterTranslation()
+    {
+        var components = new RmlDecomposedTransform(new(0.1f, 0.2f, 0.3f, 1),
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2), new(3, 4, 5), new(2, 3, 4), new(0.5f, 0.25f, 0.125f));
+        var matrix = RmlMatrix.Compose(components);
+        AssertClose(new(-4.5f, 12, 17, 8.05f), Vector4.Transform(new Vector4(1, 2, 3, 1), matrix));
+    }
+
+    [Theory]
+    [InlineData(0, 6)]
+    [InlineData(5, 3)]
+    public void CompositionReusesTheYzShearWhenTheXzShearIsZero(float xz, float expectedYz)
+    {
+        var matrix = RmlMatrix.Compose(Vector3.Zero, Vector3.One, new(2, xz, 3), Vector4.UnitW, Quaternion.Identity);
+
+        Assert.Equal(new Vector4(2, 1, 0, 0), Vector4.Transform(Vector4.UnitY, matrix));
+        Assert.Equal(new Vector4(xz, expectedYz, 1, 0), Vector4.Transform(Vector4.UnitZ, matrix));
+    }
+
+    [Fact]
+    public void CompositionAccumulatesTranslationFromTheOriginalPerspectiveW()
+    {
+        var matrix = RmlMatrix.Compose(new(1e8f, -1e8f, 0), Vector3.One, Vector3.Zero, new(1, 1, 0, 1), Quaternion.Identity);
+        Assert.Equal(new Vector4(1e8f, -1e8f, 0, 0), Vector4.Transform(Vector4.UnitW, matrix));
+    }
+
+    [Fact]
+    public void CompositionUsesQuaternionComponentsWithoutNormalizing()
+    {
+        var matrix = RmlMatrix.Compose(Vector3.Zero, Vector3.One, Vector3.Zero, Vector4.UnitW, new(1, 2, -1, 3));
+        Assert.Equal(new Vector4(2, -31, -57, 1), Vector4.Transform(new Vector4(2, -1, 3, 1), matrix));
+    }
+
+    [Fact]
+    public void NativeRcssOrderAndCustomDrawUseTheSameRendererMatrixLayout()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("native-matrix", 120, 80);
+        var expected = RmlMatrix.CreateScale(2, 3, 1) * RmlMatrix.CreateSkewX(MathF.PI / 4)
+            * RmlMatrix.CreateRotationZ(MathF.PI / 2) * RmlMatrix.CreateTranslation(7, 11, 0);
+        var point = new Vector4(2, 1, 0, 1);
+        var mapped = new Vector4(4, 18, 0, 1);
+        AssertClose(mapped, Vector4.Transform(point, expected));
+        var drawStates = new List<Matrix4x4>();
+        ui.RegisterElementInstancer("matrix-test", _ => new Behavior(draw =>
+        {
+            drawStates.Add(draw.State.Transform);
+            draw.Draw(Triangle, [0, 1, 2]);
+            draw.SetTransform(expected);
+            drawStates.Add(draw.State.Transform);
+            draw.Draw(Triangle, [0, 1, 2]);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin: 0; }
+              matrix-test {
+                display: block; width: 20px; height: 20px; transform-origin: 0 0;
+                transform: translate(7px, 11px) rotate(90deg) skewX(45deg) scale(2, 3);
+              }
+            </style></head><body><matrix-test/></body></rml>
+            """).Show();
+        context.Update().Render();
+
+        Assert.Equal(2, drawStates.Count);
+        AssertClose(mapped, Vector4.Transform(point, drawStates[0]));
+        Assert.Equal(expected, drawStates[1]);
+        Assert.Equal(2, renderer.Draws.Count);
+        AssertClose(mapped, Vector4.Transform(point, renderer.Draws[0]));
+        Assert.Equal(expected, renderer.Draws[1]);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+    }
+
+    private static void AssertClose(Vector4 expected, Vector4 actual)
+    {
+        Assert.Equal(expected.X, actual.X, 4);
+        Assert.Equal(expected.Y, actual.Y, 4);
+        Assert.Equal(expected.Z, actual.Z, 4);
+        Assert.Equal(expected.W, actual.W, 4);
+    }
+
+    private static readonly RmlVertex[] Triangle =
+        [new(new(0, 0), new(255, 0, 0)), new(new(16, 0), new(255, 0, 0)), new(new(0, 16), new(255, 0, 0))];
+
+    private delegate void DrawCallback(RmlElementRenderContext context);
+    private sealed class Behavior(DrawCallback draw) : IRmlCustomElement
+    {
+        public void OnRender(RmlElementRenderContext context) => draw(context);
+    }
+
+    private sealed class Recorder : IRmlRenderer
+    {
+        public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
+        public List<Matrix4x4> Draws { get; } = [];
+        public void SetTransform(Matrix4x4 transform) => Transform = transform;
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) => Draws.Add(Transform);
+    }
+}

@@ -38,17 +38,24 @@ The inline `Colour` constructors and arithmetic/operator implementations back th
 
 ## Matrix4.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Matrix4.h).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Matrix4.h) · [managed helpers](../src/RmlUiSharp/RmlMatrix.cs) · [behavior tests](../tests/RmlUiSharp.Tests/MatrixTests.cs).
 
-**Partial**
+`RmlMatrix` produces single-precision `System.Numerics.Matrix4x4` values for the managed renderer and custom drawing APIs. A managed matrix row holds the corresponding mathematical column of the native matrix. A managed product `first * second` applies `first` and then `second` when used with `Vector4.Transform`.
 
-renderer `IRmlRenderer.SetTransform` accepts `System.Numerics.Matrix4x4`, documented by the binding as column-major. This is not the native generic matrix or its storage views. Native `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns`, `Transpose`, `Invert`, `Determinant`, `Identity` and `Diag` have no direct RmlUi managed binding. The same applies to `ProjectOrtho`, `ProjectPerspective`, `Perspective`, `Translate`, `TranslateX`, `TranslateY`, `TranslateZ`, `Scale`, `ScaleX`, `ScaleY`, `ScaleZ`, `Rotate`, `RotateX`, `RotateY`, `RotateZ`, `Skew`, `SkewX`, `SkewY` and `Compose`. `Matrix4x4` has related creation, transform and inversion APIs, but row/column conventions and multiplication order require explicit care.
+| Upstream function | Status and managed mapping |
+| --- | --- |
+| `Diag` | Available through `CreateDiagonal`. |
+| `ProjectOrtho`, `ProjectPerspective`, `Perspective` | Available through `CreateOrthographicOffCenter`, `CreatePerspectiveOffCenter` and `CreatePerspective`. Orthographic and frustum depth map to [−1, 1]. CSS perspective subtracts z divided by distance from w. |
+| `Translate`, `Scale`, `Rotate`, `Skew` and their axis variants | Available through the corresponding `CreateTranslation`, `CreateScale`, `CreateFromAxisAngle`, `CreateRotationX/Y/Z` and `CreateSkew` factories. Trigonometric angles are in radians. Axis-angle rotation preserves axis components below the native normalization threshold. |
+| `Compose` | Available through `Compose` using component arguments or an `RmlDecomposedTransform` snapshot. It preserves the native translation accumulation, quaternion and shear coefficients. In 6.3, the xy step also reapplies the yz shear if the xz step was skipped. |
+| `Transpose`, `Invert`, `Determinant`, `Identity` | The managed type supplies `Matrix4x4.Transpose`, `Matrix4x4.Invert`, `GetDeterminant` and `Matrix4x4.Identity`. Inversion and determinant use .NET's numerical implementation. |
+| `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, row and column access | Partial. Managed construction and indexing use the row-vector layout. Native storage views, raw pointers and storage conversions have no direct binding. |
 
-The nested `StrideVector`, `StrideAccess`, `ConstStrideVector`, `ConstStrideAccess`, `PackedVector`, `PackedAccess` and `ConstPackedAccess` are native storage-access helpers, not public managed wrappers. Native generic components and the row-major/column-major storage strategies are also gaps.
+Generic component types, the row-major and column-major storage strategies, and native packed and strided access helpers remain outside the managed API.
 
 ## Matrix4.inl
 
-The inline implementations of `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `SetRows`, `SetColumns`, `Invert`, `Determinant`, `Identity`, `Diag`, `ProjectOrtho`, `ProjectPerspective`, `Perspective`, `Translate`, `TranslateX`, `TranslateY`, `TranslateZ`, `Scale`, `ScaleX`, `ScaleY`, `ScaleZ`, `Rotate`, `RotateX`, `RotateY`, `RotateZ`, `Skew`, `SkewX`, `SkewY` and `Compose` implement the declarations above. `Multiply` is an internal template helper for matrix/vector and matrix/matrix operations. No separate inline implementation is exported through the C# binding.
+The pinned inline definitions supply the factory and composition behavior above. Application arithmetic uses the managed matrix operators and `Vector4.Transform` with the row-vector convention.
 
 ## NumericValue.h
 
