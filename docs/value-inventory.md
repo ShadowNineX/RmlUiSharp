@@ -58,11 +58,16 @@ Available as the sequential immutable `RmlNumericValue` record with `Number` and
 
 ## Rectangle.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Rectangle.h).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Rectangle.h) · [floating-point operations](../src/RmlUiSharp/RmlBounds.Rectangle.cs) · [integer operations](../src/RmlUiSharp/RmlClip.Rectangle.cs) · [behavior tests](../tests/RmlUiSharp.Tests/RectangleTests.cs).
 
-**Partial**
+| Upstream function | Status and managed mapping |
+| --- | --- |
+| `FromPosition`, `FromPositionSize`, `FromSize`, `FromCorners`, `MakeInvalid` | Available through both value types. Factories preserve corner order and use the pinned invalid sentinel. |
+| `Position`, `Size`, `TopLeft`, `TopRight`, `BottomRight`, `BottomLeft`, `Center`, `Left`, `Right`, `Top`, `Bottom`, `Width`, `Height` | Available as properties. Integer midpoint division truncates toward zero. |
+| `Extend`, `Translate`, `Join` | Available through immutable operations, including scalar, symmetric and asymmetric extension and both join overloads. |
+| `Intersect`, `IntersectIfValid`, `Intersects`, `Contains`, `Valid` | Available through both types. The intersection clamps disjoint axes to zero extent at the greater starting edge. Conditional intersection returns the receiver if either operand is invalid. Opposing edge comparisons are strict, while point containment includes the boundary. Validity is exposed as `IsValid`. |
 
-`RmlBounds` stores floating-point `X`, `Y`, `Width` and `Height`, and `RmlClip` represents integer scissors. They are snapshots, not native `Rectangle<T>` objects. Native constructors `FromPosition`, `FromPositionSize`, `FromSize`, `FromCorners` and `MakeInvalid`. Accessors `Position`, `Size`, `TopLeft`, `TopRight`, `BottomRight`, `BottomLeft`, `Center`, `Left`, `Right`, `Top`, `Bottom`, `Width` and `Height`. And operations `Extend`, `Translate`, `Join`, `Intersect`, `IntersectIfValid`, `Intersects`, `Contains` and `Valid` are gaps as native utility bindings. In particular, no managed `RmlBounds` invalid-rectangle sentinel or equivalent intersection semantics are promised.
+The managed values store a position and size. Native `p0` and `p1` fields remain represented by immutable corner properties. Factories and transforms check integer overflow and reject floating-point results when finite corners cannot be represented together with a finite size. Some wide floating-point rectangles therefore fit the native corner representation only. Explicit conversion from `RmlBounds` to `RmlClip` truncates each corner independently. Integer-to-float conversion rounds each corner to single precision before validating the bounds.
 
 ## TypeConverter.h
 

@@ -60,13 +60,13 @@ public readonly record struct RmlTexture(nuint Handle, int Width, int Height);
 /// <param name="Y">Top coordinate.</param>
 /// <param name="Width">Width.</param>
 /// <param name="Height">Height.</param>
-public readonly record struct RmlClip(int X, int Y, int Width, int Height);
+public readonly partial record struct RmlClip(int X, int Y, int Width, int Height);
 /// <summary>Element layout bounds in pixels.</summary>
 /// <param name="X">Left coordinate.</param>
 /// <param name="Y">Top coordinate.</param>
 /// <param name="Width">Width.</param>
 /// <param name="Height">Height.</param>
-public readonly record struct RmlBounds(float X, float Y, float Width, float Height);
+public readonly partial record struct RmlBounds(float X, float Y, float Width, float Height);
 
 /// <summary>Common capabilities of managed and native renderers used by an RmlUi context.</summary>
 /// <remarks>Implement <see cref="IRmlRenderer"/> to supply a managed renderer.</remarks>
