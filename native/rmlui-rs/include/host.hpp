@@ -11,6 +11,7 @@
 #include <RmlUi/Core/Dictionary.h>
 #include "event.hpp"
 #include "filter_parameters.hpp"
+#include "shader_parameters.hpp"
 #include "styles.hpp"
 #include <cstddef>
 #include <cstring>
@@ -185,9 +186,9 @@ struct MeshWriter {
     }
 };
 
-using ReadFilterParameters = int (*)(const Rml::Dictionary*, uintptr_t, int (*)(uintptr_t, const VariantData*, size_t));
+using ReadEffectParameters = int (*)(const Rml::Dictionary*, uintptr_t, int (*)(uintptr_t, const VariantData*, size_t));
 
-inline int read_filter_parameters(const Rml::Dictionary* parameters, uintptr_t destination,
+inline int read_effect_parameters(const Rml::Dictionary* parameters, uintptr_t destination,
                                   int (*write)(uintptr_t, const VariantData*, size_t)) noexcept {
     if (!parameters || !write) return 0;
     try {
@@ -196,21 +197,8 @@ inline int read_filter_parameters(const Rml::Dictionary* parameters, uintptr_t d
     } catch (...) { return 0; }
 }
 
-struct ColorStop {
-    float position;
-    Rml::ColourbPremultiplied color;
-};
 static_assert(sizeof(FilterParameters) == 20 && offsetof(FilterParameters, color) == 8 && offsetof(FilterParameters, offset) == 12);
 static_assert(sizeof(ColorStop) == 8 && offsetof(ColorStop, color) == 4);
-struct ShaderParameters {
-    int repeating;
-    Rml::Vector2f p0, p1, center, radius;
-    float angle;
-    const char* value;
-    Rml::Vector2f dimensions;
-    const ColorStop* stops;
-    size_t stop_count;
-};
 struct EffectCallbacks {
     void (*clip_enable)(int, int);
     void (*clip_render)(int, int, const Rml::Vertex*, size_t, const int*, size_t, float, float);
@@ -219,9 +207,9 @@ struct EffectCallbacks {
     void (*pop_layer)(int);
     uintptr_t (*save_texture)(int);
     uintptr_t (*save_mask)(int);
-    uintptr_t (*compile_filter)(int, const char*, const FilterParameters*, const Rml::Dictionary*, ReadFilterParameters);
+    uintptr_t (*compile_filter)(int, const char*, const FilterParameters*, const Rml::Dictionary*, ReadEffectParameters);
     void (*release_filter)(int, uintptr_t);
-    uintptr_t (*compile_shader)(int, const char*, const ShaderParameters*);
+    uintptr_t (*compile_shader)(int, const char*, const ShaderParameters*, const Rml::Dictionary*, ReadEffectParameters);
     void (*render_shader)(int, uintptr_t, const Rml::Vertex*, size_t, const int*, size_t, float, float, uintptr_t, double);
     void (*release_shader)(int, uintptr_t);
 };
@@ -333,23 +321,14 @@ public:
     uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(id); }
     uintptr_t CompileFilter(const Rml::String& name, const Rml::Dictionary& values) override {
         const auto p = project_filter_parameters(name, values);
-        return cb.render_effects.compile_filter(id, name.c_str(), &p, &values, read_filter_parameters);
+        return cb.render_effects.compile_filter(id, name.c_str(), &p, &values, read_effect_parameters);
     }
     void ReleaseFilter(uintptr_t filter) override { cb.render_effects.release_filter(id, filter); }
     uintptr_t CompileShader(const Rml::String& name, const Rml::Dictionary& values) override {
-        auto value = Rml::Get(values, "value", Rml::String());
-        std::vector<ColorStop> stops;
-        auto it = values.find("color_stop_list");
-        if (it != values.end() && it->second.GetType() == Rml::Variant::COLORSTOPLIST) {
-            const auto& list = it->second.GetReference<Rml::ColorStopList>();
-            stops.reserve(list.size());
-            for (const auto& stop : list) stops.push_back({stop.position.number, stop.color});
-        }
-        ShaderParameters p{int(Rml::Get(values, "repeating", false)), Rml::Get(values, "p0", Rml::Vector2f(0.f)),
-            Rml::Get(values, "p1", Rml::Vector2f(0.f)), Rml::Get(values, "center", Rml::Vector2f(0.f)),
-            Rml::Get(values, "radius", Rml::Vector2f(1.f)), Rml::Get(values, "angle", 0.f), value.c_str(),
-            Rml::Get(values, "dimensions", Rml::Vector2f(0.f)), stops.data(), stops.size()};
-        return cb.render_effects.compile_shader(id, name.c_str(), &p);
+        ShaderProjection projected;
+        if (!projected.read(name, values)) return 0;
+        const auto p = projected.parameters();
+        return cb.render_effects.compile_shader(id, name.c_str(), &p, &values, read_effect_parameters);
     }
     void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);

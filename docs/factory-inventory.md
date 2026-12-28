@@ -10,7 +10,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceContext`, `ReleaseContext` | Gap for custom native context instancers. `RmlUi.CreateContext`, `RmlUi.RemoveContext` and `RmlContext.Dispose` create and release ordinary contexts but do not supply a custom native context subclass or its allocator. |
+| `InstanceContext`, `ReleaseContext` | Partial through `RmlUi.RegisterContextInstancer`. The factory receives the context name and native text-input availability and can return a release action. The bridge constructs the ordinary native context. Custom native subclasses and allocators remain open. |
 
 ## ElementInstancer.h
 
@@ -31,7 +31,7 @@ The header also declares pooled and templated native instancer implementations. 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceEvent`, `ReleaseEvent` | Gap for implementing or registering a native event instancer. `RmlElement.DispatchEvent` and `RmlUi.RegisterEventType` expose event dispatch and registration, not custom native allocation or event subclasses. |
+| `InstanceEvent`, `ReleaseEvent` | Partial through `RmlUi.RegisterEventInstancer`. The factory receives a typed snapshot and can return a release action and parameter overrides for custom events. The bridge allocates the ordinary event and preserves its dispatch state. Custom native subclasses and allocators remain open. |
 
 ## EventListenerInstancer.h
 
@@ -43,14 +43,15 @@ The header also declares pooled and templated native instancer implementations. 
 
 ## ElementText.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ElementText.h) and [tree operations](../src/RmlUiSharp/RmlElement.Tree.cs).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ElementText.h), [tree operations](../src/RmlUiSharp/RmlElement.Tree.cs), and [text node line controls](../src/RmlUiSharp/RmlElement.TextLines.cs).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `SetText`, `GetText` | Partial through `RmlDocument.CreateTextNode`, `RmlElement.TextContent` and `SetText`. These are general managed tree operations rather than an exposed native `ElementText` object, and setting element text can replace child nodes. |
-| `GenerateLine`, `ClearLines`, `AddLine`, `SuppressAutoLayout`, `GetLines` | Gap. Text line generation, line lists and native layout suppression are not public managed operations. |
+| `GenerateLine` | Available through `RmlElement.GenerateTextLine` on native text nodes. The result includes native measurement, byte consumption and completion. Offsets use UTF-8 bytes at Unicode scalar boundaries. |
+| `ClearLines`, `AddLine`, `SuppressAutoLayout`, `GetLines` | Available through `ClearTextLines`, `AddTextLine`, `SuppressTextAutoLayout`, and `GetTextLines` on native text nodes. Suppression prevents raw text changes from dirtying layout. An independent layout can still regenerate lines. |
 
-The native public `Line` struct and `LineList` alias have no corresponding public managed text-line list. A managed text-run from the font engine interface is not an `ElementText.Line` replacement.
+`RmlElement.IsTextNode` identifies native text nodes. `RmlTextLine` snapshots the public native `Line` fields as text, local pixel baseline offset, and the cached pixel width. The managed read-only list owns its text and can outlive the native node. The native `LineList` collection and borrowed C++ access remain internal.
 
 ## ElementScroll.h
 
@@ -75,22 +76,22 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `GetBoundingBox` | Available through `RmlElement.TryGetWindowBounds` for each concrete box area and the native automatic area that includes box-shadow ink overflow. |
 | `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
 | `SetClippingRegion` | Gap for directly changing a render manager's clipping state. |
-| `FormatElement`, `BuildBox`, `PositionElement` | Gap as standalone layout utilities. Box snapshots and `SetBox` or `SetOffset` are lower-level element operations and do not implement these helpers. |
+| `FormatElement`, `BuildBox`, `PositionElement` | Available through `RmlElement.FormatLayout`, `BuildLayoutBox` and `TryPositionInParent`. These use pinned native layout helpers with an optional inline box and native edge anchoring. `BuildLayoutBox` returns an owned snapshot. |
 | `ApplyTransform`, `ApplyDataViewsControllers` | Gap as standalone native utilities. Renderer transforms and data-model bindings do not expose these utility calls. |
 
 `PositionAnchor` and its bit flags are not exposed as an equivalent managed utility argument.
 
 ## Stream.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Stream.h) and [document loading](../src/RmlUiSharp/RmlContext.Documents.cs).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Stream.h), [managed memory stream](../src/RmlUiSharp/RmlMemoryStream.cs), and [document loading](../src/RmlUiSharp/RmlContext.Documents.cs).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Close`, `Length`, `Tell`, `Seek`, `Read` | Partial through caller-provided `System.IO.Stream` inputs and the managed file interface. Explicit document, font and stylesheet stream inputs remain owned by the caller. Streams returned by the file interface are owned and closed by the bridge. This is not a public wrapper for native `Rml::Stream` or its overloads. |
-| `GetStreamMode`, `GetSourceURL`, `IsEOS`, `Peek` | Gap as direct native stream operations. Managed load methods accept source URLs separately where supported, and standard .NET streams have their own capabilities and positions. |
-| `Write`, `Truncate`, `PushFront`, `PushBack`, `PopFront`, `PopBack`, `IsReadReady`, `IsWriteReady` | Gap for native write, queue and asynchronous readiness operations. Managed input streams and their underlying .NET methods are not direct RmlUi stream APIs. |
+| `Close`, `Length`, `Tell`, `Seek`, `Read` | Available for managed memory assets through `RmlMemoryStream.Close`, `Length`, `Position`, `Seek`, `Read`, and `ReadTo`. Explicit document, font and XML stream inputs are caller-owned. The [file interface](interface-inventory.md#fileinterfaceh) owns and closes streams returned to native callers. |
+| `GetStreamMode`, `GetSourceURL`, `IsEOS`, `Peek` | Available for managed memory assets through `Mode`, `SourceUrl`, `EndOfStream`, and `Peek`. Document and standalone XML loaders use the stream's source label when no explicit override is supplied. |
+| `Write`, `Truncate`, `PushFront`, `PushBack`, `PopFront`, `PopBack`, `IsReadReady`, `IsWriteReady` | Available through managed byte writes and `WriteFrom`, shortening, deque-style operations, and synchronous readiness on `RmlMemoryStream`. |
 
-Native `StreamMode` flags, stream-to-stream and string overloads, and protected stream setup are not exposed as a managed native-stream interface. The file interface has a separate [inventory](interface-inventory.md).
+The managed stream uses .NET's signed seek offsets, bounds positions to the current length, and reports write readiness only for open writable streams. Native 6.3 subtracts its end-relative seek offset from the length. The managed mode covers read and write capabilities. Native asynchronous and append modes, C-string and native string overloads, protected stream setup, and general native stream objects retain their native interfaces. Managed text I/O uses `StreamReader`, `StreamWriter`, or an explicit encoding.
 
 ## Verification limits
 

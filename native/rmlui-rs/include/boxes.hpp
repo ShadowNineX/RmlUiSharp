@@ -8,6 +8,12 @@
 #include <stdexcept>
 
 namespace sharp {
+inline Rml::Vector2f layout_dimensions(float width, float height) {
+    if (!std::isfinite(width) || !std::isfinite(height) || width < 0 || height < 0)
+        throw std::invalid_argument("Layout dimensions must be finite and nonnegative.");
+    return {width, height};
+}
+
 inline Rml::BoxArea box_area(int area) {
     if (area < int(Rml::BoxArea::Margin) || area > int(Rml::BoxArea::Content))
         throw std::invalid_argument("Invalid box area.");

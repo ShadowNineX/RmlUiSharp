@@ -14,8 +14,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed constructor and handle roles without exposing either native object. |
 | `Bind`, `BindFunc` | Partial through managed scalar values, scalar lists, `BindRows`, `BindStructure`, `BindStructures`, attributed properties and `BindFunc<T>`. Supported managed scalar types and object-row shapes are narrower than arbitrary native variables. |
 | `BindEventCallback`, `RegisterTransformFunc` | Partial through `BindEventCallback`, `[RmlCommand]` and `RegisterTransform`. Managed argument and result variants are restricted, and synchronous callbacks cannot re-enter RmlUi. Transforms apply to the owning context. |
-| `BindCustomDataVariable`, `RegisterArray`, `RegisterStruct` | Partial through managed scalar lists and collections of reference-type rows, and explicitly configured nested structures and collections through `BindStructure` and `BindStructures`. General native variables, arbitrary containers and context-wide native type registration are not public. |
-| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. Custom native scalar definitions and the native type registry are not publicly exposed. |
+| `BindCustomDataVariable`, `RegisterArray`, `RegisterStruct` | Partial through registered native scalar bindings, managed scalar lists and reference-type rows, and typed nested `BindStructure` and `BindStructures` schemas. Arbitrary native variables and container types remain unavailable. |
+| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Partial through `RmlDataModel.RegisterScalar<T, TValue>` and `BindScalar<T>`. Native RmlUi owns and reuses a context-scoped scalar `VariableDefinition` with a Boolean, string or 32-bit integer representation. Arbitrary native definitions and direct registry access remain gaps. |
 
 ## DataStructHandle.h
 

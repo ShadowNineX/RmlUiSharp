@@ -85,7 +85,7 @@ RmlPropertyId width = ui.RegisterStylePropertyWithParsers("brush-width", "small"
 element.SetStyle("brush-width", "24px");
 ```
 
-The first parser that accepts a value supplies its result. The same order applies to the default. `RmlStyleProperty.ParserIndex` identifies the selected parser by its zero-based index in the chain. Registering a chain validates all parser names and parameters before allocating a property ID.
+The first parser that accepts a value supplies its result. The same order applies to the default. `RmlStyleProperty.ParserIndex` identifies the selected parser by its zero-based index in the chain. Registration validates all parser names and parameters before allocating a property ID. A parameter value after `=` must be a whole signed decimal integer. Explicit and implicit values must stay below `int.MaxValue` because RmlUi increments the counter after every parameter.
 
 - A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
 - Property IDs and parser registrations are scoped to one RmlUi session, with finite native ID capacity. Duplicate property or shorthand names, unknown parsers, invalid defaults and invalid shorthand references are rejected before reserving an ID. The session owns parser delegates and native adapters until shutdown.

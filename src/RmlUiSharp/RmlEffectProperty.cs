@@ -17,7 +17,7 @@ public sealed record RmlEffectProperty(string Name, string DefaultValue, string 
 public sealed partial class RmlUi
 {
     // The pinned descriptor array and UTF-8 allocations live through synchronous native schema registration only.
-    private static unsafe void RegisterEffectSchema(string kind, IReadOnlyList<RmlEffectProperty> properties, // sonda-ignore: cs/unsafe-code
+    private unsafe void RegisterEffectSchema(string kind, IReadOnlyList<RmlEffectProperty> properties, // sonda-ignore: cs/unsafe-code
         RmlShorthandType shorthand, Action<nuint, nuint> register)
     {
         ArgumentNullException.ThrowIfNull(properties);
@@ -68,6 +68,7 @@ public sealed partial class RmlUi
                         parsers[next++] = new(Copy(parser.Name), Copy(parser.Parameters));
                     schema[i] = new(Copy(p.Name), Copy(p.DefaultValue), (nint)(bindings + start), (nuint)(next - start));
                 }
+                Guard();
                 register((nuint)descriptors, (nuint)schema.Length);
             }
         }

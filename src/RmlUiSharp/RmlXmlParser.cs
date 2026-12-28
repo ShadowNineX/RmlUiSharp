@@ -97,7 +97,7 @@ public sealed class RmlXmlParser
     /// <summary>Reads RML from the current stream position and synchronously emits owned XML events.</summary>
     /// <param name="stream">The caller-owned, readable UTF-8 stream.</param>
     /// <param name="visit">The handler for opening tags, closing tags and data. Its events can be retained.</param>
-    /// <param name="sourceUrl">A source label for locations and native diagnostics. Defaults to the file name or a memory label.</param>
+    /// <param name="sourceUrl">A source label for locations and native diagnostics. Overrides the source of an <see cref="RmlMemoryStream"/> or <see cref="FileStream"/> when supplied.</param>
     /// <returns>The end location and any observed structural diagnostic.</returns>
     /// <remarks>RmlUi buffers the input before parsing. The stream stays open. Handler exceptions are propagated and handlers cannot re-enter RmlUi.</remarks>
     public RmlXmlParseResult Parse(Stream stream, Action<RmlXmlEvent> visit, string? sourceUrl = null)
@@ -105,7 +105,7 @@ public sealed class RmlXmlParser
         _ui.Guard();
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(visit);
-        var source = RmlContext.SourceUrl(sourceUrl ?? (stream as FileStream)?.Name ?? "[RML XML from stream]");
+        var source = RmlContext.StreamSourceUrl(stream, sourceUrl, "[RML XML from stream]");
         var cdataTags = string.Join('\n', _cdataTags);
         var innerAttributes = string.Join('\n', _innerXmlAttributes);
         nuint handle;

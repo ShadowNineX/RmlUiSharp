@@ -1,5 +1,6 @@
 #pragma once
 
+#include "resource_url.hpp"
 #include "stylesheet_core.hpp"
 #include "style_specification.hpp"
 #include <RmlUi/Core/StreamMemory.h>
@@ -17,6 +18,7 @@ struct StyleSheets {
     }
 
     int64_t load(const uint8_t* data, size_t size, const Rml::String& source, int line) {
+        require_resource_source_url(source);
         Rml::StreamMemory stream(data, size);
         if (!source.empty()) stream.SetSourceURL(source);
         return store(parse_sheet(stream, line));

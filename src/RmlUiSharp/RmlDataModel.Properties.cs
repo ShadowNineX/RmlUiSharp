@@ -73,6 +73,7 @@ public sealed partial class RmlContext
         foreach (var model in _dataModels.Values.ToArray()) model.DetachProperties();
         _dataModels.Clear();
         _dataStructures.Clear();
+        ScalarDefinitions.Clear();
         DetachTransforms();
     }
 }
@@ -167,6 +168,7 @@ public sealed partial class RmlDataModel
     internal void DetachProperties()
     {
         DetachCommands();
+        DetachScalarSlots();
         if (_properties is null) return;
         foreach (var property in _properties) DetachProperty(property);
         _properties = null;

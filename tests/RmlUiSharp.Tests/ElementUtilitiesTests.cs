@@ -81,6 +81,42 @@ public sealed class ElementUtilitiesTests
         Assert.Equal(new RmlClip(50, 25, 20, 10), document["plain"].GetScissorRegion(forceClipSelf: true));
     }
 
+    [Fact]
+    public void ManualLayoutUsesTheSuppliedBlockAndPositionsInsideTheParentContent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("manual-layout", 400, 300);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              #parent { display: block; width: 240px; height: 100px; padding: 6px; }
+              #probe { display: block; width: 50%; height: 20px; margin: 3px; padding: 2px; }
+            </style></head><body><div id="parent"><div id="probe"/></div></body></rml>
+            """).Show();
+        context.Update();
+        var element = document["probe"];
+
+        var computed = element.BuildLayoutBox(new(200, 80));
+        Assert.Equal(new Vector2(100, 20), computed.Content);
+        Assert.Equal(new RmlEdges(2, 2, 2, 2), computed.Padding);
+        Assert.Equal(new Vector2(120, 20), element.GetBox().Content);
+        Assert.Equal(new Vector2(-1, -1), element.BuildLayoutBox(new(200, 80), inline: true).Content);
+
+        Assert.Same(element, element.FormatLayout(new(140, 80)));
+        Assert.Equal(new Vector2(70, 20), element.GetBox().Content);
+        Assert.True(element.TryPositionInParent(new(8, 9), RmlPositionAnchor.BottomRight));
+        Assert.Equal(new Vector2(120, 20), element.GetBox().Content);
+        Assert.Equal(new Vector2(111, 70), element.GetRelativeOffset(RmlBoxArea.Border));
+        Assert.True(element.TryPositionInParent(new(8, 9)));
+        Assert.Equal(new Vector2(17, 18), element.GetRelativeOffset(RmlBoxArea.Border));
+
+        var unattached = document.CreateElement("div");
+        Assert.False(unattached.TryPositionInParent(Vector2.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.BuildLayoutBox(new(-1, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.FormatLayout(new(0, float.NaN)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.TryPositionInParent(new(float.PositiveInfinity, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => element.TryPositionInParent(Vector2.Zero, (RmlPositionAnchor)16));
+    }
+
     private static void AssertBounds(RmlBounds expected, RmlBounds actual)
     {
         Assert.Equal(expected.X, actual.X, 3);

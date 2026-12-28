@@ -51,6 +51,12 @@ sealed class LaunchListener : IRmlInlineEventListener
 }
 ```
 
-Use `OnAttach` and `OnDetach` for lifecycle notifications. Attribute replacement or removal, document destruction, and session shutdown detach native listeners. A retained detached element can keep its listener until the element is destroyed. `onclickcapture` listens during native capture. Keep capture and bubble versions of the same event attribute on separate elements because RmlUi 6.3 tracks inline listeners by event ID on each element.
+Use `OnAttach` and `OnDetach` for lifecycle notifications. Attribute replacement or removal, document destruction, and session shutdown detach native listeners. Replacing an inline attribute with a typed value through `SetAttribute` or `SetAttributes` detaches the listener and preserves the new value's type. A retained detached element can keep its listener until the element is destroyed. `onclickcapture` listens during native capture. Keep capture and bubble versions of the same event attribute on separate elements because RmlUi 6.3 tracks inline listeners by event ID on each element.
 
 The factory and listener run during native work. Keep their callbacks on the session thread and avoid calling into RmlUi from them. Use `RmlElement.Subscribe` for deferred handlers that edit the DOM. An inline listener can return `Stop` or `StopImmediate` to cancel an interruptible event. The session accepts one inline listener factory, and Lua uses the same slot.
+
+## Native event construction
+
+Use `RmlUi.RegisterEventInstancer` to receive a snapshot before RmlUi constructs an event. Return null for ordinary native construction, or return an `RmlEventInstancePlan` with an optional release action. RmlUi calls the factory when dispatch requires an event object, including native events with listeners or default actions.
+
+For a custom native event, the plan can add typed parameters or replace existing values. RmlUi reserves `mouse_x` and `mouse_y` for its coordinate projection. Event type, target, phase and propagation remain under native dispatch control. If the callback or a parameter conversion fails, RmlUi continues with the original event before the managed call reports the failure. Factory and release callbacks run synchronously and cannot call back into RmlUi.

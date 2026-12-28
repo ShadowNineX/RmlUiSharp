@@ -5,10 +5,12 @@
 #include <Core/PropertyShorthandDefinition.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/StringUtilities.h>
-#include <RmlUi/Core/TypeConverter.h>
 #include <array>
+#include <charconv>
+#include <cctype>
 #include <limits>
 #include <optional>
+#include <string_view>
 #include "services.hpp"
 #include <unordered_map>
 
@@ -98,14 +100,32 @@ public:
 
 struct StyleParserDescriptor { const char* name; const char* parameters; };
 
+inline bool parse_style_parser_parameter(std::string_view text, int& value) {
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.remove_prefix(1);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.remove_suffix(1);
+    if (text.empty()) return false;
+    // from_chars accepts a leading minus but the native parser also accepts plus.
+    if (text.front() == '+') {
+        text.remove_prefix(1);
+        if (text.empty() || text.front() < '0' || text.front() > '9') return false;
+    }
+    const auto* end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, value);
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
 inline void validate_style_parser_parameters(const Rml::String& parameters) {
     Rml::StringList entries;
     Rml::StringUtilities::ExpandString(entries, parameters);
+    int value = 0;
     for (const auto& entry : entries) {
         const auto equal = entry.find('=');
-        int value;
-        if (equal != Rml::String::npos && !Rml::TypeConverter<Rml::String, int>::Convert(entry.substr(equal + 1), value))
+        if (equal != Rml::String::npos && !parse_style_parser_parameter(std::string_view(entry).substr(equal + 1), value))
             throw std::invalid_argument("Invalid property parser parameter: " + entry);
+        // PropertyDefinition::AddParser increments even after the last parameter.
+        if (value == std::numeric_limits<int>::max())
+            throw std::invalid_argument("Property parser parameter exceeds the native increment range: " + entry);
+        ++value;
     }
 }
 

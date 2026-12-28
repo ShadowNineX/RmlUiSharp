@@ -1,6 +1,5 @@
 using System.Numerics;
 using RmlUiSharp.Interop;
-using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
 using unsafe ReadDecoratorTextureSize = delegate* unmanaged[Cdecl]<nint, nuint, int*, int*, int>;
 using unsafe SubmitDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
 using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, nuint, int>;
@@ -157,6 +156,7 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(factory);
         if (properties.Count is < 1 or > 127) throw new ArgumentOutOfRangeException(nameof(properties));
         var schema = properties.Select(ToEffectProperty).ToArray();
+        Guard();
         var token = checked(++_nextDecoratorFactory);
         _decoratorFactories.Add(token, factory);
         try
@@ -182,12 +182,10 @@ public sealed partial class RmlUi
     }
 
     // Both resource-aware and legacy instancers store their callback result under a native lifetime token.
-    internal unsafe long CreateCustomDecorator(long factory, IReadOnlyDictionary<string, RmlStyleProperty> properties,
-        nint resources, LookupDecoratorResource lookup) // sonda-ignore: cs/unsafe-code
+    internal long CreateCustomDecorator(long factory, scoped RmlDecoratorInstantiationContext context)
     {
         uint initialFailure = CallbackFailureVersion;
-        var owner = new object();
-        var decorator = _decoratorFactories[factory](new(properties, owner, resources, lookup));
+        var decorator = _decoratorFactories[factory](context);
         if (decorator is null) return 0;
         if (initialFailure != CallbackFailureVersion)
         {
@@ -195,7 +193,7 @@ public sealed partial class RmlUi
             return 0;
         }
         var token = checked(++_nextCustomDecorator);
-        _customDecorators.Add(token, new(decorator, owner));
+        _customDecorators.Add(token, new(decorator, context.TextureOwner));
         return token;
     }
     internal CustomDecoratorInstance GetCustomDecorator(long token) => _customDecorators[token];

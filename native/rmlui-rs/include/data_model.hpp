@@ -1,6 +1,7 @@
 #pragma once
 
 #include "services.hpp"
+#include "data_scalar.hpp"
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/Variant.h>
 #include <algorithm>
@@ -101,6 +102,7 @@ struct DataModel {
     Rml::DataModelConstructor constructor;
     Rml::DataModelHandle handle;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
+    std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
     std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
@@ -109,7 +111,20 @@ struct DataModel {
     DataModel(std::string context, std::string name, Rml::DataModelConstructor model)
         : context_name(std::move(context)), model_name(std::move(name)), constructor(model), handle(model.GetModelHandle()) {}
 
-    bool contains(const std::string& name) const { return values.count(name) || arrays.count(name) || trees.count(name); }
+    bool contains(const std::string& name) const { return values.count(name) || arrays.count(name) || trees.count(name) || registered_scalars.count(name); }
+
+    void bind_scalar(const std::string& name, RegisteredScalarDefinition& definition, int64_t token, bool writable) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto slot = std::make_unique<RegisteredScalarSlot>(RegisteredScalarSlot{token, writable});
+        auto entry = registered_scalars.emplace(name, std::move(slot)).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, {&definition, entry->second.get()}))
+                throw std::runtime_error("Could not bind registered scalar: " + name);
+        } catch (...) {
+            registered_scalars.erase(entry);
+            throw;
+        }
+    }
 
     void tree_node(const Callbacks& cb, int64_t token, int type, int64_t secondary, int kind, bool writable) {
         Rml::UniquePtr<Rml::VariableDefinition> def;

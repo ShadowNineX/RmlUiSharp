@@ -49,12 +49,12 @@ public sealed partial class RmlContext
 
     /// <summary>Reads an RML stream from its current position. The caller retains ownership.</summary>
     /// <param name="stream">Readable UTF-8 data, including non-seekable streams.</param>
-    /// <param name="sourceUrl">Base for relative assets. Defaults to a file stream's name or the native memory label.</param>
+    /// <param name="sourceUrl">Base for relative assets. Overrides the source of an <see cref="RmlMemoryStream"/> or <see cref="FileStream"/> when supplied.</param>
     public RmlDocument LoadDocument(Stream stream, string? sourceUrl = null)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(stream);
-        var source = SourceUrl(sourceUrl ?? (stream as FileStream)?.Name ?? MemorySource);
+        var source = StreamSourceUrl(stream, sourceUrl, MemorySource);
         nuint handle;
         using (Ui.EnterCallback())
             handle = Ui.Streams.Open(stream, owned: false);
@@ -83,6 +83,9 @@ public sealed partial class RmlContext
     [OverloadResolutionPriority(-1)]
     public RmlDocument LoadDocumentFromMemory(ReadOnlyMemory<byte> markup, string sourceUrl = MemorySource) =>
         LoadDocumentFromMemory(markup.Span, sourceUrl);
+
+    internal static string StreamSourceUrl(Stream stream, string? sourceUrl, string fallback) =>
+        SourceUrl(sourceUrl ?? (stream as RmlMemoryStream)?.SourceUrl ?? (stream as FileStream)?.Name ?? fallback);
 
     internal static string SourceUrl(string sourceUrl)
     {

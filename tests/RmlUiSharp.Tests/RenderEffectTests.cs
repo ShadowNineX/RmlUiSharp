@@ -102,6 +102,77 @@ public sealed class RenderEffectTests
     }
 
     [Fact]
+    public void NamedShadersPreserveNativeFieldsAndOwnedStopsAfterRelease()
+    {
+        var renderer = new NamedShaderRenderer();
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        using (var context = ui.CreateContext("named-shader-parameters", 240, 160))
+        using (var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              #gradient { display:block; width:80px; height:40px; decorator:repeating-linear-gradient(to right, #f008, blue 50%, #0f0); }
+              #custom { display:block; width:60px; height:30px; decorator:shader("creation"); }
+            </style></head><body><div id="gradient"/><div id="custom"/></body></rml>
+            """).Show())
+        {
+            context.Update().Render();
+            Assert.Empty(renderer.Shaders);
+            Assert.True(renderer.ShaderDraws > 0);
+        }
+
+        var gradient = Assert.Single(renderer.NamedShaders, shader => shader.Name == "linear-gradient");
+        Assert.True(gradient.Standard.Repeating);
+        Assert.True(Assert.IsType<bool>(gradient.Parameters["repeating"]));
+        Assert.Equal(80f, Assert.IsType<float>(gradient.Parameters["length"]), tolerance: .01f);
+        Assert.Equal(gradient.Standard.P0, Assert.IsType<Vector2>(gradient.Parameters["p0"]));
+        Assert.Equal(gradient.Standard.P1, Assert.IsType<Vector2>(gradient.Parameters["p1"]));
+        var stops = Assert.IsType<RmlColorStopList>(gradient.Parameters["color_stop_list"]);
+        Assert.Equal(3, stops.Count);
+        Assert.Equal(new RmlStyleColorStop(new(.5f, RmlUnit.Number), new(0, 0, 255)), stops[1]);
+        Assert.Equal(new RmlColor(136, 0, 0, 136), stops[0].PremultipliedColor);
+        Assert.Equal(gradient.Standard.ColorStops, stops.Select(s => new RmlColorStop(s.Position.Number, s.PremultipliedColor)));
+
+        var custom = Assert.Single(renderer.NamedShaders, shader => shader.Name == "shader");
+        Assert.Equal("creation", Assert.IsType<string>(custom.Parameters["value"]));
+        Assert.Equal(new Vector2(60, 30), Assert.IsType<Vector2>(custom.Parameters["dimensions"]));
+        Assert.False(custom.Parameters.ContainsKey("color_stop_list"));
+        Assert.NotEmpty(renderer.CreatedShaders);
+        Assert.Equal(renderer.CreatedShaders.Order(), renderer.ReleasedShaders.Order());
+    }
+
+    [Fact]
+    public void NonFiniteConicAngleDoesNotReachManagedShaderCompilation()
+    {
+        var renderer = new NamedShaderRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("nonfinite-shader-angle", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              div { display:block; width:60px; height:30px; }
+              #valid { decorator:conic-gradient(from 90deg, red, blue); }
+              #invalid { decorator:conic-gradient(from 1e40rad, red, blue); }
+            </style></head><body><div id="valid"/><div id="invalid"/></body></rml>
+            """).Show();
+        context.Update().Render();
+        var valid = Assert.Single(renderer.NamedShaders, shader => shader.Name == "conic-gradient");
+        Assert.Equal(MathF.PI / 2, valid.Standard.Angle, tolerance: 1e-6f);
+    }
+
+    [Fact]
+    public void NamedShaderErrorsReachTheInitiatingManagedCall()
+    {
+        var renderer = new NamedShaderRenderer { FailShader = true };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("named-shader-error", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              #shader { display:block; width:60px; height:30px; decorator:shader("creation"); }
+            </style></head><body><div id="shader"/></body></rml>
+            """).Show();
+        Assert.Same(renderer.Error, Assert.Throws<InvalidOperationException>(() => context.Update().Render()));
+        Assert.Empty(renderer.CreatedShaders);
+    }
+
+    [Fact]
     public void InlineStylesAlsoCreateFiltersAndShaders()
     {
         var renderer = new EffectsRenderer();
@@ -125,7 +196,7 @@ public sealed class RenderEffectTests
         Assert.Empty(renderer.Shaders);
     }
 
-    private sealed class EffectsRenderer : IRmlRenderer
+    private class EffectsRenderer : IRmlRenderer
     {
         private nuint _next = 100;
         public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
@@ -172,6 +243,10 @@ public sealed class RenderEffectTests
         {
             if (FailShader) throw Error;
             Shaders.Add((name, parameters));
+            return AllocateShader();
+        }
+        protected nuint AllocateShader()
+        {
             var handle = ++_next; CreatedShaders.Add(handle); return handle;
         }
         public List<double> DrawTimes { get; } = [];
@@ -183,6 +258,18 @@ public sealed class RenderEffectTests
             ShaderDraws++;
         }
         public void ReleaseShader(nuint shader) => ReleasedShaders.Add(shader);
+    }
+
+    private sealed class NamedShaderRenderer : EffectsRenderer, IRmlShaderParameterRenderer
+    {
+        public List<(string Name, RmlShaderParameters Standard, IReadOnlyDictionary<string, object?> Parameters)> NamedShaders { get; } = [];
+
+        public nuint CompileShaderWithParameters(string name, RmlShaderParameters standardParameters, IReadOnlyDictionary<string, object?> parameters)
+        {
+            if (FailShader) throw Error;
+            NamedShaders.Add((name, standardParameters, parameters));
+            return AllocateShader();
+        }
     }
 
     private sealed class LogServices : IRmlSystemInterface

@@ -8,6 +8,16 @@
 
 namespace sharp {
 
+inline void detach_before_typed_inline_attribute(Rml::Element& element, const Rml::String& name, const Rml::Variant& value) {
+    using V = Rml::Variant;
+    if (name.size() <= 2 || name[0] != 'o' || name[1] != 'n' || value.GetType() == V::STRING || value.GetType() == V::NONE)
+        return;
+    // RmlUi detaches an existing inline listener for an empty variant, but not another native type.
+    const auto* previous = element.GetAttribute(name);
+    if (previous && previous->GetType() == V::STRING)
+        element.RemoveAttribute(name);
+}
+
 struct InlineEventCallbacks {
     enum class Notification : int { Release, Attach, Detach };
     uint64_t (*create)(const char*, const char*, const char*);

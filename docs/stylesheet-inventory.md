@@ -32,7 +32,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown, with no separate public factory lifecycle controls. |
-| `RegisterContextInstancer` | Gap for custom context instancer registration. |
+| `RegisterContextInstancer` | Partial through `RmlUi.RegisterContextInstancer`, which registers a managed creation and release policy for ordinary native contexts. |
 | `RegisterElementInstancer`, `GetElementInstancer` | Partial through `RmlUi.RegisterElementInstancer` and `HasElementInstancer`; native instancer pointers are not exposed and existing registrations cannot be replaced. |
 | `InstanceContext`, `InstanceDocumentStream` | Partial through context creation and document loading. A separate factory-owned document is not exposed. |
 | `InstanceElement`, `InstanceElementText`, `InstanceElementStream` | Available through [same-named methods](stylesheets.md#building-a-subtree) on the proposed parent. The managed element tracks the originating document and any detached ownership. |
@@ -40,7 +40,8 @@ Each section covers public declarations in its own header. Constructors, destruc
 | `RegisterDecoratorInstancer`, `RegisterFilterInstancer`, `RegisterFontEffectInstancer` | Available through `RegisterDecoratorInstancer`, `RegisterFilterInstancer` and `RegisterFontEffectInstancer`. Renderer shader and filter callbacks are separate APIs. |
 | `InstanceStyleSheetString`, `InstanceStyleSheetFile`, `InstanceStyleSheetStream`, `ClearStyleSheetCache` | Partial through `LoadStyleSheetFromMemory`, `LoadStyleSheet`, and `ClearStyleSheetCache` on `RmlUi`, with managed inputs and owned disposable containers. |
 | `ClearTemplateCache` | Available as `RmlUi.ClearTemplateCache`. |
-| `RegisterEventInstancer`, `InstanceEvent`, `RegisterEventListenerInstancer`, `InstanceEventListener` | Gap for native instancer and event object APIs. Managed event dispatch and subscriptions cover selected behavior with different ownership. |
+| `RegisterEventInstancer`, `InstanceEvent` | Partial through `RmlUi.RegisterEventInstancer`, which can observe creation and release and override typed parameters of custom native events. Arbitrary native event allocation remains open. |
+| `RegisterEventListenerInstancer`, `InstanceEventListener` | Available through [`RmlUi.RegisterEventListenerInstancer`](event-attributes.md#native-inline-event-handlers) for native inline handlers. |
 | `RegisterDataViewInstancer`, `RegisterDataControllerInstancer`, `InstanceDataView`, `InstanceDataController` | Gap for custom native data view and controller instancing. Managed data binding is a separate higher-level API. |
 | `IsStructuralDataView`, `GetStructuralDataViewAttributeNames` | Available through same-named `RmlUi` methods. |
 

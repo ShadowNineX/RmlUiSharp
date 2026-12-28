@@ -42,6 +42,26 @@ inline bool resource_url_query_supported(const Rml::String& query) {
     return true;
 }
 
+inline bool resource_path_query_supported(std::string_view path) {
+    const auto query = path.find('?');
+    return query == std::string_view::npos || resource_url_query_supported(Rml::String(path.substr(query + 1)));
+}
+
+inline bool resource_source_query_supported(std::string_view source) {
+    const auto colon = source.find(':');
+    if (colon != std::string_view::npos && source.substr(colon, 3) == "://") {
+        source.remove_prefix(colon + 3);
+        const auto login = source.find('@');
+        if (login != std::string_view::npos)
+            source.remove_prefix(login + 1);
+        const auto slash = source.find('/');
+        if (slash == std::string_view::npos)
+            return true;
+        source.remove_prefix(slash + 1);
+    }
+    return resource_path_query_supported(source);
+}
+
 inline bool resource_url_authority_supported(std::string_view authority) {
     if (authority.find_first_of("?#") != std::string_view::npos)
         return false;
@@ -89,8 +109,32 @@ inline bool resource_url_input_supported(const Rml::String& source) {
             return false;
     }
 
-    const auto query = path.find('?');
-    return query == std::string_view::npos || resource_url_query_supported(Rml::String(path.substr(query + 1)));
+    return resource_path_query_supported(path);
+}
+
+inline void require_resource_source_url(const Rml::String& source) {
+    if (!resource_source_query_supported(source))
+        throw std::invalid_argument("Unsupported resource source URL query.");
+}
+
+inline void require_resource_file_path(const Rml::String& path) {
+    // StreamFile replaces colons before interpreting the path as a URL.
+    if (!resource_path_query_supported(path))
+        throw std::invalid_argument("Unsupported resource file path query.");
+}
+
+inline bool default_resource_join_supported(const Rml::String& document, const Rml::String& path) {
+    if (document.find('?') == Rml::String::npos && path.find('?') == Rml::String::npos)
+        return true;
+
+    // RmlUi forwards rooted and drive paths without passing them through URL here.
+    const auto colon = path.find(':');
+    if ((!path.empty() && path.front() == '/') || (colon != Rml::String::npos && colon < path.find_first_of("/\\")))
+        return true;
+
+    const auto slash = document.find_last_of("/\\");
+    const auto directory = slash == Rml::String::npos ? Rml::String{} : document.substr(0, slash + 1);
+    return resource_path_query_supported(Rml::StringUtilities::Replace(directory + path, '\\', '/'));
 }
 
 inline bool transfer_resource_url(rust::Str source, size_t destination, size_t write_parts, size_t write_parameter) {

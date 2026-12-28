@@ -88,6 +88,73 @@ public sealed class ResourceUrlTests
         Assert.Equal("ui.rml", recovered.PathedFileName);
     }
 
+    [Theory]
+    [InlineData("?flag&&other")]
+    [InlineData("?\" \"")]
+    [InlineData("?name=%")]
+    public void DocumentStylesheetAndXmlSourceQueriesFailBeforeReadingInput(string query)
+    {
+        const string markup = "<rml><head><title>Recovered</title></head><body/></rml>";
+        const string css = "body { width:42px; }";
+        var opened = new List<string>();
+        using var ui = RmlUi.CreateBuilder().WithFileInterface(path => { opened.Add(path); return null; }).Build();
+        using var context = ui.CreateContext("invalid-source", 300, 240);
+        using var documentStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(markup));
+        using var sheetStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(css));
+        var rml = "views/menu.rml" + query;
+        var rcss = "views/theme.rcss" + query;
+
+        Assert.Throws<RmlException>(() => context.LoadDocument(rml));
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(markup, rml));
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory("<rml><body/></rml>"u8, rml));
+        Assert.Throws<RmlException>(() => context.LoadDocument(documentStream, rml));
+        Assert.Throws<RmlException>(() => ui.LoadStyleSheet(rcss));
+        Assert.Throws<RmlException>(() => ui.LoadStyleSheetFromMemory(css, rcss));
+        Assert.Throws<RmlException>(() => ui.LoadStyleSheetFromMemory("body { width:42px; }"u8, rcss));
+        Assert.Throws<RmlException>(() => ui.LoadStyleSheet(sheetStream, rcss));
+        var parser = ui.CreateXmlParser();
+        Assert.Throws<RmlException>(() => parser.Parse(documentStream, _ => { }, rml));
+
+        Assert.Empty(opened);
+        Assert.Equal(0, context.DocumentCount);
+        Assert.Equal(0, documentStream.Position);
+        Assert.Equal(0, sheetStream.Position);
+        using var document = context.LoadDocument(documentStream, @"C:\views\menu.rml?theme=dark");
+        Assert.Equal("Recovered", document.Title);
+        using var stylesheet = ui.LoadStyleSheet(sheetStream, "views/theme.rcss?version=1");
+        Assert.True(stylesheet.UpdateCompiledStyleSheet(context));
+        documentStream.Position = 0;
+        Assert.True(parser.Parse(documentStream, _ => { }, "views/menu.rml?theme=dark").IsComplete);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReferencedStylesheetWithMalformedQueryDoesNotPreventFollowingValidStylesheet(bool useResolver)
+    {
+        const string markup = """
+            <rml><head>
+                <link type='text/rcss' href='invalid.rcss?flag&amp;&amp;other'/>
+                <link type='text/rcss' href='valid.rcss?version=1'/>
+            </head><body><div id='box'>Layout probe</div></body></rml>
+            """;
+        var opened = new List<string>();
+        var system = new RecordingSystem { ResolveResources = useResolver };
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(system).WithFileInterface(path =>
+        {
+            opened.Add(path);
+            return path == "views/valid.rcss" ? new MemoryStream("#box { display:block; width:42px; height:7px; }"u8.ToArray()) : null;
+        }).Build();
+        using var context = ui.CreateContext("invalid-reference", 300, 240);
+        using var document = context.LoadDocumentFromMemory(markup, "views/menu.rml").Show();
+        context.Update();
+
+        Assert.Contains(system.Messages, message => message.Contains("malformed resource path query", StringComparison.Ordinal));
+        Assert.DoesNotContain(opened, path => path.Contains("invalid.rcss", StringComparison.Ordinal));
+        Assert.Contains("views/valid.rcss", opened);
+        Assert.Equal(42, document["box"].Bounds.Width);
+    }
+
     [Fact]
     public void QueryComponentRoundTripsUtf8AndRejectsMalformedEscapes()
     {
@@ -110,6 +177,10 @@ public sealed class ResourceUrlTests
     private sealed class RecordingSystem : IRmlSystemInterface
     {
         internal List<string> Messages { get; } = [];
+        internal bool ResolveResources { get; init; }
+
+        public string? JoinPath(string documentPath, string path) =>
+            ResolveResources && path.StartsWith("invalid.rcss", StringComparison.Ordinal) ? "views/invalid.rcss?flag&&other" : null;
 
         public bool? LogMessage(RmlLogType type, string message)
         {

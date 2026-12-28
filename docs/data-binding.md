@@ -285,6 +285,26 @@ The model must be defined in the assembly that selects it, so different consumer
 
 When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.
 
+### Register custom scalars
+
+Register a managed scalar type once through a model in the context. Bind it into any model in that context, including models created after the registering model is disposed. Choose an `int`, `bool`, or `string` representation.
+
+```csharp
+model.RegisterScalar<Quantity, int>(static quantity => quantity.Value,
+    static (int input, out Quantity quantity) =>
+    {
+        quantity = new(input);
+        return input >= 0;
+    });
+model.BindScalar("quantity", () => stock, value => stock = value);
+
+readonly record struct Quantity(int Value);
+```
+
+RmlUi owns the registered scalar definition. A native assignment first converts the variant to the selected representation, then invokes the decoder. Integer conversion rejects fractions and out-of-range values. A string supplied to an integer binding must contain a complete signed decimal integer. Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
+
+Register the same type separately in each context that uses it. Custom scalar definitions currently apply through `BindScalar`. Attributed properties and fluent nested members keep their existing type rules.
+
 ### Reusable context structure schemas
 
 Register a typed schema once per context, then bind independent objects or collections into any data model in that context. Registrations are evaluated when a model binds, not when they are registered. For nested types, `Structure` and `CollectionOfStructures` reuse the matching registration.

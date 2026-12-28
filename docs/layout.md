@@ -48,3 +48,7 @@ element.SetClipArea(RmlBoxArea.Padding);
 `SetBox` replaces the main box and clears additional boxes. `SetOffset` sets a relative position and accepts an ancestor in the same document, or null, as its offset parent. `SetScrollableOverflowRectangle` changes the scrollable extent and can clamp the current scroll offset. Scrollbars reduce the available client area, so use `element.Layout.Client` to calculate the remaining scroll range.
 
 These are low-level layout operations and a later layout update can replace their values. `FontFaceHandle` is the current native font face handle and can be zero when no font face is resolved. A nonzero handle belongs to the font engine. Never free it or retain it across font invalidation.
+
+`element.BuildLayoutBox(containingBlock, inline: false)` calculates a box from resolved styles and intrinsic dimensions. Automatic content sizes can be `-1` until layout resolves them. Use `element.FormatLayout(containingBlock)` to format the element and its contents within the supplied pixel dimensions. Native custom elements can use these helpers when laying out content manually.
+
+`element.TryPositionInParent(offset, RmlPositionAnchor.BottomRight)` sizes the box against the parent's content area and positions its margin box from the chosen edge or corner. It returns false for a detached element with no parent. The default corner is `TopLeft`.

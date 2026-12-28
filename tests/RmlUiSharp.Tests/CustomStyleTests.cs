@@ -168,6 +168,27 @@ public sealed class CustomStyleTests
         using (property) Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), property.Value.NumericValue);
     }
 
+    [Theory]
+    [InlineData("auto=4junk")]
+    [InlineData("auto=2147483647")]
+    [InlineData("auto=2147483646,next")]
+    [InlineData("auto=2147483648")]
+    [InlineData("auto=-2147483649")]
+    [InlineData("auto=+-1")]
+    public void InvalidNumericParserArgumentsDoNotReserveAStyleProperty(string parameters)
+    {
+        using var ui = RmlUi.Create();
+        Assert.Throws<RmlException>(() => ui.RegisterStyleProperty("brush-size", "auto", "keyword", parameters));
+        Assert.Throws<RmlException>(() => ui.RegisterStylePropertyWithParsers("brush-size", "6px", [new("length"), new("keyword", parameters)]));
+        Assert.Equal(RmlPropertyId.Invalid, ui.GetPropertyId("brush-size"));
+
+        var id = ui.RegisterStylePropertyWithParsers("brush-size", "after",
+            [new("length"), new("keyword", "reset= +2147483646, lower= -2147483648, after")]);
+        var definition = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(id));
+        Assert.Equal(int.MinValue + 1, Assert.IsType<int>(definition.DefaultValue.Value));
+        Assert.Equal(1, definition.DefaultValue.ParserIndex);
+    }
+
     [Fact]
     public void ManagedParserErrorsAndDuplicateNamesDoNotPoisonRegistry()
     {

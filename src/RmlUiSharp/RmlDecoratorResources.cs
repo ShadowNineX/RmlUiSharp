@@ -47,18 +47,19 @@ public readonly unsafe ref struct RmlDecoratorInstantiationContext // sonda-igno
     }
 
     private readonly IReadOnlyDictionary<string, RmlStyleProperty>? _properties;
-    private readonly object _owner;
     private readonly nint _resources;
     private readonly LookupDecoratorResource _lookup;
 
     internal RmlDecoratorInstantiationContext(IReadOnlyDictionary<string, RmlStyleProperty> properties,
-        object owner, nint resources, LookupDecoratorResource lookup)
+        nint resources, LookupDecoratorResource lookup)
     {
         _properties = properties;
-        _owner = owner;
+        TextureOwner = new object();
         _resources = resources;
         _lookup = lookup;
     }
+
+    internal object TextureOwner { get; }
 
     /// <summary>Gets the decorator's parsed local RCSS properties as owned snapshots.</summary>
     public IReadOnlyDictionary<string, RmlStyleProperty> Properties => _properties ??
@@ -81,7 +82,7 @@ public readonly unsafe ref struct RmlDecoratorInstantiationContext // sonda-igno
         return new(sprite, CreateTexture(data));
     }
 
-    private RmlDecoratorTexture CreateTexture(ResourceData data) => new(_owner, data.Index, data.Width, data.Height);
+    private RmlDecoratorTexture CreateTexture(ResourceData data) => new(TextureOwner, data.Index, data.Width, data.Height);
 
     private bool TryLookup(string name, bool sprite, out ResourceData data)
     {

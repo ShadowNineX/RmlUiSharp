@@ -23,7 +23,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int>,
             nuint> _compileFilter = &EffectCompileFilter;
         private delegate* unmanaged[Cdecl]<int, nuint, void> _releaseFilter = &EffectReleaseFilter;
-        private delegate* unmanaged[Cdecl]<int, byte*, ShaderParameters*, nuint> _compileShader = &EffectCompileShader;
+        private delegate* unmanaged[Cdecl]<int, byte*, ShaderParameters*, nint,
+            delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int>,
+            nuint> _compileShader = &EffectCompileShader;
         private delegate* unmanaged[Cdecl]<int, nuint, RmlVertex*, nuint, int*, nuint, float, float, nuint, double, void> _renderShader = &EffectRenderShader;
         private delegate* unmanaged[Cdecl]<int, nuint, void> _releaseShader = &EffectReleaseShader;
         public EffectCallbacks() { }
@@ -108,13 +110,19 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             if (renderer is not IRmlFilterParameterRenderer named)
                 return renderer?.CompileFilter(Utf8(name), *parameters) ?? 0;
 
-            var transfer = new AttributeTransfer();
-            using var handle = new GCHandle<AttributeTransfer>(transfer);
-            if (read(dictionary, GCHandle<AttributeTransfer>.ToIntPtr(handle), &WriteValues) == 0)
-                throw new RmlException("Could not read native filter parameters.");
-            return named.CompileFilterWithParameters(Utf8(name), *parameters, transfer.Values!);
+            return named.CompileFilterWithParameters(Utf8(name), *parameters, SnapshotEffectParameters(dictionary, read, "filter"));
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    private static IReadOnlyDictionary<string, object?> SnapshotEffectParameters(nint dictionary,
+        delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int> read, string effect)
+    {
+        var transfer = new AttributeTransfer();
+        using var handle = new GCHandle<AttributeTransfer>(transfer);
+        if (read(dictionary, GCHandle<AttributeTransfer>.ToIntPtr(handle), &WriteValues) == 0)
+            throw new RmlException($"Could not read native {effect} parameters.");
+        return transfer.Values!;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -126,15 +134,22 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nuint EffectCompileShader(int rendererId, byte* name, ShaderParameters* parameters)
+    private static nuint EffectCompileShader(int rendererId, byte* name, ShaderParameters* parameters,
+        nint dictionary, delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, nuint, int>, int> read)
     {
         using var scope = Host.EnterCallback();
         try
         {
+            var renderer = Host.RendererFor(rendererId);
+            if (renderer is null) return 0;
+            var shader = Utf8(name);
             var p = *parameters;
             var stops = new ReadOnlySpan<RmlColorStop>(p.Stops, checked((int)p.StopCount)).ToArray();
-            return Host.RendererFor(rendererId)?.CompileShader(Utf8(name), new(p.Repeating != 0, p.P0, p.P1, p.Center, p.Radius,
-                p.Angle, Utf8(p.Value), p.Dimensions, stops)) ?? 0;
+            var standard = new RmlShaderParameters(p.Repeating != 0, p.P0, p.P1, p.Center, p.Radius,
+                p.Angle, Utf8(p.Value), p.Dimensions, stops);
+            return renderer is IRmlShaderParameterRenderer named
+                ? named.CompileShaderWithParameters(shader, standard, SnapshotEffectParameters(dictionary, read, "shader"))
+                : renderer.CompileShader(shader, standard);
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

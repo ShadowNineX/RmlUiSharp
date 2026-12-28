@@ -1,0 +1,96 @@
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Decodes a value converted by RmlUi to its registered scalar representation.</summary>
+/// <param name="value">The normalized scalar value from RmlUi.</param>
+/// <param name="result">The managed value to assign when the conversion succeeds.</param>
+/// <returns>True to apply the assignment, false to reject it.</returns>
+public delegate bool RmlTryDecodeScalar<T, TValue>(TValue value, out T result);
+
+internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, Func<object?, Action<T>, bool>? Decode);
+internal sealed record RegisteredScalarSlot(Func<object> Get, Func<object?, bool>? Set);
+
+public sealed partial class RmlDataModel
+{
+    private readonly List<long> _scalarSlots = [];
+
+    /// <summary>Registers a custom scalar type in this model's native context.</summary>
+    /// <typeparam name="T">The managed scalar type.</typeparam>
+    /// <typeparam name="TValue">The RmlUi representation, either a string, Boolean, or integer.</typeparam>
+    /// <param name="encode">Encodes a value on the UI thread.</param>
+    /// <param name="decode">Decodes assignments on the UI thread, or null for a read-only type.</param>
+    /// <returns>This data model.</returns>
+    /// <remarks>All models in the context share the registration until context disposal. Callbacks must avoid re-entering RmlUi.</remarks>
+    public RmlDataModel RegisterScalar<T, TValue>(Func<T, TValue> encode, RmlTryDecodeScalar<T, TValue>? decode = null)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(encode);
+        int kind = typeof(TValue) == typeof(string) ? 's' : typeof(TValue) == typeof(bool) ? 'B' :
+            typeof(TValue) == typeof(int) ? 'i' : throw new NotSupportedException($"Unsupported scalar representation {typeof(TValue)}.");
+        var ui = _context.Ui;
+        var token = ui.NextFunctionToken();
+        var definition = new RegisteredScalar<T>(token, value => (object?)encode(value) ?? throw new InvalidOperationException("The scalar encoder returned null."),
+            decode is null ? null : (value, apply) =>
+            {
+                if (value is not TValue typed || !decode(typed, out var result)) return false;
+                apply(result);
+                return true;
+            });
+        if (!_context.ScalarDefinitions.TryAdd(typeof(T), definition))
+            throw new InvalidOperationException($"{typeof(T)} already has a registered scalar definition in this context.");
+        try { ui.Check(Native.ModelRegisterScalar(_id, token, kind, Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback)); }
+        catch { _context.ScalarDefinitions.Remove(typeof(T)); throw; }
+        return this;
+    }
+
+    /// <summary>Binds a variable through a registered native scalar definition.</summary>
+    /// <typeparam name="T">The managed type previously registered in this context.</typeparam>
+    /// <param name="name">The name to expose to RML.</param>
+    /// <param name="get">Obtains the current value on the UI thread.</param>
+    /// <param name="set">Applies accepted assignments, or null for a read-only binding.</param>
+    /// <returns>This data model.</returns>
+    public RmlDataModel BindScalar<T>(string name, Func<T> get, Action<T>? set = null)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(get);
+        name = RmlUi.Name(name);
+        if (!_context.ScalarDefinitions.TryGetValue(typeof(T), out var registered))
+            throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this context.");
+        var definition = (RegisteredScalar<T>)registered;
+        if (set is not null && definition.Decode is null)
+            throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
+
+        var ui = _context.Ui;
+        long token = ui.NextFunctionToken();
+        _scalarSlots.Add(token);
+        try
+        {
+            ui.ScalarSlots.Add(token, new(() => definition.Encode(get()), set is null ? null : value => definition.Decode!(value, set)));
+            ui.Check(Native.ModelBindScalar(_id, name, definition.Token, token, set is not null));
+        }
+        catch
+        {
+            _scalarSlots.RemoveAt(_scalarSlots.Count - 1);
+            ui.ScalarSlots.Remove(token);
+            throw;
+        }
+        return this;
+    }
+
+    private void DetachScalarSlots()
+    {
+        foreach (long token in _scalarSlots) _context.Ui.ScalarSlots.Remove(token);
+        _scalarSlots.Clear();
+    }
+}
+
+public sealed partial class RmlContext
+{
+    internal Dictionary<Type, object> ScalarDefinitions { get; } = [];
+}
+
+public sealed partial class RmlUi
+{
+    internal Dictionary<long, RegisteredScalarSlot> ScalarSlots { get; } = [];
+}

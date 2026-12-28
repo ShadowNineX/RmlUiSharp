@@ -1,3 +1,5 @@
+using System.Collections;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -57,12 +59,64 @@ public sealed class EffectParserChainTests
         var native = new RmlEffectProperty("extent", "6px", "length");
         Assert.Throws<RmlException>(() => Register(ui, kind, native with { FallbackParsers = [new("unknown-parser")] }));
         Assert.Throws<RmlException>(() => Register(ui, kind, native with { FallbackParsers = [new("keyword", "auto=abc")] }));
+        Assert.Throws<RmlException>(() => Register(ui, kind, native with { FallbackParsers = [new("keyword", "auto=3junk")] }));
+        Assert.Throws<RmlException>(() => Register(ui, kind, native with { FallbackParsers = [new("keyword", "auto=2147483647")] }));
+        Assert.Throws<RmlException>(() => Register(ui, kind, native with { FallbackParsers = [new("keyword", "auto=2147483646,next")] }));
         Assert.Throws<RmlException>(() => Register(ui, kind, native with { DefaultValue = "invalid", FallbackParsers = [new("number")] }));
         Assert.Null(GetSpecification(ui, kind));
 
         Register(ui, kind, native with { FallbackParsers = [new("number")] });
         var recovered = Assert.IsType<RmlEffectSpecification>(GetSpecification(ui, kind));
         Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), recovered.GetDefaultValue("extent")?.NumericValue);
+    }
+
+    [Theory]
+    [InlineData("decorator")]
+    [InlineData("filter")]
+    public void EffectSchemaCannotRegisterInAReplacementSession(string kind)
+    {
+        using var original = RmlUi.Create();
+        RmlUi? replacement = null;
+        void ReplaceSession()
+        {
+            if (replacement is not null) return;
+            original.Dispose();
+            replacement = RmlUi.Create();
+        }
+
+        try
+        {
+            if (kind == "decorator")
+            {
+                var properties = new CallbackList<RmlDecoratorProperty>([new("extent", "6px", "length")], ReplaceSession);
+                Assert.Throws<ObjectDisposedException>(() => original.RegisterDecoratorInstancer("preset-effect", properties, _ => null));
+            }
+            else
+            {
+                var fallback = new CallbackList<RmlStyleParserBinding>([new("number")], ReplaceSession);
+                var property = new RmlEffectProperty("extent", "6px", "length") { FallbackParsers = fallback };
+                Assert.Throws<ObjectDisposedException>(() => Register(original, kind, property));
+            }
+            var current = Assert.IsType<RmlUi>(replacement);
+            Assert.Null(GetSpecification(current, kind));
+            Register(current, kind, new("extent", "6px", "length"));
+            Assert.IsType<RmlEffectSpecification>(GetSpecification(current, kind));
+        }
+        finally { replacement?.Dispose(); }
+    }
+
+    private sealed class CallbackList<T>(IReadOnlyList<T> items, Action onEnumerate) : IReadOnlyList<T>
+    {
+        public int Count => items.Count;
+        public T this[int index] => items[index];
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            onEnumerate();
+            return items.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static void Register(RmlUi ui, string kind, RmlEffectProperty property)

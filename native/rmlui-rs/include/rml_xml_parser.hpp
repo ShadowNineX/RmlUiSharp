@@ -16,6 +16,16 @@ struct XmlAttributeView {
     size_t value_length;
 };
 
+inline Rml::Vector<XmlAttributeView> snapshot_xml_attributes(const Rml::XMLAttributes& attributes) {
+    Rml::Vector<XmlAttributeView> views;
+    views.reserve(attributes.size());
+    for (const auto& entry : attributes) {
+        const auto& value = entry.second.GetReference<Rml::String>();
+        views.push_back({entry.first.data(), entry.first.size(), value.data(), value.size()});
+    }
+    return views;
+}
+
 struct XmlEventView {
     enum class Kind : int { Start, End, Data, Complete };
     const char* text;
@@ -52,12 +62,7 @@ private:
     Visit visit;
 
     void HandleElementStart(const Rml::String& name, const Rml::XMLAttributes& attributes) override {
-        Rml::Vector<XmlAttributeView> views;
-        views.reserve(attributes.size());
-        for (const auto& entry : attributes) {
-            const auto& value = entry.second.GetReference<Rml::String>();
-            views.push_back({entry.first.data(), entry.first.size(), value.data(), value.size()});
-        }
+        const auto views = snapshot_xml_attributes(attributes);
         Emit(XmlEventView::Kind::Start, name, views, 0);
     }
 

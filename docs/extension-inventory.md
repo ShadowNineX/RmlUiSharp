@@ -33,11 +33,12 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 ## StreamMemory.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StreamMemory.h).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StreamMemory.h) and [RmlMemoryStream](../src/RmlUiSharp/RmlMemoryStream.cs).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Close`, `IsEOS`, `Length`, `Tell`, `Seek`, `Read`, `Peek`, `Write`, `Truncate`, `PushFront`, `PopFront`, `RawStream`, `Erase`, `IsReadReady`, `IsWriteReady`, `SetSourceURL` | Gap as operations on a native `StreamMemory` object. Document and stylesheet APIs accept managed streams or memory and can associate a source URL, but do not expose this native buffer, its mutation methods or raw pointer. |
+| `Close`, `IsEOS`, `Length`, `Tell`, `Seek`, `Read`, `Peek`, `Write`, `Truncate`, `PushFront`, `PopFront`, `Erase`, `IsReadReady`, `IsWriteReady`, `SetSourceURL` | Available as managed memory stream equivalents. `Position` reports the offset, and `SourceUrl` sets metadata consumed by document and XML stream loaders. Read-only input is copied. Deque and range removal clamp the requested count and report bytes removed. Erasing preserves the numeric cursor while it remains in range and otherwise clamps it to the new end. |
+| `RawStream` | Internal native pointer access. `RmlMemoryStream.ToArray` gives the caller an independent copy. |
 
 ## StringUtilities.h
 
@@ -75,7 +76,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `ElementStart`, `ElementEnd`, `ElementData` | Partial through the standalone `RmlXmlParser.Parse` visitor, which supports the corresponding event snapshots. Custom DOM-building native handlers and their borrowed parser and element pointers remain open. |
+| `ElementStart`, `ElementEnd`, `ElementData` | Available through `RmlXmlNodeHandler` callbacks for registered custom tags. The start callback can create an element with the native factory or pass its contents through to the parent. The data callback can forward native handling or consume the reported data. Callback snapshots own their strings and attributes. Borrowed parser and element pointers and arbitrary handler-created elements remain open. |
 
 ## XMLParser.h
 
@@ -84,8 +85,9 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `RegisterPersistentCDATATag` | Available through `RmlUi.RegisterPersistentXmlCDataTag` for subsequent native document parses. RmlUi clears the registry when the session shuts down. |
-| `RegisterNodeHandler`, `GetNodeHandler`, `ReleaseHandlers` | Gap for native parser handler registry management. |
-| `GetSourceURL`, `HandleData` | Partial as the source label and data events from `RmlXmlParser.Parse`. `RmlDocument.SourceUrl` also exposes the loaded document's source string. |
+| `RegisterNodeHandler` | Available through `RmlUi.RegisterXmlNodeHandler` for unused custom tag names in subsequent native document parses. The native parser selects the registered handler wherever the custom tag appears. Its children follow default handling and any explicit native tag handlers. Existing handlers, built-in markup and optional extension tags are protected. |
+| `GetNodeHandler`, `ReleaseHandlers` | Partial through collision detection at registration and automatic registry cleanup at session shutdown. Public native handler lookup, replacement and removal remain open. |
+| `GetSourceURL`, `HandleData` | Partial through source and data snapshots in `RmlXmlNodeHandler` callbacks and the standalone `RmlXmlParser.Parse` visitor. `RmlDocument.SourceUrl` also exposes the loaded document's source string. |
 | `GetDocumentHeader`, `PushHandler`, `PushDefaultHandler`, `GetParseFrame` | Gap for native DOM parser internals and handler stack control. |
 
 The public `ParseFrame` struct contains tag, element and handler pointers; no managed parse-frame equivalent is exposed. Protected `HandleElementStart` and `HandleElementEnd` overrides are not independent public subclass hooks here.

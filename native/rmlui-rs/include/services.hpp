@@ -2,6 +2,7 @@
 
 #include "host.hpp"
 #include "decorator_path_capture.hpp"
+#include "resource_url.hpp"
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/Stream.h>
 #include <cmath>
@@ -44,7 +45,10 @@ class InputStream final : public Rml::Stream {
     const Rml::FileHandle handle;
 public:
     InputStream(Files& files, Rml::FileHandle handle, const Rml::String& url)
-        : files(files), handle(handle) { SetStreamDetails(url, MODE_READ); }
+        : files(files), handle(handle) {
+        require_resource_source_url(url);
+        SetStreamDetails(url, MODE_READ);
+    }
     size_t Length() const override { return files.Length(handle); }
     size_t Tell() const override { return files.Tell(handle); }
     bool Seek(long offset, int origin) const override { return files.Seek(handle, offset, origin); }
@@ -75,11 +79,22 @@ public:
     }
     void JoinPath(Rml::String& output, const Rml::String& document, const Rml::String& path) override {
         DecoratorPathCapture::on_join_path(document, path);
-        Rml::String result;
-        if (cb.elapsed_time && cb.join_path(document.c_str(), path.c_str(), &result, append_bytes))
-            output = std::move(result);
-        else
-            SystemInterface::JoinPath(output, document, path);
+        Rml::String joined;
+        if (!cb.elapsed_time || !cb.join_path(document.c_str(), path.c_str(), &joined, append_bytes)) {
+            if (!default_resource_join_supported(document, path)) {
+                output.clear();
+                Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path query.");
+                return;
+            }
+            SystemInterface::JoinPath(joined, document, path);
+        }
+        // A joined path may be reparsed by a resource file stream or template loader.
+        if (!resource_path_query_supported(joined) || !resource_source_query_supported(joined)) {
+            output.clear();
+            Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path query.");
+            return;
+        }
+        output = std::move(joined);
     }
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
         if (!cb.elapsed_time) return SystemInterface::LogMessage(type, message);

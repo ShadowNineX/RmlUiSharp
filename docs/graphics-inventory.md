@@ -15,7 +15,7 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 | `GetState`, `SetState`, `ResetState` | Gap. Native cached `RenderState` cannot be obtained or restored from C#. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
 | `LoadTexture`, `MakeCallbackTexture` | Partial through renderer callbacks `IRmlRenderer.LoadTexture`, `IRmlRenderer.GenerateTexture` and `IRmlRenderer.SaveLayerAsTexture`. `RmlMeshWriter.AddWithAtlas` requests a native callback texture for a managed glyph atlas. Direct render-manager texture views and general-purpose callback texture construction remain open. |
-| `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. `IRmlFilterParameterRenderer` supports named filter dictionaries of managed variant values. Shader parameters use `RmlShaderParameters`. Native manager-owned objects remain in RmlUi. |
+| `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` contracts receive named dictionaries of supported managed variants. Native manager-owned objects remain in RmlUi. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
 | `GetTopLayer`, `GetNextLayer` | Gap for direct native layer-stack queries. |
 

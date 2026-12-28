@@ -85,6 +85,58 @@ public sealed class InlineEventInstancerTests
         Assert.Same(next, next.RegisterEventListenerInstancer(_ => null));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingInlineTextWithATypedAttributeDetachesTheListener(bool bulk)
+    {
+        using var ui = RmlUi.Create();
+        int clicks = 0;
+        int detached = 0;
+        ui.RegisterEventListenerInstancer(args => new Listener(_ =>
+        {
+            clicks++;
+            return RmlEventPropagation.Continue;
+        }, detach: () => detached++));
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(ButtonMarkup).Show();
+        var target = document["launch"].SetAttribute("onclick", "launch");
+        target.Click();
+
+        if (bulk) target.SetAttributes(new Dictionary<string, object?> { ["onclick"] = false, ["count"] = 4 });
+        else target.SetAttribute("onclick", false);
+        target.Click();
+
+        Assert.Equal(1, clicks);
+        Assert.Equal(1, detached);
+        Assert.False(Assert.IsType<bool>(target.GetAttributes()["onclick"]));
+        if (bulk) Assert.Equal(4, target.GetAttribute("count", 0));
+
+        target.SetAttribute("onclick", "launch").Click();
+        Assert.Equal(2, clicks);
+    }
+
+    [Fact]
+    public void TypedReplacementRejectsDetachReentryWithoutRetainingTheListener()
+    {
+        using var ui = RmlUi.Create();
+        int clicks = 0;
+        ui.RegisterEventListenerInstancer(args => new Listener(_ =>
+        {
+            clicks++;
+            return RmlEventPropagation.Continue;
+        }, detach: () => _ = ui.Version));
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(ButtonMarkup).Show();
+        var target = document["launch"].SetAttribute("onclick", "launch");
+
+        var error = Assert.Throws<InvalidOperationException>(() => target.SetAttribute("onclick", false));
+        Assert.Contains("Do not re-enter", error.Message, StringComparison.Ordinal);
+        Assert.False(Assert.IsType<bool>(target.GetAttributes()["onclick"]));
+        target.Click();
+        Assert.Equal(0, clicks);
+    }
+
     [Fact]
     public void FactoryExceptionLeavesTheSessionUsable()
     {

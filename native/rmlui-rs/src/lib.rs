@@ -93,6 +93,12 @@ mod ffi {
             visitor: usize,
         ) -> Result<bool>;
         fn register_xml_cdata_tag(self: Pin<&mut Engine>, tag: &str) -> Result<()>;
+        fn register_xml_node_handler(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: usize,
+            visitor: usize,
+        ) -> Result<()>;
         fn load_font_stream(
             self: Pin<&mut Engine>,
             handle: usize,
@@ -146,6 +152,43 @@ mod ffi {
         fn is_detached(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn release_detached(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn get_text(self: Pin<&mut Engine>, id: i64) -> Result<String>;
+        fn is_text_node(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn generate_text_line(
+            self: Pin<&mut Engine>,
+            id: i64,
+            offset: i32,
+            maximum_width: f32,
+            right_spacing: f32,
+            flags: u8,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<bool>;
+        fn clear_text_lines(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn add_text_line(self: Pin<&mut Engine>, id: i64, text: &str, x: f32, y: f32)
+        -> Result<()>;
+        fn suppress_text_auto_layout(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn snapshot_text_lines(
+            self: Pin<&mut Engine>,
+            id: i64,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<()>;
+        fn model_register_scalar(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            kind: i32,
+            read: usize,
+            write: usize,
+        ) -> Result<()>;
+        fn model_bind_scalar(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            definition: i64,
+            token: i64,
+            writable: bool,
+        ) -> Result<()>;
         fn model_bind_property(
             self: Pin<&mut Engine>,
             id: i64,
@@ -712,6 +755,27 @@ mod ffi {
             force_clip_self: bool,
             output: &mut [i32; 4],
         ) -> Result<bool>;
+        fn format_element_layout(
+            self: Pin<&mut Engine>,
+            id: i64,
+            width: f32,
+            height: f32,
+        ) -> Result<()>;
+        fn build_element_box(
+            self: Pin<&mut Engine>,
+            id: i64,
+            width: f32,
+            height: f32,
+            inline_element: bool,
+            output: &mut [f32; 14],
+        ) -> Result<()>;
+        fn position_element_in_parent(
+            self: Pin<&mut Engine>,
+            id: i64,
+            x: f32,
+            y: f32,
+            anchor: i32,
+        ) -> Result<bool>;
         fn element_layout(self: Pin<&mut Engine>, id: i64, output: &mut [f32; 15]) -> Result<()>;
         fn intrinsic_dimensions(
             self: Pin<&mut Engine>,
@@ -900,6 +964,16 @@ mod ffi {
             create: usize,
             notify: usize,
             process: usize,
+        ) -> Result<()>;
+        fn register_context_instancer(
+            self: Pin<&mut Engine>,
+            create: usize,
+            release: usize,
+        ) -> Result<()>;
+        fn register_event_instancer(
+            self: Pin<&mut Engine>,
+            create: usize,
+            release: usize,
         ) -> Result<()>;
         fn listen(
             self: Pin<&mut Engine>,
@@ -1271,6 +1345,42 @@ unsafe extern "C" fn rml_element_scissor_region(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_format_element_layout(id: i64, width: f32, height: f32) -> i64 {
+    with_engine(|engine| {
+        engine
+            .format_element_layout(id, width, height)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_build_element_box(
+    id: i64,
+    width: f32,
+    height: f32,
+    inline_element: u8,
+    output: &mut [f32; 14],
+) -> i64 {
+    with_engine(|engine| {
+        engine
+            .build_element_box(id, width, height, inline_element != 0, output)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_position_element_in_parent(id: i64, x: f32, y: f32, anchor: i32) -> i64 {
+    with_engine(|engine| {
+        engine
+            .position_element_in_parent(id, x, y, anchor)
+            .map(i64::from)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rml_element_layout(id: i64, output: &mut [f32; 15]) -> i64 {
     with_engine(|engine| {
         engine
@@ -1379,6 +1489,7 @@ export!(
     )
 );
 export!(register_xml_cdata_tag(tag: str));
+export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
 export!(
     load_font_stream(
         handle: usize,
@@ -1411,7 +1522,25 @@ export!(remove_child(parent: i64, child: i64));
 export!(is_detached(id: i64));
 export!(release_detached(id: i64));
 export!(get_text(id: i64));
+export!(is_text_node(id: i64));
+export!(
+    generate_text_line(
+        id: i64,
+        offset: i32,
+        maximum_width: f32,
+        right_spacing: f32,
+        flags: u8,
+        destination: usize,
+        visitor: usize,
+    )
+);
+export!(clear_text_lines(id: i64));
+export!(add_text_line(id: i64, text: str, x: f32, y: f32));
+export!(suppress_text_auto_layout(id: i64));
+export!(snapshot_text_lines(id: i64, destination: usize, visitor: usize));
 export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable: bool));
+export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write: usize));
+export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
 export!(model_bind_array(id: i64, name: str, kind: i32, token: i64));
 export!(default_scroll(name: str, behavior: i32, speed: f32));
@@ -1823,6 +1952,8 @@ export!(remove_property(id: i64, name: str));
 export!(blur(id: i64));
 export!(click(id: i64));
 export!(register_inline_event_instancer(create: usize, notify: usize, process: usize));
+export!(register_context_instancer(create: usize, release: usize));
+export!(register_event_instancer(create: usize, release: usize));
 export!(listen(id: i64, owner: str, kind: str, token: u64, capture: bool));
 export!(unlisten(token: u64));
 
@@ -1950,6 +2081,10 @@ mod tests {
             -1
         );
         assert_eq!(unsafe { rml_set_element_box(1, &data, 1, 3.0, 4.0) }, -1);
+        assert_eq!(
+            unsafe { rml_build_element_box(1, 120.0, 100.0, 0, &mut data) },
+            -1
+        );
         assert_eq!(unsafe { rml_element_offset(1, 1, 1, &mut offset) }, -1);
         assert_eq!(unsafe { rml_font_face_handle(1, &mut handle) }, -1);
         assert_eq!(

@@ -4,11 +4,13 @@
 #include "services.hpp"
 #include "data_model.hpp"
 #include "tree.hpp"
+#include "text_lines.hpp"
 #include "text_input.hpp"
 #include "stylesheets.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
+#include "native_object_instancers.hpp"
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
 #include "font_effect_instancer.hpp"
@@ -18,6 +20,7 @@
 #include "boxes.hpp"
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
+#include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -84,6 +87,8 @@ class Engine {
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
     std::unique_ptr<ManagedInlineEventInstancer> inline_event_instancer;
+    std::unique_ptr<ManagedContextInstancer> context_instancer;
+    std::unique_ptr<ManagedEventInstancer> event_instancer;
     std::unordered_map<std::string, std::unique_ptr<ManagedDecoratorInstancer>> decorator_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedFilterInstancer>> filter_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedFontEffectInstancer>> font_effect_instancers;
@@ -94,6 +99,7 @@ class Engine {
     int64_t next_id = 1;
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
+    std::unordered_map<std::string, std::unordered_map<int64_t, RegisteredScalarDefinition*>> scalar_definitions;
     int64_t debugger_generation = 0;
     bool debugger_active = false;
     std::string debugger_host;
@@ -211,6 +217,8 @@ public:
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
         inline_event_instancer.reset();
+        context_instancer.reset();
+        event_instancer.reset();
         managed_plugins.clear();
         style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
         element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
@@ -228,6 +236,20 @@ public:
             reinterpret_cast<decltype(InlineEventCallbacks::process)>(process)};
         inline_event_instancer = std::make_unique<ManagedInlineEventInstancer>(callbacks);
         Rml::Factory::RegisterEventListenerInstancer(inline_event_instancer.get());
+    }
+    void register_context_instancer(size_t create, size_t release) {
+        if (context_instancer) throw std::invalid_argument("A context instancer is already registered.");
+        if (!create || !release) throw std::invalid_argument("Context instancer callbacks are required.");
+        context_instancer = std::make_unique<ManagedContextInstancer>(
+            reinterpret_cast<ManagedContextInstancer::CreateCallback>(create), reinterpret_cast<ReleaseManagedInstance>(release));
+        Rml::Factory::RegisterContextInstancer(context_instancer.get());
+    }
+    void register_event_instancer(size_t create, size_t release) {
+        if (event_instancer) throw std::invalid_argument("An event instancer is already registered.");
+        if (!create || !release) throw std::invalid_argument("Event instancer callbacks are required.");
+        event_instancer = std::make_unique<ManagedEventInstancer>(
+            reinterpret_cast<ManagedEventInstancer::CreateCallback>(create), reinterpret_cast<ReleaseManagedInstance>(release));
+        Rml::Factory::RegisterEventInstancer(event_instancer.get());
     }
     bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
     void register_element_instancer(rust::Str tag, int64_t token, size_t create, size_t release,
@@ -458,6 +480,7 @@ public:
             debugger_active = false;
         }
         Rml::RemoveContext(str(name));
+        scalar_definitions.erase(str(name));
         for (auto it = models.begin(); it != models.end();) {
             if (it->second->context_name == str(name)) it = models.erase(it);
             else ++it;
@@ -490,6 +513,25 @@ public:
     }
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
+    }
+    void model_register_scalar(int64_t id, int64_t token, int32_t kind, size_t read, size_t write) {
+        auto& current = model(id);
+        auto definition = Rml::MakeUnique<RegisteredScalarDefinition>(kind,
+            reinterpret_cast<RegisteredScalarDefinition::Read>(read), reinterpret_cast<RegisteredScalarDefinition::Write>(write));
+        auto& definitions = scalar_definitions[current.context_name];
+        auto inserted = definitions.emplace(token, definition.get());
+        if (!inserted.second) throw std::runtime_error("Scalar registration token is already bound.");
+        try {
+            if (!current.constructor.GetDataTypeRegister()->RegisterDefinition(RegisteredScalarDefinition::allocate_family(), std::move(definition)))
+                throw std::runtime_error("Could not register scalar definition.");
+        } catch (...) {
+            definitions.erase(inserted.first);
+            throw;
+        }
+    }
+    void model_bind_scalar(int64_t id, rust::Str name, int64_t definition, int64_t token, bool writable) {
+        auto& current = model(id);
+        current.bind_scalar(str(name), *scalar_definitions.at(current.context_name).at(definition), token, writable);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
@@ -706,7 +748,11 @@ public:
         InputStream stream(files, handle, str(source));
         return Rml::Factory::InstanceElementStream(&node(parent), &stream);
     }
-    int64_t load_style_sheet(rust::Str path) { return sheets.store(open_sheet(str(path))); }
+    int64_t load_style_sheet(rust::Str path) {
+        auto file = str(path);
+        require_resource_file_path(file);
+        return sheets.store(open_sheet(file));
+    }
     int64_t load_style_sheet_stream(size_t handle, rust::Str source, int line) {
         InputStream stream(files, handle, str(source));
         return sheets.store(parse_sheet(stream, line));
@@ -1014,6 +1060,23 @@ public:
         output = {rect.Left(), rect.Top(), rect.Width(), rect.Height()};
         return true;
     }
+    void format_element_layout(int64_t id, float width, float height) {
+        auto& el = node(id);
+        check_offset_chain(el);
+        Rml::ElementUtilities::FormatElement(&el, layout_dimensions(width, height));
+    }
+    void build_element_box(int64_t id, float width, float height, bool inline_element, BoxData& output) {
+        Rml::Box box;
+        Rml::ElementUtilities::BuildBox(box, layout_dimensions(width, height), &node(id), inline_element);
+        output = box_data(box);
+    }
+    bool position_element_in_parent(int64_t id, float x, float y, int32_t anchor) {
+        auto& el = node(id);
+        check_offset_chain(el);
+        if (!std::isfinite(x) || !std::isfinite(y) || anchor < 0 || anchor > 15)
+            throw std::invalid_argument("Invalid layout offset or anchor.");
+        return Rml::ElementUtilities::PositionElement(&el, {x, y}, Rml::ElementUtilities::PositionAnchor(anchor));
+    }
     void element_layout(int64_t id, std::array<float, 15>& output) {
         auto& el = node(id);
         checked_offset_parent(el);
@@ -1077,7 +1140,10 @@ public:
 
     int64_t load(rust::Str name, rust::Str source, rust::Str path, bool file) {
         auto& ctx = context(name);
-        auto* doc = file ? ctx.LoadDocument(str(path)) : ctx.LoadDocumentFromMemory(str(source), str(path));
+        const auto location = str(path);
+        if (file) require_resource_file_path(location);
+        else require_resource_source_url(location);
+        auto* doc = file ? ctx.LoadDocument(location) : ctx.LoadDocumentFromMemory(str(source), location);
         if (!doc)
             throw std::runtime_error("Could not load RML document: " + str(path));
         return remember(doc);
@@ -1094,9 +1160,14 @@ public:
         return visit_rml_xml(files, handle, source, cdata_tags, inner_xml_attributes, destination, visitor);
     }
     void register_xml_cdata_tag(rust::Str tag) { register_persistent_xml_cdata_tag(tag); }
+    void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
+        register_managed_xml_node_handler(tag, token, visitor);
+    }
     int64_t load_stream(rust::Str name, rust::Slice<const uint8_t> data, rust::Str source) {
+        const auto location = str(source);
+        require_resource_source_url(location);
         Rml::StreamMemory stream(data.data(), data.size());
-        stream.SetSourceURL(str(source));
+        stream.SetSourceURL(location);
         auto* doc = context(name).LoadDocument(&stream);
         if (!doc)
             throw std::runtime_error("Could not load RML stream: " + str(source));
@@ -1239,6 +1310,22 @@ public:
         append_text(node(id), text);
         return text;
     }
+    bool is_text_node(int64_t id) { return dynamic_cast<Rml::ElementText*>(&node(id)) != nullptr; }
+    bool generate_text_line(int64_t id, int32_t offset, float maximum_width, float right_spacing,
+                            uint8_t flags, size_t destination, size_t visitor) {
+        return sharp::generate_text_line(require_text_node(node(id)), offset, maximum_width, right_spacing,
+            flags, destination, visitor);
+    }
+    void clear_text_lines(int64_t id) { require_text_node(node(id)).ClearLines(); }
+    void add_text_line(int64_t id, rust::Str text, float x, float y) {
+        if (!std::isfinite(x) || !std::isfinite(y))
+            throw std::invalid_argument("The text line position must be finite.");
+        require_text_node(node(id)).AddLine({x, y}, str(text));
+    }
+    void suppress_text_auto_layout(int64_t id) { require_text_node(node(id)).SuppressAutoLayout(); }
+    void snapshot_text_lines(int64_t id, size_t destination, size_t visitor) {
+        visit_text_lines(require_text_node(node(id)), destination, visitor);
+    }
     rust::String tag(int64_t id) { return node(id).GetTagName(); }
     rust::String element_id(int64_t id) { return node(id).GetId(); }
     rust::String markup(int64_t id) { return node(id).GetInnerRML(); }
@@ -1273,7 +1360,9 @@ public:
         if (!cb.read_variant(transfer, &input, VariantData::assign))
             throw std::runtime_error("Could not read the managed attribute value.");
         if (write) {
-            element.SetAttribute(str(name), input);
+            const auto key = str(name);
+            if (inline_event_instancer) detach_before_typed_inline_attribute(element, key, input);
+            element.SetAttribute(key, input);
             return;
         }
         const auto result = read_attribute(element, str(name), input);
@@ -1287,7 +1376,11 @@ public:
             throw std::runtime_error("Could not return the element attributes.");
     }
     void set_attributes(int64_t id, size_t source) {
-        node(id).SetAttributes(read_attributes(source));
+        auto& element = node(id);
+        const auto attributes = read_attributes(source);
+        if (inline_event_instancer)
+            for (const auto& pair : attributes) detach_before_typed_inline_attribute(element, pair.first, pair.second);
+        element.SetAttributes(attributes);
     }
     bool has_attribute(int64_t id, rust::Str name) { return node(id).HasAttribute(str(name)); }
     rust::String attribute(int64_t id, rust::Str name) { return node(id).GetAttribute<Rml::String>(str(name), ""); }
@@ -1354,7 +1447,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 8)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 9)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -40,7 +40,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             using var transfer = new StyleTransfer();
             if (read(view, transfer.Destination, &WriteStyleProperty) == 0) return 0;
             var properties = transfer.Properties.ToDictionary(p => p.Name, StringComparer.Ordinal).AsReadOnly();
-            return Host.CreateCustomDecorator(factory, properties, resources, lookup);
+            return Host.CreateCustomDecorator(factory, new(properties, resources, lookup));
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
