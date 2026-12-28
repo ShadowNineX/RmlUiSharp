@@ -1,0 +1,43 @@
+name: Upstream parity tracker
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - 'docs/*-inventory.md'
+      - 'native/rmlui-rs/CMakeLists.txt'
+      - 'tools/upstream-parity.ps1'
+      - '.github/workflows/upstream-parity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test report logic
+        shell: pwsh
+        run: ./tools/upstream-parity.ps1 -SelfTest
+      - name: Compare documented gaps and upstream headers
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/upstream-parity.ps1
+          Get-Content artifacts/upstream-parity/upstream-drift.md | Add-Content $env:GITHUB_STEP_SUMMARY
+          Get-Content artifacts/upstream-parity/status-summary.md | Add-Content $env:GITHUB_STEP_SUMMARY
+          Add-Content $env:GITHUB_STEP_SUMMARY 'Download the report artifact for all gap/partial/manual entries and machine-readable JSON.'
+      - name: Upload parity reports
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-parity
+          path: artifacts/upstream-parity/
+          if-no-files-found: error
+          retention-days: 30

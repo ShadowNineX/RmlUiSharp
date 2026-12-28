@@ -10,6 +10,17 @@ The [header audit](header-coverage.md) accounts for all 133 files under `Include
 | Styling, rendering and fonts | [Properties and layout](style-inventory.md), [style and input types](style-types-inventory.md), [stylesheets](stylesheet-inventory.md), [effects](effect-inventory.md), [graphics](graphics-inventory.md) |
 | Data and supporting APIs | [Data binding and debugger](data-inventory.md), [XML, URLs and optional plugins](extension-inventory.md), [math and values](value-inventory.md), [configuration and ownership](foundation-inventory.md) |
 
+## Continuous upstream tracking
+
+The [Upstream parity tracker](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/upstream-parity.yml) runs weekly, on inventory/pin changes, and on demand. It reads the pinned release directly from `native/rmlui-rs/CMakeLists.txt` and compares its entire public include tree with both the latest stable RmlUi release and the upstream development branch. Git blob hashes detect added, removed and changed headers, including changes to same-named overloads, enums, templates and inline bodies. It intentionally reports all header changes for review, not just inferred new method names. It never upgrades the native dependency or executes upstream code.
+
+Run `pwsh -File tools/upstream-parity.ps1` from the repository root with an authenticated `gh` CLI. Use `-Offline` to generate the porting backlog without contacting GitHub, or `-SelfTest` to exercise the extraction and diff logic. The Actions run summary shows totals and drift; the `upstream-parity` artifact contains Markdown and JSON under `artifacts/upstream-parity/`:
+
+- `porting-backlog.md` / `.json`: explicitly classified Available, Partial, Gap and Internal table rows, plus links to manual-only header sections. The Markdown prioritizes all Gap and Partial rows and manual reviews. Manual prose still needs inspection; these are counts of documented API families, not percentages of individual declarations or test coverage.
+- `upstream-drift.md` / `.json`: exact candidate commits, changed/added/removed paths and links to the upstream comparison. Stable and development drift are separate so we can retain a stable native dependency while planning future support.
+
+On an upstream update, inspect the header and source changes, update the version/checksum together, update the inventory mappings (including overloads, ownership and tests), regenerate the [header audit](header-coverage.md), and run the complete verification matrix. Never mark a family Available solely because a matching method name exists. Keep remaining gaps explicit and classify native-only internals as such. New upstream APIs are review items until implemented and tested.
+
 ## Implementation status
 
 | Area | Available | Remaining work |
