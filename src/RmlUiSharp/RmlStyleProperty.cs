@@ -59,9 +59,9 @@ public enum RmlUnit : int
     Filter = 1 << 24,
     /// <summary>An opaque font-effect value.</summary>
     FontEffect = 1 << 25,
-    /// <summary>An opaque color-stop list.</summary>
+    /// <summary>A color-stop list.</summary>
     ColorStopList = 1 << 26,
-    /// <summary>An opaque box-shadow list.</summary>
+    /// <summary>A box-shadow list.</summary>
     BoxShadowList = 1 << 27,
     /// <summary>A custom-property expression resolved during style computation.</summary>
     VarExpression = 1 << 28,
@@ -152,7 +152,7 @@ public sealed record RmlPropertySource(string Path, int LineNumber, string RuleN
 /// <param name="Name">Property name.</param>
 /// <param name="Text">RmlUi's formatted property value.</param>
 /// <param name="Unit">The property's single unit or value type.</param>
-/// <param name="Value">A scalar, vector, or color snapshot; null for an opaque value such as a transform.</param>
+/// <param name="Value">An owned scalar, vector, color, or decoration-list snapshot, or null for an opaque value such as a transform.</param>
 /// <param name="NumericValue">The native numeric value, or the default zero/unknown value for a nonnumeric property.</param>
 /// <param name="Specificity">RmlUi's property specificity.</param>
 /// <param name="ParserIndex">The property parser index.</param>

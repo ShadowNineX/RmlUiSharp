@@ -189,8 +189,7 @@ public:
         Rml::SetRenderInterface(renderers.front().interface_ptr);
         if (cb.open_file)
             Rml::SetFileInterface(&files);
-        if (cb.elapsed_time)
-            Rml::SetSystemInterface(&system);
+        Rml::SetSystemInterface(&system);
         if (custom_fonts)
             Rml::SetFontEngineInterface(&fonts);
         inputs.install();
@@ -250,18 +249,32 @@ public:
     }
     void register_decorator_instancer(rust::Str name, int64_t token, size_t props, size_t count, int32_t shorthand,
         size_t create, size_t release, size_t generate) {
-        const auto key = str(name);
-        if (key.empty() || Rml::Factory::GetDecoratorInstancer(key))
-            throw std::invalid_argument("Decorator instancer name is already registered or invalid.");
         DecoratorCallbacks callbacks{reinterpret_cast<decltype(DecoratorCallbacks::create)>(create),
             reinterpret_cast<decltype(DecoratorCallbacks::release)>(release),
             reinterpret_cast<decltype(DecoratorCallbacks::generate)>(generate)};
+        register_decorator_instancer_common(name, token, props, count, shorthand, callbacks);
+    }
+    void register_decorator_instancer_with_resources(rust::Str name, int64_t token, size_t props, size_t count,
+        int32_t shorthand, size_t create, size_t release, size_t generate) {
+        DecoratorCallbacks callbacks{};
+        callbacks.release = reinterpret_cast<decltype(DecoratorCallbacks::release)>(release);
+        callbacks.create_with_resources = reinterpret_cast<decltype(DecoratorCallbacks::create_with_resources)>(create);
+        callbacks.generate_with_resources = reinterpret_cast<decltype(DecoratorCallbacks::generate_with_resources)>(generate);
+        register_decorator_instancer_common(name, token, props, count, shorthand, callbacks);
+    }
+private:
+    void register_decorator_instancer_common(rust::Str name, int64_t token, size_t props, size_t count,
+        int32_t shorthand, DecoratorCallbacks callbacks) {
+        const auto key = str(name);
+        if (key.empty() || Rml::Factory::GetDecoratorInstancer(key))
+            throw std::invalid_argument("Decorator instancer name is already registered or invalid.");
         auto entry = decorator_instancers.emplace(key, std::make_unique<ManagedDecoratorInstancer>(token, callbacks,
             reinterpret_cast<const EffectPropertyDescriptor*>(props), count, shorthand));
         if (!entry.second) throw std::invalid_argument("Decorator already registered.");
         try { Rml::Factory::RegisterDecoratorInstancer(key, entry.first->second.get()); }
         catch (...) { decorator_instancers.erase(entry.first); throw; }
     }
+public:
     void register_filter_instancer(rust::Str name, int64_t token, size_t props, size_t count, int32_t shorthand,
         size_t create, size_t release, size_t compile, size_t overflow) {
         const auto key = str(name);
@@ -817,10 +830,8 @@ public:
             throw std::invalid_argument("Invalid relative target.");
         if (Specification::GetPropertyName(Rml::PropertyId(int(Rml::PropertyId::MaxNumIds) - 1)) != "invalid")
             throw std::runtime_error("No custom property identifiers remain.");
-        if (!parsers || count == 0 || count > size_t(std::numeric_limits<int>::max()))
-            throw std::invalid_argument("A style property requires a nonempty parser chain.");
-        return register_property_parser_chain(key, str(value), {reinterpret_cast<const StyleParserDescriptor*>(parsers), count},
-            inherited, layout, Rml::RelativeTarget(relative), style_parsers);
+        return register_property_parser_chain(key, str(value), reinterpret_cast<const StyleParserDescriptor*>(parsers), count,
+            inherited, layout, Rml::RelativeTarget(relative));
     }
     int64_t register_style_shorthand(rust::Str name, rust::Str properties, int32_t type) {
         const auto key = str(name);
@@ -1343,7 +1354,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 7)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 8)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

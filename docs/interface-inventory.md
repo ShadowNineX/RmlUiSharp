@@ -43,8 +43,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Open`, `Close`, `Read`, `Seek`, `Tell`, `Length` | Partial through `RmlUiBuilder.WithFileInterface(Func<string, Stream?>)`. The bridge operates on returned streams and owns their callback lifetime. This is a stream contract rather than raw file handles or separately overridable methods. |
-| `LoadFile` | Partial. Native default whole-file loading uses the configured open and stream operations. There is no separate managed override for this method. |
+| `Open`, `Close`, `Read`, `Seek`, `Tell`, `Length` | Partial through `RmlUiBuilder.WithFileInterface(Func<string, Stream?>)` or `WithFileSystem(IRmlFileInterface)`. The bridge owns and operates on the returned .NET streams. Direct access to native file handles remains outside the managed contract. |
+| `LoadFile` | Available through `IRmlFileInterface.TryLoadFile`. Native whole-file consumers such as SVG and Lottie receive a synchronous copy of the supplied bytes on success. Returning `false` reports a missing resource, and returning `true` with empty memory reports an empty file. The legacy opener continues to use native whole-file loading over its stream. |
 
 ## Event.h
 

@@ -11,9 +11,10 @@ Each section covers public declarations in its own header, including multiple cl
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GenerateElementData`, `ReleaseElementData`, `RenderElement` | Partial through `IRmlCustomDecorator.GenerateGeometry`: retained native geometry is generated for each paint box, rendered by RmlUi and released automatically. Arbitrary per-element data handles remain native. |
-| `InstanceDecorator` | Available through `RmlUi.RegisterDecoratorInstancer`, with a local RCSS schema and immutable named property snapshots. |
-| `GetSprite` | Partial through `RmlStyleSheet.GetSprite`, which returns a managed `RmlSprite` snapshot rather than the instancer interface's native pointer. |
-| `GetTexture`, `GetRenderManager` | Partial: `RmlDecoratorGeometryContext.AddMesh` accepts a document-relative texture. Stylesheet-relative texture loading, sprites and direct render manager access in the instancer remain gaps. |
+| `InstanceDecorator` | Available through `RmlUi.RegisterDecoratorInstancer` and `RegisterDecoratorInstancerWithResources`, with a local RCSS schema and immutable named property snapshots. |
+| `GetSprite` | Partial through `RmlDecoratorInstantiationContext.GetSprite`, which finds the sprite in the active stylesheet and returns copied metadata and an atlas texture. `RmlStyleSheet.GetSprite` separately inspects metadata without loading the atlas. |
+| `GetTexture` | Partial through `RmlDecoratorInstantiationContext.GetTexture` and `RmlDecoratorGeometryContext.AddMeshWithTexture`. The lookup uses the decorator property's native declaration source. A resource reference belongs to the creating decorator instance and resolves on the renderer that paints each element. |
+| `GetRenderManager` | Gap for direct access to the native manager. The instancing context resolves resources and the geometry context submits retained meshes through that manager. |
 
 The native invalid decorator-data handle constant and protected decorator texture helpers are not independent managed extension APIs.
 
@@ -47,7 +48,7 @@ The native invalid decorator-data handle constant and protected decorator textur
 | `InstanceFontEffect` | Available through `RmlUi.RegisterFontEffectInstancer` with parsed property snapshots and native instance ownership. |
 | `GetPropertySpecification` | Partial through `RmlUi.GetFontEffectSpecification`, returning a session-guarded `RmlEffectSpecification` view for a named registered effect. Local property IDs and snapshots replace direct native specification access. |
 
-Custom font effect registration accepts ordered properties with one registered parser per property. Native fingerprints use all parsed property values.
+Custom font effect registration accepts ordered properties with a parser chain for each property. Native fingerprints use the parsed property values.
 
 ## EffectSpecification.h
 
@@ -57,7 +58,7 @@ Custom font effect registration accepts ordered properties with one registered p
 | --- | --- |
 | `GetPropertySpecification` | Partial through `RmlUi.GetDecoratorSpecification` and `GetFilterSpecification`. The read-only managed view supports local property IDs, defaults and declaration parsing; it does not expose a native `PropertySpecification` object. |
 
-Custom decorator, filter and font-effect registration supports local properties with one registered parser each and an ordered fall-through or replicate shorthand.
+Custom decorator, filter and font-effect registration supports local properties with ordered parser chains and a fall-through or replicate shorthand. The first parser that accepts a value determines its parser index and typed value for both the default and declarations. Supply the first parser in the existing property constructor and use `FallbackParsers` for additional registered parsers and their arguments. Registration validates the complete schema before publishing the native instancer.
 
 ## PropertySpecification.h
 

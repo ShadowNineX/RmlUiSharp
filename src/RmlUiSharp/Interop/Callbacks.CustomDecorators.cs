@@ -1,5 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
+using unsafe ReadDecoratorTextureSize = delegate* unmanaged[Cdecl]<nint, nuint, int*, int*, int>;
+using unsafe SubmitDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
+using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, nuint, int>;
 
 namespace RmlUiSharp.Interop;
 
@@ -9,31 +13,58 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>, long>)&CreateDecorator;
     internal static nuint DecoratorReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseDecorator;
     internal static nuint DecoratorGenerateCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float, nint,
-        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, int>)&GenerateDecorator;
+        SubmitDecoratorMesh, int>)&GenerateDecorator;
+    internal static nuint DecoratorCreateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, nint,
+        delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>,
+        nint, LookupDecoratorResource, long>)&CreateDecoratorWithResources;
+    internal static nuint DecoratorGenerateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float,
+        nint, SubmitDecoratorMesh, SubmitTexturedDecoratorMesh, ReadDecoratorTextureSize, int>)&GenerateDecoratorWithResources;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateDecorator(long factory, nint view,
-        delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read)
+        delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read) =>
+        CreateDecoratorCore(factory, view, read, 0, null);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static long CreateDecoratorWithResources(long factory, nint view,
+        delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read, nint resources,
+        LookupDecoratorResource lookup) => CreateDecoratorCore(factory, view, read, resources, lookup);
+
+    private static long CreateDecoratorCore(long factory, nint view,
+        delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read, nint resources,
+        LookupDecoratorResource lookup)
     {
         using var scope = Host.EnterCallback();
         try
         {
             using var transfer = new StyleTransfer();
             if (read(view, transfer.Destination, &WriteStyleProperty) == 0) return 0;
-            return Host.CreateCustomDecorator(factory, transfer.Properties.ToDictionary(p => p.Name, StringComparer.Ordinal).AsReadOnly());
+            var properties = transfer.Properties.ToDictionary(p => p.Name, StringComparer.Ordinal).AsReadOnly();
+            return Host.CreateCustomDecorator(factory, properties, resources, lookup);
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GenerateDecorator(long token, RmlBoxArea area, float width, float height, float opacity, nint writer,
-        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> add)
+        SubmitDecoratorMesh add) => GenerateDecoratorCore(token, area, width, height, opacity, writer, add, null, null);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int GenerateDecoratorWithResources(long token, RmlBoxArea area, float width, float height, float opacity,
+        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize) =>
+        GenerateDecoratorCore(token, area, width, height, opacity, writer, add, addTexture, textureSize);
+
+    private static int GenerateDecoratorCore(long token, RmlBoxArea area, float width, float height, float opacity,
+        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            Host.GetCustomDecorator(token).GenerateGeometry(new(area, new(width, height), opacity, writer, add));
-            return 1;
+            uint initialFailure = Host.CallbackFailureVersion;
+            var instance = Host.GetCustomDecorator(token);
+            instance.Decorator.GenerateGeometry(new(area, new(width, height), opacity, writer, add,
+                addTexture == null ? null : instance.Owner, addTexture, textureSize));
+            return initialFailure == Host.CallbackFailureVersion ? 1 : 0;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

@@ -15,7 +15,7 @@ public sealed record RmlCustomFilterPlan(string RendererName, RmlFilterParameter
 
     /// <summary>Creates a filter plan with named values in RmlUi's native parameter dictionary.</summary>
     /// <param name="rendererName">Filter name passed to the renderer.</param>
-    /// <param name="parameters">Named scalar, string, vector, color, or null values to copy.</param>
+    /// <param name="parameters">Named scalar, string, vector, color, decoration-list, or null values to copy.</param>
     /// <returns>A plan containing a read-only copy of the parameters.</returns>
     /// <remarks>Implement <see cref="IRmlFilterParameterRenderer"/> to receive the dictionary. Existing renderers receive the
     /// standard filter parameters derived from compatible <c>value</c>, <c>sigma</c>, <c>color</c>, and <c>offset</c> entries.
@@ -85,7 +85,7 @@ public sealed partial class RmlUi
     private long _nextFilterFactory, _nextCustomFilter;
 
     /// <summary>Registers a custom filter with a native RCSS property schema and ordered shorthand.</summary>
-    /// <remarks>Register before loading sheets using the effect. Each property uses a registered native or managed parser.
+    /// <remarks>Register before loading sheets using the effect. Each property has an ordered chain of registered native or managed parsers.
     /// Registration lasts until session shutdown. Built-in filters cannot be replaced.</remarks>
     public RmlUi RegisterFilterInstancer(string name, IReadOnlyList<RmlEffectProperty> properties,
         Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFilter?> factory,

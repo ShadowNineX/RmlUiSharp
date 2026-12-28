@@ -1,0 +1,77 @@
+#pragma once
+
+#include "decorator_path_capture.hpp"
+#include <RmlUi/Core/Decorator.h>
+#include <RmlUi/Core/RenderManager.h>
+#include <RmlUi/Core/Spritesheet.h>
+#include <vector>
+
+namespace sharp {
+
+struct DecoratorResourceData {
+    size_t index;
+    int width, height;
+    const char* sheet_name;
+    const char* image_source;
+    const char* definition_source;
+    int definition_line;
+    float display_scale, x, y, sprite_width, sprite_height;
+};
+
+struct DecoratorTextureSource {
+    Rml::String source;
+    Rml::String definition_source;
+
+    Rml::Texture load(Rml::RenderManager& manager) const {
+        return manager.LoadTexture(source, definition_source);
+    }
+};
+
+struct DecoratorResourceLookup {
+    const Rml::DecoratorInstancerInterface& instancer_interface;
+    std::vector<DecoratorTextureSource> textures;
+
+    static int get(DecoratorResourceLookup* lookup, const char* source, size_t length,
+                   int is_sprite, DecoratorResourceData* result) noexcept {
+        try {
+            if (!lookup || !source || !length || !result) return -1;
+            const Rml::String name(source, length);
+            Rml::Texture texture;
+            DecoratorTextureSource texture_source;
+            *result = {};
+            if (is_sprite) {
+                const auto* sprite = lookup->instancer_interface.GetSprite(name);
+                if (!sprite) return 0;
+                const auto& sheet = *sprite->sprite_sheet;
+                const auto& rect = sprite->rectangle;
+                texture_source = {sheet.texture_source.GetSource(), sheet.texture_source.GetDefinitionSource()};
+                texture = texture_source.load(lookup->instancer_interface.GetRenderManager());
+                result->sheet_name = sheet.name.c_str();
+                result->image_source = sheet.texture_source.GetSource().c_str();
+                result->definition_source = sheet.texture_source.GetDefinitionSource().c_str();
+                result->definition_line = sheet.definition_line_number;
+                result->display_scale = sheet.display_scale;
+                result->x = rect.Left();
+                result->y = rect.Top();
+                result->sprite_width = rect.Width();
+                result->sprite_height = rect.Height();
+            } else {
+                DecoratorPathCapture capture(name);
+                texture = lookup->instancer_interface.GetTexture(name);
+                // RmlUi bypasses JoinPath for direct renderer texture sources starting with '?'.
+                if (texture && !capture.recorded && name.front() != '?') return -1;
+                texture_source = {name, std::move(capture.definition_source)};
+            }
+            if (!texture) return 0;
+            const auto size = texture.GetDimensions();
+            if (size.x <= 0 || size.y <= 0) return 0;
+            result->index = lookup->textures.size();
+            result->width = size.x;
+            result->height = size.y;
+            lookup->textures.push_back(std::move(texture_source));
+            return 1;
+        } catch (...) { return -1; }
+    }
+};
+
+} // namespace sharp

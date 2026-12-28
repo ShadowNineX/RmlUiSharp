@@ -120,7 +120,7 @@ Use `HasElementInstancer` to check explicit registration, rather than the wildca
 
 ## Custom decorators
 
-Register before loading sheets that use the decorator. Native RmlUi parses the arguments against the given ordered local schema (one registered parser per property), then calls the factory with named immutable property snapshots. Each decorator instance may serve several elements. Native RmlUi retains and releases the generated meshes. Callbacks run synchronously on the UI thread and must not re-enter RmlUi.
+Register before loading sheets that use the decorator. Native RmlUi parses the arguments against the given ordered local schema, then calls the factory with named immutable property snapshots. Set `FallbackParsers` to try additional registered parsers after a property's first parser rejects a value. Each decorator instance may serve several elements. Native RmlUi retains and releases the generated meshes. Callbacks run synchronously on the UI thread and must not re-enter RmlUi.
 
 ```csharp
 ui.RegisterDecoratorInstancer("solid-quad", [new("tint", "red", "color")],
@@ -142,7 +142,9 @@ sealed class SolidQuad(RmlColor color) : IRmlCustomDecorator
 }
 ```
 
-Paint-box coordinates are translated through native RmlUi's border offset, transforms and clipping. Rounded corners must be represented by the submitted mesh. Optional texture filenames are resolved relative to the document, not the declaring stylesheet. Direct instancer sprite/render-manager access and arbitrary element data handles are not exposed. Override `OnRelease` for managed resources associated with the decorator instance.
+Paint-box coordinates are translated through native RmlUi's border offset, transforms and clipping. Rounded corners must be represented by the submitted mesh. The optional filename passed to `AddMesh` is resolved relative to the document. Override `OnRelease` for managed resources associated with the decorator instance.
+
+Use `RegisterDecoratorInstancerWithResources` to look up resources in the active stylesheet. Call `GetTexture` on the factory's context to resolve a filename relative to the decorator property's declaration. Call `GetSprite` to read sprite metadata and load its atlas relative to the `@spritesheet` declaration. Both methods return null if the requested resource is unavailable. Retain the returned texture in the decorator and submit it with `AddMeshWithTexture`. RmlUi loads the resource on the renderer drawing the element. For sprites, divide `Sprite.Rectangle` coordinates by the atlas dimensions from `GetTextureSize` on the geometry context to build the mesh UVs. The resource reference belongs to the decorator instance that looked it up. The native render manager and arbitrary element data handles remain internal.
 
 ## Custom filters
 
@@ -179,7 +181,7 @@ return RmlCustomFilterPlan.FromParameters("custom-kernel", new Dictionary<string
 });
 ```
 
-Implement `IRmlFilterParameterRenderer.CompileFilterWithParameters` to receive a read-only dictionary of native values for both built-in and custom filters. Named plans accept booleans, integer and floating-point scalars, strings, vectors, colors and null. The renderer can retain the snapshot. It also receives the standard parameter projection, which `IRmlRenderer.CompileFilter` continues to use for renderers with the original contract.
+Implement `IRmlFilterParameterRenderer.CompileFilterWithParameters` to receive a read-only dictionary of native values for both built-in and custom filters. Named plans accept booleans, integer and floating-point scalars, strings, vectors, colors, `RmlColorStopList`, `RmlBoxShadowList`, and null. The renderer can retain the snapshot. It also receives the standard parameter projection, which `IRmlRenderer.CompileFilter` continues to use for renderers with the original contract.
 
 ## Custom font effects
 

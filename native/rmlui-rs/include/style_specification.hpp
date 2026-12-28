@@ -109,9 +109,7 @@ inline void validate_style_parser_parameters(const Rml::String& parameters) {
     }
 }
 
-inline int64_t register_property_parser_chain(const Rml::String& key, const Rml::String& value,
-    Rml::Span<const StyleParserDescriptor> descriptors, bool inherited, bool layout, Rml::RelativeTarget relative,
-    const std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>>& managed) {
+class StyleParserChain {
     struct Binding {
         Rml::String name;
         Rml::String parameters;
@@ -119,33 +117,50 @@ inline int64_t register_property_parser_chain(const Rml::String& key, const Rml:
         std::optional<Rml::Property> default_result;
     };
     std::vector<Binding> parsers;
-    parsers.reserve(descriptors.size());
-    for (const auto& descriptor : descriptors) {
-        if (!descriptor.name || !descriptor.parameters) throw std::invalid_argument("Invalid style parser binding.");
-        Rml::String name = descriptor.name, parameters = descriptor.parameters;
-        if (!Specification::GetParser(name)) throw std::invalid_argument("Unknown property parser: " + name);
-        validate_style_parser_parameters(parameters);
-        const auto custom = managed.find(name);
-        parsers.push_back({std::move(name), std::move(parameters), custom == managed.end() ? nullptr : custom->second.get(), {}});
-    }
 
-    Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, value, inherited, layout);
-    for (auto& parser : parsers) {
-        const bool capture_default = parser.custom && probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN;
-        probe.AddParser(parser.name, parser.parameters);
-        if (capture_default) {
-            if (parser.custom->callback_failed_last_parse()) throw std::runtime_error("A property parser failed while parsing its default.");
-            parser.default_result = *probe.GetDefaultValue();
+public:
+    StyleParserChain(const StyleParserDescriptor* descriptors, size_t count) {
+        if (!descriptors || count == 0 || count > size_t(std::numeric_limits<int>::max()))
+            throw std::invalid_argument("A style property requires a nonempty parser chain.");
+        parsers.reserve(count);
+        for (const auto& descriptor : Rml::Span<const StyleParserDescriptor>(descriptors, count)) {
+            if (!descriptor.name || !descriptor.parameters) throw std::invalid_argument("Invalid style parser binding.");
+            Rml::String name = descriptor.name, parameters = descriptor.parameters;
+            auto* parser = Specification::GetParser(name);
+            if (!parser) throw std::invalid_argument("Unknown property parser: " + name);
+            validate_style_parser_parameters(parameters);
+            parsers.push_back({std::move(name), std::move(parameters), dynamic_cast<ManagedRcssParser*>(parser), {}});
         }
     }
-    if (probe.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
-        throw std::invalid_argument("The property parsers rejected the default value.");
 
-    auto& definition = Specification::RegisterProperty(key, value, inherited, layout);
-    for (const auto& parser : parsers) {
-        if (parser.default_result) parser.custom->add_with_replayed_default(definition, parser.name, parser.parameters, *parser.default_result);
-        else definition.AddParser(parser.name, parser.parameters);
+    void add_to(Rml::PropertyDefinition& definition, bool record_default = false) {
+        for (auto& parser : parsers) {
+            const bool parses_managed_default = parser.custom && definition.GetDefaultValue()->unit == Rml::Unit::UNKNOWN;
+            definition.AddParser(parser.name, parser.parameters);
+            if (parses_managed_default) {
+                if (parser.custom->callback_failed_last_parse()) throw std::runtime_error("A property parser failed while parsing its default.");
+                if (record_default) parser.default_result = *definition.GetDefaultValue();
+            }
+        }
+        if (definition.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
+            throw std::invalid_argument("The property parsers rejected the default value.");
     }
+
+    void replay_on(Rml::PropertyDefinition& definition) const {
+        for (const auto& parser : parsers) {
+            if (parser.default_result) parser.custom->add_with_replayed_default(definition, parser.name, parser.parameters, *parser.default_result);
+            else definition.AddParser(parser.name, parser.parameters);
+        }
+    }
+};
+
+inline int64_t register_property_parser_chain(const Rml::String& key, const Rml::String& value,
+    const StyleParserDescriptor* descriptors, size_t count, bool inherited, bool layout, Rml::RelativeTarget relative) {
+    StyleParserChain parsers(descriptors, count);
+    Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, value, inherited, layout);
+    parsers.add_to(probe, true);
+    auto& definition = Specification::RegisterProperty(key, value, inherited, layout);
+    parsers.replay_on(definition);
     return int64_t(definition.SetRelativeTarget(relative).GetId());
 }
 

@@ -408,6 +408,17 @@ mod ffi {
             release: usize,
             generate: usize,
         ) -> Result<()>;
+        fn register_decorator_instancer_with_resources(
+            self: Pin<&mut Engine>,
+            name: &str,
+            token: i64,
+            props: usize,
+            count: usize,
+            shorthand: i32,
+            create: usize,
+            release: usize,
+            generate: usize,
+        ) -> Result<()>;
         fn register_filter_instancer(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1606,6 +1617,18 @@ export!(
 );
 export!(
     register_decorator_instancer(
+        name: str,
+        token: i64,
+        props: usize,
+        count: usize,
+        shorthand: i32,
+        create: usize,
+        release: usize,
+        generate: usize,
+    )
+);
+export!(
+    register_decorator_instancer_with_resources(
         name: str,
         token: i64,
         props: usize,

@@ -1,0 +1,183 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class VariantDecorationTests
+{
+    [Fact]
+    public void RcssSnapshotsPreserveListOrderUnitsAndPremultipliedColors()
+    {
+        RmlColorStopList stops;
+        RmlBoxShadowList shadows;
+        using (var ui = RmlUi.Create())
+        {
+            var stopsProperty = ui.RegisterStyleProperty("swatch-stops", "red", "color_stop_list");
+            Assert.True(ui.TryParseProperty(stopsProperty, "#ff000080 25%, blue", out var parsedStops));
+            using (parsedStops)
+            {
+                Assert.Equal(RmlUnit.ColorStopList, parsedStops.Value.Unit);
+                stops = Assert.IsType<RmlColorStopList>(parsedStops.Value.Value);
+            }
+
+            Assert.True(ui.TryParseProperty(RmlPropertyId.BoxShadow, "1dp -2px 3em 4px #ff000080, inset 5px 6px blue", out var parsedShadows));
+            using (parsedShadows)
+            {
+                Assert.Equal(RmlUnit.BoxShadowList, parsedShadows.Value.Unit);
+                shadows = Assert.IsType<RmlBoxShadowList>(parsedShadows.Value.Value);
+            }
+
+            Assert.True(ui.TryParseProperty(RmlPropertyId.BoxShadow, "none", out var emptyShadows));
+            using (emptyShadows)
+                Assert.Empty(Assert.IsType<RmlBoxShadowList>(emptyShadows.Value.Value));
+        }
+
+        Assert.Equal(new[]
+        {
+            new RmlStyleColorStop(new(25, RmlUnit.Percent), new(128, 0, 0, 128)),
+            new RmlStyleColorStop(default, new(0, 0, 255))
+        }, stops);
+        Assert.Equal(new[]
+        {
+            new RmlBoxShadow(new(128, 0, 0, 128), new(1, RmlUnit.Dp), new(-2, RmlUnit.Px), new(3, RmlUnit.Em), new(4, RmlUnit.Px)),
+            new RmlBoxShadow(new(0, 0, 255), new(5, RmlUnit.Px), new(6, RmlUnit.Px), default, default, IsInset: true)
+        }, shadows);
+    }
+
+    [Fact]
+    public void DecorationListsRoundTripThroughNativeAttributesAndKeepDefaultFallbacks()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("variant-attributes", 320, 200);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        var expected = new RmlStyleColorStop(new(8, RmlUnit.Px), new(0, 100, 0, 100));
+        RmlStyleColorStop[] inputStops = [expected, new(new(40, RmlUnit.Percent), new(0, 0, 255))];
+        var stops = new RmlColorStopList(inputStops);
+        inputStops[0] = default;
+        var emptyShadows = new RmlBoxShadowList([]);
+
+        element.SetAttributes(new Dictionary<string, object?>
+        {
+            ["stops"] = stops,
+            ["shadows"] = emptyShadows,
+            ["scalar"] = 42
+        });
+
+        var all = element.GetAttributes();
+        var readStops = Assert.IsType<RmlColorStopList>(all["stops"]);
+        Assert.Equal(stops.ToArray(), readStops);
+        Assert.Equal(expected, readStops[0]);
+        Assert.Empty(Assert.IsType<RmlBoxShadowList>(all["shadows"]));
+        Assert.Equal(42, all["scalar"]);
+        Assert.Equal(stops.ToArray(), element.GetAttribute("stops", new RmlColorStopList([])));
+        Assert.Equal(stops.ToArray(), element.GetAttribute("scalar", stops));
+        Assert.Equal(stops.ToArray(), element.GetAttribute("missing", stops));
+    }
+
+    [Fact]
+    public void NamedEventParametersKeepBothListsAndNeighboringValuesAfterDispatch()
+    {
+        var stops = new RmlColorStopList([new(new(.5f, RmlUnit.Rad), new(64, 0, 32, 128))]);
+        var shadows = ExampleShadows();
+        RmlEvent? received = null;
+        using (var ui = RmlUi.Create())
+        {
+            ui.RegisterEventType("decorations", true, true);
+            using var context = ui.CreateContext("variant-event", 320, 200);
+            using var doc = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+            var target = doc["target"];
+            using var listener = target.Subscribe("decorations", value => received = value);
+            Assert.True(target.DispatchEvent("decorations", new Dictionary<string, object?>
+            {
+                ["count"] = 7,
+                ["stops"] = stops,
+                ["shadows"] = shadows,
+                ["value"] = "Gradient"
+            }));
+        }
+
+        var snapshot = Assert.IsType<RmlEvent>(received);
+        Assert.Equal("Gradient", snapshot.Value);
+        Assert.Equal(7, snapshot.Parameters["count"]);
+        Assert.Equal(stops.ToArray(), Assert.IsType<RmlColorStopList>(snapshot.Parameters["stops"]));
+        Assert.Equal(shadows.ToArray(), Assert.IsType<RmlBoxShadowList>(snapshot.Parameters["shadows"]));
+    }
+
+    [Fact]
+    public void ADataTransformCanReturnAListForTheNextNativeTransform()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("variant-transform", 320, 200);
+        var shadows = ExampleShadows();
+        RmlBoxShadowList? received = null;
+        using var model = context.CreateDataModel("paint").Bind("seed", 7)
+            .RegisterTransform("make_shadow", _ => shadows)
+            .RegisterTransform("count_shadows", args =>
+            {
+                var list = Assert.IsType<RmlBoxShadowList>(Assert.Single(args.ToArray()));
+                received = list;
+                return list.Count;
+            });
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body data-model="paint"><p id="count">{{seed | make_shadow | count_shadows}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.Equal("2", doc["count"].TextContent);
+        Assert.Equal(shadows.ToArray(), Assert.IsType<RmlBoxShadowList>(received));
+    }
+
+    [Fact]
+    public void NamedFilterParametersDeliverOwnedTypedDecorationListsToTheRenderer()
+    {
+        var renderer = new DecorationFilterRenderer();
+        var stops = new RmlColorStopList([new(new(.5f, RmlUnit.Rad), new(64, 0, 32, 128))]);
+        var shadows = ExampleShadows();
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            var plan = RmlCustomFilterPlan.FromParameters("list-probe", new Dictionary<string, object?>
+            {
+                ["stops"] = stops,
+                ["shadows"] = shadows
+            });
+            ui.RegisterFilterInstancer("list-filter", [new("radius", "2px", "length")], _ => new DecorationFilter(plan));
+            using var context = ui.CreateContext("variant-filter", 64, 64);
+            using var doc = context.LoadDocumentFromMemory("""
+                <rml><head><style>body{display:block;width:16px;height:12px;background-color:red;filter:list-filter(2px);}</style></head>
+                <body></body></rml>
+                """).Show();
+            context.Update().Render();
+        }
+
+        var parameters = Assert.Single(renderer.Compiles);
+        Assert.Equal(stops.ToArray(), Assert.IsType<RmlColorStopList>(parameters["stops"]));
+        Assert.Equal(shadows.ToArray(), Assert.IsType<RmlBoxShadowList>(parameters["shadows"]));
+    }
+
+    private sealed class DecorationFilter(RmlCustomFilterPlan plan) : IRmlCustomFilter
+    {
+        public RmlCustomFilterPlan Compile(RmlFilterContext context) => plan;
+    }
+
+    private sealed class DecorationFilterRenderer : IRmlFilterParameterRenderer
+    {
+        public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters;
+        public List<IReadOnlyDictionary<string, object?>> Compiles { get; } = [];
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
+        public nuint PushLayer() => 1;
+
+        public nuint CompileFilterWithParameters(string name, RmlFilterParameters standardParameters, IReadOnlyDictionary<string, object?> parameters)
+        {
+            Assert.Equal("list-probe", name);
+            Compiles.Add(parameters);
+            return 2;
+        }
+    }
+
+    private static RmlBoxShadowList ExampleShadows() =>
+        new([
+            new(new(64, 0, 0, 128), new(2, RmlUnit.Px), new(-2, RmlUnit.Px), default, new(2, RmlUnit.Dp)),
+            new(new(0, 0, 255), new(4, RmlUnit.Px), new(1, RmlUnit.Em), new(3, RmlUnit.Px), default, IsInset: true)
+        ]);
+}

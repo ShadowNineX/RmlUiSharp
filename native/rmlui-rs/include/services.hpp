@@ -1,6 +1,7 @@
 #pragma once
 
 #include "host.hpp"
+#include "decorator_path_capture.hpp"
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/Stream.h>
 #include <cmath>
@@ -26,6 +27,15 @@ public:
     size_t Tell(Rml::FileHandle handle) override { return cb.tell_file(handle); }
     size_t Length(Rml::FileHandle handle) override { return cb.length_file(handle); }
     void Close(Rml::FileHandle handle) override { cb.close_file(handle); }
+    bool LoadFile(const Rml::String& path, Rml::String& out_data) override {
+        if (!cb.load_file)
+            return Rml::FileInterface::LoadFile(path, out_data);
+        Rml::String data;
+        if (!cb.load_file(path.c_str(), &data, append_bytes))
+            return false;
+        out_data = std::move(data);
+        return true;
+    }
 };
 
 // The caller owns the stream. Context::LoadDocument reads it synchronously.
@@ -50,10 +60,12 @@ class System final : public Rml::SystemInterface {
 public:
     explicit System(const Callbacks& cb) : cb(cb) {}
     double GetElapsedTime() override {
+        if (!cb.elapsed_time) return SystemInterface::GetElapsedTime();
         const double seconds = cb.elapsed_time();
         return std::isfinite(seconds) ? seconds : SystemInterface::GetElapsedTime();
     }
     int TranslateString(Rml::String& output, const Rml::String& input) override {
+        if (!cb.elapsed_time) return SystemInterface::TranslateString(output, input);
         Rml::String result;
         int count = cb.translate(input.c_str(), &result, append_bytes);
         if (count < 0)
@@ -62,29 +74,40 @@ public:
         return count;
     }
     void JoinPath(Rml::String& output, const Rml::String& document, const Rml::String& path) override {
+        DecoratorPathCapture::on_join_path(document, path);
         Rml::String result;
-        if (cb.join_path(document.c_str(), path.c_str(), &result, append_bytes))
+        if (cb.elapsed_time && cb.join_path(document.c_str(), path.c_str(), &result, append_bytes))
             output = std::move(result);
         else
             SystemInterface::JoinPath(output, document, path);
     }
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override {
+        if (!cb.elapsed_time) return SystemInterface::LogMessage(type, message);
         int result = cb.log(int(type), message.c_str());
         return result < 0 ? SystemInterface::LogMessage(type, message) : result != 0;
     }
-    void SetMouseCursor(const Rml::String& name) override { cb.cursor(name.c_str()); }
+    void SetMouseCursor(const Rml::String& name) override {
+        if (cb.elapsed_time) cb.cursor(name.c_str());
+        else SystemInterface::SetMouseCursor(name);
+    }
     void SetClipboardText(const Rml::String& text) override {
         SystemInterface::SetClipboardText(text);
-        cb.copy_text(text.c_str());
+        if (cb.elapsed_time) cb.copy_text(text.c_str());
     }
     void GetClipboardText(Rml::String& output) override {
         Rml::String text;
-        if (cb.paste_text(&text, append_bytes))
+        if (cb.elapsed_time && cb.paste_text(&text, append_bytes))
             output = std::move(text);
         else
             SystemInterface::GetClipboardText(output);
     }
-    void ActivateKeyboard(Rml::Vector2f position, float height) override { cb.keyboard(1, position.x, position.y, height); }
-    void DeactivateKeyboard() override { cb.keyboard(0, 0, 0, 0); }
+    void ActivateKeyboard(Rml::Vector2f position, float height) override {
+        if (cb.elapsed_time) cb.keyboard(1, position.x, position.y, height);
+        else SystemInterface::ActivateKeyboard(position, height);
+    }
+    void DeactivateKeyboard() override {
+        if (cb.elapsed_time) cb.keyboard(0, 0, 0, 0);
+        else SystemInterface::DeactivateKeyboard();
+    }
 };
 } // namespace sharp

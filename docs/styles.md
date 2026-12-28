@@ -17,7 +17,7 @@ foreach (RmlStyleProperty property in element.GetLocalStyleProperties())
 float pixels = element.ResolveNumericValue(new RmlNumericValue(25, RmlUnit.Percent), 400);
 ```
 
-`GetLocalStyleProperties` snapshots inline declarations only. `IterateLocalProperties` also includes matching stylesheet properties and accepts an optional element to filter to properties inherited by that element. The filter element must belong to the same document. Returned properties and source information are snapshots, so later style changes do not mutate them. `Value` contains a managed scalar, vector or color when supported and is null for opaque values. `NumericValue` is meaningful for numeric units.
+`GetLocalStyleProperties` snapshots inline declarations only. `IterateLocalProperties` also includes matching stylesheet properties and accepts an optional element to filter to properties inherited by that element. The filter element must belong to the same document. Returned properties and source information are snapshots, so later style changes do not mutate them. `Value` can contain a managed scalar, vector, color, `RmlColorStopList`, or `RmlBoxShadowList`. Opaque native values appear as null. `NumericValue` is meaningful for numeric units.
 
 `ResolveLength` resolves length units in the element's context and returns zero for other numeric units. `ResolveNumericValue` also handles percentages and numbers using the supplied base value, and supports angles and `x` units. Both reject non-finite numbers and unsupported units. The `Position`, `Display` and `Float` properties expose RmlUi's computed enum values.
 
@@ -89,7 +89,7 @@ The first parser that accepts a value supplies its result. The same order applie
 
 - A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
 - Property IDs and parser registrations are scoped to one RmlUi session, with finite native ID capacity. Duplicate property or shorthand names, unknown parsers, invalid defaults and invalid shorthand references are rejected before reserving an ID. The session owns parser delegates and native adapters until shutdown.
-- Custom RCSS properties provide style data. Custom effect schemas accept one parser per property. Arbitrary effect specifications and opaque native property-value types remain open.
+- Custom RCSS properties provide style data. Use `FallbackParsers` on an `RmlEffectProperty` or `RmlDecoratorProperty` for effect-local chains, with the constructor's parser tried first. Arbitrary effect specifications and opaque native property-value types remain open.
 
 ## Native computed styles
 

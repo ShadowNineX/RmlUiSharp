@@ -20,9 +20,9 @@ public sealed class RmlCommandAttribute(string? name = null) : Attribute
 /// <param name="Arguments">Arguments in the order they appear in RML.</param>
 public readonly record struct RmlDataEvent(RmlEvent Event, IReadOnlyList<object?> Arguments);
 
-/// <summary>Transforms data expression values into an RmlUi scalar or vector.</summary>
+/// <summary>Transforms evaluated data expression arguments into a supported RmlUi variant value.</summary>
 /// <param name="arguments">Evaluated arguments. When used as a pipe, the first value is the input.</param>
-/// <returns>A supported event parameter value, or null for an empty variant.</returns>
+/// <returns>A supported value such as a scalar, vector, color or decoration list, or null for an empty variant.</returns>
 public delegate object? RmlDataTransform(ReadOnlySpan<object?> arguments);
 
 public sealed partial class RmlDataModel

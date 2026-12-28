@@ -15,6 +15,7 @@ public sealed class RmlUiBuilder
     private IRmlRenderBackend? _renderer;
     private IRmlFontEngine? _fonts;
     private Func<string, Stream?>? _openFile;
+    private IRmlFileInterface? _fileSystem;
     private IRmlSystemInterface? _system;
     private IRmlTextInputHandler? _textInput;
     private readonly Dictionary<string, Func<int>> _plugins = [];
@@ -61,10 +62,23 @@ public sealed class RmlUiBuilder
 
     /// <summary>Uses the supplied opener for files requested by RmlUi, including documents, styles and fonts.</summary>
     /// <param name="openFile">Returns a fresh readable stream or null for a missing asset. The bridge disposes the stream.</param>
+    /// <returns>This builder.</returns>
     public RmlUiBuilder WithFileInterface(Func<string, Stream?> openFile)
     {
         ArgumentNullException.ThrowIfNull(openFile);
         _openFile = openFile;
+        _fileSystem = null;
+        return this;
+    }
+
+    /// <summary>Uses separate streamed and whole-file reads for assets requested by RmlUi.</summary>
+    /// <param name="fileSystem">The host-owned file provider to keep available until the session is disposed.</param>
+    /// <returns>This builder.</returns>
+    public RmlUiBuilder WithFileSystem(IRmlFileInterface fileSystem)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        _openFile = null;
+        _fileSystem = fileSystem;
         return this;
     }
 
@@ -86,7 +100,7 @@ public sealed class RmlUiBuilder
 
     /// <summary>Creates a session on the calling thread.</summary>
     /// <returns>The new session.</returns>
-    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins);
+    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins, _fileSystem);
 }
 
 /// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>
@@ -112,6 +126,8 @@ public sealed partial class RmlUi : IDisposable
     internal StreamRegistry Streams { get; } = new();
     /// <summary>Gets the configured stream opener, or null for the native filesystem.</summary>
     public Func<string, Stream?>? FileInterface { get; }
+    /// <summary>Gets the configured streamed and whole-file provider, or null when using an opener delegate or the native filesystem.</summary>
+    public IRmlFileInterface? FileSystem { get; }
     /// <summary>Gets the configured host services, or null for RmlUi defaults.</summary>
     public IRmlSystemInterface? SystemInterface { get; }
 
@@ -169,12 +185,14 @@ public sealed partial class RmlUi : IDisposable
 
     internal RmlUi(IRmlRenderBackend? renderer, IRmlFontEngine? fonts, Dictionary<string, Func<int>>? plugins = null,
         Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null,
-        IRmlTextInputHandler? textInputHandler = null, IEnumerable<IRmlPlugin>? managedPlugins = null)
+        IRmlTextInputHandler? textInputHandler = null, IEnumerable<IRmlPlugin>? managedPlugins = null,
+        IRmlFileInterface? fileSystem = null)
     {
         if (s_current is not null)
             throw new InvalidOperationException("This thread already owns an RmlUi session.");
         Renderer = renderer;
-        FileInterface = openFile;
+        FileInterface = fileSystem is null ? openFile : fileSystem.OpenFile;
+        FileSystem = fileSystem;
         SystemInterface = system;
         TextInputHandler = textInputHandler;
         _renderers.Add(renderer);

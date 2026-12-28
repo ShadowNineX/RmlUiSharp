@@ -14,7 +14,7 @@ internal sealed class AttributeTransfer(object? value = null)
 public sealed partial class RmlElement
 {
     /// <summary>Reads an attribute using RmlUi's native conversion to the requested type.</summary>
-    /// <typeparam name="T">A supported scalar, string, vector or color type.</typeparam>
+    /// <typeparam name="T">A supported scalar, string, vector, color, <see cref="RmlColorStopList"/> or <see cref="RmlBoxShadowList"/>.</typeparam>
     /// <param name="name">Name of the attribute.</param>
     /// <param name="defaultValue">The initial result, returned for a missing attribute.</param>
     /// <returns>The value produced by RmlUi's type converter.</returns>
@@ -55,7 +55,7 @@ public sealed partial class RmlElement
     }
 
     /// <summary>Applies a group of named attributes together, preserving other attributes.</summary>
-    /// <param name="attributes">Scalars, strings, vectors, colors or null for a native empty variant.</param>
+    /// <param name="attributes">Scalars, strings, vectors, colors, decoration lists or null for a native empty variant.</param>
     /// <returns>This element.</returns>
     public RmlElement SetAttributes(Attributes attributes)
     {

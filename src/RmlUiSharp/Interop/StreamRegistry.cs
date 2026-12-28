@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace RmlUiSharp.Interop;
 
 // Handles are session-local integers. Managed object addresses never cross the ABI.
@@ -19,12 +21,9 @@ internal sealed class StreamRegistry : IDisposable
             if (!stream.CanSeek)
             {
                 // Rml::Stream requires Length and Seek. Buffer only forward-only sources.
-                var buffer = new MemoryStream();
-                stream.CopyTo(buffer);
-                if (owned)
-                    stream.Dispose();
-                stream = buffer;
-                stream.Position = 0;
+                bool ownsSource = owned;
+                owned = false;
+                stream = Buffer(stream, ownsSource);
                 owned = true;
             }
 
@@ -34,10 +33,38 @@ internal sealed class StreamRegistry : IDisposable
         }
         catch
         {
-            if (owned)
-                stream.Dispose();
+            if (owned) DisposeAfterFailure(stream);
             throw;
         }
+    }
+
+    private static MemoryStream Buffer(Stream source, bool owned)
+    {
+        MemoryStream? buffer = null;
+        try
+        {
+            buffer = new();
+            source.CopyTo(buffer);
+            if (owned)
+            {
+                owned = false;
+                source.Dispose();
+            }
+            buffer.Position = 0;
+            return buffer;
+        }
+        catch
+        {
+            buffer?.Dispose();
+            if (owned) DisposeAfterFailure(source);
+            throw;
+        }
+    }
+
+    private static void DisposeAfterFailure(Stream stream)
+    {
+        try { stream.Dispose(); }
+        catch (Exception) { /* Preserve the operation's original failure. */ }
     }
 
     public long Length(nuint handle)
@@ -91,7 +118,12 @@ internal sealed class StreamRegistry : IDisposable
 
     public void Dispose()
     {
+        ExceptionDispatchInfo? failure = null;
         foreach (var handle in _streams.Keys.ToArray())
-            Close(handle);
+        {
+            try { Close(handle); }
+            catch (Exception ex) { failure ??= ExceptionDispatchInfo.Capture(ex); }
+        }
+        failure?.Throw();
     }
 }

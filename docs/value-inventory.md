@@ -66,7 +66,9 @@ The inline template specializations implement `Convert` for native scalar, strin
 
 **Gap**
 
-there is no general mutable native `Variant` object with `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set`, including the many native overloads. Partial: attribute and event values, data transforms and `RmlStyleProperty.Value` use managed snapshots such as scalars, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF` where supported. Opaque engine-owned values may be represented as null. Managed `object` does not expose native type tags, references or resource ownership.
+there is no general mutable native `Variant` object with `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set`, including the many native overloads. Partial: attribute and event values, data transforms, named filter parameters and `RmlStyleProperty.Value` use managed snapshots such as scalars, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF` where supported. Managed `object` does not expose native type tags, references or resource ownership.
+
+`COLORSTOPLIST` and `BOXSHADOWLIST` round-trip as owned `RmlColorStopList` and `RmlBoxShadowList` values. They preserve native order, stored numeric units and premultiplied RGBA8. Empty lists remain typed empty lists. These values can be supplied to bulk `SetAttributes`, read via typed `GetAttribute`, passed in event and named filter dictionaries, and returned by data transforms. The lists remain readable after their source element or session is disposed. `RmlStyleColorStop` preserves an RCSS position and its unit. The renderer's `RmlColorStop` carries a resolved position. Other opaque variants, including engine-owned effect pointers, still appear as null in the shared variant snapshot path.
 
 ## Variant.inl
 

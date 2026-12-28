@@ -94,7 +94,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetFirstChild`, `GetLastChild`, `HasChildNodes` | Available as `FirstChild`, `LastChild` and `HasChildNodes`. |
 | `GetInnerRML`, `SetInnerRML` | Available as `InnerRml`, `SetInnerRml`. `SetText` and `TextContent` are managed conveniences with distinct plain-text behavior. |
 | `Focus`, `Blur`, `Click` | Available through the fluent methods and `TryFocus(focusVisible)` to inspect the result. |
-| `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, `Intercept`, subscription disposal and `DispatchEvent`. Includes capture, synchronous propagation control and scalar, vector and color parameters. Engine-owned variants remain native. |
+| `AddEventListener`, `RemoveEventListener`, `DispatchEvent` | Partial through `On`, `Subscribe`, `Intercept`, subscription disposal and `DispatchEvent`. Includes capture, synchronous propagation control and scalar, vector, color, and decoration-list parameters. Engine-owned variants remain native. |
 | `ScrollIntoView`, `ScrollTo` | Available through [ScrollIntoView and ScrollTo](scrolling.md) with native alignment, behavior and parentage. |
 | `GetElementById`, `QuerySelector`, `QuerySelectorAll`, `Matches` | Available as `GetById`, `Query`, `QueryAll`, `Matches`. |
 | `GetElementsByTagName`, `GetElementsByClassName` | Available through direct native tag and class searches in breadth-first order. |

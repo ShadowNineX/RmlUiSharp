@@ -30,6 +30,8 @@ inline Rml::Variant read_attribute(const Rml::Element& element, const Rml::Strin
     case V::VECTOR4: return read_as<Rml::Vector4f>(element, name, fallback);
     case V::COLOURB: return read_as<Rml::Colourb>(element, name, fallback);
     case V::COLOURF: return read_as<Rml::Colourf>(element, name, fallback);
+    case V::COLORSTOPLIST: return read_as<Rml::ColorStopList>(element, name, fallback);
+    case V::BOXSHADOWLIST: return read_as<Rml::BoxShadowList>(element, name, fallback);
     default: throw std::runtime_error("Unsupported attribute type.");
     }
 }

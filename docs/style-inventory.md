@@ -41,7 +41,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `ToString`, `GetNumericValue` | Available through [style snapshots](styles.md). `RmlStyleProperty.Text` and `ToString()` return the native formatted value. `NumericValue` stores the native numeric result. |
-| `Get` | Partial through `Value` for scalar, vector and color variants. The snapshot also includes unit, specificity, parser index and source. Native definition pointers and engine-owned objects stay in RmlUi. |
+| `Get` | Partial through `Value` for scalar, vector, color, and decoration-list variants. The snapshot also includes unit, specificity, parser index and source. Native definition pointers and engine-owned objects stay in RmlUi. |
 
 ## PropertyDefinition.h
 

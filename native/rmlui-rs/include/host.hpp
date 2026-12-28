@@ -262,6 +262,7 @@ struct Callbacks {
     int (*seek_file)(uintptr_t, int64_t, int);
     size_t (*tell_file)(uintptr_t);
     size_t (*length_file)(uintptr_t);
+    int (*load_file)(const char*, void*, WriteBytes);
     double (*elapsed_time)();
     int (*translate)(const char*, void*, WriteBytes);
     int (*join_path)(const char*, const char*, void*, WriteBytes);

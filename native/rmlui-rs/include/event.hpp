@@ -1,5 +1,6 @@
 #pragma once
 
+#include "variant_lists.hpp"
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/Variant.h>
@@ -16,6 +17,18 @@ struct VariantData {
     double number = 0;
     float x = 0, y = 0, z = 0, w = 0;
     int type = Rml::Variant::NONE;
+    const void* items = nullptr;
+    size_t item_count = 0;
+    // On reads, items identifies native list storage and copy_items writes explicit wire elements.
+    // On writes, items points directly to the wire elements and copy_items is null.
+    int (*copy_items)(const void*, void*, size_t) noexcept = nullptr;
+
+    template<typename Wire, typename List>
+    void borrow_list(const List& list) noexcept {
+        items = &list;
+        item_count = list.size();
+        copy_items = &copy_variant_items<Wire, List>;
+    }
 
     static VariantData from(const Rml::Variant& v, const char* name) {
         VariantData p;
@@ -38,6 +51,8 @@ struct VariantData {
         case V::VECTOR4: { auto a = v.GetReference<Rml::Vector4f>(); p.x = a.x; p.y = a.y; p.z = a.z; p.w = a.w; break; }
         case V::COLOURB: { auto c = v.GetReference<Rml::Colourb>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
         case V::COLOURF: { auto c = v.GetReference<Rml::Colourf>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
+        case V::COLORSTOPLIST: p.borrow_list<VariantColorStop>(v.GetReference<Rml::ColorStopList>()); break;
+        case V::BOXSHADOWLIST: p.borrow_list<VariantBoxShadow>(v.GetReference<Rml::BoxShadowList>()); break;
         default: break; // Opaque pointers and engine-owned objects remain native.
         }
         return p;
@@ -73,6 +88,10 @@ struct VariantData {
             case V::VECTOR4: out = Rml::Vector4f(p->x, p->y, p->z, p->w); break;
             case V::COLOURB: out = Rml::Colourb(Rml::byte(p->x), Rml::byte(p->y), Rml::byte(p->z), Rml::byte(p->w)); break;
             case V::COLOURF: out = Rml::Colourf(p->x, p->y, p->z, p->w); break;
+            case V::COLORSTOPLIST:
+                return p->copy_items ? 0 : assign_variant_items<VariantColorStop, Rml::ColorStopList>(out, p->items, p->item_count);
+            case V::BOXSHADOWLIST:
+                return p->copy_items ? 0 : assign_variant_items<VariantBoxShadow, Rml::BoxShadowList>(out, p->items, p->item_count);
             default: return 0;
             }
             return 1;

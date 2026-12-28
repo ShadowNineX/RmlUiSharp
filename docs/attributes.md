@@ -19,7 +19,7 @@ Vector2 position = element.GetAttribute("position", Vector2.Zero);
 IReadOnlyDictionary<string, object?> snapshot = element.GetAttributes();
 ```
 
-Supported values are `bool`, `byte`, `sbyte`, `int`, `long`, `uint`, `ulong`, `float`, `double`, `string`, `Vector2`, `Vector3`, `Vector4`, `RmlColor`, and `RmlColorF`. Bulk updates also accept `null` as a native empty value. Typed scalar and vector setters use `SetAttribute<T>`, while strings continue to use the string overload. Both color types are also supported in typed event parameter snapshots.
+Supported values are `bool`, `byte`, `sbyte`, `int`, `long`, `uint`, `ulong`, `float`, `double`, `string`, `Vector2`, `Vector3`, `Vector4`, `RmlColor`, and `RmlColorF`. Bulk updates also accept `null` as a native empty value and accept `RmlColorStopList` and `RmlBoxShadowList`. Typed reads accept both decoration-list types. Typed scalar and vector setters use `SetAttribute<T>`, while strings continue to use the string overload. These value types are also supported in typed event parameter snapshots.
 
 The generic getter uses RmlUi's native variant conversion and returns the supplied default when the attribute is absent or conversion fails. Native conversions have their own rules. For example, a floating-point value converted to an integer truncates, integer parsing can accept a numeric prefix, and invalid floating-point text converts to zero. Do not rely on the fallback as general input validation. The existing string getter remains available for string-oriented code.
 

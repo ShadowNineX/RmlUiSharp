@@ -76,7 +76,7 @@ public sealed partial class RmlElement
     public IDisposable Intercept(string eventType, Func<RmlEvent, RmlEventPropagation> handler, bool capture = false) =>
         Ui.Listen(Id, "", eventType, handler, capture);
 
-    /// <summary>Dispatches named scalar, vector and color parameters, then runs deferred handlers.</summary>
+    /// <summary>Dispatches named variant parameters, including decoration lists, then runs deferred handlers.</summary>
     /// <returns>True when the event propagated without cancellation.</returns>
     [OverloadResolutionPriority(-1)]
     public bool DispatchEvent(string type, Parameters parameters)

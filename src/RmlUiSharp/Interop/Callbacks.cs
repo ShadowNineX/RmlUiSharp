@@ -17,7 +17,7 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
-    private readonly ulong _abiVersion = 7;
+    private readonly ulong _abiVersion = 8;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -52,6 +52,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<nuint, long, SeekOrigin, int> _seekFile = &SeekFile;
     private delegate* unmanaged[Cdecl]<nuint, nuint> _tellFile = &TellFile;
     private delegate* unmanaged[Cdecl]<nuint, nuint> _lengthFile = &LengthFile;
+    private delegate* unmanaged[Cdecl]<byte*, nint, WriteBytes, int> _loadFile;
     private delegate* unmanaged[Cdecl]<double> _elapsedTime;
     private delegate* unmanaged[Cdecl]<byte*, nint, WriteBytes, int> _translate = &Translate;
     private delegate* unmanaged[Cdecl]<byte*, byte*, nint, WriteBytes, int> _joinPath = &JoinPath;
@@ -69,6 +70,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         _useTextInput = ui.TextInputHandler is null ? 0UL : 1UL;
         if (ui.FileInterface is not null) _openFile = &OpenFile;
+        if (ui.FileSystem is not null) _loadFile = &LoadFile;
         if (ui.SystemInterface is not null) _elapsedTime = &ElapsedTime;
     }
 
@@ -364,13 +366,16 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct VariantData
+    private partial struct VariantData
     {
         public byte* Name, Text;
         public ulong Integer;
         public double Number;
         public float X, Y, Z, W;
         public int Type;
+        public void* Items;
+        public nuint ItemCount;
+        public delegate* unmanaged[Cdecl]<void*, void*, nuint, int> CopyItems;
 
         // The tags are the public Rml::Variant::Type constants.
         public readonly object? Read() => Type switch
@@ -390,6 +395,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             '4' => new Vector4(X, Y, Z, W),
             'h' => new RmlColor((byte)X, (byte)Y, (byte)Z, (byte)W),
             'g' => new RmlColorF(X, Y, Z, W),
+            'C' => ReadColorStops(),
+            'S' => ReadBoxShadows(),
             _ => null
         };
 
@@ -411,6 +418,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             Vector4 v => new() { Type = '4', X = v.X, Y = v.Y, Z = v.Z, W = v.W },
             RmlColor c => new() { Type = 'h', X = c.Red, Y = c.Green, Z = c.Blue, W = c.Alpha },
             RmlColorF c => new() { Type = 'g', X = c.Red, Y = c.Green, Z = c.Blue, W = c.Alpha },
+            RmlColorStopList => new() { Type = 'C' },
+            RmlBoxShadowList => new() { Type = 'S' },
             _ => throw new NotSupportedException($"Unsupported RmlUi variant type '{value.GetType()}'.")
         };
     }
@@ -425,11 +434,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             {
                 var item = VariantData.From(value);
                 fixed (byte* key = Encoding.UTF8.GetBytes(RmlUi.Name(name) + '\0'))
-                fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
                 {
                     item.Name = key;
-                    item.Text = text;
-                    if (insert(destination, &item) == 0) return 0;
+                    if (SendVariant(value, item, destination, insert) == 0) return 0;
                 }
             }
             return 1;
@@ -437,9 +444,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
-    private static int SendVariant(object? value, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
+    private static int SendVariant(object? value, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign) =>
+        SendVariant(value, VariantData.From(value), destination, assign);
+
+    private static int SendVariant(object? value, VariantData item, nint destination,
+        delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
     {
-        var item = VariantData.From(value);
+        if (value is RmlColorStopList stops) return SendVariantItems(stops.Span, item, destination, assign);
+        if (value is RmlBoxShadowList shadows) return SendBoxShadows(shadows, item, destination, assign);
         fixed (byte* text = value is string str ? Encoding.UTF8.GetBytes(RmlUi.Text(str) + '\0') : null)
         {
             item.Text = text;

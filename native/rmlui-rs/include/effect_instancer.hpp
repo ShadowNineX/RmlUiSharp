@@ -2,7 +2,12 @@
 #include "effects.hpp"
 
 namespace sharp {
-struct EffectPropertyDescriptor { const char* name; const char* value; const char* parser; const char* parameters; };
+struct EffectPropertyDescriptor {
+    const char* name;
+    const char* value;
+    const StyleParserDescriptor* parsers;
+    size_t parser_count;
+};
 struct EffectPropertyView {
     const Rml::PropertyDictionary& properties;
     const std::vector<std::pair<Rml::PropertyId, Rml::String>>& names;
@@ -29,13 +34,12 @@ protected:
         Rml::String members;
         for (size_t i = 0; i < count; ++i) {
             const auto& p = props[i];
-            if (!p.name || !p.value || !p.parser || !p.parameters || !*p.name || Rml::String(p.name) == shorthand_name ||
-                this->GetPropertySpecification().GetProperty(p.name) || !Specification::GetParser(p.parser))
-                throw std::invalid_argument("Invalid or duplicate effect property or parser.");
+            if (!p.name || !p.value || !*p.name || Rml::String(p.name) == shorthand_name ||
+                this->GetPropertySpecification().GetProperty(p.name))
+                throw std::invalid_argument("Invalid or duplicate effect property.");
+            StyleParserChain parsers(p.parsers, p.parser_count);
             auto& property = this->RegisterProperty(p.name, p.value);
-            property.AddParser(p.parser, p.parameters);
-            if (property.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
-                throw std::invalid_argument("Effect parser rejected its default value.");
+            parsers.add_to(property);
             names.emplace_back(property.GetId(), p.name);
             if (!members.empty()) members += ',';
             members += p.name;
