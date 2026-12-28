@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "086a2160320aae2dfdf4584bf350c5808a452bff",
+    "sourceRevision": "3ae7ac6819d9a31d510bd9c3d9b1024d82e6c7e8",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v9-final.log",
-    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,304 passes, zero failures and zero skips.",
-    "platformQualification": "MonoGame DesktopGL also passed all 30 cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
+    "log": "artifacts/verify-swarm-v12-qualified.log",
+    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,440 passes, zero failures and zero skips.",
+    "platformQualification": "The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
     {
@@ -39,11 +39,13 @@
       "header": "Core/FontEngineInterface.h",
       "signatures": [
         "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)",
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)",
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
         "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
       "testMethod": "CustomFontReceivesShapingInputsAndPremultipliedVisualStyle",
-      "scope": "Language, direction, previous Unicode scalar, letter spacing, kerning, geometry baseline, effect handle and premultiplied color. The fixture supplies glyph shaping."
+      "scope": "Family, style, weight and size resolution, face-handle metrics, language, direction, previous Unicode scalar, letter spacing, kerning, geometry baseline, effect handle and premultiplied color. The fixture supplies glyph shaping."
     },
     {
       "header": "Core/FontEngineInterface.h",
@@ -185,6 +187,54 @@
       "testFile": "tests/RmlUiSharp.SdlGpu.Tests/SdlGpuClipMaskTests.cs",
       "testMethod": "LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize",
       "scope": "SDL GPU opt-in layer capture and compositing drive native RML box-shadow pixels and preserve existing host color across resizes."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void ProcessHeader(const DocumentHeader* header)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentHeaderTests.cs",
+      "testMethod": "ProcessHeaderResolvesOrderedResourcesAndUpdatesDocumentLifecycle",
+      "scope": "Native header processing loads templates and stylesheets in order, preserves inline source metadata, and hides the document for its next show."
+    },
+    {
+      "header": "Core/Transform.h",
+      "signatures": [
+        "static Property MakeProperty(PrimitiveList primitives)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TransformAuthoringTests.cs",
+      "testMethod": "AuthoredTransformUsesNativeOrderAndResolvesPercentForRendering",
+      "scope": "A typed native transform property preserves primitive order in computed style and resolves percentage translation during rendering."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String DecodeRml(const String& string)",
+        "RMLUICORE_API String EncodeRml(const String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "EntityTransformsUseRmlRulesWithoutAnEngine",
+      "scope": "Pinned RML entity encoding and decoding work without a UI session and reject invalid Unicode entities."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',', bool ignore_repeated_delimiters = false)",
+        "RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter, char quote_character, char unquote_character, bool ignore_repeated_delimiters = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "ExpandAppliesNativeDefaultAndNestedQuoting",
+      "scope": "Both native split overloads preserve RmlUi quote handling and the optional treatment of repeated delimiters."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API int ConvertByteOffsetToCharacterOffset(StringView string, int byte_offset)",
+        "RMLUICORE_API int ConvertCharacterOffsetToByteOffset(StringView string, int character_offset)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints",
+      "scope": "Native two-way offset conversion follows UTF-8 bytes and validated Unicode scalar boundaries."
     }
   ]
 }
