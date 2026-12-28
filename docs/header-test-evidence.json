@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "1995d909a73a6a34645a9b8a04cd4360f0ce62cf",
+    "sourceRevision": "9644cf05efd12436005bbea5b2257d2a60439cf8",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v32.log",
-    "result": "Windows x64 passed 2,004 managed tests without skips, 15 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,930 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
+    "log": "artifacts/verify-swarm-v33.log",
+    "result": "Windows x64 passed 2,034 managed tests without skips, 16 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. Sonda passed.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,960 managed tests with 74 skips, 16 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
   },
   "entries": [
     {
@@ -1506,6 +1506,144 @@
       "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
       "testMethod": "OpeningSelectorUsesOwnedSnapshotAndSelectsNativeChildHandlersPerElement",
       "scope": "Each opening selects a named, default, or configured handler for unregistered children. Explicit descendant handlers still win and closing a child restores the enclosing selection. The selector and creation callback share an owned snapshot of the parent frame."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void DisableScissorRegion()",
+        "Rectanglei GetScissorRegion() const",
+        "void SetScissorRegion(Rectanglei region)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "ReplacingAndDisablingScissorClampsToTheViewportAndRestoresTheCallbackState",
+      "scope": "Replacing scissor clamps to the viewport, intersects with the selected region, and can disable clipping. Exiting the callback restores disabled scissor."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void DisableClipMask()",
+        "void SetClipMask(ClipMaskGeometryList clip_elements)",
+        "void SetState(const RenderState& next)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "MaskReplacementIntersectionAndNestedRestorationReplayNativeGeometry",
+      "scope": "Replacing, intersecting and inverting a mask update the native render state. Restoring drawing state inside a nested layer restores its inherited mask and the finished render leaves no active mask."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "MaskReplacementIntersectionAndNestedRestorationReplayNativeGeometry",
+      "scope": "The renderer receives the expected ordered clip-mask operations, mesh, rounded offset and transform including restoration of the earlier mask."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "ScissorExpansionAndWiderLayerRestorationReplayTheExistingMask",
+      "scope": "Repeating the same scissor does not redraw the mask. Widening or disabling scissor and restoring the wider layer state each cause the native mask geometry to be replayed."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)",
+        "virtual void PopLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "MaskReplayFailureDuringLayerRestoreSkipsCompositeAndCleansUp",
+      "scope": "A renderer exception during mask replay propagates after restoring control. The layer is popped, does not composite, and leaves no active mask."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "void SaveLayerAsTexture() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "CaptureUsesActiveScissorAndExpiresWithoutCapturingAnotherLayer",
+      "scope": "Capture uses the active offscreen layer and scissor size. Releasing textures invalidates the snapshot and it cannot capture another layer when drawn later."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle SaveLayerAsTexture()",
+        "virtual void ReleaseTexture(TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "CaptureUsesActiveScissorAndExpiresWithoutCapturingAnotherLayer",
+      "scope": "The backend captures once with the expected scissor and layer depth. The returned handle is drawn in a later frame and released exactly once."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle SaveLayerAsTexture()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "BackendDeclinesCaptureAndForeignManagerCannotStartIt",
+      "scope": "A declined capture returns null. A foreign-manager request fails before triggering another backend capture."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle SaveLayerAsTexture()",
+        "virtual void PopLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "ThrowingBackendDiscardsLayerRestoresScissorAndCanRetry",
+      "scope": "A throwing capture backend leaves no pending layer or capture and preserves the enclosing scissor. A later render can capture successfully and releases that texture once."
+    },
+    {
+      "header": "Core/ScriptInterface.h",
+      "signatures": [
+        "virtual ScriptObject GetScriptObject() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementScriptObjectTests.cs",
+      "testMethod": "ScriptAssociationIsSnapshottedAndRetainedUntilNativeRelease",
+      "scope": "The custom element exposes one stable associated CLR reference through the native script hook. Built-in and unassociated nodes return null. Detachment preserves the reference and native release removes it."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs",
+      "testMethod": "PreservesExactIntegerVariantsAndChecksSignedAndUnsignedBounds",
+      "scope": "Native scalar access preserves signed and unsigned 32-bit and 64-bit representations, including exact large integers, and leaves the backing object unchanged when writes are rejected."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs",
+      "testMethod": "ConvertsFiniteFloatingInputsAndRejectsOverflowAndTrailingText",
+      "scope": "Finite inputs round trip through native floating variants. A malformed or out-of-range write leaves the existing scalar unchanged, and an invalid encoder does not yield a readable value."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs",
+      "testMethod": "VectorsAndColorsRoundTripTheirExactVariants",
+      "scope": "Registered scalar definitions preserve exact vector and colour variants through native writes and reads. Incompatible representations and nonfinite components are rejected."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs",
+      "testMethod": "VectorsAndColorsRoundTripTheirExactVariants",
+      "scope": "Two-, three- and four-component vectors and byte and floating colours round trip as their corresponding native variants."
     }
   ]
 }
