@@ -1,7 +1,30 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.Interop;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ElementRenderStateData
+{
+    public int ViewportWidth, ViewportHeight;
+    public int HasScissor, X, Y, Width, Height;
+    public int HasClipMask;
+    public Matrix4x4 Transform;
+
+    public readonly RmlElementRenderState Snapshot() => new(new(ViewportWidth, ViewportHeight),
+        HasScissor != 0 ? new RmlClip(X, Y, Width, Height) : null, Transform, HasClipMask != 0);
+}
+
+// Borrowed native function table. Only held by the render callback's ref struct.
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
+{
+    public delegate* unmanaged[Cdecl]<nint, ElementRenderStateData*, int> ReadState;
+    public delegate* unmanaged[Cdecl]<nint, int, int, int, int, int> IntersectScissor;
+    public delegate* unmanaged[Cdecl]<nint, Matrix4x4*, int> SetTransform;
+    public delegate* unmanaged[Cdecl]<nint, int> ResetState;
+}
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
@@ -39,14 +62,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         (nuint)(delegate* unmanaged[Cdecl]<long, EventData*, void>)&ElementDefaultAction;
     internal static nuint ElementRenderCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, float, float, nint,
-            delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, void>)&RenderElementInstance;
+            delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, ElementRenderOperations*, void>)&RenderElementInstance;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void RenderElementInstance(long token, float width, float height, nint writer,
-        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw,
+        ElementRenderOperations* operations)
     {
         using var scope = Host.EnterCallback();
-        try { Host.GetCustomElement(token).OnRender(new(new(width, height), writer, draw)); }
+        try { Host.GetCustomElement(token).OnRender(new(new(width, height), writer, draw, operations)); }
         catch (Exception ex) { Host.Capture(ex); }
     }
 

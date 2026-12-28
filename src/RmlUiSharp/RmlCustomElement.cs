@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using RmlUiSharp.Interop;
 
@@ -109,6 +110,13 @@ public sealed class RmlElementGeometry
     }
 }
 
+/// <summary>A snapshot of the native drawing state for a custom element.</summary>
+/// <param name="ViewportSize">Render manager viewport size in pixels.</param>
+/// <param name="Scissor">The effective viewport-relative scissor rectangle, or null when disabled.</param>
+/// <param name="Transform">The matrix applied after the native geometry translation.</param>
+/// <param name="HasClipMask">Whether the native render manager has an active clip mask.</param>
+public readonly record struct RmlElementRenderState(Vector2 ViewportSize, RmlClip? Scissor, Matrix4x4 Transform, bool HasClipMask);
+
 /// <summary>Temporary drawing context for a custom element.</summary>
 /// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
 /// The native render manager applies the element's current transform and clipping state.</remarks>
@@ -117,17 +125,65 @@ public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/un
 {
     private readonly nint _writer;
     private readonly delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;
+    private readonly ElementRenderOperations* _operations;
 
     internal RmlElementRenderContext(Vector2 size, nint writer,
-        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw,
+        ElementRenderOperations* operations)
     {
         Size = size;
         _writer = writer;
         _draw = draw;
+        _operations = operations;
     }
 
     /// <summary>Computed content box size in pixels.</summary>
     public Vector2 Size { get; }
+
+    /// <summary>Reads the current viewport, clipping and transform without borrowing native resources.</summary>
+    public RmlElementRenderState State
+    {
+        get
+        {
+            Guard();
+            ElementRenderStateData data = default;
+            CheckState(_operations->ReadState(_writer, &data));
+            return data.Snapshot();
+        }
+    }
+
+    /// <summary>Restricts subsequent draws to a viewport-relative rectangle in pixels.</summary>
+    /// <param name="region">The rectangle to intersect with the current scissor and viewport. A zero width or height draws nothing.</param>
+    /// <remarks>The callback's original drawing state is restored after the callback returns.</remarks>
+    public void IntersectScissor(RmlClip region)
+    {
+        Guard();
+        if (region.Width < 0 || region.Height < 0) throw new ArgumentOutOfRangeException(nameof(region));
+        CheckState(_operations->IntersectScissor(_writer, region.X, region.Y, region.Width, region.Height));
+    }
+
+    /// <summary>Replaces the transform for subsequent custom draws.</summary>
+    /// <param name="transform">A finite matrix using the <see cref="Matrix4x4"/> convention.</param>
+    /// <remarks>Geometry is still translated to the element's content box before this matrix is applied. The callback's original transform is restored after the callback returns.</remarks>
+    public void SetTransform(Matrix4x4 transform)
+    {
+        Guard();
+        foreach (float component in MemoryMarshal.CreateReadOnlySpan(ref transform.M11, 16))
+            if (!float.IsFinite(component)) throw new ArgumentOutOfRangeException(nameof(transform));
+        CheckState(_operations->SetTransform(_writer, &transform));
+    }
+
+    /// <summary>Restores the scissor and transform inherited when the current callback began.</summary>
+    public void RestoreDrawingState()
+    {
+        Guard();
+        CheckState(_operations->ResetState(_writer));
+    }
+
+    private static void CheckState(int status)
+    {
+        if (status == 0) throw new RmlException("The custom element drawing state is unavailable.");
+    }
 
     /// <summary>Draws indexed triangles in this element's content coordinates, optionally with a file texture.</summary>
     /// <remarks>This draw creates temporary native geometry. The spans are copied synchronously.

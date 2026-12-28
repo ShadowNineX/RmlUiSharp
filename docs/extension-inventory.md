@@ -49,12 +49,17 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 | `EncodeRml`, `DecodeRml` | Available through `RmlStringUtilities`, using the native named and numeric entity rules. Numeric escapes outside the Unicode scalar range are rejected before calling upstream. |
 | Both `ExpandString` overloads | Available through `RmlStringUtilities.ExpandString`, returning a read-only list and using the selected native quote and whitespace behavior. Delimiters and custom quote characters use nonzero ASCII. |
 | `JoinString` | Available as a managed equivalent for a fresh destination through `RmlStringUtilities.JoinString`. A NUL delimiter concatenates without a separator, and join has no quoting or escaping. |
+| `ToLower`, `ToUpper`, `StringCompareCaseInsensitive` | Available through `ToLowerAscii`, `ToUpperAscii`, and `EqualsAsciiIgnoreCase`. RmlUi folds ASCII letters and compares the remaining UTF-8 bytes exactly. |
+| `TrimTrailingDotZeros` | Available through `RmlStringUtilities.TrimTrailingDotZeros`. It accepts signed or unsigned fixed-point decimal text with a dot and at least one ASCII digit. It preserves the native result for omitted integer digits, including an empty result for `.000`. |
 | `ConvertCharacterOffsetToByteOffset`, `ConvertByteOffsetToCharacterOffset` | Available through `GetUtf8ByteOffset` and `GetUnicodeScalarOffset` for valid Unicode and an in-range scalar boundary, including the end. Native clamping and offsets inside encoded scalars are outside the managed contract. |
+| `SeekForwardUTF8`, `SeekBackwardUTF8` | Available through `SeekForwardUtf8` and `SeekBackwardUtf8`. They accept in-range UTF-8 offsets inside a scalar and move toward the corresponding boundary. A boundary, including the end, stays put. |
 | `ToCharacter`, `BytesUTF8`, both `ToUTF8` overloads, `LengthUTF8` | Standard .NET equivalents for well-formed Unicode use `Rune.DecodeFromUtf8`, `Rune.Utf8SequenceLength`, `Rune.EncodeToUtf8`, and `EnumerateRunes`. Upstream malformed-byte behavior has no managed mapping. |
-| `SeekForwardUTF8`, `SeekBackwardUTF8`, `begin`, `end`, `empty`, `size`, `get`, `offset` | Gap for native pointer-walking helpers and borrowed `StringView` or `StringIteratorU8` access. .NET spans and rune enumeration cover managed buffer iteration. |
-| `CreateString`, `FormatString`, `ToLower`, `ToUpper`, `TrimTrailingDotZeros`, `StringCompareCaseInsensitive` | Gap for the native varargs, byte-oriented case/locale rules, and decimal text trimming. .NET formatting and casing provide their own contracts. |
+| `CreateString`, `FormatString` | Native-only C variadic formatting with C format specifiers and a native destination string. Use `string.Create`, interpolation, or `string.Format` with an explicit format provider for managed formatting. |
 | Both `Replace` overloads, `StartsWith`, `EndsWith` | Standard .NET equivalents for valid managed text use ordinal `string.Replace`, `StartsWith`, and `EndsWith`. Native overloads and handling of arbitrary UTF-8 bytes remain unbound. |
 | `IsWhitespace`, both `StripWhitespace` overloads | The native set is carriage return, line feed, space, and tab. A .NET check for those four values and explicit `Trim('\r', '\n', ' ', '\t')` are equivalent on valid text. |
+| `begin`, `end`, `empty`, `size`, `get`, `offset` | Borrowed C++ pointer and iterator methods remain internal. `ReadOnlySpan<byte>` covers byte slicing, length and emptiness. Managed byte indices and rune enumeration cover iterator position and movement. |
+
+`StringView` construction from fixed C string arrays and `StringIteratorU8` pointer and sentinel operators remain native-only. The managed UTF-8 APIs use validated byte or scalar positions within caller-owned text.
 
 ## URL.h
 
@@ -79,7 +84,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `HashCombine` | Gap for the native template hash-combination helper. The `DependentFalse` variable template is also not a managed API. |
+| `HashCombine` | Native-only C++ template using `Rml::Hash<T>` and the caller's seed. `System.HashCode.Add` and `HashCode.Combine` serve the managed hash-composition use case with different hash values. `DependentFalse` is a C++ template diagnostic helper. |
 
 ## XMLNodeHandler.h
 

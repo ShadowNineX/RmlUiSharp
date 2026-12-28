@@ -8,18 +8,18 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `PrepareRender`, `SetViewport`, `GetViewport` | Gap for direct render-manager access. `RmlContext.Dimensions` and backend-specific frame setup expose related context or target dimensions with different ownership and timing. |
-| `DisableScissorRegion`, `SetScissorRegion`, `GetScissorRegion` | Partial through renderer callback `IRmlRenderer.SetScissor`, including null to disable. There is no public render-manager scissor getter or setter. |
-| `DisableClipMask`, `SetClipMask` | Partial through `IRmlRenderer.EnableClipMask` and `IRmlRenderer.RenderToClipMask`. The native geometry-list and single-geometry overloads are not directly exposed. |
-| `SetTransform` | Partial through renderer callback `IRmlRenderer.SetTransform`; this is not a direct render-manager setter. |
-| `GetState`, `SetState`, `ResetState` | Gap. Native cached `RenderState` cannot be obtained or restored from C#. |
+| `PrepareRender`, `SetViewport`, `GetViewport` | Partial. `RmlElementRenderContext.State.ViewportSize` reads the render-manager viewport during a custom-element draw callback. Frame preparation and viewport mutation remain native. |
+| `DisableScissorRegion`, `SetScissorRegion`, `GetScissorRegion` | Partial. A custom-element draw callback can read `State.Scissor` and tighten it through `IntersectScissor`. It cannot widen or disable the inherited scissor. The `IRmlRenderer.SetScissor` callback separately receives changes made by the native manager. |
+| `DisableClipMask`, `SetClipMask` | Partial through `IRmlRenderer.EnableClipMask` and `IRmlRenderer.RenderToClipMask`. `RmlElementRenderContext.State.HasClipMask` reports presence without access to the borrowed native geometry. The geometry-list and single-geometry setters remain native. |
+| `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |
+| `GetState`, `SetState`, `ResetState` | Partial. `RmlElementRenderContext.State` copies viewport, scissor, transform and mask presence. `RestoreDrawingState` restores the inherited scissor and transform, also restored automatically on callback exit. Arbitrary native state replacement and global reset remain native. |
 | `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
 | `LoadTexture`, `MakeCallbackTexture` | Partial through renderer callbacks `IRmlRenderer.LoadTexture`, `IRmlRenderer.GenerateTexture` and `IRmlRenderer.SaveLayerAsTexture`. `RmlMeshWriter.AddWithAtlas` requests a native callback texture for a managed glyph atlas. Direct render-manager texture views and general-purpose callback texture construction remain open. |
 | `CompileFilter`, `CompileShader` | Partial through corresponding renderer callbacks. The optional `IRmlFilterParameterRenderer` and `IRmlShaderParameterRenderer` contracts receive named dictionaries of supported managed variants. Native manager-owned objects remain in RmlUi. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
-| `GetTopLayer`, `GetNextLayer` | Gap for direct native layer-stack queries. |
+| `GetTopLayer`, `GetNextLayer` | Gap for direct native layer-stack queries. The custom-element render context does not expose a layer handle or manage push/pop. |
 
-Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform; `ClipMaskGeometryList` and `RenderState` have no equivalent public C# snapshot. `RmlClipMaskOperation`, borrowed triangle spans and `Matrix4x4` cover parts of the renderer callback contract with different lifetime rules.
+Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and optional transform. The `RmlElementRenderState` snapshot excludes the native clip-mask geometry list. `RmlClipMaskOperation`, borrowed triangle spans and `Matrix4x4` cover parts of the renderer callback contract with different lifetime rules.
 
 ## Geometry.h
 

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace sharp {
 
@@ -60,6 +61,36 @@ inline int32_t rml_convert_utf8_offset(rust::Str text, int32_t offset, bool scal
     return scalar_to_byte ?
         Rml::StringUtilities::ConvertCharacterOffsetToByteOffset(view, offset) :
         Rml::StringUtilities::ConvertByteOffsetToCharacterOffset(view, offset);
+}
+
+enum class StringTransform : uint8_t { LowerAscii, UpperAscii, TrimTrailingDotZeros };
+
+inline rust::String rml_transform_string(rust::Str utf8, uint8_t operation) {
+    Rml::String text(utf8.data(), utf8.size());
+    switch (StringTransform(operation)) {
+    case StringTransform::LowerAscii: text = Rml::StringUtilities::ToLower(std::move(text)); break;
+    case StringTransform::UpperAscii: text = Rml::StringUtilities::ToUpper(std::move(text)); break;
+    case StringTransform::TrimTrailingDotZeros: Rml::StringUtilities::TrimTrailingDotZeros(text); break;
+    default: throw std::invalid_argument("Unknown string transformation.");
+    }
+    return rust::String(text.data(), text.size());
+}
+
+inline bool rml_compare_ascii_ignore_case(rust::Str left, rust::Str right) {
+    const Rml::StringView lhs(left.data(), left.data() + left.size());
+    const Rml::StringView rhs(right.data(), right.data() + right.size());
+    return Rml::StringUtilities::StringCompareCaseInsensitive(lhs, rhs);
+}
+
+inline int32_t rml_seek_utf8_boundary(rust::Str text, int32_t offset, bool forward) {
+    // Rust supplies a sized string, so the byte at its end must never be dereferenced.
+    if (size_t(offset) == text.size())
+        return offset;
+    const char* const position = text.data() + offset;
+    const char* const boundary = forward ?
+        Rml::StringUtilities::SeekForwardUTF8(position, text.data() + text.size()) :
+        Rml::StringUtilities::SeekBackwardUTF8(position, text.data());
+    return int32_t(boundary - text.data());
 }
 
 } // namespace sharp

@@ -57,6 +57,27 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
+    public void FormatsOrdinaryPropertiesInNativeIdOrder()
+    {
+        using var ui = RmlUi.Create();
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.Equal(string.Empty, dictionary.Format());
+        Assert.True(dictionary.TryParseDeclaration("--size", "7px"));
+        Assert.Equal(string.Empty, dictionary.Format());
+
+        Assert.True(dictionary.TryParseDeclaration("height", "7px"));
+        Assert.True(dictionary.TryParseDeclaration("width", "auto"));
+        Assert.Equal("width: auto;height: 7px", dictionary.Format());
+        Assert.Equal("width: auto\nheight: 7px", dictionary.Format(delimiter: '\n'));
+        Assert.Equal("auto|7px", dictionary.Format(includeNames: false, delimiter: '|'));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.Format(delimiter: '\0'));
+        Assert.Throws<ArgumentOutOfRangeException>(() => dictionary.Format(delimiter: '\u00b7'));
+
+        dictionary.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => dictionary.Format());
+    }
+
+    [Fact]
     public void HoldsCopiesRejectsPartialParsesAndReleasesWithTheSession()
     {
         using var ui = RmlUi.Create();

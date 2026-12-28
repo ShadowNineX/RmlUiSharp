@@ -75,7 +75,7 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `GetStringWidth` | Available through `RmlElement.MeasureText`, including the preceding Unicode character for native kerning and shaping. |
 | `GetBoundingBox` | Available through `RmlElement.TryGetWindowBounds` for each concrete box area and the native automatic area that includes box-shadow ink overflow. |
 | `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
-| `SetClippingRegion` | Gap for directly changing a render manager's clipping state. |
+| `SetClippingRegion` | Gap for applying another element's clipping region and mask. During a custom-element render callback, `RmlElementRenderContext.IntersectScissor` can narrow the current rectangular scissor while preserving the native mask. |
 | `FormatElement`, `BuildBox`, `PositionElement` | Available through `RmlElement.FormatLayout`, `BuildLayoutBox` and `TryPositionInParent`. These use pinned native layout helpers with an optional inline box and native edge anchoring. `BuildLayoutBox` returns an owned snapshot. |
 | `ApplyTransform`, `ApplyDataViewsControllers` | Gap as standalone native utilities. Renderer transforms and data-model bindings do not expose these utility calls. |
 

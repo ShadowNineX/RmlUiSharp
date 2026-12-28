@@ -73,7 +73,7 @@ Custom decorator, filter and font-effect registration supports local properties 
 | `ParsePropertyDeclaration` | Available through `TryParseDeclaration` by name or local property ID. Its snapshot includes local properties, named custom properties, and pending variable shorthand declarations with local placeholders. `TryParsePropertyDeclaration` returns only the local longhand entries. Supplying an existing native output dictionary remains open. |
 | `ParseShorthandDeclaration` | Available by name through `TryParseDeclaration` or by local ID through `TryParseShorthand`. Both preserve the original expression and local longhand placeholders for a variable shorthand. `TryParseShorthandDeclaration` returns only the local longhand entries. Supplying an existing native output dictionary remains open. |
 | `SetPropertyDefaults` | Partial through `RmlEffectSpecification.GetDefaultValues`, which returns snapshots keyed by local IDs. It does not fill a caller-owned native property dictionary. |
-| `PropertiesToString` | Gap for formatting an arbitrary native property dictionary with delimiter and name options. Individual `RmlStyleProperty` snapshots provide their own text. |
+| `PropertiesToString` | Available for global declarations through `RmlPropertyDictionary.Format`, with optional names and a non-NUL ASCII delimiter. The pinned formatter uses the ordinary property map and orders it by property ID. Arbitrary effect-local dictionaries remain open. |
 
 ## PropertyDictionary.h
 
@@ -93,7 +93,9 @@ Custom decorator, filter and font-effect registration supports local properties 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetSprite` | Partial through `RmlStyleSheet.GetSprite`, which returns an independent `RmlSprite` snapshot rather than a pointer into `SpritesheetList`. |
-| `AddSpriteSheet`, `Merge`, `Reserve`, `NumSpriteSheets`, `NumSprites` | Gap for direct construction, mutation, capacity control and enumeration counts on a native `SpritesheetList`. RCSS parsing and compiled stylesheet combination can populate sprites indirectly. |
+| `GetSprite` | Available through `RmlSpriteSheetList.GetSprite` for declarations, `RmlStyleSheet.GetSprite` for compiled metadata, and `RmlDecoratorInstantiationContext.GetSprite` for an active decorator's metadata and renderer-managed atlas. |
+| `AddSpriteSheet`, `Merge`, `Reserve`, `NumSpriteSheets`, `NumSprites` | Available for managed authoring through `RmlSpriteSheetList.AddSpriteSheet`, `Merge`, `Reserve`, `SpriteSheetCount` and `SpriteCount`. Later definitions take precedence for duplicate names. |
 
 Native `Sprite` carries a rectangle and a pointer to its `Spritesheet`. Native `Spritesheet` carries its name, definition line, display scale and texture source. `RmlSprite` snapshots the rectangle, sheet name, image and definition sources, definition line, and display scale without exposing those pointers or a mutable native spritesheet object.
+
+`RmlSpriteSheetList.BuildStyleSheet(ui)` parses one typed RCSS declaration per source and line, then appends the resulting rules into a fresh uncompiled container. Apps install or combine that container through the ordinary stylesheet APIs. Renderer cache ownership and relative atlas resolution remain in the native stylesheet and render manager. The managed authoring API supports nonempty declarations with simple ASCII names, RCSS-representable image sources, and the pinned RCSS resolution range. Direct mutation and counts of an existing stylesheet's private native list remain gaps.

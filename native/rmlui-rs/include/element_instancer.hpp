@@ -7,12 +7,21 @@
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <algorithm>
 #include <array>
+#include <cstring>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace sharp {
+
+struct ElementRenderStateData {
+    int viewport_width, viewport_height;
+    int has_scissor, x, y, width, height;
+    int has_clip_mask;
+    float transform[16];
+};
 
 struct ElementMeshWriter {
     struct Entry { Rml::Geometry geometry; bool used; };
@@ -21,6 +30,67 @@ struct ElementMeshWriter {
     Rml::Element& element;
     Rml::RenderManager* manager;
     Cache& cache;
+    Rml::Rectanglei initial_scissor = Rml::Rectanglei::MakeInvalid();
+    Rml::Matrix4f initial_transform = Rml::Matrix4f::Identity();
+    bool state_dirty = false;
+
+    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, Cache& cache)
+        : element(element), manager(manager), cache(cache) {
+        if (manager) {
+            initial_scissor = manager->GetScissorRegion();
+            initial_transform = manager->GetState().transform;
+        }
+    }
+
+    void restore_state() {
+        if (!state_dirty) return;
+        manager->SetScissorRegion(initial_scissor);
+        manager->SetTransform(&initial_transform);
+        state_dirty = false;
+    }
+
+    static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
+        if (!writer || !writer->manager || !result) return 0;
+        const auto size = writer->manager->GetViewport();
+        const auto& state = writer->manager->GetState();
+        const auto region = state.scissor_region;
+        *result = {size.x, size.y, region.Valid(), region.Left(), region.Top(), region.Width(), region.Height(), !state.clip_mask_list.empty(), {}};
+        const auto column_major = Rml::ColumnMajorMatrix4f(state.transform);
+        std::memcpy(result->transform, column_major.data(), sizeof(result->transform));
+        return 1;
+    }
+
+    static int intersect_scissor(ElementMeshWriter* writer, int x, int y, int width, int height) noexcept {
+        if (!writer || !writer->manager || width < 0 || height < 0) return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto viewport = Rml::Rectanglei::FromSize(manager.GetViewport());
+            const auto current = viewport.IntersectIfValid(manager.GetScissorRegion());
+            const auto clamp = [](int64_t value, int lower, int upper) { return int(std::clamp<int64_t>(value, lower, upper)); };
+            const auto requested = Rml::Rectanglei::FromCorners(
+                {clamp(x, current.Left(), current.Right()), clamp(y, current.Top(), current.Bottom())},
+                {clamp(int64_t(x) + width, current.Left(), current.Right()), clamp(int64_t(y) + height, current.Top(), current.Bottom())});
+            writer->state_dirty = true;
+            manager.SetScissorRegion(requested);
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int set_transform(ElementMeshWriter* writer, const float* values) noexcept {
+        if (!writer || !writer->manager || !values) return 0;
+        try {
+            const auto matrix = Rml::Matrix4f::FromColumnMajor(values);
+            writer->state_dirty = true;
+            writer->manager->SetTransform(&matrix);
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int reset_state(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager) return 0;
+        try { writer->restore_state(); return 1; }
+        catch (...) { return 0; }
+    }
 
     static int draw(ElementMeshWriter* writer, uint64_t id, const Rml::Vertex* vertices, size_t count,
                     const int* indices, size_t index_count, const char* source, size_t length) noexcept {
@@ -64,6 +134,13 @@ struct ElementMeshWriter {
     }
 };
 
+struct ElementRenderOperations {
+    decltype(&ElementMeshWriter::read_state) read_state;
+    decltype(&ElementMeshWriter::intersect_scissor) intersect_scissor;
+    decltype(&ElementMeshWriter::set_transform) set_transform;
+    decltype(&ElementMeshWriter::reset_state) reset_state;
+};
+
 // All pointers are borrowed for a single call. The native instancer that
 // allocates ManagedElement also deletes it; only managed instance tokens cross the ABI.
 struct ElementCallbacks {
@@ -72,7 +149,7 @@ struct ElementCallbacks {
     void (*notify)(int64_t, int32_t, const void*, size_t);
     int (*intrinsic)(int64_t, float*, float*, float*);
     void (*default_action)(int64_t, const EventData*);
-    void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw));
+    void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw), const ElementRenderOperations*);
 };
 
 enum class ElementNotification : int32_t {
@@ -150,7 +227,11 @@ protected:
         }
         for (auto& entry : geometry) entry.second.used = false;
         ElementMeshWriter writer{*this, manager, geometry};
-        cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw);
+        static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
+            ElementMeshWriter::set_transform, ElementMeshWriter::reset_state};
+        cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
+        // The managed trampoline captures callback errors before returning across the ABI.
+        writer.restore_state();
         for (auto it = geometry.begin(); it != geometry.end();) {
             if (it->second.used) ++it;
             else it = geometry.erase(it);

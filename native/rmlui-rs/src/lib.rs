@@ -31,6 +31,9 @@ mod ffi {
             ignore_repeated_delimiters: bool,
         ) -> Result<Vec<String>>;
         fn rml_convert_utf8_offset(utf8: &str, offset: i32, scalar_to_byte: bool) -> i32;
+        fn rml_transform_string(utf8: &str, operation: u8) -> Result<String>;
+        fn rml_compare_ascii_ignore_case(left: &str, right: &str) -> bool;
+        fn rml_seek_utf8_boundary(text: &str, offset: i32, forward: bool) -> i32;
         unsafe fn start(
             cb: *const Callbacks,
             size: usize,
@@ -455,6 +458,12 @@ mod ffi {
             id: i64,
             destination: usize,
         ) -> Result<()>;
+        fn property_dictionary_format(
+            self: Pin<&mut Engine>,
+            id: i64,
+            include_names: bool,
+            delimiter: u8,
+        ) -> Result<String>;
         fn property_dictionary_import(
             self: Pin<&mut Engine>,
             target: i64,
@@ -1322,6 +1331,75 @@ unsafe extern "C" fn rml_convert_utf8_offset(
     })
 }
 
+fn is_fixed_point_decimal(text: &str) -> bool {
+    let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let Some((integer, fraction)) = unsigned.split_once('.') else {
+        return false;
+    };
+    (!integer.is_empty() || !fraction.is_empty())
+        && integer
+            .bytes()
+            .chain(fraction.bytes())
+            .all(|byte| byte.is_ascii_digit())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_transform_string(bytes: *mut u8, count: usize, operation: u8) -> i64 {
+    boundary(|| {
+        let text = unsafe { string_utility_utf8(bytes, count) }?;
+        // Operation tag shared with StringTransform in string_utilities.hpp.
+        const TRIM_TRAILING_DOT_ZEROS: u8 = 2;
+        if operation == TRIM_TRAILING_DOT_ZEROS && !is_fixed_point_decimal(text) {
+            return Ok(-2);
+        }
+        let result =
+            ffi::rml_transform_string(text, operation).map_err(|error| error.to_string())?;
+        if result.len() > count {
+            return Err("The string transformation unexpectedly increased byte length".into());
+        }
+        if !result.is_empty() {
+            // SAFETY: the UTF-8 borrow is finished, the caller pins count writable bytes,
+            // and result is separately owned.
+            unsafe { std::ptr::copy_nonoverlapping(result.as_ptr(), bytes, result.len()) };
+        }
+        Ok(result.len() as i64)
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_compare_ascii_ignore_case(
+    left: *const u8,
+    left_count: usize,
+    right: *const u8,
+    right_count: usize,
+) -> i64 {
+    boundary(|| {
+        let left = unsafe { string_utility_utf8(left, left_count) }?;
+        let right = unsafe { string_utility_utf8(right, right_count) }?;
+        Ok(i64::from(ffi::rml_compare_ascii_ignore_case(left, right)))
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_seek_utf8_boundary(
+    bytes: *const u8,
+    count: usize,
+    offset: i32,
+    forward: u8,
+) -> i64 {
+    boundary(|| {
+        let text = unsafe { string_utility_utf8(bytes, count) }?;
+        if offset < 0 || offset as usize > text.len() {
+            return Ok(-2);
+        }
+        Ok(i64::from(ffi::rml_seek_utf8_boundary(
+            text,
+            offset,
+            forward != 0,
+        )))
+    })
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rml_start(cb: *const ffi::Callbacks, size: usize, custom: u8) -> i64 {
     boundary(|| {
@@ -2001,6 +2079,7 @@ export!(property_dictionary_read(id: i64, name: str, destination: usize));
 export!(property_dictionary_remove(id: i64, name: str));
 export!(property_dictionary_copy(target: i64, source: i64, name: str));
 export!(property_dictionary_snapshot(id: i64, destination: usize));
+export!(property_dictionary_format(id: i64, include_names: bool, delimiter: u8));
 export!(property_dictionary_import(target: i64, source: i64, specificity: i32));
 export!(property_dictionary_merge(target: i64, source: i64, offset: i32));
 export!(property_dictionary_clear(id: i64));

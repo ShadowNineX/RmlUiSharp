@@ -1094,6 +1094,10 @@ public:
     void property_dictionary_snapshot(int64_t id, size_t destination) {
         send_dictionary(cb.write_style_property, destination, property_dictionaries.at(id));
     }
+    rust::String property_dictionary_format(int64_t id, bool include_names, uint8_t delimiter) {
+        if (delimiter == 0 || delimiter > 127) throw std::invalid_argument("Expected a non-NUL ASCII property delimiter.");
+        return Specification::GetPropertySpecification().PropertiesToString(property_dictionaries.at(id), include_names, char(delimiter));
+    }
     void property_dictionary_import(int64_t target, int64_t source, int32_t specificity) {
         property_dictionaries.import(target, source, specificity);
     }
@@ -1585,7 +1589,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 10)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 11)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

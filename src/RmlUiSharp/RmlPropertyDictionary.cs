@@ -80,6 +80,19 @@ public sealed class RmlPropertyDictionary : IDisposable
         return transfer.Properties.AsReadOnly();
     }
 
+    /// <summary>Formats ordinary properties in native property ID order.</summary>
+    /// <param name="includeNames">Whether to prefix each value with its property name and a colon.</param>
+    /// <param name="delimiter">A non-NUL ASCII character to place between entries.</param>
+    /// <returns>Native property text with no trailing delimiter, or an empty string if no ordinary properties exist.</returns>
+    /// <remarks>Custom properties and unresolved shorthand declarations are available through <see cref="Snapshot"/>.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The delimiter is NUL or outside ASCII.</exception>
+    public string Format(bool includeNames = true, char delimiter = ';')
+    {
+        var id = GetHandle(_owner);
+        if (delimiter is '\0' or > '\x7f') throw new ArgumentOutOfRangeException(nameof(delimiter), "Expected a non-NUL ASCII character.");
+        return _owner.Read(Native.PropertyDictionaryFormat(id, includeNames, (byte)delimiter));
+    }
+
     /// <summary>Imports entries that have at least the specificity of a conflicting entry.</summary>
     /// <param name="source">Another dictionary in this session.</param>
     /// <param name="specificity">A positive override for incoming specificity, or a nonpositive value to keep the original specificity.</param>

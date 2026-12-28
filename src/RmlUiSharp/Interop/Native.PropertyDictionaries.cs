@@ -26,6 +26,8 @@ internal static partial class Native
     internal static partial long PropertyDictionaryCopy(long target, long source, string name);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_snapshot")]
     internal static partial long PropertyDictionarySnapshot(long id, nuint destination);
+    [LibraryImport(Library, EntryPoint = "rml_property_dictionary_format")]
+    internal static partial long PropertyDictionaryFormat(long id, [MarshalAs(UnmanagedType.U1)] bool includeNames, byte delimiter);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_import")]
     internal static partial long PropertyDictionaryImport(long target, long source, int specificity);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_merge")]

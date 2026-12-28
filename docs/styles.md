@@ -47,11 +47,14 @@ overrides.TryParseDeclaration("margin-left", "12px");
 overrides.SetSource(new RmlPropertySource("styles/layout.rcss", 27, ".layout"));
 defaults.Import(overrides, specificity: 10);
 var left = defaults.Get("margin-left");
+var declarations = defaults.Format();
 ```
 
 `Get`, `Remove`, and `CopyFrom` accept ordinary names, custom property names such as `--spacing`, and unresolved variable shorthand names. `Set` copies an ordinary `RmlParsedProperty`. `CopyFrom` overwrites regardless of specificity, while `Import` and `Merge` overwrite only when the incoming specificity is at least equal. A positive import specificity replaces the incoming specificity. Nonpositive import values keep it. `Merge` adds a signed offset, and an offset that would overflow is rejected before modification.
 
 `Snapshot` returns owned entries from all three native maps. `PropertyCount` counts only entries in the ordinary map, including shorthand placeholders. Dictionaries belong to one UI session and can be disposed independently. Snapshots can outlive that session.
+
+`Format()` uses RmlUi's native property formatter. It lists ordinary entries in increasing property ID order, with names and semicolon separators by default. Pass `includeNames: false` for value-only output or choose a non-NUL ASCII `delimiter`. The final entry has no trailing delimiter. Use `Snapshot` to inspect named custom properties and pending shorthand declarations.
 
 ## Property IDs and definitions
 
