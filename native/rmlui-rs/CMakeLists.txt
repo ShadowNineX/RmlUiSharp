@@ -145,6 +145,12 @@ set_source_files_properties("${data_binding_entry}" TARGET_DIRECTORY rmlui_core 
     INCLUDE_DIRECTORIES "${rmlui_source_core};${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(rmlui_core PRIVATE "${data_binding_entry}")
 
+# Event specifications are private to Core. Use them without modifying the registry.
+set(event_projection_entry "${CMAKE_CURRENT_SOURCE_DIR}/patches/event_projection.cpp")
+set_source_files_properties("${event_projection_entry}" TARGET_DIRECTORY rmlui_core PROPERTIES
+    INCLUDE_DIRECTORIES "${rmlui_source_core};${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_sources(rmlui_core PRIVATE "${event_projection_entry}")
+
 # The upstream SVG and Lottie modules normally live inside Core. When separated
 # on Windows only their own element types must lose the Core dllimport attribute.
 function(sharp_element_plugin target name dependency)

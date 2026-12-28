@@ -280,6 +280,16 @@ mod ffi {
             kind: &str,
             source: usize,
         ) -> Result<bool>;
+        fn project_event(
+            self: Pin<&mut Engine>,
+            id: i64,
+            current: i64,
+            kind: &str,
+            phase: i32,
+            source: usize,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<()>;
         fn model_bind_event(self: Pin<&mut Engine>, id: i64, name: &str, token: i64) -> Result<()>;
         fn model_invoke_transform(
             self: Pin<&mut Engine>,
@@ -2071,6 +2081,17 @@ export!(scroll_into_view(id: i64, vertical: i32, horizontal: i32, behavior: i32,
 export!(scroll_to(id: i64, x: f32, y: f32, behavior: i32));
 export!(unfocus_document(name: str, id: i64));
 export!(dispatch_parameters(id: i64, kind: str, source: usize));
+export!(
+    project_event(
+        id: i64,
+        current: i64,
+        kind: str,
+        phase: i32,
+        source: usize,
+        destination: usize,
+        visitor: usize,
+    )
+);
 export!(model_bind_event(id: i64, name: str, token: i64));
 export!(model_invoke_transform(id: i64, name: str, transfer: usize, read: usize, write: usize));
 export!(model_register_transform(id: i64, name: str, token: i64));

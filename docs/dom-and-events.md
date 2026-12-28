@@ -80,6 +80,23 @@ Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-
 
 See [scrolling and document focus](scrolling.md) for smooth scrolling, alignment and focus history.
 
+### Project a synthetic event
+
+Use `PrepareEvent` to inspect how a screen position maps into an element's transformed coordinates. Update layout and render first so the native transform state is current.
+
+```csharp
+context.Update().Render();
+var projection = document["button"].PrepareEvent("click")
+    .WithParameter("button", 0)
+    .WithMousePosition(new(75, 35));
+var capture = projection.At(document["panel"], RmlEventPhase.Capture).Build();
+var screen = projection.WithoutCurrentElement().Build();
+```
+
+Each `Build()` creates and releases a native event through the registered instancer. It returns an owned snapshot without invoking listeners or default actions. The capture snapshot carries projected `mouse_x` and `mouse_y` parameters. Its `UnprojectedMousePosition` keeps the original screen coordinates. The second snapshot has no current element and uses the original coordinates.
+
+Use attached elements from the same document. Register custom event types before building a projection. If you supply mouse parameters by name, set both coordinates to finite numbers. Byte and signed byte coordinates widen to integers before native projection.
+
 ## Input
 
 Forward mouse position, buttons, wheel, leave, key transitions and text input from the window system using the context methods. Send text separately from key events so composed text works. The returned boolean is RmlUi's propagation result, where `true` means the input may propagate to the application. Forward coordinates in the context's pixel space. Call `Update` once per frame before rendering and after input or DOM changes, then call `Render`. All session operations and subscription disposal belong on the creating thread.

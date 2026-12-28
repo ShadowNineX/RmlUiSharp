@@ -16,6 +16,7 @@
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
+#include "event_projection.hpp"
 #include "native_object_instancers.hpp"
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
@@ -1754,6 +1755,15 @@ public:
         if (!cb.read_dictionary(source, &parameters, VariantData::insert))
             throw std::runtime_error("Could not read event parameters.");
         return node(id).DispatchEvent(str(type), parameters);
+    }
+    void project_event(int64_t id, int64_t current, rust::Str type, int phase, size_t source, size_t destination, size_t visitor) {
+        Rml::Dictionary parameters;
+        if (!visitor || !cb.read_dictionary(source, &parameters, VariantData::insert))
+            throw std::runtime_error("Could not read parameters for event projection.");
+        auto event = instance_projected_event(node(id), current ? &node(current) : nullptr, str(type), parameters, phase);
+        const auto write_event = reinterpret_cast<int (*)(uintptr_t, const EventData*)>(visitor);
+        if (!visit_event(*event, [&](const EventData* data) { return write_event(destination, data); }))
+            throw std::runtime_error("Could not return the projected event snapshot.");
     }
     void default_scroll(rust::Str name, int behavior, float speed) {
         context(name).SetDefaultScrollBehavior(Rml::ScrollBehavior(behavior), speed);
