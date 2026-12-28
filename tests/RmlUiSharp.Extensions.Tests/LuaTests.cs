@@ -4,6 +4,26 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void PackagedLuaRegistersNativeElementCastsAndInheritedMembers()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-casts", 200, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><input id="toggle" type="checkbox" checked="checked"/></body></rml>
+            """).Show();
+        context.Update();
+
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['native-casts'].documents[1]
+            local element = doc:GetElementById('toggle')
+            local input = Element.As.ElementFormControlInput(element)
+            assert(input.id == 'toggle' and input.tag_name == 'input' and input.checked)
+            input.checked = false
+            """);
+        Assert.False(document["toggle"].HasAttribute("checked"));
+    }
+
+    [Fact]
     public void ManagedObjectsExposeOnlyTheRegisteredMembersAndKeepAliasesAfterReplacement()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

@@ -147,7 +147,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetMethodTable`, `GetAttrTable`, `SetAttrTable` | Partial through `RmlLuaObject<T>.Method` and `Property`. These define explicit managed members on host userdata. Lua registration tables and native specialization remain private. |
-| `GetTClassName`, `ExtraInit` | Gap for native template class names and inheritance registration. |
+| `GetTClassName`, `ExtraInit` | Partial. The Lua packages register RmlUi's built-in classes under their native names and initialize inherited members. Managed objects use an explicit property and method schema. Native C++ template specialization remains a native extension point. |
 | `Register`, `push`, `check`, `thunk`, `tostring`, `gc_T`, `tostring_T`, `eq_T`, `index`, `newindex`, `_regfunctions` | Partial through `BindLuaObject` and `RmlLuaObject<T>`. Userdata holds an opaque registration. Managed methods and property access run through checked Lua metamethods, with reference identity and cleanup at garbage collection or shutdown. Native template types, custom inheritance, direct stack access, Lua constructor functions and raw C callbacks remain open. |
 
 `RegType` carries a name and native function pointer. `RMLUI_LUAMETHOD`, `RMLUI_LUAGETTER`, `RMLUI_LUASETTER`, `RMLUI_CHECK_BOOL`, `RMLUI_CHECK_OBJ`, `RMLUI_LUATYPE_DEFINE`, and `RMLUI_LUATYPE_DECLARE` are native macros, not managed APIs.
@@ -168,7 +168,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 | --- | --- |
 | `PushVariant`, `GetVariant` | Partial through session `SetLuaGlobalVariant` and `GetLuaGlobalVariant`. They copy scalar values through the pinned native conversions with stack restoration. Raw stack positions, native pointers and pushing color or vector userdata remain outside the managed contract. |
 | `PushIndex`, `GetIndex` | Partial through session `SetLuaGlobalIndex` and `GetLuaGlobalIndex`. These methods apply the native one-based conversion to named globals with checked integer ranges. Raw stack positions remain private. |
-| `CastFromElementTo`, `AddTypeToElementAsTable` | Gap for native template helpers registering element casts in Lua. |
+| `CastFromElementTo`, `AddTypeToElementAsTable` | Partial through the pinned Lua plugin's `Element.As` table for built-in types. Pass elements whose actual native type matches the requested cast. Custom native C++ template instantiations remain open. |
 | `lua_absindex`, `lua_len`, `luaL_len` | Partial through `GetLuaGlobalLength`. It evaluates one named global through the pinned 5.1 compatibility helpers or the selected newer interpreter and restores the stack on success or error. Raw stack operations remain private. |
 
 ## ../SVG/ElementSVG.h
