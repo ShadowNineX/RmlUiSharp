@@ -1,7 +1,6 @@
 #pragma once
 
 #include "RmlUi_Renderer_SDL_GPU.h"
-#include <new>
 
 #if defined(_WIN32)
 #define SHARP_SDLGPU_EXPORT extern "C" __declspec(dllexport)
@@ -19,6 +18,17 @@ SHARP_SDLGPU_EXPORT Rml::RenderInterface* sharp_sdlgpu_create(SDL_GPUDevice* dev
     if (!device || !window) return nullptr;
     try { return new SharpSdlGpu(device, window); }
     catch (...) { return nullptr; }
+}
+
+SHARP_SDLGPU_EXPORT Rml::RenderInterface* sharp_sdlgpu_create_with_clip_masks(SDL_GPUDevice* device, SDL_Window* window) noexcept {
+    if (!device || !window) return nullptr;
+    try {
+        for (auto format : {SDL_GPU_TEXTUREFORMAT_D24_UNORM_S8_UINT, SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT}) {
+            if (SDL_GPUTextureSupportsFormat(device, format, SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))
+                return new SharpSdlGpu(device, window, format);
+        }
+        return nullptr;
+    } catch (...) { return nullptr; }
 }
 
 SHARP_SDLGPU_EXPORT void sharp_sdlgpu_destroy(Rml::RenderInterface* renderer) noexcept {

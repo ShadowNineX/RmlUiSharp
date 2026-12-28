@@ -40,11 +40,14 @@ FetchContent_Declare(sdl3_image
 FetchContent_MakeAvailable(sdl3_image)
 set(BUILD_SHARED_LIBS ON)
 
+include(prepare_sdlgpu.cmake)
+set(sdlgpu_backend "${CMAKE_CURRENT_BINARY_DIR}/backend")
+rmlui_prepare_sdlgpu("${rmlui_SOURCE_DIR}/Backends" "${sdlgpu_backend}")
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/sdlgpu_entry.cpp" CONTENT "#include \"sdlgpu.hpp\"\n")
 add_library(rmlui_sdlgpu SHARED
     "${CMAKE_CURRENT_BINARY_DIR}/sdlgpu_entry.cpp"
-    "${rmlui_SOURCE_DIR}/Backends/RmlUi_Renderer_SDL_GPU.cpp")
-target_include_directories(rmlui_sdlgpu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${rmlui_SOURCE_DIR}/Backends")
+    "${sdlgpu_backend}/RmlUi_Renderer_SDL_GPU.cpp")
+target_include_directories(rmlui_sdlgpu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${sdlgpu_backend}" "${rmlui_SOURCE_DIR}/Backends")
 # The upstream backend relies on transitive C++ standard includes on MSVC.
 target_precompile_headers(rmlui_sdlgpu PRIVATE <cstring> <algorithm>)
 target_link_libraries(rmlui_sdlgpu PRIVATE rmlui_core SDL3::SDL3 SDL3_image::SDL3_image)

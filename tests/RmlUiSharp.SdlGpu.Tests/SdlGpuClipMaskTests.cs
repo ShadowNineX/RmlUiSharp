@@ -1,0 +1,147 @@
+using System.Runtime.InteropServices;
+using RmlUiSharp.SdlGpu;
+
+namespace RmlUiSharp.SdlGpu.Tests;
+
+public sealed partial class SdlGpuRendererTests
+{
+    private const int ReadbackPitch = 256;
+    private static readonly byte[] Green = [0, 255, 0, 255];
+    private static readonly byte[] Magenta = [255, 0, 255, 255];
+
+    [Fact]
+    public void StencilClipsNestedRmlGeometryAndResetsBetweenFrames() => WithGpuWindow((device, window) =>
+    {
+        var renderer = SdlGpuRenderer.CreateWithClipMasks(device, window);
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("sdl-clip-test", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #outer { position:absolute; left:4px; top:4px; width:24px; height:24px; border-radius:10px; overflow:hidden; }
+            #inner { position:absolute; left:9px; top:1px; width:16px; height:20px; border-radius:4px; overflow:hidden; }
+            #fill { display:block; width:32px; height:32px; background-color:#00ff00; }
+            </style></head><body><div id="outer"><div id="inner"><div id="fill"/></div></div></body></rml>
+            """).Show();
+
+        byte[] clipped = RenderPixels(device, window, renderer, context, 32, 32);
+        AssertPixel(clipped, 13, 5, Magenta); // Outside the inner curve, inside both boxes and the outer curve.
+        AssertPixel(clipped, 25, 6, Magenta); // Outside the outer curve, inside both boxes and the inner curve.
+        AssertPixel(clipped, 19, 10, Green);
+
+        document["inner"].SetStyle("overflow", "visible");
+        document["outer"].SetStyle("overflow", "visible");
+        byte[] unclipped = RenderPixels(device, window, renderer, context, 28, 24);
+        AssertPixel(unclipped, 13, 5, Green);
+        AssertPixel(unclipped, 25, 6, Green);
+        AssertPixel(unclipped, 2, 2, Magenta);
+    });
+
+    private static void AssertPixel(byte[] pixels, int x, int y, byte[] expected) =>
+        Assert.Equal<byte>(expected, pixels.AsSpan(y * ReadbackPitch + 4 * x, 4).ToArray());
+
+    private static byte[] RenderPixels(nint device, nint window, SdlGpuRenderer renderer, RmlContext context, int width, int height)
+    {
+        const uint colorTarget = 1u << 1;
+        uint format = Sdl.GetWindowFormat(device, window);
+        nint color = Sdl.CreateTexture(device, new(0, format, colorTarget, (uint)width, (uint)height, 1, 1, 0, 0));
+        Assert.True(color != 0, Sdl.Error());
+        nint transfer = 0;
+        nint command = 0;
+        try
+        {
+            const uint download = 1;
+            var pixels = new byte[ReadbackPitch * height];
+            transfer = Sdl.CreateTransferBuffer(device, new(download, (uint)pixels.Length, 0));
+            Assert.True(transfer != 0, Sdl.Error());
+            context.Resize(width, height).Update();
+
+            command = Sdl.Acquire(device);
+            Assert.True(command != 0, Sdl.Error());
+            var target = new Sdl.ColorTargetInfo { Texture = color, Red = 1, Blue = 1, Alpha = 1, LoadOperation = 1 };
+            nint clear = Sdl.BeginRenderPass(command, target, 1, 0);
+            Assert.True(clear != 0, Sdl.Error());
+            Sdl.EndRenderPass(clear);
+
+            renderer.BeginFrame(command, color, width, height);
+            try { context.Render(); }
+            finally { renderer.EndFrame(); }
+
+            nint copy = Sdl.BeginCopyPass(command);
+            Assert.True(copy != 0, Sdl.Error());
+            Sdl.DownloadTexture(copy, new(color, 0, 0, 0, 0, 0, (uint)width, (uint)height, 1),
+                new(transfer, 0, ReadbackPitch / 4, (uint)height));
+            Sdl.EndCopyPass(copy);
+            nint submitted = command;
+            command = 0;
+            Assert.True(Sdl.Submit(submitted) != 0, Sdl.Error());
+            Assert.True(Sdl.Wait(device) != 0, Sdl.Error());
+            nint data = Sdl.MapTransferBuffer(device, transfer, 0);
+            Assert.True(data != 0, Sdl.Error());
+            try { Marshal.Copy(data, pixels, 0, pixels.Length); }
+            finally { Sdl.UnmapTransferBuffer(device, transfer); }
+            return pixels;
+        }
+        finally
+        {
+            if (command != 0) Sdl.Cancel(command);
+            if (transfer != 0) Sdl.ReleaseTransferBuffer(device, transfer);
+            Sdl.ReleaseTexture(device, color);
+        }
+    }
+
+    private static partial class Sdl
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly record struct TextureCreateInfo(uint Type, uint Format, uint Usage, uint Width, uint Height,
+            uint Layers, uint Levels, uint SampleCount, uint Properties);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly record struct TransferBufferCreateInfo(uint Usage, uint Size, uint Properties);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly record struct TextureRegion(nint Texture, uint MipLevel, uint Layer, uint X, uint Y, uint Z,
+            uint Width, uint Height, uint Depth);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal readonly record struct TextureTransferInfo(nint TransferBuffer, uint Offset, uint PixelsPerRow, uint RowsPerLayer);
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct ColorTargetInfo
+        {
+            internal nint Texture;
+            internal uint MipLevel, Layer;
+            internal float Red, Green, Blue, Alpha;
+            internal uint LoadOperation, StoreOperation;
+            internal nint ResolveTexture;
+            internal uint ResolveMipLevel, ResolveLayer;
+            internal byte Cycle, CycleResolveTexture, Padding1, Padding2;
+        }
+
+        [DllImport(Library, EntryPoint = "SDL_GetGPUSwapchainTextureFormat", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern uint GetWindowFormat(nint device, nint window);
+        [DllImport(Library, EntryPoint = "SDL_CreateGPUTexture", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint CreateTexture(nint device, in TextureCreateInfo info);
+        [DllImport(Library, EntryPoint = "SDL_ReleaseGPUTexture", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ReleaseTexture(nint device, nint texture);
+        [DllImport(Library, EntryPoint = "SDL_CreateGPUTransferBuffer", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint CreateTransferBuffer(nint device, in TransferBufferCreateInfo info);
+        [DllImport(Library, EntryPoint = "SDL_ReleaseGPUTransferBuffer", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void ReleaseTransferBuffer(nint device, nint transfer);
+        [DllImport(Library, EntryPoint = "SDL_MapGPUTransferBuffer", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint MapTransferBuffer(nint device, nint transfer, byte cycle);
+        [DllImport(Library, EntryPoint = "SDL_UnmapGPUTransferBuffer", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void UnmapTransferBuffer(nint device, nint transfer);
+        [DllImport(Library, EntryPoint = "SDL_BeginGPURenderPass", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint BeginRenderPass(nint command, in ColorTargetInfo target, uint targetCount, nint depthStencil);
+        [DllImport(Library, EntryPoint = "SDL_EndGPURenderPass", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void EndRenderPass(nint renderPass);
+        [DllImport(Library, EntryPoint = "SDL_BeginGPUCopyPass", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint BeginCopyPass(nint command);
+        [DllImport(Library, EntryPoint = "SDL_EndGPUCopyPass", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void EndCopyPass(nint copyPass);
+        [DllImport(Library, EntryPoint = "SDL_DownloadFromGPUTexture", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern void DownloadTexture(nint copyPass, in TextureRegion source, in TextureTransferInfo destination);
+    }
+}

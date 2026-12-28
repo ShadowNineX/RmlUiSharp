@@ -3,13 +3,15 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.SdlGpu.Tests;
 
-public sealed class SdlGpuRendererTests
+public sealed partial class SdlGpuRendererTests
 {
     [Fact]
     public void RequiresDeviceAndWindow()
     {
         Assert.Throws<ArgumentException>(() => new SdlGpuRenderer(0, 1));
         Assert.Throws<ArgumentException>(() => new SdlGpuRenderer(1, 0));
+        Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithClipMasks(0, 1));
+        Assert.Throws<ArgumentException>(() => SdlGpuRenderer.CreateWithClipMasks(1, 0));
     }
 
     [Fact]
@@ -24,7 +26,39 @@ public sealed class SdlGpuRendererTests
     }
 
     [Fact]
-    public void RendersARealDocumentWithSdlGpu()
+    public void RendersARealDocumentWithSdlGpu() => WithGpuWindow((device, window) =>
+    {
+        var renderer = new SdlGpuRenderer(device, window);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("sdl-test", 32, 32);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0;width:16px;height:16px;background-color:red"></body></rml>
+            """).Show();
+        Assert.Throws<ArgumentException>(() => renderer.BeginFrame(0, 1, 1, 1));
+        Assert.Throws<ArgumentException>(() => renderer.BeginFrame(1, 0, 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 1, 0));
+        Assert.Throws<InvalidOperationException>(renderer.EndFrame);
+        context.Update();
+        var command = Sdl.Acquire(device);
+        Assert.NotEqual((nint)0, command);
+        Assert.NotEqual((byte)0, Sdl.AcquireSwapchain(command, window, out var texture, out uint width, out uint height));
+        if (texture == 0)
+        {
+            Sdl.Cancel(command);
+            Assert.Skip("SDL did not provide a swapchain texture for the test window.");
+            return;
+        }
+        renderer.BeginFrame(command, texture, checked((int)width), checked((int)height));
+        Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(command, texture, (int)width, (int)height));
+        context.Render();
+        renderer.EndFrame();
+        Assert.Throws<InvalidOperationException>(renderer.EndFrame);
+        Assert.NotEqual((byte)0, Sdl.Submit(command));
+        Assert.NotEqual((byte)0, Sdl.Wait(device));
+    });
+
+    private static void WithGpuWindow(Action<nint, nint> draw)
     {
         nint window = 0, device = 0;
         bool claimed = false, initialized = false;
@@ -43,36 +77,7 @@ public sealed class SdlGpuRendererTests
             if (Sdl.Claim(device, window) == 0) { Assert.Skip($"SDL GPU window unavailable: {Sdl.Error()}"); return; }
             claimed = true;
             if (Sdl.ShowWindow(window) == 0) { Assert.Skip($"SDL could not show the test window: {Sdl.Error()}"); return; }
-            var renderer = new SdlGpuRenderer(device, window);
-            using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
-            using (var context = ui.CreateContext("sdl-test", 32, 32))
-            using (var doc = context.LoadDocumentFromMemory("""
-                <rml><body style="margin:0;width:16px;height:16px;background-color:red"></body></rml>
-                """).Show())
-            {
-                Assert.Throws<ArgumentException>(() => renderer.BeginFrame(0, 1, 1, 1));
-                Assert.Throws<ArgumentException>(() => renderer.BeginFrame(1, 0, 1, 1));
-                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 0, 1));
-                Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 1, 0));
-                Assert.Throws<InvalidOperationException>(renderer.EndFrame);
-                context.Update();
-                var command = Sdl.Acquire(device);
-                Assert.NotEqual((nint)0, command);
-                Assert.NotEqual((byte)0, Sdl.AcquireSwapchain(command, window, out var texture, out uint width, out uint height));
-                if (texture == 0)
-                {
-                    Sdl.Cancel(command);
-                    Assert.Skip("SDL did not provide a swapchain texture for the hidden window.");
-                    return;
-                }
-                renderer.BeginFrame(command, texture, checked((int)width), checked((int)height));
-                Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(command, texture, (int)width, (int)height));
-                context.Render();
-                renderer.EndFrame();
-                Assert.Throws<InvalidOperationException>(renderer.EndFrame);
-                Assert.NotEqual((byte)0, Sdl.Submit(command));
-                Assert.NotEqual((byte)0, Sdl.Wait(device));
-            }
+            draw(device, window);
         }
         finally
         {
@@ -83,7 +88,7 @@ public sealed class SdlGpuRendererTests
         }
     }
 
-    private static class Sdl
+    private static partial class Sdl
     {
         private const string Library = "SDL3";
         [DllImport(Library, EntryPoint = "SDL_Init", CallingConvention = CallingConvention.Cdecl)] internal static extern byte Init(uint flags);

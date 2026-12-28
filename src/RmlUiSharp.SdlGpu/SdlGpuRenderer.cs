@@ -9,16 +9,28 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
 {
     private readonly nint _device = device != 0 ? device : throw new ArgumentException("Expected an SDL GPU device.", nameof(device));
     private readonly nint _window = window != 0 ? window : throw new ArgumentException("Expected an SDL window.", nameof(window));
+    private readonly bool _clipMasks;
     private bool _frame;
+
+    private SdlGpuRenderer(nint device, nint window, bool clipMasks) : this(device, window) => _clipMasks = clipMasks;
+
+    /// <summary>Creates a renderer with stencil clip masks on a backend-owned attachment.</summary>
+    /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
+    /// <param name="window">A valid SDL_Window pointer claimed by the device.</param>
+    /// <returns>A renderer that requires an SDL GPU stencil texture format.</returns>
+    public static SdlGpuRenderer CreateWithClipMasks(nint device, nint window) => new(device, window, true);
 
     /// <inheritdoc />
     public override RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
-        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
+        RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform |
+        (_clipMasks ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None);
 
     internal override nint CreateRenderer()
     {
-        nint handle = Native.Create(_device, _window);
-        return handle != 0 ? handle : throw new RmlException("Could not create the SDL GPU renderer.");
+        nint handle = _clipMasks ? Native.CreateWithClipMasks(_device, _window) : Native.Create(_device, _window);
+        return handle != 0 ? handle : throw new RmlException(_clipMasks
+            ? "Could not create the SDL GPU renderer with clip masks. The device must support a depth-stencil target."
+            : "Could not create the SDL GPU renderer.");
     }
 
     internal override void DestroyRenderer(nint handle)
@@ -34,17 +46,17 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
         }
     }
 
-    /// <summary>Begins capturing UI draw calls for the host's current SDL GPU command buffer and swapchain texture.</summary>
+    /// <summary>Begins capturing UI draw calls for the host's SDL GPU command buffer and color target.</summary>
     /// <param name="commandBuffer">A recording SDL_GPUCommandBuffer pointer.</param>
-    /// <param name="swapchainTexture">An acquired SDL_GPUTexture pointer for this window.</param>
-    /// <param name="width">Swapchain texture width in pixels.</param>
-    /// <param name="height">Swapchain texture height in pixels.</param>
+    /// <param name="swapchainTexture">An acquired window texture or a single-sample color texture of the same format.</param>
+    /// <param name="width">Color target width in pixels.</param>
+    /// <param name="height">Color target height in pixels.</param>
     public void BeginFrame(nint commandBuffer, nint swapchainTexture, int width, int height)
     {
         nint handle = Handle;
         if (_frame) throw new InvalidOperationException("End the active SDL GPU frame first.");
         if (commandBuffer == 0) throw new ArgumentException("Expected an SDL GPU command buffer.", nameof(commandBuffer));
-        if (swapchainTexture == 0) throw new ArgumentException("Expected an acquired swapchain texture.", nameof(swapchainTexture));
+        if (swapchainTexture == 0) throw new ArgumentException("Expected an SDL GPU color texture.", nameof(swapchainTexture));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         if (Native.Begin(handle, commandBuffer, swapchainTexture, (uint)width, (uint)height) == 0)
@@ -69,6 +81,8 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
         private const string Library = "rmlui_sdlgpu";
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_create", CallingConvention = CallingConvention.Cdecl)]
         internal static extern nint Create(nint device, nint window);
+        [DllImport(Library, EntryPoint = "sharp_sdlgpu_create_with_clip_masks", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern nint CreateWithClipMasks(nint device, nint window);
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_destroy", CallingConvention = CallingConvention.Cdecl)]
         internal static extern void Destroy(nint renderer);
         [DllImport(Library, EntryPoint = "sharp_sdlgpu_begin", CallingConvention = CallingConvention.Cdecl)]
