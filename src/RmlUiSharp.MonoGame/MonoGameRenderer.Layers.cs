@@ -210,15 +210,22 @@ public sealed partial class MonoGameRenderer
     private void CopySurface(Texture2D? input, Rectangle source, Rectangle destination, BlendState blend,
         DepthStencilState stencil, RmlClip? clip, Color? color = null, Effect? effect = null, SamplerState? sampling = null)
     {
+        // Clip the copy quad and its UVs together. A pixel-aligned copy needs no hardware scissor state.
+        var quad = ResolveClip(clip, destination);
+        if (quad.IsEmpty) return;
         float width = input?.Width ?? source.Width, height = input?.Height ?? source.Height;
-        float u0 = source.Left / width, v0 = source.Top / height;
-        float u1 = source.Right / width, v1 = source.Bottom / height;
+        float uScale = source.Width / (float)destination.Width;
+        float vScale = source.Height / (float)destination.Height;
+        float u0 = (source.Left + (quad.Left - destination.Left) * uScale) / width;
+        float v0 = (source.Top + (quad.Top - destination.Top) * vScale) / height;
+        float u1 = (source.Left + (quad.Right - destination.Left) * uScale) / width;
+        float v1 = (source.Top + (quad.Bottom - destination.Top) * vScale) / height;
         Color tint = color ?? Color.White;
-        var a = new VertexPositionColorTexture(new(destination.Left, destination.Top, 0), tint, new(u0, v0));
-        var b = new VertexPositionColorTexture(new(destination.Right, destination.Top, 0), tint, new(u1, v0));
-        var c = new VertexPositionColorTexture(new(destination.Right, destination.Bottom, 0), tint, new(u1, v1));
-        var d = new VertexPositionColorTexture(new(destination.Left, destination.Bottom, 0), tint, new(u0, v1));
-        DrawTriangles([a, b, c, a, c, d], input, stencil, blend, Matrix.Identity, clip, sampling ?? SamplerState.PointClamp, effect);
+        var a = new VertexPositionColorTexture(new(quad.Left, quad.Top, 0), tint, new(u0, v0));
+        var b = new VertexPositionColorTexture(new(quad.Right, quad.Top, 0), tint, new(u1, v0));
+        var c = new VertexPositionColorTexture(new(quad.Right, quad.Bottom, 0), tint, new(u1, v1));
+        var d = new VertexPositionColorTexture(new(quad.Left, quad.Bottom, 0), tint, new(u0, v1));
+        DrawTriangles([a, b, c, a, c, d], input, stencil, blend, Matrix.Identity, null, sampling ?? SamplerState.PointClamp, effect);
     }
 
     private RenderTarget2D CreateTarget(int width, int height, bool stencil = false) =>
