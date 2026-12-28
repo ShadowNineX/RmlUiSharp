@@ -2,6 +2,7 @@
 #include "export.hpp"
 #include "RmlUi_Renderer_DX11.cpp"
 #include "safe_tga.hpp"
+#include <cmath>
 
 class SafeDX11 final : public RenderInterface_DX11 {
 public:
@@ -14,6 +15,27 @@ public:
     }
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
         return sharp::load_tga(*this, size, source);
+    }
+
+    Rml::CompiledFilterHandle CompileFilter(const Rml::String& name, const Rml::Dictionary& parameters) override {
+        const bool shadow = name == "drop-shadow";
+        if (name != "blur" && !shadow)
+            return RenderInterface_DX11::CompileFilter(name, parameters);
+
+        const float sigma = Rml::Get(parameters, "sigma", shadow ? 0.f : 1.f);
+        if (!std::isfinite(sigma) || sigma < 0.f) return {};
+        if (shadow) {
+            const auto offset = Rml::Get(parameters, "offset", Rml::Vector2f{});
+            if (!std::isfinite(offset.x) || !std::isfinite(offset.y)) return {};
+        }
+
+        // Pinned DX11 narrows sigma to int before choosing up to ten half-resolution passes and a local sigma of at most three.
+        // Higher finite radii saturate to the same effective blur, so clamp before the integer conversion.
+        constexpr float max_sigma = 3.f * (1 << 10);
+        if (sigma <= max_sigma) return RenderInterface_DX11::CompileFilter(name, parameters);
+        auto bounded = parameters;
+        bounded["sigma"] = Rml::Variant(max_sigma);
+        return RenderInterface_DX11::CompileFilter(name, bounded);
     }
 
     void BeginHostFrame(int width, int height) {

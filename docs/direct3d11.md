@@ -23,4 +23,6 @@ finally { renderer.EndFrame(renderTargetViewPointer); }
 
 The backend supports upstream clip masks, layers, filters and shaders. Its file texture loader accepts uncompressed 24-bit or 32-bit true-color TGA files only, validates the header and complete pixel payload, and limits decoded images to 256 MiB. Font atlases and other generated textures are supplied by RmlUi. Device feature support, multisampling and driver behavior require validation on the target machine.
 
-The Windows WARP tests verify composition into a host texture, restoration of the previous color and depth-stencil bindings and pixel-shader input, and valid and truncated TGA loads through the session file interface.
+The Windows x64 WARP pixel tests exercise `opacity`, `brightness`, `contrast`, `invert`, `grayscale`, `sepia`, `saturate`, `hue-rotate`, `blur`, and `drop-shadow`. They also cover a gradient alpha mask, backdrop inversion, and blurred box-shadow texture capture. The adapter limits spatial filter sigma to 3072 pixels, the largest effective radius in the pinned DX11 algorithm. It declines negative and nonfinite sigma and nonfinite shadow offsets. These checks cover representative effects on WARP. Physical devices, host multisampling, and other effect combinations require separate verification.
+
+The WARP tests also verify composition into a host texture, restoration of the previous color and depth-stencil bindings and pixel-shader input, and valid and truncated TGA loads through the session file interface.

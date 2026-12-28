@@ -206,7 +206,7 @@ internal sealed unsafe partial class WarpTarget : IDisposable
         return view;
     }
 
-    public (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
+    public (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel(int x = 32, int y = 32)
     {
         var copy = (delegate* unmanaged[Stdcall]<nint, nint, nint, void>)(*(nint**)_context)[47];
         var map = (delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, MappedResource*, int>)(*(nint**)_context)[14];
@@ -216,7 +216,7 @@ internal sealed unsafe partial class WarpTarget : IDisposable
         Check(map(_context, _staging, 0, 1, 0, &mapped));
         try
         {
-            byte* pixel = (byte*)mapped.Data + 32 * mapped.RowPitch + 32 * 4;
+            byte* pixel = (byte*)mapped.Data + y * mapped.RowPitch + x * 4;
             return (pixel[0], pixel[1], pixel[2], pixel[3]);
         }
         finally { unmap(_context, _staging, 0); }
