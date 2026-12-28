@@ -46,8 +46,11 @@ This inventory compares the pinned headers with the managed surface. Available m
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `SetURL`, `GetURL`, `SetProtocol`, `GetProtocol`, `SetLogin`, `GetLogin`, `SetPassword`, `GetPassword`, `SetHost`, `GetHost`, `SetPort`, `GetPort` | Gap for an independently mutable native URL object and its component accessors. |
-| `SetPath`, `PrefixPath`, `GetPath`, `SetFileName`, `GetFileName`, `SetExtension`, `GetExtension`, `GetParameters`, `SetParameter`, `SetParameters`, `ClearParameters`, `GetPathedFileName`, `GetQueryString`, `UrlEncode`, `UrlDecode` | Gap for direct native URL manipulation and encoding. Document and stylesheet source URL strings and `IRmlSystemInterface.JoinPath` cover selected resource-resolution behavior, not the native URL API. |
+| `SetURL`, `GetProtocol`, `GetLogin`, `GetPassword`, `GetHost`, `GetPort`, `GetPath`, `GetFileName`, `GetExtension`, `GetParameters`, `GetPathedFileName` | Partial through `RmlUi.TryParseUrl`. It parses a fresh native URL and copies its components, normalized asset path, and decoded parameters into an owned `RmlUrl` snapshot. |
+| `GetURL`, `SetProtocol`, `SetLogin`, `SetPassword`, `SetHost`, `SetPort`, `SetPath`, `PrefixPath`, `SetFileName`, `SetExtension`, `SetParameter`, `SetParameters`, `ClearParameters` | Gap for native reserialization and mutation. The snapshot keeps the original input in `Original`. |
+| `GetQueryString`, `UrlEncode`, `UrlDecode` | Partial through `QueryString`, `EncodeQueryComponent` and `TryDecodeQueryComponent`. These managed helpers percent-encode UTF-8 bytes and reject malformed sequences. Query serialization uses ordinal key order. |
+
+`TryParseUrl` recognizes slash-separated relative paths and supported absolute resource URLs. Absolute URLs use a scheme and `://`, an optional decimal port in the native integer range, and escaped at signs outside the authority. Use the native resource spelling `file:///C|/views/main.rml` for a Windows drive in a URL. General URI features such as IPv6 authorities and fragments are outside this parser's scope. Malformed query entries and embedded null input are rejected before native parsing. Decoded query text must be valid UTF-8. These APIs follow RmlUi resource path semantics, including its `../` normalization and last-value handling for repeated query keys.
 
 ## Utilities.h
 

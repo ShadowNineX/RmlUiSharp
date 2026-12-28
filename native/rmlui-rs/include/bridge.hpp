@@ -15,6 +15,7 @@
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
+#include "resource_url.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
@@ -1054,6 +1055,9 @@ public:
     rust::String documents_base_tag(rust::Str name) { return context(name).GetDocumentsBaseTag(); }
     void set_documents_base_tag(rust::Str name, rust::Str tag) { context(name).SetDocumentsBaseTag(str(tag)); }
     rust::String source_url(int64_t id) { return document(id).GetSourceURL(); }
+    bool parse_resource_url(rust::Str source, size_t destination, size_t parts, size_t parameter) {
+        return transfer_resource_url(source, destination, parts, parameter);
+    }
     bool is_modal(int64_t id) { return document(id).IsModal(); }
     void pull_to_front(int64_t id) { document(id).PullToFront(); }
     void push_to_back(int64_t id) { document(id).PushToBack(); }

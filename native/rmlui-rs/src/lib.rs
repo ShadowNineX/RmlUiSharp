@@ -51,6 +51,13 @@ mod ffi {
         fn documents_base_tag(self: Pin<&mut Engine>, name: &str) -> Result<String>;
         fn set_documents_base_tag(self: Pin<&mut Engine>, name: &str, tag: &str) -> Result<()>;
         fn source_url(self: Pin<&mut Engine>, id: i64) -> Result<String>;
+        fn parse_resource_url(
+            self: Pin<&mut Engine>,
+            source: &str,
+            destination: usize,
+            parts: usize,
+            parameter: usize,
+        ) -> Result<bool>;
         fn is_modal(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn pull_to_front(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn push_to_back(self: Pin<&mut Engine>, id: i64) -> Result<()>;
@@ -1267,6 +1274,7 @@ export!(unload_all(name: str));
 export!(documents_base_tag(name: str));
 export!(set_documents_base_tag(name: str, tag: str));
 export!(source_url(id: i64));
+export!(parse_resource_url(source: str, destination: usize, parts: usize, parameter: usize));
 export!(is_modal(id: i64));
 export!(pull_to_front(id: i64));
 export!(push_to_back(id: i64));
