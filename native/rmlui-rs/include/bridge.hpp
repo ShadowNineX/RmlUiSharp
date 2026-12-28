@@ -92,6 +92,7 @@ class Engine {
     ElementTree tree;
     ParsedProperties parsed_properties;
     PropertyDictionaries property_dictionaries;
+    std::unordered_map<Rml::String, std::unique_ptr<Rml::PropertySpecification>> local_specs;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
     std::unique_ptr<ManagedInlineEventInstancer> inline_event_instancer;
@@ -222,6 +223,7 @@ public:
         sheets.compiled.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
+        local_specs.clear();
         parsed_properties.clear();
         tree.clear();
         nodes.clear();
@@ -759,6 +761,41 @@ public:
         if (!has_shorthand(id)) return {};
         return Specification::GetShorthandName(Rml::ShorthandId(id));
     }
+    const Rml::PropertySpecification* effect_specification(int kind, const Rml::String& name) const {
+        if (kind != 3) return sharp::effect_specification(kind, name);
+        return local_specs.at(name).get();
+    }
+    void create_local_specification(rust::Str name) {
+        if (!local_specs.emplace(str(name), std::make_unique<Rml::PropertySpecification>(0, 0)).second)
+            throw std::invalid_argument("Local specification already exists.");
+    }
+    Rml::PropertySpecification& local_for_registration(rust::Str spec, const Rml::String& key) {
+        auto& local = *local_specs.at(str(spec));
+        if (key == "invalid" || local.GetProperty(key) || local.GetShorthand(key))
+            throw std::invalid_argument("Local property or shorthand is already registered: " + key);
+        return local;
+    }
+    int64_t register_local_property(rust::Str spec, rust::Str name, rust::Str value, size_t parsers, size_t count,
+                                    bool inherited, bool layout, int32_t relative) {
+        const auto key = str(name);
+        auto& local = local_for_registration(spec, key);
+        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative target.");
+        if (local.GetRegisteredProperties().Size() + 1 >= size_t(Rml::PropertyId::MaxNumIds))
+            throw std::runtime_error("No local property identifiers remain.");
+        return register_property_parser_chain(key, str(value), reinterpret_cast<const StyleParserDescriptor*>(parsers), count,
+            inherited, layout, Rml::RelativeTarget(relative), &local);
+    }
+    int64_t register_local_shorthand(rust::Str spec, rust::Str name, rust::Str properties, int32_t type) {
+        const auto key = str(name);
+        auto& local = local_for_registration(spec, key);
+        if (local.GetShorthand(Rml::ShorthandId(int(Rml::ShorthandId::MaxNumIds) - 1)))
+            throw std::runtime_error("No local shorthand identifiers remain.");
+        validate_shorthand(local, properties, type);
+        const auto id = local.RegisterShorthand(key, str(properties), Rml::ShorthandType(type));
+        if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the local shorthand.");
+        return int64_t(id);
+    }
     bool has_effect_specification(int kind, rust::Str effect) {
         return effect_specification(kind, str(effect)) != nullptr;
     }
@@ -1003,10 +1040,16 @@ public:
         if (key == "invalid" || Specification::GetPropertyId(key) != Rml::PropertyId::Invalid ||
             Specification::GetShorthandId(key) != Rml::ShorthandId::Invalid)
             throw std::invalid_argument("Style shorthand name is already registered: " + key);
-        if (type < 0 || type >= int(Rml::ShorthandType::Flex))
-            throw std::invalid_argument("Invalid custom shorthand type.");
         if (Specification::GetShorthandName(Rml::ShorthandId(int(Rml::ShorthandId::MaxNumIds) - 1)) != "invalid")
             throw std::runtime_error("No custom shorthand identifiers remain.");
+        validate_shorthand(Specification::GetPropertySpecification(), properties, type);
+        const auto id = Specification::RegisterShorthand(key, str(properties), Rml::ShorthandType(type));
+        if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the custom shorthand.");
+        return int64_t(id);
+    }
+    static void validate_shorthand(const Rml::PropertySpecification& spec, rust::Str properties, int32_t type) {
+        if (type < 0 || type >= int(Rml::ShorthandType::Flex))
+            throw std::invalid_argument("Invalid custom shorthand type.");
         Rml::StringList items;
         Rml::StringUtilities::ExpandString(items, str(properties));
         if (items.empty() || (type == int(Rml::ShorthandType::Box) && items.size() != 4))
@@ -1015,12 +1058,9 @@ public:
                                type == int(Rml::ShorthandType::RecursiveCommaSeparated);
         for (auto item : items) {
             if (!item.empty() && (item.back() == '?' || item.back() == '#')) item.pop_back();
-            if (!Specification::GetProperty(item) && !(recursive && Specification::GetShorthand(item)))
+            if (!spec.GetProperty(item) && !(recursive && spec.GetShorthand(item)))
                 throw std::invalid_argument("Unknown or incompatible shorthand member: " + item);
         }
-        const auto id = Specification::RegisterShorthand(key, str(properties), Rml::ShorthandType(type));
-        if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the custom shorthand.");
-        return int64_t(id);
     }
     int64_t registered_properties(int group, int shorthand, PropertyIds& result) {
         switch (group) {

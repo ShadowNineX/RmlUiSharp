@@ -183,11 +183,13 @@ public:
 };
 
 inline int64_t register_property_parser_chain(const Rml::String& key, const Rml::String& value,
-    const StyleParserDescriptor* descriptors, size_t count, bool inherited, bool layout, Rml::RelativeTarget relative) {
+    const StyleParserDescriptor* descriptors, size_t count, bool inherited, bool layout, Rml::RelativeTarget relative,
+    Rml::PropertySpecification* local = nullptr) {
     StyleParserChain parsers(descriptors, count);
     Rml::PropertyDefinition probe(Rml::PropertyId::Invalid, value, inherited, layout);
     parsers.add_to(probe, true);
-    auto& definition = Specification::RegisterProperty(key, value, inherited, layout);
+    auto& definition = local ? local->RegisterProperty(key, value, inherited, layout)
+                             : Specification::RegisterProperty(key, value, inherited, layout);
     parsers.replay_on(definition);
     return int64_t(definition.SetRelativeTarget(relative).GetId());
 }

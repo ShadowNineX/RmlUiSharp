@@ -62,11 +62,21 @@ Custom decorator, filter and font-effect registration supports local properties 
 
 ## PropertySpecification.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertySpecification.h). The global stylesheet specification and an effect's local specification are distinct. Their numeric property IDs must not be interchanged.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertySpecification.h). The global stylesheet specification, effect specifications and independent specifications each have their own numeric IDs.
+
+`RmlUi.CreatePropertySpecification(name)` creates a session-owned RCSS specification with its own definitions. Register properties and shorthands through `RmlPropertySpecification` and use its read-only `View` for lookups and declaration parsing. The parser names in each property chain refer to the session's registered parsers, including custom managed parsers.
+
+```csharp
+var spec = ui.CreatePropertySpecification("outline-options")
+    .RegisterProperty("extent", "2px", "length")
+    .RegisterProperty("tone", "white", "color")
+    .RegisterShorthand("outline", ["extent", "tone"], RmlShorthandType.FallThrough);
+spec.View.TryParseDeclaration("outline", "4px blue", out var declaration);
+```
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterProperty`, `RegisterShorthand` | Gap for registering definitions on an arbitrary native property specification. |
+| `RegisterProperty`, `RegisterShorthand` | Partial through `RmlPropertySpecification` on an independent specification. Supports ordered parser chains, property flags, relative targets and local shorthand members. Explicit native numeric IDs and mutation of existing effect specifications remain open. |
 | `GetProperty` | Available through global and local property definition snapshots by name or ID. Local definitions include the property flags, relative target, and parsed default. |
 | `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through the three registered property list methods on the global session and the local effect view. |
 | `GetShorthand` | Available through global and local shorthand definitions by name or ID, with each direct item and its flags in declaration order. Local names are accepted for lookup. The native local definitions contain IDs without reverse-name lookup. |

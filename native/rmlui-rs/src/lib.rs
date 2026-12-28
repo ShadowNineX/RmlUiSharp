@@ -604,6 +604,25 @@ mod ffi {
             callback: usize,
         ) -> Result<()>;
         fn has_property_parser(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn create_local_specification(self: Pin<&mut Engine>, name: &str) -> Result<()>;
+        fn register_local_property(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            name: &str,
+            value: &str,
+            parsers: usize,
+            count: usize,
+            inherited: bool,
+            layout: bool,
+            relative: i32,
+        ) -> Result<i64>;
+        fn register_local_shorthand(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            name: &str,
+            properties: &str,
+            type_: i32,
+        ) -> Result<i64>;
         fn register_style_property(
             self: Pin<&mut Engine>,
             name: &str,
@@ -2259,6 +2278,20 @@ export!(
 );
 export!(register_style_parser(name: str, token: i64, callback: usize));
 export!(has_property_parser(name: str));
+export!(create_local_specification(name: str));
+export!(
+    register_local_property(
+        spec: str,
+        name: str,
+        value: str,
+        parsers: usize,
+        count: usize,
+        inherited: bool,
+        layout: bool,
+        relative: i32,
+    )
+);
+export!(register_local_shorthand(spec: str, name: str, properties: str, type_: i32));
 export!(
     register_style_property(
         name: str,
@@ -2735,6 +2768,7 @@ mod tests {
     #[test]
     fn custom_style_exports_reject_missing_session() {
         let name = c"custom".as_ptr();
+        assert_eq!(unsafe { create_local_specification(name) }, -1);
         let value = c"0px".as_ptr();
         let parser = c"length".as_ptr();
         assert_eq!(unsafe { register_style_parser(name, 1, 0) }, -1);

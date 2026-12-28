@@ -49,10 +49,14 @@ public sealed partial class RmlUi
     /// <returns>The session-scoped property identifier.</returns>
     /// <remarks>Each declaration uses the first accepting parser. Register before loading stylesheets that use the property.
     /// Missing parsers, invalid parameters, and a rejected default fail before RmlUi reserves the identifier.</remarks>
-    // The UTF-8 allocations and pinned descriptor array are borrowed only during synchronous native registration.
-    public unsafe RmlPropertyId RegisterStylePropertyWithParsers(string name, string defaultValue, // sonda-ignore: cs/unsafe-code
+    public RmlPropertyId RegisterStylePropertyWithParsers(string name, string defaultValue,
         IReadOnlyList<RmlStyleParserBinding> parsers, bool inherited = false, bool forcesLayout = false,
-        RmlRelativeTarget relativeTarget = RmlRelativeTarget.None)
+        RmlRelativeTarget relativeTarget = RmlRelativeTarget.None) =>
+        (RmlPropertyId)RegisterPropertyWithParserChain(null, name, defaultValue, parsers, inherited, forcesLayout, relativeTarget);
+
+    // The UTF-8 allocations and pinned descriptor array are borrowed only during synchronous native registration.
+    internal unsafe long RegisterPropertyWithParserChain(string? specification, string name, string defaultValue, // sonda-ignore: cs/unsafe-code
+        IReadOnlyList<RmlStyleParserBinding> parsers, bool inherited, bool forcesLayout, RmlRelativeTarget relativeTarget)
     {
         Guard();
         RequireStyleName(name);
@@ -72,8 +76,13 @@ public sealed partial class RmlUi
                 descriptors[i] = descriptors[i] with { Parameters = Marshal.StringToCoTaskMemUTF8(Text(parser.Parameters)) };
             }
             fixed (Native.StyleParserDescriptor* pointer = descriptors)
-                return (RmlPropertyId)Check(Native.RegisterStylePropertyWithParsers(name, defaultValue, (nuint)pointer,
-                    (nuint)descriptors.Length, inherited, forcesLayout, relativeTarget));
+            {
+                var address = (nuint)pointer;
+                var count = (nuint)descriptors.Length;
+                return Check(specification is null
+                    ? Native.RegisterStylePropertyWithParsers(name, defaultValue, address, count, inherited, forcesLayout, relativeTarget)
+                    : Native.RegisterLocalProperty(specification, name, defaultValue, address, count, inherited, forcesLayout, relativeTarget));
+            }
         }
         finally
         {
@@ -91,7 +100,10 @@ public sealed partial class RmlUi
     /// <c>?</c> or <c>#</c> for native optional or repeating members.</param>
     /// <param name="type">Parsing mode. The built-in flex special case is not supported for custom shorthands.</param>
     /// <returns>The session-scoped shorthand identifier.</returns>
-    public RmlShorthandId RegisterStyleShorthand(string name, IReadOnlyList<string> properties, RmlShorthandType type)
+    public RmlShorthandId RegisterStyleShorthand(string name, IReadOnlyList<string> properties, RmlShorthandType type) =>
+        (RmlShorthandId)RegisterShorthand(null, name, properties, type);
+
+    internal long RegisterShorthand(string? specification, string name, IReadOnlyList<string> properties, RmlShorthandType type)
     {
         Guard();
         RequireStyleName(name);
@@ -104,7 +116,23 @@ public sealed partial class RmlUi
             Name(member);
             RequireStyleName(member.EndsWith('?') || member.EndsWith('#') ? member[..^1] : member);
         }
-        return (RmlShorthandId)Check(Native.RegisterStyleShorthand(name, string.Join(",", properties), type));
+        var members = string.Join(",", properties);
+        return Check(specification is null
+            ? Native.RegisterStyleShorthand(name, members, type)
+            : Native.RegisterLocalShorthand(specification, name, members, type));
+    }
+
+    /// <summary>Creates an independent RCSS specification for defining and parsing application-specific declarations.</summary>
+    /// <param name="name">A unique lower-case identifier for the specification in this session.</param>
+    /// <returns>The session-owned specification.</returns>
+    /// <exception cref="RmlException">A local specification with this name already exists.</exception>
+    public RmlPropertySpecification CreatePropertySpecification(string name)
+    {
+        Guard();
+        RequireStyleName(name);
+        var specification = new RmlPropertySpecification(this, name);
+        Check(Native.CreateLocalSpecification(name));
+        return specification;
     }
 
     private static void RequireStyleName(string name)
