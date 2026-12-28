@@ -4,6 +4,8 @@ The optional `RmlUiSharp.OpenGL` package supplies the upstream RmlUi 6.3 OpenGL 
 
 `OpenGL2Renderer` requires a compatibility context with the fixed-function API. `OpenGL3Renderer` requires OpenGL 3.3 and provides upstream layers, clip masks, filters and shaders. Both expect a target with stencil support. GL2 modifies OpenGL state and does not restore all of it. The GL3 adapter also saves and restores the current shader program so the next GL2 frame can use fixed-function drawing. To alternate between GL2 and GL3, keep the same OpenGL 3.3 or newer compatibility context current and finish each frame before starting the next. The host should rebind its own state after UI rendering.
 
+OpenGL 3 clamps large blur and drop-shadow standard deviations to the maximum supported by the upstream downsampling algorithm.
+
 For each frame update the context, call `BeginFrame` with the target pixel dimensions, render the RmlUi context, and call `EndFrame` before presenting. GL3 also accepts the viewport offset. Pair frame calls even when rendering fails. Finish any active frame before disposing the session.
 
 ```csharp

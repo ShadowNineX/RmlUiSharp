@@ -37,6 +37,7 @@ fn main() {
         "CMakeLists.txt",
         "src",
         "include",
+        "patches",
         "renderers",
         "sdlgpu",
         "lua",

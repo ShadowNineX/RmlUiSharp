@@ -14,7 +14,7 @@ struct FilterParameters {
 };
 
 inline bool narrow_filter_number(double value, float& output) {
-    if (!std::isfinite(value) || std::abs(value) > std::numeric_limits<float>::max()) return false;
+    if (!std::isfinite(value) || std::abs(value) > (std::numeric_limits<float>::max)()) return false;
     output = float(value);
     return true;
 }
@@ -66,7 +66,7 @@ inline FilterParameters project_filter_parameters(const Rml::String& name, const
 
 inline bool valid_filter_sigma(float sigma) {
     // Pinned GL3 and D3D11 convert this exact float expression to int before clamping pass counts.
-    return std::isfinite(sigma) && sigma >= 0.f && double(sigma * (2.f / 3.f)) <= std::numeric_limits<int>::max();
+    return std::isfinite(sigma) && sigma >= 0.f && double(sigma * (2.f / 3.f)) <= (std::numeric_limits<int>::max)();
 }
 
 inline bool valid_named_builtin_filter(const Rml::String& name, const Rml::Dictionary& values) {

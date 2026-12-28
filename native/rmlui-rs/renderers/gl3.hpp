@@ -2,12 +2,36 @@
 #include "export.hpp"
 #include "RmlUi_Renderer_GL3.cpp"
 #include "safe_tga.hpp"
+#include "../include/filter_parameters.hpp"
 
 class SafeGL3 final : public RenderInterface_GL3 {
 public:
     GLint previous_program = 0;
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
         return sharp::load_tga(*this, size, source);
+    }
+    Rml::CompiledFilterHandle CompileFilter(const Rml::String& name, const Rml::Dictionary& parameters) override {
+        const bool shadow = name == "drop-shadow";
+        if (name != "blur" && !shadow) {
+            if (!sharp::valid_named_builtin_filter(name, parameters)) return {};
+            return RenderInterface_GL3::CompileFilter(name, parameters);
+        }
+
+        float sigma = shadow ? 0.f : 1.f;
+        if (!sharp::read_render_number(Rml::GetIf(parameters, "sigma"), sigma) || sigma < 0.f) return {};
+        if (shadow) {
+            Rml::Vector2f offset;
+            Rml::Colourb color;
+            if (!sharp::read_render_vector2(Rml::GetIf(parameters, "offset"), offset) ||
+                !sharp::read_filter_color(Rml::GetIf(parameters, "color"), color)) return {};
+        }
+
+        // The pinned renderer caps the local sigma at three and uses at most ten half-resolution passes.
+        constexpr float max_sigma = 3.f * (1 << 10);
+        if (sigma <= max_sigma) return RenderInterface_GL3::CompileFilter(name, parameters);
+        auto bounded = parameters;
+        bounded["sigma"] = Rml::Variant(max_sigma);
+        return RenderInterface_GL3::CompileFilter(name, bounded);
     }
 };
 

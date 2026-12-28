@@ -94,6 +94,18 @@ FetchContent_MakeAvailable(rmlui)
 set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
 set(modules rmlui_core rmlui_debugger)
 
+# Build the guarded Core sources from the pinned 6.3 inputs in every native module build.
+include(patches/GuardRmlUiNumbers.cmake)
+set(rmlui_source_core "${rmlui_SOURCE_DIR}/Source/Core")
+set(rmlui_guarded_core "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Core")
+sharp_guard_rmlui_numbers("${rmlui_source_core}" "${rmlui_guarded_core}")
+foreach(source PropertyParserNumber.cpp ElementEffects.cpp)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
+    set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
+    set_source_files_properties("${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${rmlui_source_core}")
+    target_sources(rmlui_core PRIVATE "${rmlui_guarded_core}/${source}")
+endforeach()
+
 # StyleSheetContainer is part of the public headers but not exported by the shared library.
 # Build the small C++ adapter in Core so it can also use its internal StreamFile and ElementDefinition.
 set(sheet_entry "${CMAKE_CURRENT_BINARY_DIR}/stylesheet_core.cpp")
