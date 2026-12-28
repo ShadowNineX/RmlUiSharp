@@ -1247,6 +1247,14 @@ public:
     void set_pseudo(int64_t id, rust::Str name, bool value) { node(id).SetPseudoClass(str(name), value); }
     void scroll(int64_t id, float& left, float& top) { auto& el = node(id); left = el.GetScrollLeft(); top = el.GetScrollTop(); }
     void set_scroll(int64_t id, float left, float top) { auto& el = node(id); el.SetScrollLeft(left); el.SetScrollTop(top); }
+    void set_scroll_left(int64_t id, float value) {
+        if (!std::isfinite(value)) throw std::invalid_argument("Scroll offset must be finite.");
+        node(id).SetScrollLeft(value);
+    }
+    void set_scroll_top(int64_t id, float value) {
+        if (!std::isfinite(value)) throw std::invalid_argument("Scroll offset must be finite.");
+        node(id).SetScrollTop(value);
+    }
     void resize(rust::Str name, int width, int height) { context(name).SetDimensions({width, height}); }
     void scale(rust::Str name, float ratio) { context(name).SetDensityIndependentPixelRatio(ratio); }
     void update(rust::Str name) {
