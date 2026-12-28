@@ -77,7 +77,8 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
 | `SetClippingRegion` | Gap for applying another element's clipping region and mask. During a custom-element render callback, `RmlElementRenderContext.IntersectScissor` can narrow the current rectangular scissor while preserving the native mask. |
 | `FormatElement`, `BuildBox`, `PositionElement` | Available through `RmlElement.FormatLayout`, `BuildLayoutBox` and `TryPositionInParent`. These use pinned native layout helpers with an optional inline box and native edge anchoring. `BuildLayoutBox` returns an owned snapshot. |
-| `ApplyTransform`, `ApplyDataViewsControllers` | Gap as standalone native utilities. Renderer transforms and data-model bindings do not expose these utility calls. |
+| `ApplyTransform` | Gap as a standalone native operation. Renderer transform callbacks receive the native drawing state. |
+| `ApplyDataViewsControllers` | Partial through `RmlElement.ApplyDataViewsAndControllers`. Applies new nonstructural views and controllers on a model-bound element using the pinned native factories. Bindings already attached on that element keep their original expressions and lifetime. Structural bindings use the ordinary attachment path. |
 
 `RmlPositionAnchor` represents the native `PositionAnchor` flags and corner combinations.
 

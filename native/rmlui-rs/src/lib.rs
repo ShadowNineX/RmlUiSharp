@@ -604,6 +604,7 @@ mod ffi {
             callback: usize,
         ) -> Result<()>;
         fn has_property_parser(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn apply_data_views_controllers(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn create_local_specification(self: Pin<&mut Engine>, name: &str) -> Result<()>;
         fn register_local_property(
             self: Pin<&mut Engine>,
@@ -2278,6 +2279,7 @@ export!(
 );
 export!(register_style_parser(name: str, token: i64, callback: usize));
 export!(has_property_parser(name: str));
+export!(apply_data_views_controllers(id: i64));
 export!(create_local_specification(name: str));
 export!(
     register_local_property(

@@ -10,6 +10,7 @@
 #include "transform_authoring.hpp"
 #include "stylesheets.hpp"
 #include "property_dictionaries.hpp"
+#include "data_binding_apply.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
 #include "inline_event_instancer.hpp"
@@ -229,6 +230,7 @@ public:
         nodes.clear();
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
+        Rml::SharpDataBindingApplication::Clear();
         data_binding_registry.reset();
         inline_event_instancer.reset();
         context_instancer.reset();
@@ -874,6 +876,9 @@ public:
         else if (!specification->ParsePropertyDeclaration(properties, str(name), str(value))) return false;
         send_effect_properties(cb.write_style_property, destination, properties, ids);
         return true;
+    }
+    bool apply_data_views_controllers(int64_t id) {
+        return Rml::SharpDataBindingApplication::ApplyNew(&node(id));
     }
     bool is_structural_data_view(rust::Str name) { return Rml::Factory::IsStructuralDataView(str(name)); }
     int64_t structural_attribute_count() { return int64_t(Rml::Factory::GetStructuralDataViewAttributeNames().size()); }
