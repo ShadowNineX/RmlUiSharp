@@ -83,6 +83,8 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     if (customDocument.Title != "Packaged header" || customDocument.SourceUrl != "package-smoke.rml")
         throw new InvalidOperationException("The packaged document did not process its header.");
     var probe = customDocument["probe"];
+    if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
+        throw new InvalidOperationException("The packaged custom element lost its script association.");
     using var transform = new RmlTransformBuilder()
         .Add(RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(2, RmlUnit.Px)).Build(ui);
     probe.SetStyle(transform);
@@ -201,6 +203,17 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     context.Update();
     if (treeDocument["score"].TextContent != "28")
         throw new InvalidOperationException("The packaged native variable write did not refresh the view.");
+    double scale = 1;
+    tree.RegisterScalar<double, double>(static value => value, DecodeScale)
+        .BindScalar("scale", () => scale, value => scale = value);
+    if (!tree.Variable("scale").TrySetValue("2.5") || Math.Abs(scale - 2.5) > 1e-10)
+        throw new InvalidOperationException("The packaged scalar definition did not convert its native numeric value.");
+
+    static bool DecodeScale(double value, out double result)
+    {
+        result = value;
+        return double.IsFinite(result);
+    }
 }
 using (var manualView = context.LoadViewFromMemory("""
     <rml><body data-model="manual"><p id="count">{{rows[0].count}}</p></body></rml>
@@ -487,6 +500,7 @@ sealed class SmokeToggle : IRmlCustomDataController
 
 sealed class SmokeElement : IRmlCustomElement
 {
+    public object ScriptObject => this;
     public int Updates { get; private set; }
     public int Releases { get; private set; }
     public RmlIntrinsicDimensions? GetIntrinsicDimensions() => new(new Vector2(32, 16), 2);
