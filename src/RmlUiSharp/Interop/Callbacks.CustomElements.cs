@@ -24,6 +24,8 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int, int, int, int, int> IntersectScissor;
     public delegate* unmanaged[Cdecl]<nint, Matrix4x4*, int> SetTransform;
     public delegate* unmanaged[Cdecl]<nint, int> ResetState;
+    public delegate* unmanaged[Cdecl]<nint, int, int, int> ApplyElementClip;
+    public delegate* unmanaged[Cdecl]<nint, int, int> ApplyElementTransform;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
