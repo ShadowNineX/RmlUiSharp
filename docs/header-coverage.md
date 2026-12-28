@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**270 spellings** have at least one linked behavioral test. **1007 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**278 spellings** have at least one linked behavioral test. **999 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -47,7 +47,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 1 / 56 |
 | `Core/ContextInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/ConvolutionFilter.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 3 |
-| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 4 / 30 |
+| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 5 / 30 |
 | `Core/DataModelHandle.h` | 14 checked · [api-inventory.md](api-inventory.md), [data-inventory.md](data-inventory.md) | 3 / 15 |
 | `Core/DataStructHandle.h` | 1 checked · [data-inventory.md](data-inventory.md) | 0 / 3 |
 | `Core/DataTypeRegister.h` | 5 checked · [data-inventory.md](data-inventory.md) | 1 / 5 |
@@ -77,7 +77,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/FontEngineInterface.h` | 10 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
 | `Core/FontGlyph.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/FontMetrics.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 0 / 3 |
+| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 3 |
 | `Core/Header.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/ID.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Input.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
@@ -101,9 +101,9 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/PropertySpecification.h` | 11 checked · [effect-inventory.md](effect-inventory.md) | 11 / 14 |
 | `Core/Rectangle.h` | 26 checked · [value-inventory.md](value-inventory.md) | 27 / 29 |
 | `Core/RenderBox.h` | 9 checked · [style-inventory.md](style-inventory.md) | 0 / 9 |
-| `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 10 / 21 |
+| `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 14 / 21 |
 | `Core/RenderInterfaceCompatibility.h` | 14 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 22 |
-| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 15 / 24 |
+| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 17 / 24 |
 | `Core/ScriptInterface.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 1 |
 | `Core/ScrollTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Span.h` | 5 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 5 |

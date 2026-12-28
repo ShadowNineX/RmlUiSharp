@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "dedcae10a6c8c068ef265eb654000dae46a06527",
+    "sourceRevision": "1995d909a73a6a34645a9b8a04cd4360f0ce62cf",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v31.log",
-    "result": "Windows x64 passed 1,972 managed tests without skips, 15 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks. The native Lua cast regression added at 3416f31 passed separately on all six interpreters and both target frameworks.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,898 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 05176c6 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390."
+    "log": "artifacts/verify-swarm-v32.log",
+    "result": "Windows x64 passed 2,004 managed tests without skips, 15 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks.",
+    "platformQualification": "On Linux x64 under WSL revision dedcae1 passed 1,898 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
   },
   "entries": [
     {
@@ -1384,6 +1384,128 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "PackagedLuaRegistersNativeElementCastsAndInheritedMembers",
       "scope": "The Lua plugin registers the built-in form input cast by name. Casting an actual input preserves inherited element members and lets the script update the native checked attribute."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "CompiledShader CompileShader(const String& name, const Dictionary& parameters)",
+        "Geometry MakeGeometry(Mesh&& mesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "ShaderDrawSharesRetainedGeometryAndKeepsTheNativeParametersAndTexture",
+      "scope": "Contexts using the same render manager share a compiled shader. Shaded and ordinary draws share a single compilation of retained geometry."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledShaderHandle CompileShader(const String& name, const Dictionary& parameters)",
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseShader(CompiledShaderHandle shader)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "ShaderDrawSharesRetainedGeometryAndKeepsTheNativeParametersAndTexture",
+      "scope": "Typed shader parameters reach the renderer; the supported shader uses the retained vertices and indices, the expected texture and shader handle, and a single geometry compilation. Disposing twice releases the shader once."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "ShaderDrawSharesRetainedGeometryAndKeepsTheNativeParametersAndTexture",
+      "scope": "Native geometry render routes both shaded and ordinary draws of the same compiled geometry, including the selected file texture for shaded draws."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void ReleaseShader(CompiledShaderHandle shader)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "TemporaryShaderGeometryAndManagerRetirementReleaseEachResource",
+      "scope": "The transient draw uses a zero texture handle and releases its geometry when drawing ends. Retiring the manager releases the shader, and later managed disposal does not release it again."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseRenderManagers()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "TemporaryShaderGeometryAndManagerRetirementReleaseEachResource",
+      "scope": "After closing the last context, releasing unused managers retires their shader resources exactly once."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "CallbackTexture MakeCallbackTexture(CallbackTextureFunction callback)",
+        "Geometry MakeGeometry(Mesh&& mesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive",
+      "scope": "A callback texture from a sibling context sharing the manager can draw with the same retained geometry after a retry and after an upload is released and regenerated."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "Vector2i GetDimensions() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive",
+      "scope": "The callback texture is queried at draw time and an upload reporting zero dimensions skips drawing. The next request can retry and reuse the successful texture."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive",
+      "scope": "Ordinary native geometry rendering accepts the currently uploaded callback texture while its compiled geometry is retained across successful uploads."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void ReleaseTexture(TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive",
+      "scope": "The renderer sees the replacement upload handle without a second geometry compilation. Losing access to a disposed texture cleans up retained geometry and its current upload. A new texture can draw on the following pass."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "TransientDrawRejectsAnotherRenderManagerBeforeUploading",
+      "scope": "Foreign textures are rejected before invoking their factory or compiling geometry. A same-manager texture draws through transient native geometry and the renderer releases that geometry."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseTextures(RenderInterface* render_interface = nullptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive",
+      "scope": "Releasing textures for the target renderer discards the old upload. A later draw obtains a new handle while retaining its compiled geometry."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "bool PushHandler(const String& tag)",
+        "void PushDefaultHandler()",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "OpeningSelectorUsesOwnedSnapshotAndSelectsNativeChildHandlersPerElement",
+      "scope": "Each opening selects a named, default, or configured handler for unregistered children. Explicit descendant handlers still win and closing a child restores the enclosing selection. The selector and creation callback share an owned snapshot of the parent frame."
     }
   ]
 }
