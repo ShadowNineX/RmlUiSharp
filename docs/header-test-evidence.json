@@ -1,15 +1,15 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "3fbbf552c5a2be152e0116ba7ee16b2bbd36d622",
+    "sourceRevision": "086a2160320aae2dfdf4584bf350c5808a452bff",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-integrated.log",
-    "result": "Passed on the integrated source corresponding to this revision. The full managed suite reported 1,014 passes, zero failures and zero skips.",
+    "log": "artifacts/verify-swarm-v9-final.log",
+    "result": "Passed on the integrated tree committed as this revision. The full managed suite reported 1,304 passes, zero failures and zero skips.",
     "platformQualification": "MonoGame DesktopGL also passed all 30 cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
@@ -91,6 +91,100 @@
       "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
       "testMethod": "ComputedAnimationsAndTransitionsAreOwnedSnapshotsOfNativeDeclarations",
       "scope": "Read-only computed snapshots of animation, transition and selected transform primitives survive style edits and document disposal."
+    },
+    {
+      "header": "Core/ContextInstancer.h",
+      "signatures": [
+        "virtual ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler) = 0",
+        "virtual void ReleaseContext(Context* context) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ContextFactoryObservesCreationAndReleaseWhileDeclineKeepsNativeContext",
+      "scope": "Managed creation and release hooks around canonical native context allocation, including fallback on decline."
+    },
+    {
+      "header": "Core/EventInstancer.h",
+      "signatures": [
+        "virtual EventPtr InstanceEvent(Element* target, EventId id, const String& type, const Dictionary& parameters, bool interruptible) = 0",
+        "virtual void ReleaseEvent(Event* event) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "CustomEventFactoryOverridesTypedParametersAndReleasesEvenWhenCanceled",
+      "scope": "Canonical event creation with managed typed parameter overrides and release after interrupted dispatch."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool Bind(const String& name, T* ptr)",
+        "bool RegisterScalar(DataTypeGetFunc<T> get_func, DataTypeSetFunc<T> set_func = {})"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarTests.cs",
+      "testMethod": "RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions",
+      "scope": "Context-scoped typed scalar definitions and two-way binding through native data expressions with exact conversion."
+    },
+    {
+      "header": "Core/XMLNodeHandler.h",
+      "signatures": [
+        "virtual Element* ElementStart(XMLParser* parser, const String& name, const XMLAttributes& attributes) = 0",
+        "virtual bool ElementData(XMLParser* parser, const String& data, XMLDataType type) = 0",
+        "virtual bool ElementEnd(XMLParser* parser, const String& name) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "HandlesNativeStartDataAndEndWithOrdinaryBuiltInParsing",
+      "scope": "Native tag-specific callbacks using managed start, data and end snapshots alongside built-in handlers."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "bool GenerateLine(String& line, int& line_length, float& line_width, int line_begin, float maximum_line_width, float right_spacing_width, bool trim_whitespace_prefix, bool decode_escape_characters, bool allow_empty)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
+      "testMethod": "GenerationUsesUtf8OffsetsAndNativeFontWidths",
+      "scope": "UTF-8 byte stepping and pixel measurements through the chosen font engine."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "void AddLine(Vector2f line_position, String line)",
+        "void ClearLines()",
+        "const LineList& GetLines() const",
+        "void SuppressAutoLayout()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
+      "testMethod": "ManualLinesSurviveTextChangesAndRenderAtTheirStoredBaselines",
+      "scope": "Manual lines are owned snapshots, render at their specified positions and yield to later automatic layout."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static void BuildBox(Box& box, Vector2f containing_block, Element* element, bool inline_element = false)",
+        "static void FormatElement(Element* element, Vector2f containing_block)",
+        "static bool PositionElement(Element* element, Vector2f offset, PositionAnchor anchor)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementUtilitiesTests.cs",
+      "testMethod": "ManualLayoutUsesTheSuppliedBlockAndPositionsInsideTheParentContent",
+      "scope": "Inline and block box calculation, percentage layout and top-left and bottom-right positioning against a padded parent."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledShaderHandle CompileShader(const String& name, const Dictionary& parameters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderEffectTests.cs",
+      "testMethod": "NamedShadersPreserveNativeFieldsAndOwnedStopsAfterRelease",
+      "scope": "Managed renderer opt-in receives actual native typed shader parameters, including owned color stops after resource release."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void PopLayer()",
+        "virtual LayerHandle PushLayer()",
+        "virtual TextureHandle SaveLayerAsTexture()"
+      ],
+      "testFile": "tests/RmlUiSharp.SdlGpu.Tests/SdlGpuClipMaskTests.cs",
+      "testMethod": "LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize",
+      "scope": "SDL GPU opt-in layer capture and compositing drive native RML box-shadow pixels and preserve existing host color across resizes."
     }
   ]
 }
