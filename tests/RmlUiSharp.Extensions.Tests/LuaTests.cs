@@ -4,6 +4,21 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void InlineListenerRegistrationCannotReplaceLua()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        Assert.Throws<InvalidOperationException>(() => ui.RegisterEventListenerInstancer(_ => null));
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><title>Before</title></head><body><button id="launch" onclick="document.title = 'After'"/></body></rml>
+            """).Show();
+
+        document["launch"].Click();
+
+        Assert.Equal("After", document.Title);
+    }
+
+    [Fact]
     public void CompiledPluginAndRunningInterpreterMatchThePackage()
     {
 #if LUAJIT

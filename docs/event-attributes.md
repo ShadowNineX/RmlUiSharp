@@ -28,3 +28,29 @@ A handler must be a public, non-generic instance method returning `void`. It can
 For [data model commands](data-binding.md#commands-and-transforms), including dynamically generated rows, use `[RmlCommand]` and an RML `data-event-click` expression. For synchronous cancellation, use [Intercept](dom-and-events.md#events).
 
 Bindings are a snapshot. Elements added later do not acquire handlers automatically. Dispose the returned subscription to stop listening early. RmlUi also detaches listeners on destruction. A detached subtree kept for reuse may retain them. Bind and dispose on the session's owning thread. Handlers run after native event dispatch, using the same deferred behavior as `RmlElement.Subscribe`.
+
+## Native inline event handlers
+
+Register a factory before loading documents that use native inline handlers such as `onclick="launch"`. The factory receives the attribute value and the element's tag and ID at instancing time. Treat `Value` as a command name or interpret it in your application. Return null for values that the factory does not handle. RmlUi also calls the factory for inline attributes added or changed after document load.
+
+```csharp
+using RmlUiSharp;
+
+using var ui = RmlUi.Create()
+    .RegisterEventListenerInstancer(args => args.Value == "launch" ? new LaunchListener() : null);
+using var context = ui.CreateContext("flight", 640, 480);
+using var doc = context.LoadDocumentFromMemory("<rml><body><button onclick='launch'>Go</button></body></rml>").Show();
+
+sealed class LaunchListener : IRmlInlineEventListener
+{
+    public RmlEventPropagation ProcessEvent(RmlEvent e)
+    {
+        Console.WriteLine($"Launch requested by {e.TargetId}");
+        return RmlEventPropagation.Continue;
+    }
+}
+```
+
+Use `OnAttach` and `OnDetach` for lifecycle notifications. Attribute replacement or removal, document destruction, and session shutdown detach native listeners. A retained detached element can keep its listener until the element is destroyed. `onclickcapture` listens during native capture. Keep capture and bubble versions of the same event attribute on separate elements because RmlUi 6.3 tracks inline listeners by event ID on each element.
+
+The factory and listener run during native work. Keep their callbacks on the session thread and avoid calling into RmlUi from them. Use `RmlElement.Subscribe` for deferred handlers that edit the DOM. An inline listener can return `Stop` or `StopImmediate` to cancel an interruptible event. The session accepts one inline listener factory, and Lua uses the same slot.

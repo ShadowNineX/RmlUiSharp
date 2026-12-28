@@ -39,7 +39,7 @@ The header also declares pooled and templated native instancer implementations. 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceEventListener` | Gap for a custom native inline-listener instancer. Managed subscriptions and attributed event bindings provide listener behavior with managed lifetime rules, not this native factory interface. |
+| `InstanceEventListener` | Available through [`RmlUi.RegisterEventListenerInstancer`](event-attributes.md#native-inline-event-handlers) for inline `on*` attributes. RmlUi owns native attachment and calls the managed listener synchronously. The managed factory and Lua require the same session-wide registration slot. |
 
 ## ElementText.h
 

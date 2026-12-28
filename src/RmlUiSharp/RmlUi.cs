@@ -514,6 +514,8 @@ public sealed partial class RmlUi : IDisposable
             s_current = null;
             _events.Clear();
             _handlers.Clear();
+            _inlineEventListeners.Clear();
+            _inlineEventListenerFactory = null;
             _tweens.Clear();
             _styleParsers.Clear();
             _elementFactories.Clear();

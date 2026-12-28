@@ -60,12 +60,12 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 ## EventListener.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListener.h), [event subscriptions](../src/RmlUiSharp/RmlEvents.cs), and [attributed handlers](../src/RmlUiSharp/RmlDocument.Events.cs).
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListener.h), [event subscriptions](../src/RmlUiSharp/RmlEvents.cs), and [native inline event listeners](event-attributes.md#native-inline-event-handlers).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `ProcessEvent` | Partial through context, document and element subscription or interception delegates. `Subscribe` delivers deferred snapshots, while `Intercept` runs synchronously and returns a propagation decision. |
-| `OnAttach`, `OnDetach` | Gap as managed listener lifecycle callbacks. Subscription disposal removes the managed registration but does not expose native attach or detach hooks. |
+| `ProcessEvent` | Partial through `IRmlInlineEventListener.ProcessEvent` and context, document and element interception delegates. Both receive synchronous event snapshots and return a propagation decision. `Subscribe` delivers deferred snapshots. |
+| `OnAttach`, `OnDetach` | Available on `IRmlInlineEventListener` for native inline handlers. The callbacks observe native lifecycle without a mutable element handle. Ordinary subscriptions use a disposable registration. |
 
 ## TextInputHandler.h
 

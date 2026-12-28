@@ -855,6 +855,12 @@ mod ffi {
         fn remove_property(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
         fn blur(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn click(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn register_inline_event_instancer(
+            self: Pin<&mut Engine>,
+            create: usize,
+            notify: usize,
+            process: usize,
+        ) -> Result<()>;
         fn listen(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1714,6 +1720,7 @@ export!(set_property(id: i64, name: str, value: str));
 export!(remove_property(id: i64, name: str));
 export!(blur(id: i64));
 export!(click(id: i64));
+export!(register_inline_event_instancer(create: usize, notify: usize, process: usize));
 export!(listen(id: i64, owner: str, kind: str, token: u64, capture: bool));
 export!(unlisten(token: u64));
 

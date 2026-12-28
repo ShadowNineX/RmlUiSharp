@@ -8,6 +8,7 @@
 #include "stylesheets.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
+#include "inline_event_instancer.hpp"
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
 #include "font_effect_instancer.hpp"
@@ -81,6 +82,7 @@ class Engine {
     ParsedProperties parsed_properties;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
+    std::unique_ptr<ManagedInlineEventInstancer> inline_event_instancer;
     std::unordered_map<std::string, std::unique_ptr<ManagedDecoratorInstancer>> decorator_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedFilterInstancer>> filter_instancers;
     std::unordered_map<std::string, std::unique_ptr<ManagedFontEffectInstancer>> font_effect_instancers;
@@ -208,6 +210,7 @@ public:
         nodes.clear();
         ids.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
+        inline_event_instancer.reset();
         managed_plugins.clear();
         style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
         element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
@@ -215,6 +218,16 @@ public:
         filter_instancers.clear();
         font_effect_instancers.clear();
         models.clear();
+    }
+    void register_inline_event_instancer(size_t create, size_t notify, size_t process) {
+        if (inline_event_instancer) throw std::invalid_argument("An inline event listener instancer is already registered.");
+        if (!create || !notify || !process) throw std::invalid_argument("Inline event listener callbacks are required.");
+        InlineEventCallbacks callbacks{
+            reinterpret_cast<decltype(InlineEventCallbacks::create)>(create),
+            reinterpret_cast<decltype(InlineEventCallbacks::notify)>(notify),
+            reinterpret_cast<decltype(InlineEventCallbacks::process)>(process)};
+        inline_event_instancer = std::make_unique<ManagedInlineEventInstancer>(callbacks);
+        Rml::Factory::RegisterEventListenerInstancer(inline_event_instancer.get());
     }
     bool has_element_instancer(rust::Str tag) { return sharp::has_element_instancer(str(tag)); }
     void register_element_instancer(rust::Str tag, int64_t token, size_t create, size_t release,
