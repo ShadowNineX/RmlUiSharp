@@ -7,25 +7,43 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     private enum ElementNotification
     {
-        Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged
+        Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged,
+        PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ElementPseudoClassData
+    {
+        public byte* Name;
+        public int Enabled;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ElementChildData
+    {
+        public byte* Tag;
+        public byte* Id;
+        public int Depth;
+
+        public readonly RmlElementChildChange Snapshot() => new(Utf8(Tag), Utf8(Id), Depth);
     }
 
     internal static nuint ElementCreateCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, byte*, byte*, byte*, VariantData*, nuint, long>)&CreateElementInstance;
     internal static nuint ElementReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseElementInstance;
     internal static nuint ElementNotifyCallback =>
-        (nuint)(delegate* unmanaged[Cdecl]<long, ElementNotification, VariantData*, nuint, void>)&NotifyElementInstance;
+        (nuint)(delegate* unmanaged[Cdecl]<long, ElementNotification, void*, nuint, void>)&NotifyElementInstance;
     internal static nuint ElementIntrinsicCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, float*, float*, float*, int>)&ElementIntrinsicDimensions;
     internal static nuint ElementDefaultActionCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, EventData*, void>)&ElementDefaultAction;
     internal static nuint ElementRenderCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, float, float, nint,
-            delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, void>)&RenderElementInstance;
+            delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int>, void>)&RenderElementInstance;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void RenderElementInstance(long token, float width, float height, nint writer,
-        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
     {
         using var scope = Host.EnterCallback();
         try { Host.GetCustomElement(token).OnRender(new(new(width, height), writer, draw)); }
@@ -54,7 +72,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void NotifyElementInstance(long token, ElementNotification kind, VariantData* values, nuint count)
+    private static void NotifyElementInstance(long token, ElementNotification kind, void* values, nuint count)
     {
         using var scope = Host.EnterCallback();
         try
@@ -67,7 +85,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 case ElementNotification.Resize: element.OnResize(); break;
                 case ElementNotification.DpRatioChange: element.OnDpRatioChange(); break;
                 case ElementNotification.StyleSheetChange: element.OnStyleSheetChange(); break;
-                case ElementNotification.AttributesChanged: element.OnAttributesChanged(SnapshotDictionary(values, count)); break;
+                case ElementNotification.AttributesChanged: element.OnAttributesChanged(SnapshotDictionary((VariantData*)values, count)); break;
+                case ElementNotification.PropertiesChanged: element.OnPropertiesChanged(new(values, checked((int)count))); break;
+                case ElementNotification.PseudoClassChanged:
+                    var pseudo = (ElementPseudoClassData*)values;
+                    element.OnPseudoClassChanged(Utf8(pseudo->Name), pseudo->Enabled != 0);
+                    break;
+                case ElementNotification.ChildAdded: element.OnChildAdded(((ElementChildData*)values)->Snapshot()); break;
+                case ElementNotification.ChildRemoved: element.OnChildRemoved(((ElementChildData*)values)->Snapshot()); break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }

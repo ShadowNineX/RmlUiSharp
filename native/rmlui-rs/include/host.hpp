@@ -3,6 +3,7 @@
 #include "plugin.hpp"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/CallbackTexture.h>
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #include <RmlUi/Core/RenderManager.h>
@@ -11,6 +12,7 @@
 #include "event.hpp"
 #include "styles.hpp"
 #include <cstddef>
+#include <limits>
 #include <unordered_map>
 #include <vector>
 
@@ -47,18 +49,50 @@ struct TextRun {
 };
 
 struct MeshWriter {
+    using Atlases = std::unordered_map<uint64_t, Rml::CallbackTextureSource>;
     Rml::RenderManager& renderer;
     Rml::TexturedMeshList& meshes;
+    Atlases& atlases;
+    bool discard = false;
+
+    void append(const Rml::Vertex* vertices, size_t count, const int* indices, size_t index_count, Rml::Texture texture) {
+        Rml::TexturedMesh result;
+        result.mesh.vertices.assign(vertices, vertices + count);
+        result.mesh.indices.assign(indices, indices + index_count);
+        result.texture = texture;
+        meshes.push_back(std::move(result));
+    }
 
     static int submit(MeshWriter* writer, const Rml::Vertex* vertices, size_t count, const int* indices,
                       size_t index_count, const char* texture, size_t length) noexcept {
+        // Managed Add only submits nonempty triangles. An empty submission reports a failed GenerateText callback.
+        if (index_count == 0) {
+            writer->discard = true;
+            return 1;
+        }
         try {
-            Rml::TexturedMesh result;
-            result.mesh.vertices.assign(vertices, vertices + count);
-            result.mesh.indices.assign(indices, indices + index_count);
+            Rml::Texture result;
             if (length)
-                result.texture = writer->renderer.LoadTexture(Rml::String(texture, length));
-            writer->meshes.push_back(std::move(result));
+                result = writer->renderer.LoadTexture(Rml::String(texture, length));
+            writer->append(vertices, count, indices, index_count, result);
+            return 1;
+        } catch (...) {
+            return 0;
+        }
+    }
+
+    static int submit_atlas(MeshWriter* writer, const Rml::Vertex* vertices, size_t count, const int* indices, size_t index_count,
+                            uint64_t id, const uint8_t* pixels, size_t length, int width, int height) noexcept {
+        try {
+            auto atlas = writer->atlases.find(id);
+            if (atlas == writer->atlases.end()) {
+                const auto data = Rml::MakeShared<Rml::Vector<Rml::byte>>(pixels, pixels + length);
+                const Rml::Vector2i dimensions(width, height);
+                atlas = writer->atlases.try_emplace(id, [data, dimensions](const Rml::CallbackTextureInterface& texture) {
+                    return texture.GenerateTexture({data->data(), data->size()}, dimensions);
+                }).first;
+            }
+            writer->append(vertices, count, indices, index_count, atlas->second.GetTexture(writer->renderer));
             return 1;
         } catch (...) {
             return 0;
@@ -126,7 +160,7 @@ struct Callbacks {
     void (*metrics)(uintptr_t, Metrics*);
     int (*measure)(const TextRun*, uint32_t);
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
-                    MeshWriter*, decltype(&MeshWriter::submit));
+                    MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas));
     int (*version)(uintptr_t);
     int (*create_renderer)(int, Rml::RenderInterface**);
     using WriteBytes = int (*)(void*, const uint8_t*, size_t);
@@ -237,15 +271,28 @@ class Fonts final : public Rml::FontEngineInterface {
     using Style = Rml::Style::FontStyle;
     using Weight = Rml::Style::FontWeight;
     const Callbacks& cb;
-    // RmlUi borrows a const reference. Map entries stay put across rehashes.
-    std::unordered_map<uintptr_t, Rml::FontMetrics> metrics;
+    struct FaceData {
+        Rml::FontMetrics metrics{};
+        int managed_version = 0;
+        int geometry_version = -1;
+        bool retry_geometry = false;
+    };
+    // RmlUi borrows metrics by const reference. Map entries stay put across rehashes.
+    std::unordered_map<uintptr_t, FaceData> faces;
+    MeshWriter::Atlases atlases;
+    int next_geometry_version = 0;
 
 public:
     explicit Fonts(const Callbacks& cb) : cb(cb) {}
     void Initialize() override { cb.font_lifecycle(0); }
-    void Shutdown() override { cb.font_lifecycle(1); }
+    void Shutdown() override {
+        // RmlUi destroys the render managers after this callback.
+        atlases.clear();
+        cb.font_lifecycle(1);
+    }
     void ReleaseFontResources() override {
-        metrics.clear();
+        atlases.clear();
+        faces.clear();
         cb.font_lifecycle(2);
     }
     bool LoadFontFace(const Rml::String& path, int index, bool fallback, Weight weight) override {
@@ -271,8 +318,8 @@ public:
     const Rml::FontMetrics& GetFontMetrics(uintptr_t face) override {
         Metrics value{};
         cb.metrics(face, &value);
-        return metrics[face] = {value.size, value.ascent, value.descent, value.line_spacing, value.x_height,
-                                value.underline_position, value.underline_thickness, value.has_ellipsis != 0};
+        return faces[face].metrics = {value.size, value.ascent, value.descent, value.line_spacing, value.x_height,
+                                      value.underline_position, value.underline_thickness, value.has_ellipsis != 0};
     }
     int GetStringWidth(uintptr_t face, Rml::StringView text, const Rml::TextShapingContext& context,
                        Rml::Character prior) override {
@@ -283,10 +330,28 @@ public:
                        Rml::Vector2f position, Rml::ColourbPremultiplied colour, float opacity,
                        const Rml::TextShapingContext& context, Rml::TexturedMeshList& meshes) override {
         const TextRun run(face, text, context);
-        meshes.clear();
-        MeshWriter writer{manager, meshes};
-        return cb.generate(&run, effects, position.x, position.y, &colour, opacity, &writer, MeshWriter::submit);
+        // ElementText passes one mesh list across all lines. Keep previous successful runs intact.
+        const auto first_mesh = meshes.size();
+        MeshWriter writer{manager, meshes, atlases};
+        const int width = cb.generate(&run, effects, position.x, position.y, &colour, opacity, &writer,
+                                      MeshWriter::submit, MeshWriter::submit_atlas);
+        if (writer.discard) {
+            meshes.resize(first_mesh);
+            faces[face].retry_geometry = true;
+        }
+        return width;
     }
-    int GetVersion(uintptr_t face) override { return cb.version(face); }
+    int GetVersion(uintptr_t face) override {
+        const int version = cb.version(face);
+        auto& data = faces[face];
+        if (data.geometry_version == -1 || data.retry_geometry || data.managed_version != version) {
+            data.managed_version = version;
+            data.retry_geometry = false;
+            // Text decorators compare only the version, even if the native face handle changes.
+            data.geometry_version = next_geometry_version;
+            next_geometry_version = next_geometry_version == (std::numeric_limits<int>::max)() ? 0 : next_geometry_version + 1;
+        }
+        return data.geometry_version;
+    }
 };
 } // namespace sharp

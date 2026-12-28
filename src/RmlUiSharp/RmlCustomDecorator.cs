@@ -18,28 +18,41 @@ public interface IRmlCustomDecorator
 }
 
 /// <summary>Temporary writer for a decorator's native retained geometry.</summary>
-// The same bounded native drawing writer is borrowed only during geometry generation.
+// The native drawing writer is borrowed only during geometry generation.
 public readonly unsafe ref struct RmlDecoratorGeometryContext // sonda-ignore: cs/unsafe-code
 {
-    private readonly RmlElementRenderContext _writer;
+    private readonly nint _writer;
+    private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _add;
+
     internal RmlDecoratorGeometryContext(RmlBoxArea area, Vector2 size, float opacity, nint writer,
         delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> add)
     {
         Area = area;
+        Size = size;
         Opacity = opacity;
-        _writer = new(size, writer, add);
+        _writer = writer;
+        _add = add;
     }
     /// <summary>Native paint area selected by the decorator declaration.</summary>
     public RmlBoxArea Area { get; }
     /// <summary>Rounded paint-box dimensions in pixels.</summary>
-    public Vector2 Size => _writer.Size;
+    public Vector2 Size { get; }
     /// <summary>Computed opacity for the element. Apply this to premultiplied vertex colors as appropriate.</summary>
     public float Opacity { get; }
     /// <summary>Adds retained indexed triangles in paint-box coordinates, optionally with a document-relative texture.</summary>
     /// <remarks>Geometry is copied synchronously. The renderer applies native transforms and clipping on each render.
     /// Vertices use premultiplied colors. Rounded corners require corresponding geometry.</remarks>
-    public void AddMesh(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, string? textureSource = null) =>
-        _writer.Draw(vertices, indices, textureSource);
+    public void AddMesh(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, string? textureSource = null)
+    {
+        if (_writer == 0) throw new InvalidOperationException("The geometry context is available only during decorator geometry generation.");
+        RmlElementGeometry.Validate(vertices, indices);
+        ReadOnlySpan<byte> source = RmlElementGeometry.EncodeSource(textureSource);
+        fixed (RmlVertex* v = vertices)
+        fixed (int* i = indices)
+        fixed (byte* s = source)
+            if (_add(_writer, v, (nuint)vertices.Length, i, (nuint)indices.Length, s, (nuint)source.Length) == 0)
+                throw new RmlException("RmlUi rejected the custom decorator geometry or its texture.");
+    }
 }
 
 public sealed partial class RmlUi

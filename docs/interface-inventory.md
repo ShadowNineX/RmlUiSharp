@@ -22,7 +22,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `Initialize`, `Shutdown`, `ReleaseFontResources` | Available as same-named lifecycle callbacks. |
 | `LoadFontFace` | Partial. The three native path and memory overloads route to one callback using `RmlFontSource` and a temporary byte span. A memory source must be copied if retained. |
 | `GetFontFaceHandle`, `PrepareFontEffects`, `GetFontMetrics`, `GetVersion` | Partial as `ResolveFace`, `PrepareEffects`, `GetMetrics`, `GetVersion`. Handles are implementation-owned values, and effect data uses managed summaries. |
-| `GetStringWidth`, `GenerateString` | Partial as `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. Native render-manager access and arbitrary native mesh handles are not exposed. |
+| `GetStringWidth`, `GenerateString` | Partial as `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. Meshes can reference a texture source or a managed `RmlGlyphAtlas` uploaded per render manager. Direct access to the native manager, arbitrary mesh handles, and renderer or layer texture adoption remain open. |
 
 ## RenderInterface.h
 

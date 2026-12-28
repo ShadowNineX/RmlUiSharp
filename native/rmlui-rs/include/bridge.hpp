@@ -341,7 +341,11 @@ public:
     void release_textures(int id) { Rml::ReleaseTextures(match_renderer(id)); }
     bool release_texture(rust::Str source, int id) { return Rml::ReleaseTexture(str(source), match_renderer(id)); }
     void release_compiled_geometry(int id) { Rml::ReleaseCompiledGeometry(match_renderer(id)); }
-    void release_render_managers() { Rml::ReleaseRenderManagers(); }
+    void release_render_managers() {
+        // A detached element can outlive the context and render manager it last drew to.
+        for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
+        Rml::ReleaseRenderManagers();
+    }
     int64_t snapshot_textures() {
         texture_sources = Rml::GetTextureSourceList();
         return int64_t(texture_sources.size());
@@ -1292,7 +1296,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 5)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 6)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

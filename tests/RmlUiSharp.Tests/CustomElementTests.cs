@@ -26,6 +26,10 @@ public sealed class CustomElementTests
         public Action? ReleaseAction { get; set; }
         public List<IReadOnlyDictionary<string, object?>> Attributes { get; } = [];
         public List<RmlEvent> Actions { get; } = [];
+        public List<RmlPropertyId[]> PropertyChanges { get; } = [];
+        public List<(string Name, bool Enabled)> PseudoClassChanges { get; } = [];
+        public List<RmlElementChildChange> AddedChildren { get; } = [];
+        public List<RmlElementChildChange> RemovedChildren { get; } = [];
         public void OnUpdate() => Updates++;
         public void OnLayout() => Layouts++;
         public void OnResize() => Resizes++;
@@ -33,6 +37,10 @@ public sealed class CustomElementTests
         public void OnDpRatioChange() => DensityChanges++;
         public void OnStyleSheetChange() => StyleChanges++;
         public void OnAttributesChanged(IReadOnlyDictionary<string, object?> attributes) => Attributes.Add(attributes);
+        public void OnPropertiesChanged(ReadOnlySpan<RmlPropertyId> properties) => PropertyChanges.Add(properties.ToArray());
+        public void OnPseudoClassChanged(string name, bool enabled) => PseudoClassChanges.Add((name, enabled));
+        public void OnChildAdded(RmlElementChildChange child) => AddedChildren.Add(child);
+        public void OnChildRemoved(RmlElementChildChange child) => RemovedChildren.Add(child);
         public RmlIntrinsicDimensions? GetIntrinsicDimensions() => Intrinsic;
         public void OnDefaultAction(RmlEvent value) => Actions.Add(value);
         public void OnRelease()
@@ -40,6 +48,55 @@ public sealed class CustomElementTests
             Releases++;
             ReleaseAction?.Invoke();
         }
+    }
+
+    [Fact]
+    public void CustomElementObservesNativePropertyAndPseudoClassChanges()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new Behavior();
+        ui.RegisterElementInstancer("custom-state", _ => behavior);
+        using var context = ui.CreateContext("custom-state", 120, 120);
+        using var document = context.LoadDocumentFromMemory("<rml><body><custom-state id='state'/></body></rml>").Show();
+        var element = document["state"];
+        context.Update();
+        behavior.PropertyChanges.Clear();
+
+        element.SetStyle("width", "17px");
+        context.Update();
+        Assert.Contains(RmlPropertyId.Width, behavior.PropertyChanges.SelectMany(ids => ids));
+        element.SetPseudoClass("armed").SetPseudoClass("armed").SetPseudoClass("armed", false);
+        Assert.Equal([("armed", true), ("armed", false)], behavior.PseudoClassChanges);
+    }
+
+    [Fact]
+    public void CustomElementObservesSelfChildAndGrandchildTreeChanges()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new Behavior();
+        ui.RegisterElementInstancer("custom-tree", _ => behavior);
+        using var context = ui.CreateContext("custom-tree", 120, 120);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='root'/></body></rml>");
+        var root = document["root"];
+        var custom = document.CreateElement("custom-tree").SetAttribute("id", "custom");
+        var child = document.CreateElement("div").SetAttribute("id", "child");
+        var grandchild = document.CreateElement("div").SetAttribute("id", "grandchild");
+        var deeper = document.CreateElement("div");
+        root.AppendChild(custom);
+        custom.AppendChild(child);
+        child.AppendChild(grandchild);
+        grandchild.AppendChild(deeper);
+
+        RmlElementChildChange selfChange = new("custom-tree", "custom", 0);
+        RmlElementChildChange childChange = new("div", "child", 1);
+        RmlElementChildChange grandchildChange = new("div", "grandchild", 2);
+        Assert.Equal([selfChange, childChange, grandchildChange], behavior.AddedChildren);
+        grandchild.RemoveChild(deeper).ReleaseDetached();
+        child.RemoveChild(grandchild).ReleaseDetached();
+        custom.RemoveChild(child).ReleaseDetached();
+        root.RemoveChild(custom).ReleaseDetached();
+        Assert.Equal([grandchildChange, childChange, selfChange], behavior.RemovedChildren);
+        Assert.Equal(1, behavior.Releases);
     }
 
     [Fact]
@@ -172,6 +229,125 @@ public sealed class CustomElementTests
             RenderSize = context.Size;
             context.Draw(Vertices, Indices, Texture);
         }
+    }
+
+    private sealed class RetainedDrawingBehavior : IRmlCustomElement
+    {
+        public RmlElementGeometry? Geometry { get; set; }
+        public int Releases { get; private set; }
+
+        public void OnRender(RmlElementRenderContext context)
+        {
+            if (Geometry is { } geometry) context.Draw(geometry);
+        }
+
+        public void OnRelease() => Releases++;
+    }
+
+    [Fact]
+    public void RetainedGeometryCopiesTheMeshAndUsesTheCurrentOffsetAndTexture()
+    {
+        var renderer = new TestRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var input = new DrawingBehavior();
+        var expectedVertices = input.Vertices.ToArray();
+        var mesh = new RmlElementGeometry(input.Vertices, input.Indices, "?custom-texture");
+        input.Vertices[0] = default;
+        input.Indices[0] = 2;
+        var behavior = new RetainedDrawingBehavior { Geometry = mesh };
+        ui.RegisterElementInstancer("retained-mesh", _ => behavior);
+        using var context = ui.CreateContext("retained-mesh", 64, 64);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><retained-mesh id="mesh" style="position:absolute;left:8px;top:6px;display:block;width:12px;height:14px;"/></body></rml>
+            """).Show();
+
+        context.Update().Render();
+        var draw = Assert.Single(renderer.Draws);
+        Assert.Equal(expectedVertices, draw.Vertices);
+        Assert.Equal([0, 1, 2], draw.Indices);
+        Assert.Equal(new Vector2(8, 6), draw.Translation);
+        Assert.Equal((nuint)71, draw.Texture);
+
+        document["mesh"].SetStyle("left", "11px");
+        ui.ReleaseCompiledGeometry(renderer).ReleaseTextures(renderer);
+        renderer.Draws.Clear();
+        context.Update().Render();
+        draw = Assert.Single(renderer.Draws);
+        Assert.Equal(expectedVertices, draw.Vertices);
+        Assert.Equal(new Vector2(11, 6), draw.Translation);
+        Assert.Equal((nuint)71, draw.Texture);
+
+        behavior.Geometry = new RmlElementGeometry(input.Vertices, input.Indices);
+        renderer.Draws.Clear();
+        context.Render();
+        draw = Assert.Single(renderer.Draws);
+        Assert.Equal(input.Vertices, draw.Vertices);
+        Assert.Equal(input.Indices, draw.Indices);
+        Assert.Equal((nuint)0, draw.Texture);
+
+        behavior.Geometry = null;
+        renderer.Draws.Clear();
+        context.Render();
+        Assert.Empty(renderer.Draws);
+    }
+
+    [Fact]
+    public void RetainedGeometryRecoversAfterDetachedSubtreeAndRenderManagerCleanup()
+    {
+        var renderer = new TestRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var input = new DrawingBehavior();
+        var behavior = new RetainedDrawingBehavior { Geometry = new(input.Vertices, input.Indices) };
+        ui.RegisterElementInstancer("retained-mesh", _ => behavior);
+        using var context = ui.CreateContext("retained-detach", 64, 64);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><div id="root"><div id="panel"><retained-mesh style="display:block;width:12px;height:14px;"/></div></div></body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Single(renderer.Draws);
+
+        var root = document["root"];
+        var detached = root.RemoveChild(document["panel"]);
+        Assert.Equal(0, behavior.Releases);
+        ui.ReleaseRenderManagers();
+        renderer.Draws.Clear();
+        context.Update().Render();
+        Assert.Empty(renderer.Draws);
+
+        var panel = root.AppendChild(detached);
+        context.Update().Render();
+        Assert.Equal(input.Vertices, Assert.Single(renderer.Draws).Vertices);
+
+        root.RemoveChild(panel).ReleaseDetached();
+        Assert.Equal(1, behavior.Releases);
+        document.Close();
+        context.Update();
+        Assert.Equal(1, behavior.Releases);
+    }
+
+    [Fact]
+    public void RetainedGeometryRejectsInvalidInputAndRecoversAfterTextureFailure()
+    {
+        var input = new DrawingBehavior();
+        Assert.Throws<ArgumentException>(() => new RmlElementGeometry(input.Vertices, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RmlElementGeometry(input.Vertices, [0, 1, 3]));
+        Assert.Throws<ArgumentException>(() => new RmlElementGeometry([new(new(float.NaN, 0), default)], [0, 0, 0]));
+
+        var renderer = new TestRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var behavior = new RetainedDrawingBehavior { Geometry = new(input.Vertices, input.Indices, "?missing") };
+        ui.RegisterElementInstancer("retained-mesh", _ => behavior);
+        using var context = ui.CreateContext("retained-recovery", 64, 64);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><retained-mesh style="display:block;width:12px;height:14px;"/></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Empty(renderer.Draws);
+
+        behavior.Geometry = new RmlElementGeometry(input.Vertices, input.Indices);
+        context.Render();
+        Assert.Equal(input.Vertices, Assert.Single(renderer.Draws).Vertices);
     }
 
     [Fact]

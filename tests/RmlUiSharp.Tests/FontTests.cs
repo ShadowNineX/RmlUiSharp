@@ -10,6 +10,12 @@ public sealed class FontTests
         <body><div>Airship</div></body></rml>
         """;
 
+    private const string MultilineMarkup = """
+        <rml><head><style>body { font-family: demo; font-size: 16px; line-height: 20px; white-space: pre; }</style></head>
+        <body><div>Deck
+        Bridge</div></body></rml>
+        """;
+
     [Fact]
     public void FreeTypeRendersFromCopiedBytesAndReleasesAtlas()
     {
@@ -191,6 +197,199 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void CustomFontRendersMeshesFromEveryLine()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-lines", 300, 160);
+        using var doc = context.LoadDocumentFromMemory(MultilineMarkup).Show();
+
+        context.Update().Render();
+
+        Assert.Equal(["Deck", "Bridge"], engine.Runs.Select(text => text.TrimEnd()));
+        Assert.Equal([Vector2.Zero, new Vector2(0, 20)], engine.GeneratedRuns.Select(entry => entry.Style.Baseline));
+        Assert.Equal([(nuint)19, 19], renderer.Draws);
+    }
+
+    [Fact]
+    public void FailedGlyphGenerationDiscardsThatRunsMeshesAndRetriesOnTheNextRender()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-retry", 300, 160);
+        using var doc = context.LoadDocumentFromMemory(MultilineMarkup).Show();
+        var error = new InvalidOperationException("glyph generation failed");
+        engine.AfterGlyphMesh = run =>
+        {
+            if (run.Text == "Bridge")
+                throw error;
+        };
+
+        context.Update();
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Equal([(nuint)19], renderer.Draws);
+
+        engine.AfterGlyphMesh = null;
+        renderer.Draws.Clear();
+        context.Render();
+        Assert.Equal([(nuint)19, 19], renderer.Draws);
+    }
+
+    [Fact]
+    public void CustomFontReceivesShapingInputsAndPremultipliedVisualStyle()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-run", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-size: 16px; font-kerning: none; letter-spacing: 2px;
+                   opacity: 0.5; color: #ff0000; font-effect: shadow(1px 1px #000000); }
+            </style></head><body lang="he" dir="rtl"><div>🚀 Ship</div></body></rml>
+            """).Show();
+
+        context.Update().Render();
+
+        var (run, style) = Assert.Single(engine.GeneratedRuns);
+        Assert.Equal(new RmlTextRun(11, "🚀 Ship", "he", RmlDirection.RightToLeft, RmlKerning.None, 2), run);
+        Assert.Contains(engine.Measurements, entry => entry is { Previous: 0x1f680, Run.Text: " Ship" } && entry.Run.Language == run.Language);
+        Assert.Equal((nuint)22, style.Effects);
+        Assert.Equal(0.5f, style.Opacity);
+        Assert.Equal(new RmlColor(style.Color.Alpha, 0, 0, style.Color.Alpha), style.Color);
+        Assert.InRange(style.Color.Alpha, (byte)127, (byte)128);
+        Assert.Equal(Vector2.Zero, style.Baseline);
+    }
+
+    [Fact]
+    public void CustomFontVersionAndResourceReleaseRegenerateCachedGlyphGeometry()
+    {
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(new RecordingRenderer()).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-version", 300, 160);
+        using var doc = context.LoadDocumentFromMemory(Markup).Show();
+
+        context.Update().Render();
+        context.Render();
+        Assert.Equal((nuint)11, Assert.Single(engine.GeneratedRuns).Run.Face);
+
+        engine.Version = int.MinValue;
+        context.Render();
+        Assert.Equal([(nuint)11, 11], engine.GeneratedRuns.Select(entry => entry.Run.Face));
+
+        ui.ReleaseFontResources();
+        context.Render();
+        Assert.True(engine.Released);
+        Assert.Equal([(nuint)11, 11, 12], engine.GeneratedRuns.Select(entry => entry.Run.Face));
+    }
+
+    [Fact]
+    public void DebuggerLoadsItsEmbeddedFacesThroughTheCustomEngine()
+    {
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-debugger", 640, 480);
+        using var debugger = RmlDebugger.Initialize(context);
+
+        Assert.Equal([
+            new(null, 0, "rmlui-debugger-font", RmlFontStyle.Normal, RmlFontWeight.Normal, false),
+            new(null, 0, "rmlui-debugger-font", RmlFontStyle.Italic, RmlFontWeight.Normal, false)
+        ], engine.Sources);
+        Assert.NotEmpty(engine.Bytes);
+    }
+
+    [Fact]
+    public void GeneratedGlyphAtlasReusesUploadsAndReleasesEachRenderersTexture()
+    {
+        byte[] source = [128, 0, 0, 128, 255, 255, 255, 255];
+        var atlas = new RmlGlyphAtlas(2, 1, source);
+        Array.Clear(source);
+        var firstRenderer = new RecordingRenderer();
+        var secondRenderer = new RecordingRenderer { UploadHandle = 43 };
+        var engine = new DemoFont { Atlas = atlas };
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).WithFontEngine(engine).Build())
+        {
+            using var first = ui.CreateContext("font-atlas-first", 300, 160);
+            using var second = ui.CreateContext("font-atlas-second", 300, 160, secondRenderer);
+            using var firstDoc = first.LoadDocumentFromMemory(MultilineMarkup).Show();
+            using var secondDoc = second.LoadDocumentFromMemory(MultilineMarkup).Show();
+
+            first.Update().Render().Render();
+            second.Update().Render();
+            AssertAtlasUpload(Assert.Single(firstRenderer.Uploads));
+            AssertAtlasUpload(Assert.Single(secondRenderer.Uploads));
+            Assert.Equal([(nuint)42, 42, 42, 42], firstRenderer.Draws);
+            Assert.Equal([(nuint)43, 43], secondRenderer.Draws);
+            Assert.Null(firstRenderer.Source);
+            Assert.Null(secondRenderer.Source);
+
+            ui.ReleaseTextures(firstRenderer);
+            Assert.Equal([(nuint)42], firstRenderer.Released);
+            Assert.Empty(secondRenderer.Released);
+            first.Render();
+            Assert.Equal(2, firstRenderer.Uploads.Count);
+            Assert.Single(secondRenderer.Uploads);
+
+            ui.ReleaseFontResources();
+            Assert.Equal([(nuint)42, 42], firstRenderer.Released);
+            Assert.Equal([(nuint)43], secondRenderer.Released);
+            first.Render();
+            second.Render();
+            Assert.Equal(3, firstRenderer.Uploads.Count);
+            Assert.Equal(2, secondRenderer.Uploads.Count);
+        }
+
+        Assert.Equal([(nuint)42, 42, 42], firstRenderer.Released);
+        Assert.Equal([(nuint)43, 43], secondRenderer.Released);
+        Assert.Equal(2, atlas.Width);
+        Assert.Equal(1, atlas.Height);
+
+        static void AssertAtlasUpload((int Width, int Height, byte[] Pixels) upload)
+        {
+            Assert.Equal((2, 1), (upload.Width, upload.Height));
+            Assert.Equal(new byte[] { 128, 0, 0, 128, 255, 255, 255, 255 }, upload.Pixels);
+        }
+    }
+
+    [Fact]
+    public void GlyphAtlasRejectsNonpositiveDimensionsAndMismatchedBuffers()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RmlGlyphAtlas(0, 1, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new RmlGlyphAtlas(1, -1, []));
+        Assert.Throws<ArgumentException>(() => new RmlGlyphAtlas(1, 1, [1, 2, 3]));
+        Assert.Throws<ArgumentException>(() => new RmlGlyphAtlas(1, 1, [1, 2, 3, 4, 5]));
+        Assert.Throws<ArgumentException>(() => new RmlGlyphAtlas(int.MaxValue, int.MaxValue, []));
+    }
+
+    [Fact]
+    public void TextDecoratorRebuildsItsAtlasAfterFontResourceRelease()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont { Atlas = new(1, 1, [255, 255, 255, 255]) };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-atlas-decorator", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-size: 16px; }
+            div { display: block; width: 100px; height: 24px; decorator: text("Bridge"); }
+            </style></head><body><div/></body></rml>
+            """).Show();
+
+        context.Update().Render();
+        Assert.Equal((nuint)11, Assert.Single(engine.GeneratedRuns).Run.Face);
+        Assert.Single(renderer.Uploads);
+
+        ui.ReleaseFontResources();
+        Assert.Equal([(nuint)42], renderer.Released);
+        context.Render();
+        Assert.Equal([(nuint)11, 12], engine.GeneratedRuns.Select(entry => entry.Run.Face));
+        Assert.Equal(2, renderer.Uploads.Count);
+        Assert.Equal([(nuint)42, 42], renderer.Draws);
+    }
+
+    [Fact]
     public void CallbackFailuresAreRethrownOnTheManagedSideAndSessionCanRestart()
     {
         var error = Assert.Throws<ApplicationException>(() =>
@@ -212,7 +411,9 @@ public sealed class FontTests
 
     private sealed class RecordingRenderer : IRmlRenderer
     {
-        public bool Uploaded { get; private set; }
+        public bool Uploaded => Uploads.Count > 0;
+        public List<(int Width, int Height, byte[] Pixels)> Uploads { get; } = [];
+        public nuint UploadHandle { get; init; } = 42;
         public string? Source { get; private set; }
         public List<nuint> Draws { get; } = [];
         public List<nuint> Released { get; } = [];
@@ -226,8 +427,9 @@ public sealed class FontTests
 
         public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height)
         {
-            Uploaded = pixels.Length == width * height * 4 && !pixels.IsEmpty;
-            return 42;
+            if (pixels.Length == width * height * 4 && !pixels.IsEmpty)
+                Uploads.Add((width, height, pixels.ToArray()));
+            return UploadHandle;
         }
 
         public void ReleaseTexture(nuint texture) => Released.Add(texture);
@@ -252,6 +454,11 @@ public sealed class FontTests
         public List<string> Runs { get; } = [];
         public List<RmlKerning> Kernings { get; } = [];
         public List<RmlFontEffect> Effects { get; } = [];
+        public List<(RmlTextRun Run, int Previous)> Measurements { get; } = [];
+        public List<(RmlTextRun Run, RmlTextStyle Style)> GeneratedRuns { get; } = [];
+        public int Version { get; set; }
+        public Action<RmlTextRun>? AfterGlyphMesh { get; set; }
+        public RmlGlyphAtlas? Atlas { get; init; }
 
         public void Initialize()
         {
@@ -270,7 +477,7 @@ public sealed class FontTests
         }
 
         public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) =>
-            family == "demo" ? 11u : 0u;
+            family == "demo" ? (Released ? 12u : 11u) : 0u;
 
         public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
 
@@ -284,6 +491,7 @@ public sealed class FontTests
         {
             Measured = true;
             Kernings.Add(run.Kerning);
+            Measurements.Add((run, previousCharacter));
             return run.Text.Length * 8;
         }
 
@@ -291,10 +499,18 @@ public sealed class FontTests
         {
             Runs.Add(run.Text);
             Kernings.Add(run.Kerning);
+            GeneratedRuns.Add((run, style));
             var p = style.Baseline;
-            meshes.Add([new(p, style.Color), new(p + new Vector2(8, 0), style.Color),
-                new(p - new Vector2(0, 12), style.Color)], [0, 1, 2], "box-font-atlas");
+            ReadOnlySpan<RmlVertex> vertices = [new(p, style.Color), new(p + new Vector2(8, 0), style.Color, new(1, 0)),
+                new(p - new Vector2(0, 12), style.Color, new(0, 1))];
+            if (Atlas is { } atlas)
+                meshes.AddWithAtlas(vertices, [0, 1, 2], atlas);
+            else
+                meshes.Add(vertices, [0, 1, 2], "box-font-atlas");
+            AfterGlyphMesh?.Invoke(run);
             return run.Text.Length * 8;
         }
+
+        public int GetVersion(nuint face) => Version;
     }
 }

@@ -23,6 +23,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 The header also declares pooled and templated native instancer implementations. They are not exposed as managed construction or memory-pool types.
 
+`IRmlCustomElement` observes native `OnPropertyChange`, `OnPseudoClassChange`, `OnChildAdd` and `OnChildRemove` callbacks. Property IDs are borrowed for the callback. Child notifications carry a managed tag, ID and depth from the custom element. The depth follows the native notification range from the element itself through its grandchildren. Custom render callbacks can also submit a retained [mesh](graphics-inventory.md#geometryh) from their content box.
+
 ## EventInstancer.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventInstancer.h).

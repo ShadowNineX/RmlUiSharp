@@ -13,8 +13,8 @@ This inventory compares the pinned public headers with the current C# API. **Ava
 | `DisableClipMask`, `SetClipMask` | Partial through `IRmlRenderer.EnableClipMask` and `IRmlRenderer.RenderToClipMask`. The native geometry-list and single-geometry overloads are not directly exposed. |
 | `SetTransform` | Partial through renderer callback `IRmlRenderer.SetTransform`; this is not a direct render-manager setter. |
 | `GetState`, `SetState`, `ResetState` | Gap. Native cached `RenderState` cannot be obtained or restored from C#. |
-| `MakeGeometry` | Gap. C# does not create an owned native `Geometry` through a render manager. |
-| `LoadTexture`, `MakeCallbackTexture` | Partial through renderer callbacks `IRmlRenderer.LoadTexture`, `IRmlRenderer.GenerateTexture` and `IRmlRenderer.SaveLayerAsTexture`. Native render-manager texture views and callback texture construction are not exposed. |
+| `MakeGeometry` | Partial through `RmlElementGeometry` and `RmlElementRenderContext.Draw`. The custom element's render manager retains the submitted mesh per element. C# owns the immutable mesh description. |
+| `LoadTexture`, `MakeCallbackTexture` | Partial through renderer callbacks `IRmlRenderer.LoadTexture`, `IRmlRenderer.GenerateTexture` and `IRmlRenderer.SaveLayerAsTexture`. `RmlMeshWriter.AddWithAtlas` requests a native callback texture for a managed glyph atlas. Direct render-manager texture views and general-purpose callback texture construction remain open. |
 | `CompileFilter`, `CompileShader` | Partial through corresponding `IRmlRenderer` callbacks with resolved `RmlFilterParameters` and `RmlShaderParameters`; native manager-owned objects and arbitrary dictionaries are not exposed. |
 | `PushLayer`, `CompositeLayers`, `PopLayer`, `SaveLayerAsMaskImage` | Partial through corresponding `IRmlRenderer` callbacks and opaque handles. The render manager itself is not public; effect support depends on the selected renderer's capabilities. |
 | `GetTopLayer`, `GetNextLayer` | Gap for direct native layer-stack queries. |
@@ -27,14 +27,14 @@ Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and o
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Render` | Partial through `IRmlRenderer.Draw` and `IRmlRenderer.RenderShader` callbacks using borrowed vertices and indices. They do not expose a native `Geometry` resource. |
-| `Release`, `GetMesh` | Gap for native `Geometry`, its `ReleaseMode` choices and access to its retained mesh. |
+| `Render` | Partial through immediate and retained `RmlElementRenderContext.Draw` overloads for custom elements, and renderer callbacks using borrowed vertices and indices. The custom-element overloads draw in content coordinates and support document-relative file textures. |
+| `Release`, `GetMesh` | Partial for release of custom-element caches. Stop drawing a retained mesh to release its native geometry on the next render. Element destruction and render-manager teardown also release the cache. Native `ReleaseMode` choices and access to native mesh storage are gaps. |
 
 ## Mesh.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Mesh.h).
 
-There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors; `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. These owned C++ types are gaps. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent the individual vertex/index data; `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. They are narrower, borrowed or callback-scoped alternatives, not general native mesh containers.
+There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors, `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. `RmlElementGeometry` is an immutable managed mesh description for custom elements. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent individual vertex and index data. `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. General native mesh containers remain open.
 
 ## MeshUtilities.h
 
@@ -64,7 +64,7 @@ There are no ordinary public function declarations in this header. Native `Mesh`
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Release` | Gap for the native `CallbackTexture` resource. Renderer-owned handles are separately released through `IRmlRenderer.ReleaseTexture`. |
-| `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks. C# does not expose the native `CallbackTextureInterface` callback object or its exactly-once protocol. |
+| `GenerateTexture`, `SaveLayerAsTexture` | Partial through same-named `IRmlRenderer` callbacks and callback-generated `RmlGlyphAtlas` textures. Direct use of the native `CallbackTextureInterface` and custom layer capture textures in font engines remain open. |
 | `SetTextureHandle`, `GetRenderManager`, `GetTexture` | Gap for manually supplying a callback texture handle, retrieving its render manager and querying `CallbackTextureSource` by manager. |
 
 `CallbackTextureFunction`, `CallbackTexture`, `CallbackTextureInterface` and `CallbackTextureSource` have no direct public managed counterparts; their native ownership and cache lifetimes differ from renderer callbacks.
@@ -84,4 +84,5 @@ There are no ordinary public function declarations in this header. Native `Mesh`
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `MakeProperty`, `ClearPrimitives`, `AddPrimitive`, `GetNumPrimitives`, `GetPrimitive`, `GetPrimitives` | Gap for construction, mutation and inspection of native `Transform` primitive lists and the helper property. `RmlElement.SetStyle` can set RCSS transform text, and `IRmlRenderer.SetTransform` receives the resolved matrix; neither exposes the primitive objects or list. |
+| `GetNumPrimitives`, `GetPrimitive`, `GetPrimitives` | Partial through the read-only `RmlComputedStyle.Transform` snapshot array, which retains primitive types and unit-bearing operands. |
+| `MakeProperty`, `ClearPrimitives`, `AddPrimitive` | Gap for construction and mutation of native `Transform` primitive lists and the helper property. `RmlElement.SetStyle` accepts RCSS transform text. |

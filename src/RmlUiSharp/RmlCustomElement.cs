@@ -8,6 +8,12 @@ namespace RmlUiSharp;
 public sealed record RmlElementInstantiation(string Tag, string? ParentTag, string? ParentId,
     IReadOnlyDictionary<string, object?> Attributes);
 
+/// <summary>Identifies the node involved in a custom element's native child notification.</summary>
+/// <param name="Tag">The node's tag name.</param>
+/// <param name="Id">The node's ID, or an empty string when it has none.</param>
+/// <param name="Depth">Zero for the custom element itself, one for its child, or two for its grandchild.</param>
+public readonly record struct RmlElementChildChange(string Tag, string Id, int Depth);
+
 /// <summary>Intrinsic dimensions of a replaced custom element in pixels, and its optional width/height aspect ratio.</summary>
 /// <remarks>Use -1 for an unspecified dimension or ratio. A specified ratio must be positive.</remarks>
 public readonly record struct RmlIntrinsicDimensions(Vector2 Size, float Ratio = -1)
@@ -42,6 +48,14 @@ public interface IRmlCustomElement
     void OnStyleSheetChange() { }
     /// <summary>Called with a snapshot of changed attributes. A null value means the attribute was unset.</summary>
     void OnAttributesChanged(IReadOnlyDictionary<string, object?> attributes) { }
+    /// <summary>Called with the IDs of RCSS properties that changed. The span is valid only during the callback.</summary>
+    void OnPropertiesChanged(ReadOnlySpan<RmlPropertyId> properties) { }
+    /// <summary>Called when a pseudo-class on this element is activated or deactivated.</summary>
+    void OnPseudoClassChanged(string name, bool enabled) { }
+    /// <summary>Called when this element or a descendant up to two levels deep is inserted into the native tree.</summary>
+    void OnChildAdded(RmlElementChildChange child) { }
+    /// <summary>Called before this element or a descendant up to two levels deep is removed from the native tree.</summary>
+    void OnChildRemoved(RmlElementChildChange child) { }
     /// <summary>Returns intrinsic dimensions for a replaced element, or null for ordinary native layout.</summary>
     RmlIntrinsicDimensions? GetIntrinsicDimensions() => null;
     /// <summary>Observes the native default-action event after the base element's behavior.</summary>
@@ -50,17 +64,62 @@ public interface IRmlCustomElement
     void OnRelease() { }
 }
 
-/// <summary>Temporary drawing context for a custom element. The native renderer owns submitted geometry.</summary>
+/// <summary>Immutable indexed triangles that a custom element can draw across multiple frames.</summary>
+/// <remarks>The render context caches native geometry per element. Share the mesh description across elements if needed.
+/// To change the mesh, submit a new instance. Stop submitting a mesh to release its native geometry on the next render.
+/// The mesh description has no native handle and can outlive an element or session.</remarks>
+public sealed class RmlElementGeometry
+{
+    private static long _nextId;
+    private readonly RmlVertex[] _vertices;
+    private readonly int[] _indices;
+    private readonly byte[] _source;
+
+    /// <summary>Copies the supplied vertices and indices to create retained custom-element geometry.</summary>
+    /// <param name="vertices">Finite vertex positions and texture coordinates in content-box pixels.</param>
+    /// <param name="indices">A nonempty list of triangle indices into <paramref name="vertices"/>.</param>
+    /// <param name="textureSource">An optional file texture source. Relative paths resolve against the element's document when drawn.</param>
+    public RmlElementGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, string? textureSource = null)
+    {
+        _vertices = vertices.ToArray();
+        _indices = indices.ToArray();
+        Validate(_vertices, _indices);
+        _source = EncodeSource(textureSource);
+        Id = (ulong)Interlocked.Increment(ref _nextId);
+    }
+
+    internal ulong Id { get; }
+    internal ReadOnlySpan<RmlVertex> Vertices => _vertices;
+    internal ReadOnlySpan<int> Indices => _indices;
+    internal ReadOnlySpan<byte> Source => _source;
+
+    internal static byte[] EncodeSource(string? source) => source is null ? [] : Encoding.UTF8.GetBytes(RmlUi.Text(source));
+
+    internal static void Validate(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
+    {
+        if (indices.IsEmpty || indices.Length % 3 != 0)
+            throw new ArgumentException("Expected a non-empty list of triangles.", nameof(indices));
+        foreach (var index in indices)
+            if ((uint)index >= (uint)vertices.Length)
+                throw new ArgumentOutOfRangeException(nameof(indices));
+        foreach (var vertex in vertices)
+            if (!float.IsFinite(vertex.Position.X) || !float.IsFinite(vertex.Position.Y) ||
+                !float.IsFinite(vertex.TexCoord.X) || !float.IsFinite(vertex.TexCoord.Y))
+                throw new ArgumentException("Vertex positions and texture coordinates must be finite.", nameof(vertices));
+    }
+}
+
+/// <summary>Temporary drawing context for a custom element.</summary>
 /// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
-/// The native render manager applies the element's current transform and clipping state. Geometry is immediate-mode.</remarks>
+/// The native render manager applies the element's current transform and clipping state.</remarks>
 // Native callback pointers are borrowed in this ref struct; Draw pins validated spans only for the call.
 public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
 {
     private readonly nint _writer;
-    private readonly delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;
+    private readonly delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;
 
     internal RmlElementRenderContext(Vector2 size, nint writer,
-        delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
+        delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw)
     {
         Size = size;
         _writer = writer;
@@ -71,24 +130,35 @@ public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/un
     public Vector2 Size { get; }
 
     /// <summary>Draws indexed triangles in this element's content coordinates, optionally with a file texture.</summary>
-    /// <remarks>Vertices and indices are copied synchronously. A relative texture source is resolved against the document.</remarks>
+    /// <remarks>This draw creates temporary native geometry. The spans are copied synchronously.
+    /// A relative texture source is resolved against the document.</remarks>
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, string? textureSource = null)
     {
+        Guard();
+        RmlElementGeometry.Validate(vertices, indices);
+        Draw(0, vertices, indices, RmlElementGeometry.EncodeSource(textureSource));
+    }
+
+    /// <summary>Draws a mesh and retains its native geometry for reuse by this element.</summary>
+    /// <param name="geometry">Retained mesh description to draw in the element's content coordinates.</param>
+    public void Draw(RmlElementGeometry geometry)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(geometry);
+        Draw(geometry.Id, geometry.Vertices, geometry.Indices, geometry.Source);
+    }
+
+    private void Guard()
+    {
         if (_writer == 0) throw new InvalidOperationException("The render context is available only during the custom element render callback.");
-        if (indices.IsEmpty || indices.Length % 3 != 0)
-            throw new ArgumentException("Expected a non-empty list of triangles.", nameof(indices));
-        foreach (var index in indices)
-            if ((uint)index >= (uint)vertices.Length)
-                throw new ArgumentOutOfRangeException(nameof(indices));
-        foreach (var vertex in vertices)
-            if (!float.IsFinite(vertex.Position.X) || !float.IsFinite(vertex.Position.Y) ||
-                !float.IsFinite(vertex.TexCoord.X) || !float.IsFinite(vertex.TexCoord.Y))
-                throw new ArgumentException("Vertex positions and texture coordinates must be finite.", nameof(vertices));
-        ReadOnlySpan<byte> source = textureSource is null ? [] : Encoding.UTF8.GetBytes(RmlUi.Text(textureSource));
+    }
+
+    private void Draw(ulong id, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, ReadOnlySpan<byte> source)
+    {
         fixed (RmlVertex* v = vertices)
         fixed (int* i = indices)
         fixed (byte* s = source)
-            if (_draw(_writer, v, (nuint)vertices.Length, i, (nuint)indices.Length, s, (nuint)source.Length) == 0)
+            if (_draw(_writer, id, v, (nuint)vertices.Length, i, (nuint)indices.Length, s, (nuint)source.Length) == 0)
                 throw new RmlException("RmlUi rejected the custom element geometry or its texture.");
     }
 }
