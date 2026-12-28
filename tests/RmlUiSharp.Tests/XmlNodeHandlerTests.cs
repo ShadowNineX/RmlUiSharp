@@ -6,6 +6,49 @@ namespace RmlUiSharp.Tests;
 public sealed class XmlNodeHandlerTests
 {
     [Fact]
+    public void ChildHandlerInheritsUntilTheNativeParserRestoresTheParentFrame()
+    {
+        using var ui = RmlUi.Create();
+        var inheritedTags = new List<string>();
+        var explicitTags = new List<string>();
+        var inheritedData = new List<RmlXmlNodeData>();
+        var inheritedEnds = new List<RmlXmlNodeEnd>();
+        ui.RegisterXmlNodeHandler("inherit-handler", new(start =>
+        {
+            inheritedTags.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        }, inheritedEnds.Add, data =>
+        {
+            if (data.Text == "direct text") inheritedData.Add(data);
+            return RmlXmlNodeDataAction.Forward;
+        }) { ChildHandler = "INHERIT-HANDLER", IncludeParserContext = true });
+        ui.RegisterXmlNodeHandler("plain-handler", new(start =>
+        {
+            explicitTags.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        }));
+        Assert.Throws<RmlException>(() => ui.RegisterXmlNodeHandler("wrapper-handler", new()
+        {
+            ChildHandler = "head"
+        }));
+        ui.RegisterXmlNodeHandler("wrapper-handler", new() { ChildHandler = "inherit-handler" });
+        using var context = ui.CreateContext("xml-child-handler", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body>
+                <wrapper-handler><inner><nested>direct text</nested><plain-handler><defaulted/></plain-handler><restored/></inner></wrapper-handler>
+                <outside id="outside"/>
+            </body></rml>
+            """);
+        Assert.Equal(["inner", "nested", "restored"], inheritedTags);
+        Assert.Equal(["plain-handler"], explicitTags);
+        var nested = Assert.Single(inheritedData);
+        Assert.Equal("inherit-handler", nested.OpeningName);
+        Assert.Equal("nested", nested.ParserContext?.Frame.TagName);
+        Assert.Equal("inherit-handler", Assert.Single(inheritedEnds, e => e.ClosingName == "nested").OpeningName);
+        Assert.Equal("outside", document["outside"].TagName);
+    }
+
+    [Fact]
     public void HandlesNativeStartDataAndEndWithOrdinaryBuiltInParsing()
     {
         var starts = new List<RmlXmlElementStart>();

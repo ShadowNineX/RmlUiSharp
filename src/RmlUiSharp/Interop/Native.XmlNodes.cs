@@ -9,4 +9,8 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_register_xml_node_handler_with_context", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterXmlNodeHandlerWithContext(string tag, nuint token, nuint visitor);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_xml_node_handler_with_children", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long RegisterXmlNodeHandlerWithChildren(string tag, nuint token, nuint visitor,
+        [MarshalAs(UnmanagedType.U1)] bool includeContext, string childHandler);
 }

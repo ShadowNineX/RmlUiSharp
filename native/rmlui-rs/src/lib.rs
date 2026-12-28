@@ -134,6 +134,14 @@ mod ffi {
             token: usize,
             visitor: usize,
         ) -> Result<()>;
+        fn register_xml_node_handler_with_children(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: usize,
+            visitor: usize,
+            include_context: bool,
+            child_handler: &str,
+        ) -> Result<()>;
         fn register_xml_node_handler_with_context(
             self: Pin<&mut Engine>,
             tag: &str,
@@ -2011,6 +2019,15 @@ export!(
 export!(register_xml_cdata_tag(tag: str));
 export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
 export!(register_xml_node_handler_with_context(tag: str, token: usize, visitor: usize));
+export!(
+    register_xml_node_handler_with_children(
+        tag: str,
+        token: usize,
+        visitor: usize,
+        include_context: bool,
+        child_handler: str,
+    )
+);
 export!(
     load_font_stream(
         handle: usize,

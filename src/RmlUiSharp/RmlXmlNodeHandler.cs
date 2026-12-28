@@ -20,10 +20,10 @@ public enum RmlXmlNodeDataAction
     Suppress
 }
 
-/// <summary>A closing event for the registered opening tag.</summary>
+/// <summary>A closing event delivered to a registered XML node handler.</summary>
 /// <param name="Location">The native parser location when the closing was reported.</param>
-/// <param name="OpeningName">The registered opening tag.</param>
-/// <param name="ClosingName">The encountered close tag, which may differ in malformed markup.</param>
+/// <param name="OpeningName">The handler's registration tag. An inherited handler can close a different tag.</param>
+/// <param name="ClosingName">The encountered close tag. Use it to identify the closed node in well-formed markup.</param>
 public sealed record RmlXmlNodeEnd(RmlXmlLocation Location, string OpeningName, string ClosingName)
 {
     /// <summary>Gets the parent parse frame and header when requested. RmlUi has already popped the closing node's frame.</summary>
@@ -32,7 +32,8 @@ public sealed record RmlXmlNodeEnd(RmlXmlLocation Location, string OpeningName, 
 
 /// <summary>Data reported inside the registered markup node.</summary>
 /// <param name="Location">The native parser location when the data was reported.</param>
-/// <param name="OpeningName">The registered opening tag.</param>
+/// <param name="OpeningName">The handler's registration tag. Request <see cref="RmlXmlNodeHandler.IncludeParserContext"/>
+/// to read the current node's tag when handling inherited children.</param>
 /// <param name="Text">The markup data reported by RmlUi.</param>
 /// <param name="Kind">How RmlUi classified the data.</param>
 public sealed record RmlXmlNodeData(RmlXmlLocation Location, string OpeningName, string Text, RmlXmlDataKind Kind)
@@ -84,6 +85,11 @@ public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreati
 {
     /// <summary>Gets whether callback events include owned snapshots of the parse frame and document header.</summary>
     public bool IncludeParserContext { get; init; }
+
+    /// <summary>Gets the managed handler tag that the parser selects for children without an explicit handler.</summary>
+    /// <remarks>Use the registration tag to inherit this handler or an already registered managed tag to select another.
+    /// When null, the parser uses its default handler. Explicit native handlers still take precedence.</remarks>
+    public string? ChildHandler { get; init; }
 }
 
 public sealed partial class RmlUi
@@ -95,15 +101,18 @@ public sealed partial class RmlUi
     /// <param name="tag">An available custom tag name, compared without ASCII case distinctions.</param>
     /// <param name="handler">The session-owned callbacks for the tag.</param>
     /// <returns>This session for further configuration.</returns>
-    /// <remarks>The custom tag selects its handler wherever the native parser encounters it. Its children use the default handler except where a registered native tag selects another handler. Existing native handler names and reserved markup tags cannot be registered. RmlUi releases the handler at shutdown.</remarks>
+    /// <remarks>The custom tag selects its handler wherever the native parser encounters it. Its children use
+    /// <see cref="RmlXmlNodeHandler.ChildHandler"/> or the native default. Existing native handler names and
+    /// reserved markup tags cannot be registered. RmlUi releases the handler at shutdown.</remarks>
     public RmlUi RegisterXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
         Guard();
         Name(tag);
         ArgumentNullException.ThrowIfNull(handler);
+        if (handler.ChildHandler is { } childHandler) Name(childHandler);
         nuint token = checked(++_nextXmlNodeHandler);
         _xmlNodeHandlers.Add(token, handler);
-        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler.IncludeParserContext)); }
+        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler)); }
         catch
         {
             _xmlNodeHandlers.Remove(token);

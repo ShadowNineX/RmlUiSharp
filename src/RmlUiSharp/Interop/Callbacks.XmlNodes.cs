@@ -46,10 +46,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     private enum XmlHeaderResourceKind { Template, StyleSheet, Script }
 
-    internal static long RegisterXmlNodeHandler(string tag, nuint token, bool includeContext)
+    internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler)
     {
         var visitor = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, int>)&VisitXmlNode;
-        return includeContext
+        if (handler.ChildHandler is { } childHandler)
+            return Native.RegisterXmlNodeHandlerWithChildren(tag, token, visitor, handler.IncludeParserContext, childHandler);
+        return handler.IncludeParserContext
             ? Native.RegisterXmlNodeHandlerWithContext(tag, token, visitor)
             : Native.RegisterXmlNodeHandler(tag, token, visitor);
     }
