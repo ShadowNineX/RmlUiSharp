@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "31f26a67858889e1a2010d1e28fba3394a736630",
+    "sourceRevision": "73ee10c629e2da9779aa3930558d227d46813df5",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v17-qualified.log",
-    "result": "The managed suite reported 1,704 passes, zero failures and zero skips. After isolating consumer MSBuild settings, the separate smoke and AOT runs passed against the same packages.",
-    "platformQualification": "On Linux x64 under WSL this revision passed 1,630 managed tests with 74 skips, 15 Rust tests and four clean consumers. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
+    "log": "artifacts/verify-swarm-v20-qualified.log",
+    "result": "The Windows x64 suite passed 1,762 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,688 managed tests with 74 skips, 15 Rust tests and four clean consumers. The earlier revision 3fbbf55 passed all 30 MonoGame DesktopGL cases on macOS arm64 on each target framework, with no MonoGame skips, in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982."
   },
   "entries": [
     {
@@ -569,6 +569,305 @@
       "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
       "testMethod": "NativeShadowAndOutlineUseDistinctListsEvenWithOneManagedHandle",
       "scope": "The managed font engine observes shared-texture shadow and unique-texture outline metadata and renders them to the corresponding glyph atlases."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "const PropertyDefinition* GetProperty(const String& property_name) const",
+        "const PropertyIdSet& GetRegisteredInheritedProperties() const",
+        "const PropertyIdSet& GetRegisteredProperties() const",
+        "const PropertyIdSet& GetRegisteredPropertiesForcingLayout() const",
+        "const ShorthandDefinition* GetShorthand(const String& shorthand_name) const",
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const",
+        "PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout, PropertyId id = PropertyId::Invalid)",
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "LocalParserChainsAndNestedShorthandsStayInTheirOwnSpecification",
+      "scope": "Independent specifications isolate names and definitions. Ordered parsers determine defaults and explicit values, and a nested shorthand expands into local longhands."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")",
+        "const Property* GetDefaultValue() const",
+        "RelativeTarget GetRelativeTarget() const",
+        "bool IsInherited() const",
+        "bool IsLayoutForced() const",
+        "PropertyDefinition& SetRelativeTarget(RelativeTarget relative_target)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "LocalParserChainsAndNestedShorthandsStayInTheirOwnSpecification",
+      "scope": "The local view retains parser precedence, the default's parser index, the relative target, and inheritance and layout flags."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout, PropertyId id = PropertyId::Invalid)",
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "InvalidRegistrationsLeaveLocalNamesAvailableAndTheViewFollowsItsSessionLifetime",
+      "scope": "An unregistered parser or shorthand member and a throwing default parser leave local names available. A new session can reuse the specification name."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "LayerHandle GetNextLayer() const",
+        "LayerHandle GetTopLayer() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "ReportsBaseAndNestedLayerTargetsWithoutChangingTheStack",
+      "scope": "A custom render callback sees the base target and the correct nested target and parent across depths zero through two. Scissor changes and draws preserve the identities, and native rendering unwinds the stack."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Type Bottom() const",
+        "Vector2Type BottomLeft() const",
+        "Vector2Type BottomRight() const",
+        "Vector2Type Center() const",
+        "static inline Rectangle FromCorners(Vector2Type top_left, Vector2Type bottom_right)",
+        "static inline Rectangle FromPosition(Vector2Type pos)",
+        "static inline Rectangle FromPositionSize(Vector2Type pos, Vector2Type size)",
+        "static inline Rectangle FromSize(Vector2Type size)",
+        "Type Left() const",
+        "Vector2Type Position() const",
+        "Type Right() const",
+        "Vector2Type Size() const",
+        "Type Top() const",
+        "Vector2Type TopLeft() const",
+        "Vector2Type TopRight() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "BoundsFactoriesAndAccessorsUseNativeCorners",
+      "scope": "Managed floating rectangle construction and accessors preserve native corner, edge, position, size, and center conventions."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Type Bottom() const",
+        "Vector2Type BottomLeft() const",
+        "Vector2Type BottomRight() const",
+        "Vector2Type Center() const",
+        "static inline Rectangle FromCorners(Vector2Type top_left, Vector2Type bottom_right)",
+        "static inline Rectangle FromPosition(Vector2Type pos)",
+        "static inline Rectangle FromPositionSize(Vector2Type pos, Vector2Type size)",
+        "static inline Rectangle FromSize(Vector2Type size)",
+        "Type Left() const",
+        "Vector2Type Position() const",
+        "Type Right() const",
+        "Vector2Type Size() const",
+        "Type Top() const",
+        "Vector2Type TopLeft() const",
+        "Vector2Type TopRight() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "ClipFactoriesAndAccessorsUseNativeIntegerRounding",
+      "scope": "Managed integer rectangle construction and accessors preserve native corners, edges, position, size and center. A negative odd midpoint truncates toward zero."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Rectangle Extend(Type v) const",
+        "Rectangle Extend(Vector2Type top_left, Vector2Type bottom_right) const",
+        "Rectangle Extend(Vector2Type v) const",
+        "Rectangle Join(Rectangle other) const",
+        "Rectangle Join(Vector2Type p) const",
+        "Rectangle Translate(Vector2Type v) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "BoundsCanExtendTranslateAndJoin",
+      "scope": "Floating rectangles support all three native extension shapes, translation, and union with a point or another rectangle."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Rectangle Extend(Type v) const",
+        "Rectangle Extend(Vector2Type top_left, Vector2Type bottom_right) const",
+        "Rectangle Extend(Vector2Type v) const",
+        "Rectangle Join(Rectangle other) const",
+        "Rectangle Join(Vector2Type p) const",
+        "Rectangle Translate(Vector2Type v) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "IntegerRectanglesCanExtendTranslateAndJoin",
+      "scope": "Integer rectangles support all three native extension shapes, translation, and union with a point or another rectangle."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Rectangle Intersect(Rectangle other) const",
+        "Rectangle IntersectIfValid(Rectangle other) const",
+        "bool Intersects(Rectangle other) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "IntersectionClampsDisconnectedAxesAndTouchesDoNotIntersect",
+      "scope": "Both managed rectangle types preserve overlap behavior, clamp a disjoint axis to an empty extent, and exclude edge-only contact from Intersects."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "bool Contains(Vector2Type point) const",
+        "bool Intersects(Rectangle other) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "ContainsIncludesEdgesAndInteriorPointsUseNativeOverlapComparisons",
+      "scope": "Both managed rectangle types include their edges in containment. An interior zero-size rectangle overlaps, and edge-only contact does not."
+    },
+    {
+      "header": "Core/Rectangle.h",
+      "signatures": [
+        "Rectangle IntersectIfValid(Rectangle other) const",
+        "static inline Rectangle MakeInvalid()",
+        "bool Valid() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RectangleTests.cs",
+      "testMethod": "InvalidIntersectionFallbackKeepsTheReceiver",
+      "scope": "Both managed invalid sentinels have a negative bottom-right corner and fail validity. IntersectIfValid preserves its receiver if either operand is invalid."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool ApplyDataViewsControllers(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataBindingApplicationTests.cs",
+      "testMethod": "AddsNativeViewAndControllerWithoutDuplicatingTheController",
+      "scope": "Explicit application attaches new native attributes and event bindings to a model-bound element. Repeated application preserves existing controller identity and each event updates the model once."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool ApplyDataViewsControllers(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataBindingApplicationTests.cs",
+      "testMethod": "RetriesADeclinedControllerWithoutRecreatingTheMatchingView",
+      "scope": "Explicit application retries a previously declined managed controller while preserving the matching view. The accepted controller writes through the view's observed binding."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool ApplyDataViewsControllers(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataBindingApplicationTests.cs",
+      "testMethod": "DetachingRetiresTheOldBindingAndReattachesTheEditedExpression",
+      "scope": "Applied bindings keep their original expressions while attached. Detaching retires the old binding, and reattachment applies the edited expression without retaining the retired dependency."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool ApplyDataViewsControllers(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataBindingApplicationTests.cs",
+      "testMethod": "LateBindingsDoNotInterruptAnAttachedStructuralView",
+      "scope": "Explicit application preserves an already attached structural view and leaves late structural attributes for the normal attachment path."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "const Property* GetProperty(PropertyId id) const",
+        "const Property* GetVarShorthand(ShorthandId id) const",
+        "void RemoveProperty(PropertyId id)",
+        "bool RemoveVarShorthand(ShorthandId id)",
+        "void SetProperty(PropertyId id, const Property& property)",
+        "void SetVarShorthand(ShorthandId id, Property property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "RegisteredIdsAddressOrdinaryAndUnresolvedShorthandEntries",
+      "scope": "Typed lookups, copies and removals preserve ordinary longhands and pending shorthand expressions. Resolved shorthands remain represented by their longhands."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "RegisteredIdsAddressOrdinaryAndUnresolvedShorthandEntries",
+      "scope": "Typed dictionary parsing supports registered property IDs and resolved or variable shorthands. Invalid declarations leave existing values intact."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const Property* GetLocalProperty(PropertyId id)",
+        "bool SetProperty(const String& name, const String& value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "InlineStyleIdsSupportNativeLonghandsShorthandsAndCustomProperties",
+      "scope": "Registered longhand and shorthand IDs resolve to native inline style names. A failed parse preserves the previously applied value."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const Property* GetLocalProperty(PropertyId id)",
+        "const Property* GetProperty(PropertyId id)",
+        "void RemoveProperty(PropertyId id)",
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "AppliesNativeDeclarationsAndRetainsConcreteValuesWithoutReparsing",
+      "scope": "The native element retains copies of dictionary values and their source metadata without rerunning managed parsers. Variable longhands resolve per element, and a retained concrete property survives dictionary disposal."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool AddAnimationKey(PropertyId id, const Property& target_value, float duration, Tween tween = Tween{})",
+        "bool Animate(PropertyId id, const Property& target_value, float duration, Tween tween = Tween{}, int num_iterations = 1, bool alternate_direction = true, float delay = 0.0f, const Property* start_value = nullptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "RetainedDictionaryValuesRemainValidAnimationEndpointsAfterDictionaryDisposal",
+      "scope": "The native ID-based animation and key insertion methods both accept a concrete property retained after its dictionary is disposed."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "BatchApplyRejectsNonOrdinaryEntriesBeforeMutatingTheElement",
+      "scope": "Managed batch validation prevents partially applying dictionaries containing a custom property, an unresolved shorthand, or a remaining shorthand placeholder. A valid ordinary dictionary reaches the native setter."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "float GetScrollLeft()",
+        "float GetScrollTop()",
+        "void SetScrollLeft(float scroll_left)",
+        "void SetScrollTop(float scroll_top)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "IndependentScrollAxesClampAndDispatchOnlyWhenChanged",
+      "scope": "Per-axis scrolling preserves the other coordinate, clamps values to the native range, and emits a scroll event only when its coordinate changes."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool SetClippingRegion(Element* element, bool force_clip_self = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "NativeOwnAndAncestorClippingRestoresActualMasks",
+      "scope": "A custom render callback can force the element's own rounded mask or apply an ancestor's clipping and observe actual renderer mask operations."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "const RenderState& GetState() const",
+        "void SetClipMask(ClipMaskGeometryList clip_elements)",
+        "void SetState(const RenderState& next)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "NativeOwnAndAncestorClippingRestoresActualMasks",
+      "scope": "Native clip geometry is restored explicitly and on both normal and throwing exits. A following sibling sees the original mask."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool ApplyTransform(Element& element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "NativeTransformCanApplyCurrentAndAncestorCssMatrices",
+      "scope": "Drawing can switch between resolved CSS transforms on the current element and its ancestor. Submitted geometry receives the selected transform, and rendering restores the renderer state."
     }
   ]
 }
