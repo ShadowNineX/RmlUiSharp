@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using RmlUiSharp.Interop;
 
@@ -68,6 +69,23 @@ public sealed partial class RmlDataModel
         ArgumentNullException.ThrowIfNull(transform);
         _context.RegisterTransform(_id, RmlUi.Name(name), transform);
         return this;
+    }
+
+    /// <summary>Invokes a native transform registered in this model's context.</summary>
+    /// <param name="name">The transform name, including a built-in name such as <c>round</c>.</param>
+    /// <param name="arguments">Values supported by RmlUi variants, in the order the transform accepts them.</param>
+    /// <param name="result">An owned result with its native value type, or null for an empty variant.</param>
+    /// <returns>False if the transform does not exist. True also permits an empty result from an existing transform.</returns>
+    public bool TryInvokeTransform(string name, ReadOnlySpan<object?> arguments, out object? result)
+    {
+        Guard();
+        var transfer = new TransformTransfer(arguments.ToArray());
+        using var handle = new GCHandle<TransformTransfer>(transfer);
+        var found = _context.Ui.Check(Native.ModelInvokeTransform(_id, RmlUi.Name(name),
+            (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
+            Callbacks.WriteTransformResultCallback)) != 0;
+        result = transfer.Result;
+        return found;
     }
 
     private void DetachCommands()

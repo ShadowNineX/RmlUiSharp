@@ -3,13 +3,19 @@
 #include <RmlUi/Core/Core.h>
 
 #if defined(rmlui_svg_entry)
+#include <RmlUi/SVG/ElementSVG.h>
 #include <SVG/SVGPlugin.h>
 namespace extension = Rml::SVG;
 #define RMLUI_PLUGIN_INITIALIZER rmlui_initialize_svg
+#define RMLUI_ENSURE_SOURCE_OPERATION rmlui_svg_ensure_source_operation
+using SourceElement = Rml::ElementSVG;
 #elif defined(rmlui_lottie_entry)
+#include <RmlUi/Lottie/ElementLottie.h>
 #include <Lottie/LottiePlugin.h>
 namespace extension = Rml::Lottie;
 #define RMLUI_PLUGIN_INITIALIZER rmlui_initialize_lottie
+#define RMLUI_ENSURE_SOURCE_OPERATION rmlui_lottie_ensure_source_operation
+using SourceElement = Rml::ElementLottie;
 #elif defined(rmlui_lua_entry)
 #include <RmlUi/Lua/Lua.h>
 #include <RmlUi/Lua/IncludeLua.h>
@@ -39,6 +45,30 @@ extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
         return 0;
     }
 }
+
+#if defined(RMLUI_ENSURE_SOURCE_OPERATION)
+#include <cstdint>
+
+namespace {
+int ensure_source_loaded(Rml::Element* element) noexcept {
+    try {
+        auto* source = rmlui_dynamic_cast<SourceElement*>(element);
+        if (!source) return 0;
+        // Eager loading must have the owning document and its resource base.
+        if (!source->GetContext()) return 2;
+        source->EnsureSourceLoaded();
+        return 1;
+    } catch (...) {
+        return -1;
+    }
+}
+} // namespace
+
+// Core resolves the lifetime-checked element and calls this operation synchronously.
+extern "C" SHARP_EXPORT uintptr_t RMLUI_ENSURE_SOURCE_OPERATION() noexcept {
+    return reinterpret_cast<uintptr_t>(&ensure_source_loaded);
+}
+#endif
 
 #if defined(rmlui_lua_entry)
 extern "C" SHARP_EXPORT const char* rmlui_lua_version() noexcept {

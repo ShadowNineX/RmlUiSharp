@@ -106,9 +106,13 @@ public sealed partial class RmlUi
         Guard();
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(beginLineNumber);
-        var source = RmlContext.StreamSourceUrl(stream, sourceUrl);
+        string source;
         nuint handle;
-        using (EnterCallback()) handle = Streams.Open(stream, owned: false);
+        using (EnterCallback())
+        {
+            source = RmlContext.StreamSourceUrl(stream, sourceUrl);
+            handle = Streams.Open(stream, owned: false);
+        }
         try { return FinishStyleSheet(Native.LoadStyleSheetStream(handle, source, beginLineNumber)); }
         finally { Streams.Close(handle); }
     }

@@ -37,6 +37,14 @@ inline int64_t copy_ids(const Rml::PropertyIdSet& ids, PropertyIds& result) {
     return int64_t(index);
 }
 
+inline void write_shorthand_item(const Rml::ShorthandItem& item, std::array<uint8_t, 4>& result) {
+    // Read only the active member of the native ID union.
+    result = {0, 0, uint8_t(item.optional), uint8_t(item.repeats)};
+    if (item.type == Rml::ShorthandItemType::Property) result[0] = uint8_t(item.property_id);
+    else if (item.type == Rml::ShorthandItemType::Shorthand) result[1] = uint8_t(item.shorthand_id);
+    else throw std::runtime_error("Invalid shorthand item.");
+}
+
 struct RcssParameter { const char* name; int32_t value; };
 struct RcssResult { int32_t unit; float number; int32_t keyword; uint32_t rgba; };
 using ParseRcss = int (*)(int64_t, const uint8_t*, size_t, const RcssParameter*, size_t, void*,

@@ -32,7 +32,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Register` | Partial through `RmlDataModel.RegisterTransform`, which registers a managed transform for the context and restricts values to supported managed variants. |
-| `Call` | Gap as a standalone transform-register operation. Registered transforms are invoked by native data expressions. |
+| `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native context registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
 | `RegisterDefinition`, `GetDefinition`, `GetTransformFuncRegister` | Gap. Managed callers do not directly manipulate native definitions or registry pointers. |
 
 ## DataVariable.h

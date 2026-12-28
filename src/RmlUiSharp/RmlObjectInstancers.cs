@@ -40,7 +40,7 @@ public sealed partial class RmlUi
         Guard();
         ArgumentNullException.ThrowIfNull(factory);
         if (_contextInstanceFactory is not null) throw new InvalidOperationException("A context instancer is already registered.");
-        Check(Native.RegisterContextInstancer(Callbacks.ContextInstanceCreateCallback, Callbacks.NativeInstanceReleaseCallback));
+        Check(Native.RegisterContextInstancer(Callbacks.ContextInstanceCreateCallback, Callbacks.ContextInstanceReleaseCallback));
         _contextInstanceFactory = factory;
         return this;
     }
@@ -50,14 +50,14 @@ public sealed partial class RmlUi
     /// <returns>This session.</returns>
     /// <remarks>The callback runs before listeners receive the event. Factory and release callbacks must not call back into RmlUi.
     /// On a factory or parameter conversion error, native dispatch continues with the original event, then the managed operation reports the error.
-    /// Deferred subscriptions queued by that native call are discarded.</remarks>
+    /// Deferred subscriptions queued by that native call are discarded, including when a release callback fails.</remarks>
     /// <exception cref="InvalidOperationException">An event instancer is already registered.</exception>
     public RmlUi RegisterEventInstancer(Func<RmlEventInstanceInfo, RmlEventInstancePlan?> factory)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(factory);
         if (_eventInstanceFactory is not null) throw new InvalidOperationException("An event instancer is already registered.");
-        Check(Native.RegisterEventInstancer(Callbacks.EventInstanceCreateCallback, Callbacks.NativeInstanceReleaseCallback));
+        Check(Native.RegisterEventInstancer(Callbacks.EventInstanceCreateCallback, Callbacks.EventInstanceReleaseCallback));
         _eventInstanceFactory = factory;
         return this;
     }

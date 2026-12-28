@@ -17,6 +17,81 @@ public sealed class FileSystemTests
         """;
 
     [Fact]
+    public void EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources()
+    {
+        using var files = new Files(_ => throw new InvalidOperationException("Unexpected stream open."), path => path switch
+        {
+            "views/eager.svg" => (true, Encoding.UTF8.GetBytes(Svg)),
+            "views/eager.json" => (true, Encoding.UTF8.GetBytes(Lottie)),
+            _ => default
+        });
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithLottie().WithFileSystem(files).Build();
+        using var context = ui.CreateContext("eager-assets", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><title>Eager assets</title></head><body>
+                <svg id="icon"/><lottie id="animation"/>
+            </body></rml>
+            """, "views/eager.rml");
+        var icon = document["icon"].SetAttribute("src", "eager.svg");
+        var animation = document["animation"].SetAttribute("src", "eager.json");
+
+        Assert.Empty(files.Loaded);
+        Assert.Same(icon, icon.EnsureSvgSourceLoaded().EnsureSvgSourceLoaded());
+        Assert.Same(animation, animation.EnsureLottieSourceLoaded().EnsureLottieSourceLoaded());
+        Assert.Equal(["views/eager.svg", "views/eager.json"], files.Loaded);
+        Assert.True(icon.TryGetIntrinsicDimensions(out var svgDimensions, out _));
+        Assert.Equal(new Vector2(13, 9), svgDimensions);
+        Assert.True(animation.TryGetIntrinsicDimensions(out var animationDimensions, out _));
+        Assert.Equal(new Vector2(16, 16), animationDimensions);
+    }
+
+    [Fact]
+    public void EagerSourceLoadingRequiresTheRegisteredNativeTypeAndALiveDocument()
+    {
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithLottie().Build();
+        using var context = ui.CreateContext("wrong-native-type", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><svg id='svg'/><lottie id='lottie'/></body></rml>");
+        var icon = document["svg"];
+        var animation = document["lottie"];
+        Assert.Throws<InvalidOperationException>(() => icon.EnsureLottieSourceLoaded());
+        Assert.Throws<InvalidOperationException>(() => animation.EnsureSvgSourceLoaded());
+        var detached = document.CreateElement("svg");
+        Assert.Throws<InvalidOperationException>(() => detached.EnsureSvgSourceLoaded());
+        document.Root.AppendChild(detached);
+        Assert.Same(detached, detached.EnsureSvgSourceLoaded());
+        document.Close();
+        Assert.Throws<ObjectDisposedException>(() => icon.EnsureSvgSourceLoaded());
+        Assert.Throws<ObjectDisposedException>(() => animation.EnsureLottieSourceLoaded());
+    }
+
+    [Fact]
+    public void EagerSourceLoadingRejectsTheExtensionWhenItsPluginIsDisabled()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("extension-disabled", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><svg id='svg'/><lottie id='lottie'/></body></rml>");
+        Assert.Contains("not enabled", Assert.Throws<InvalidOperationException>(() => document["svg"].EnsureSvgSourceLoaded()).Message);
+        Assert.Contains("not enabled", Assert.Throws<InvalidOperationException>(() => document["lottie"].EnsureLottieSourceLoaded()).Message);
+    }
+
+    [Fact]
+    public void EagerSourceLoadingPreservesResolverExceptionsAndCanLoadANewSource()
+    {
+        var failure = new IOException("Virtual file read failed.");
+        using var files = new Files(_ => null, path => path == "views/error.svg" ? throw failure : (true, Encoding.UTF8.GetBytes(Svg)));
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithFileSystem(files).Build();
+        using var context = ui.CreateContext("recover-eager-assets", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><title>Eager assets</title></head><body><svg id="icon"/></body></rml>
+            """, "views/eager.rml");
+        var icon = document["icon"].SetAttribute("src", "error.svg");
+
+        Assert.Same(failure, Assert.Throws<IOException>(() => icon.EnsureSvgSourceLoaded()));
+        icon.SetAttribute("src", "valid.svg").EnsureSvgSourceLoaded();
+        Assert.Equal(["views/error.svg", "views/valid.svg"], files.Loaded);
+    }
+
+    [Fact]
     public void DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes()
     {
         const string prefix = "offset ";

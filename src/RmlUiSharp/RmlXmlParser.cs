@@ -105,11 +105,15 @@ public sealed class RmlXmlParser
         _ui.Guard();
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(visit);
-        var source = RmlContext.StreamSourceUrl(stream, sourceUrl, "[RML XML from stream]");
         var cdataTags = string.Join('\n', _cdataTags);
         var innerAttributes = string.Join('\n', _innerXmlAttributes);
+        string source;
         nuint handle;
-        using (_ui.EnterCallback()) handle = _ui.Streams.Open(stream, owned: false);
+        using (_ui.EnterCallback())
+        {
+            source = RmlContext.StreamSourceUrl(stream, sourceUrl, "[RML XML from stream]");
+            handle = _ui.Streams.Open(stream, owned: false);
+        }
         try { return Callbacks.VisitRmlXml(_ui, handle, source, cdataTags, innerAttributes, visit); }
         finally { _ui.Streams.Close(handle); }
     }

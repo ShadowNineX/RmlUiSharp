@@ -210,6 +210,44 @@ public sealed class ObjectInstancerTests
         Assert.Equal(["first", "second", "prior"], trace);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EventReleaseFailureDiscardsDeferredSnapshotsAndPreservesTheFirstError(bool interceptorFails)
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("launch", true, true);
+        var firstError = new InvalidOperationException("failed event interception");
+        var releaseError = new InvalidOperationException("failed event release");
+        int releases = 0;
+        ui.RegisterEventInstancer(info => info.Type == "launch" ? new(Release: () =>
+        {
+            if (++releases == 1) throw releaseError;
+        }) : null);
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var target = document["launch"];
+        var intercepted = new List<string>();
+        var delivered = new List<string>();
+        using var interceptor = target.Intercept("launch", e =>
+        {
+            intercepted.Add(e.Value);
+            if (interceptorFails && e.Value == "failed") throw firstError;
+            return RmlEventPropagation.Continue;
+        });
+        using var subscription = target.Subscribe("launch", e => delivered.Add(e.Value));
+
+        var observed = Assert.Throws<InvalidOperationException>(() => target.DispatchEvent("launch", "failed"));
+        Assert.Same(interceptorFails ? firstError : releaseError, observed);
+        Assert.Equal(["failed"], intercepted);
+        Assert.Empty(delivered);
+
+        Assert.True(target.DispatchEvent("launch", "successful"));
+        Assert.Equal(["failed", "successful"], intercepted);
+        Assert.Equal(["successful"], delivered);
+        Assert.Equal(2, releases);
+    }
+
     [Fact]
     public void ContextAndEventInstancersRejectDuplicateFactories()
     {

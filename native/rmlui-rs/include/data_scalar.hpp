@@ -61,7 +61,6 @@ public:
         return write(slot.token, &transfer) != 0;
     }
 
-private:
     static bool convert_int(const Rml::Variant& input, int& value) {
         using V = Rml::Variant;
         if (input.GetType() == V::STRING) {
@@ -83,6 +82,7 @@ private:
         }
     }
 
+private:
     int kind;
     Read read;
     Write write;

@@ -569,6 +569,36 @@ public:
             return result;
         });
     }
+    bool model_invoke_transform(int64_t id, rust::Str name, size_t transfer, size_t read, size_t write) {
+        using Append = int (*)(void*, const VariantData*) noexcept;
+        using Read = int (*)(size_t, void*, Append);
+        using Write = int (*)(size_t, const VariantData*);
+        auto& current = model(id);
+        if (!read || !write) throw std::invalid_argument("Missing transform invocation callbacks.");
+        Rml::VariantList arguments;
+        if (!reinterpret_cast<Read>(read)(transfer, &arguments, [](void* destination, const VariantData* wire) noexcept {
+            try {
+                Rml::Variant value;
+                if (!VariantData::assign(&value, wire)) return 0;
+                static_cast<Rml::VariantList*>(destination)->push_back(std::move(value));
+                return 1;
+            } catch (...) { return 0; }
+        })) throw std::runtime_error("Could not read transform arguments.");
+
+        const auto key = str(name);
+        Rml::Variant result;
+        // Stock format narrows its precision to int. Normalize valid inputs with a checked conversion first.
+        if (key == "format" && arguments.size() >= 2 && arguments.size() <= 3) {
+            int precision = 0;
+            if (!RegisteredScalarDefinition::convert_int(arguments[1], precision) || precision < 0 || precision > 32)
+                arguments[1] = -1; // Preserve RmlUi's invalid-precision warning and empty result.
+            else arguments[1] = precision;
+        }
+        if (!current.constructor.GetDataTypeRegister()->GetTransformFuncRegister()->Call(key, arguments, result)) return false;
+        const auto snapshot = VariantData::from(result, nullptr);
+        if (!reinterpret_cast<Write>(write)(transfer, &snapshot)) throw std::runtime_error("Could not return the transform result.");
+        return true;
+    }
     void model_dirty_variable(int64_t id, rust::Str name) {
         auto& m = model(id);
         const auto key = str(name);
@@ -710,6 +740,52 @@ public:
         const auto* specification = effect_specification(kind, str(effect));
         const auto* property = specification ? specification->GetProperty(str(name)) : nullptr;
         return property ? int64_t(property->GetId()) : 0;
+    }
+    int64_t describe_effect_property(int kind, rust::Str effect, int id, rust::Str name,
+                                     size_t destination, std::array<int32_t, 3>& metadata) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification || id >= int(Rml::PropertyId::MaxNumIds)) return 0;
+        const auto* definition = id < 0 ? specification->GetProperty(str(name)) : specification->GetProperty(Rml::PropertyId(id));
+        if (!definition) return 0;
+        metadata = {int(definition->IsInherited()), int(definition->IsLayoutForced()), int(definition->GetRelativeTarget())};
+        send_property(cb.write_style_property, destination, "", *definition->GetDefaultValue());
+        return int64_t(definition->GetId());
+    }
+    int64_t describe_effect_shorthand(int kind, rust::Str effect, int id, rust::Str name,
+                                      std::array<int32_t, 2>& metadata, int& count) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification || id >= int(Rml::ShorthandId::MaxNumIds)) return 0;
+        const auto* definition = id < 0 ? specification->GetShorthand(str(name)) : specification->GetShorthand(Rml::ShorthandId(id));
+        if (!definition) return 0;
+        metadata = {int(definition->type), int(definition->inherited)};
+        count = int(definition->items.size());
+        return int64_t(definition->id);
+    }
+    void effect_shorthand_item(int kind, rust::Str effect, uint8_t id, int index, std::array<uint8_t, 4>& result) {
+        const auto* specification = effect_specification(kind, str(effect));
+        const auto* definition = specification ? specification->GetShorthand(Rml::ShorthandId(id)) : nullptr;
+        if (!definition) throw std::invalid_argument("Unknown effect shorthand.");
+        write_shorthand_item(definition->items.at(size_t(index)), result);
+    }
+    int64_t effect_registered_properties(int kind, rust::Str effect, int group, PropertyIds& result) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification) return 0;
+        switch (group) {
+        case 0: return copy_ids(specification->GetRegisteredProperties(), result);
+        case 1: return copy_ids(specification->GetRegisteredInheritedProperties(), result);
+        case 2: return copy_ids(specification->GetRegisteredPropertiesForcingLayout(), result);
+        default: throw std::invalid_argument("Unknown effect property set.");
+        }
+    }
+    bool parse_effect_declaration(int kind, rust::Str effect, uint8_t id, bool shorthand, rust::Str value,
+                                  size_t destination, PropertyIds& ids) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification) return false;
+        Rml::PropertyDictionary properties;
+        bool success = shorthand ? specification->ParseShorthandDeclaration(properties, Rml::ShorthandId(id), str(value))
+                                 : specification->ParsePropertyDeclaration(properties, Rml::PropertyId(id), str(value));
+        if (success) send_effect_properties(cb.write_style_property, destination, properties, ids);
+        return success;
     }
     bool effect_properties(int kind, rust::Str effect, rust::Str name, rust::Str value, bool defaults, size_t destination, PropertyIds& ids) {
         const auto* specification = effect_specification(kind, str(effect));
@@ -923,12 +999,7 @@ public:
     void shorthand_item(int id, int index, std::array<uint8_t, 4>& result) {
         const auto* definition = shorthand_definition(id);
         if (!definition) throw std::invalid_argument("Unknown shorthand.");
-        const auto& item = definition->items.at(size_t(index));
-        // Read only the active member of the native ID union.
-        result = {0, 0, uint8_t(item.optional), uint8_t(item.repeats)};
-        if (item.type == Rml::ShorthandItemType::Property) result[0] = uint8_t(item.property_id);
-        else if (item.type == Rml::ShorthandItemType::Shorthand) result[1] = uint8_t(item.shorthand_id);
-        else throw std::runtime_error("Invalid shorthand item.");
+        write_shorthand_item(definition->items.at(size_t(index)), result);
     }
     bool describe_property(int id, size_t destination, std::array<int32_t, 3>& metadata) {
         const auto* definition = property_definition(id);
@@ -1092,6 +1163,13 @@ public:
         const bool available = node(id).GetIntrinsicDimensions(dimensions, ratio);
         out = {dimensions.x, dimensions.y};
         return available;
+    }
+    int64_t run_extension_element_operation(int64_t id, size_t operation) {
+        using Operation = int (*)(Rml::Element*) noexcept;
+        if (!operation) throw std::invalid_argument("The extension element operation is unavailable.");
+        const int result = reinterpret_cast<Operation>(operation)(&node(id));
+        if (result < 0) throw std::runtime_error("The native extension element operation failed.");
+        return result;
     }
     bool project_point(int64_t id, std::array<float, 2>& point) {
         Rml::Vector2f pos(point[0], point[1]);

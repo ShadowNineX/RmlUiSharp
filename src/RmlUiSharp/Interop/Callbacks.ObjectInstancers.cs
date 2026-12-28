@@ -27,8 +27,10 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         (nuint)(delegate* unmanaged[Cdecl]<byte*, int, ulong*, int>)&CreateContextInstance;
     internal static nuint EventInstanceCreateCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<EventInstanceData*, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, ulong*, int>)&CreateEventInstance;
-    internal static nuint NativeInstanceReleaseCallback =>
-        (nuint)(delegate* unmanaged[Cdecl]<ulong, void>)&ReleaseNativeInstance;
+    internal static nuint ContextInstanceReleaseCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<ulong, void>)&ReleaseContextInstance;
+    internal static nuint EventInstanceReleaseCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<ulong, void>)&ReleaseEventInstance;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int CreateContextInstance(byte* name, int hasTextInput, ulong* token)
@@ -87,10 +89,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void ReleaseNativeInstance(ulong token)
+    private static void ReleaseContextInstance(ulong token) => ReleaseNativeInstance(token, discardDeferredEvents: false);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void ReleaseEventInstance(ulong token) => ReleaseNativeInstance(token, discardDeferredEvents: true);
+
+    private static void ReleaseNativeInstance(ulong token, bool discardDeferredEvents)
     {
         using var scope = Host.EnterCallback();
         try { Host.ReleaseNativeInstance(token); }
-        catch (Exception ex) { Host.Capture(ex); }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents); }
     }
 }

@@ -54,10 +54,13 @@ public sealed partial class RmlContext
     {
         Guard();
         ArgumentNullException.ThrowIfNull(stream);
-        var source = StreamSourceUrl(stream, sourceUrl, MemorySource);
+        string source;
         nuint handle;
         using (Ui.EnterCallback())
+        {
+            source = StreamSourceUrl(stream, sourceUrl, MemorySource);
             handle = Ui.Streams.Open(stream, owned: false);
+        }
         try { return FinishLoading(Native.LoadDocumentStream(Name, handle, source)); }
         finally { Ui.Streams.Close(handle); }
     }
@@ -84,6 +87,7 @@ public sealed partial class RmlContext
     public RmlDocument LoadDocumentFromMemory(ReadOnlyMemory<byte> markup, string sourceUrl = MemorySource) =>
         LoadDocumentFromMemory(markup.Span, sourceUrl);
 
+    // Call inside the session's callback scope because FileStream.Name is virtual.
     internal static string StreamSourceUrl(Stream stream, string? sourceUrl, string? fallback = null)
     {
         var source = sourceUrl ?? (stream as RmlMemoryStream)?.SourceUrl ?? (stream as FileStream)?.Name ?? fallback;

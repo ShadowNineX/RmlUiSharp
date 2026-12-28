@@ -99,7 +99,7 @@ The public `ParseFrame` struct contains tag, element and handler pointers; no ma
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetIntrinsicDimensions` | Partial through `RmlElement.TryGetIntrinsicDimensions` on a Lottie element. It returns managed values rather than native output references. |
-| `EnsureSourceLoaded` | Gap as a direct managed method. `WithLottie` enables upstream Lottie elements and source loading occurs through their normal lifecycle. |
+| `EnsureSourceLoaded` | Available through `EnsureLottieSourceLoaded()` in `RmlUiSharp.Lottie` on a Lottie element attached to a live document. The optional module performs the native type check and uses the session file interface. |
 
 ## ../Lua/IncludeLua.h
 
@@ -158,5 +158,5 @@ The public `ParseFrame` struct contains tag, element and handler pointers; no ma
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetIntrinsicDimensions` | Partial through `RmlElement.TryGetIntrinsicDimensions` on an SVG element. |
-| `EnsureSourceLoaded` | Gap as a direct managed call. `WithSvg` enables upstream SVG support and source loading occurs through the element lifecycle. |
+| `EnsureSourceLoaded` | Available through `EnsureSvgSourceLoaded()` in `RmlUiSharp.Svg` on an SVG element attached to a live document. External files use the session file interface and inline SVG follows the same native implementation. |
 | `GetInnerRML`, `SetInnerRML` | Partial through `RmlElement.InnerRml` and `SetInnerRml`, with SVG-specific native behavior for inline and file-sourced data. |

@@ -239,6 +239,14 @@ mod ffi {
             source: usize,
         ) -> Result<bool>;
         fn model_bind_event(self: Pin<&mut Engine>, id: i64, name: &str, token: i64) -> Result<()>;
+        fn model_invoke_transform(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            transfer: usize,
+            read: usize,
+            write: usize,
+        ) -> Result<bool>;
         fn model_register_transform(
             self: Pin<&mut Engine>,
             id: i64,
@@ -679,6 +687,49 @@ mod ffi {
             handle: usize,
             source: &str,
         ) -> Result<bool>;
+        fn describe_effect_property(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: i32,
+            name: &str,
+            destination: usize,
+            metadata: &mut [i32; 3],
+        ) -> Result<i64>;
+        fn describe_effect_shorthand(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: i32,
+            name: &str,
+            metadata: &mut [i32; 2],
+            count: &mut i32,
+        ) -> Result<i64>;
+        fn effect_shorthand_item(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: u8,
+            index: i32,
+            result: &mut [u8; 4],
+        ) -> Result<()>;
+        fn effect_registered_properties(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            group: i32,
+            result: &mut [u8; 128],
+        ) -> Result<i64>;
+        fn parse_effect_declaration(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: u8,
+            shorthand: bool,
+            value: &str,
+            destination: usize,
+            ids: &mut [u8; 128],
+        ) -> Result<bool>;
         fn effect_properties(
             self: Pin<&mut Engine>,
             kind: i32,
@@ -794,6 +845,11 @@ mod ffi {
             dimensions: &mut [f32; 2],
             ratio: &mut f32,
         ) -> Result<bool>;
+        fn run_extension_element_operation(
+            self: Pin<&mut Engine>,
+            id: i64,
+            operation: usize,
+        ) -> Result<i64>;
         fn project_point(self: Pin<&mut Engine>, id: i64, point: &mut [f32; 2]) -> Result<bool>;
         fn release_fonts(self: Pin<&mut Engine>) -> Result<()>;
         fn create(
@@ -1516,6 +1572,7 @@ impl ReturnCode for String {
 
 // Keep type conversion at the boundary, leaving the cxx side entirely typed.
 macro_rules! export {
+    (@ty property_metadata) => { &mut [i32; 3] };
     (@ty shorthand_metadata) => { &mut [i32; 2] };
     (@ty shorthand_entry) => { &mut [u8; 4] };
     (@ty property_ids) => { &mut [u8; 128] };
@@ -1625,6 +1682,7 @@ export!(scroll_to(id: i64, x: f32, y: f32, behavior: i32));
 export!(unfocus_document(name: str, id: i64));
 export!(dispatch_parameters(id: i64, kind: str, source: usize));
 export!(model_bind_event(id: i64, name: str, token: i64));
+export!(model_invoke_transform(id: i64, name: str, transfer: usize, read: usize, write: usize));
 export!(model_register_transform(id: i64, name: str, token: i64));
 export!(input_set_selection(id: i64, start: i32, end: i32));
 export!(input_set_cursor(id: i64, position: i32));
@@ -1634,6 +1692,7 @@ export!(input_commit_composition(id: i64, text: str));
 export!(class_names(id: i64));
 export!(set_class_names(id: i64, names: str));
 export!(element_address(id: i64, include_pseudo_classes: bool, include_parents: bool));
+export!(run_extension_element_operation(id: i64, operation: usize));
 export!(element_contains(id: i64, other: i64));
 export!(focus_leaf(id: i64));
 export!(offset_parent(id: i64));
@@ -1931,6 +1990,39 @@ export!(
 export!(named_decorator(kind: i32, id: i64, name: str, destination: usize, ids: property_ids));
 export!(sheet_sprite(kind: i32, id: i64, name: str, info: sprite_info, line: out_int));
 export!(has_effect_specification(kind: i32, effect: str));
+export!(
+    describe_effect_property(
+        kind: i32,
+        effect: str,
+        id: i32,
+        name: str,
+        destination: usize,
+        metadata: property_metadata,
+    )
+);
+export!(
+    describe_effect_shorthand(
+        kind: i32,
+        effect: str,
+        id: i32,
+        name: str,
+        metadata: shorthand_metadata,
+        count: out_int,
+    )
+);
+export!(effect_shorthand_item(kind: i32, effect: str, id: u8, index: i32, result: shorthand_entry));
+export!(effect_registered_properties(kind: i32, effect: str, group: i32, result: property_ids));
+export!(
+    parse_effect_declaration(
+        kind: i32,
+        effect: str,
+        id: u8,
+        shorthand: bool,
+        value: str,
+        destination: usize,
+        ids: property_ids,
+    )
+);
 export!(effect_property_id(kind: i32, effect: str, name: str));
 export!(is_structural_data_view(name: str));
 export!(structural_attribute_count());

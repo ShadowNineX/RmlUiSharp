@@ -305,6 +305,10 @@ RmlUi owns the registered scalar definition. A native assignment first converts 
 
 Register the same type separately in each context that uses it. Custom scalar definitions currently apply through `BindScalar`. Attributed properties and fluent nested members keep their existing type rules.
 
+### Call transforms from C#
+
+Use `model.TryInvokeTransform("format", [1.25, 2], out var value)` to call the same context registry used by RML pipes. This works for native built-ins and for transforms registered by any model in the context. A missing name returns false. An existing transform can return true with an empty result. The result is a managed snapshot with the supported variant's original type. Exceptions from managed transform delegates propagate to the caller.
+
 ### Reusable context structure schemas
 
 Register a typed schema once per context, then bind independent objects or collections into any data model in that context. Registrations are evaluated when a model binds, not when they are registered. For nested types, `Structure` and `CollectionOfStructures` reuse the matching registration.

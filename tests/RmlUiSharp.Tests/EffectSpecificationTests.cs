@@ -26,6 +26,17 @@ public sealed class EffectSpecificationTests
         var defaults = spec.GetDefaultValues();
         Assert.Equal(0, defaults[top].NumericValue.Number);
         Assert.Equal(defaults[top], spec.GetDefaultValue("edge-top"));
+        var edge = Assert.IsType<RmlEffectShorthandDefinition>(spec.GetShorthandDefinition("edge"));
+        Assert.Equal(RmlShorthandType.Box, edge.Type);
+        Assert.Equal(new byte?[] { top, right, bottom, left }, edge.Items.Select(item => item.Property));
+        Assert.Equal(defaults.Keys.Order(), spec.GetRegisteredProperties().Order());
+        Assert.Null(spec.GetPropertyDefinition((byte)255));
+        Assert.Null(spec.GetShorthandDefinition((byte)255));
+        Assert.Null(spec.GetShorthandId("edge-top"));
+        Assert.False(spec.TryParsePropertyDeclaration((byte)255, "1px", out var unknownId));
+        Assert.Empty(unknownId);
+        Assert.False(spec.TryParseShorthandDeclaration((byte)255, "1px", out var unknownShorthand));
+        Assert.Empty(unknownShorthand);
         Assert.False(spec.TryParsePropertyDeclaration("edge", "bad-value", out var invalid));
         Assert.Empty(invalid);
         Assert.False(spec.TryParsePropertyDeclaration("not-a-property", "1px", out var missing));
@@ -54,11 +65,15 @@ public sealed class EffectSpecificationTests
         Assert.Contains(x, shadow.GetDefaultValues().Keys);
         Assert.Null(ui.GetFilterSpecification("not-a-filter"));
         Assert.Null(ui.GetFontEffectSpecification("not-a-font-effect"));
+        var snapshot = Assert.IsType<RmlEffectPropertyDefinition>(brightness.GetPropertyDefinition(brightnessId));
         ui.Dispose();
         Assert.Throws<ObjectDisposedException>(() => brightness.Name);
         Assert.Throws<ObjectDisposedException>(() => brightness.GetPropertyId("value"));
         Assert.Throws<ObjectDisposedException>(() => brightness.GetDefaultValues());
         Assert.Throws<ObjectDisposedException>(() => brightness.TryParsePropertyDeclaration("value", "1", out _));
+        Assert.Throws<ObjectDisposedException>(() => brightness.GetPropertyDefinition(brightnessId));
+        Assert.Throws<ObjectDisposedException>(() => brightness.GetRegisteredProperties());
+        Assert.Equal(new RmlNumericValue(1, RmlUnit.Number), snapshot.DefaultValue.NumericValue);
         Assert.Equal(.25f, values[brightnessId].NumericValue.Number);
     }
 }

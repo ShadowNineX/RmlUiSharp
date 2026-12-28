@@ -180,6 +180,13 @@ using (var scalarDocument = context.LoadDocumentFromMemory("""
     if (smokeQuantity.Value != 25) throw new InvalidOperationException("The packaged scalar accepted an overflowing integer.");
 }
 
+using (var transformModel = context.CreateDataModel("direct_transform")
+    .RegisterTransform("double_integer", values => (int)values[0]! * 2))
+{
+    if (!transformModel.TryInvokeTransform("double_integer", [21], out var transformed) || transformed is not 42)
+        throw new InvalidOperationException("The packaged standalone transform did not preserve the native integer value.");
+}
+
 PrivateNestedModelSmoke.Verify(context);
 using (var genericView = context.LoadViewFromMemory("""
     <rml><body data-model="closed_generic"><p id="generic-value">{{current.value}}</p>

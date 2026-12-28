@@ -55,9 +55,13 @@ public sealed partial class RmlElement
     {
         var parent = Id;
         ArgumentNullException.ThrowIfNull(stream);
-        var source = RmlContext.StreamSourceUrl(stream, sourceUrl);
+        string source;
         nuint handle;
-        using (Ui.EnterCallback()) handle = Ui.Streams.Open(stream, owned: false);
+        using (Ui.EnterCallback())
+        {
+            source = RmlContext.StreamSourceUrl(stream, sourceUrl);
+            handle = Ui.Streams.Open(stream, owned: false);
+        }
         try { return Ui.Check(Native.InstanceElementStream(parent, handle, source)) != 0; }
         finally { Ui.Streams.Close(handle); }
     }

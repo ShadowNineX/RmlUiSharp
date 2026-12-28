@@ -155,6 +155,43 @@ public sealed partial class DataFunctionTests
         using var other = second.CreateDataModel("new").RegisterTransform("label", _ => 1);
     }
 
+    [Fact]
+    public void StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("standalone-transforms", 320, 200);
+        using (var registrar = context.CreateDataModel("registrar"))
+        {
+            registrar.RegisterTransform("describe", values => $"{values[0]} {values[1]}");
+            registrar.RegisterTransform("typed", values => Assert.IsType<uint>(values[0]));
+            registrar.RegisterTransform("empty", _ => null);
+            registrar.RegisterTransform("broken", _ => throw new FormatException("transform failed"));
+        }
+        using var model = context.CreateDataModel("menu").Bind("name", "Pilot");
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body data-model="menu"><p id="output">{{name | describe('飛行')}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.True(model.TryInvokeTransform("describe", ["Pilot", "飛行"], out var named));
+        Assert.Equal(doc["output"].TextContent, Assert.IsType<string>(named));
+        Assert.True(model.TryInvokeTransform("typed", [uint.MaxValue], out var typed));
+        Assert.Equal(uint.MaxValue, Assert.IsType<uint>(typed));
+        Assert.True(model.TryInvokeTransform("empty", [], out var empty));
+        Assert.Null(empty);
+        Assert.False(model.TryInvokeTransform("unknown", [], out var unknown));
+        Assert.Null(unknown);
+        Assert.True(model.TryInvokeTransform("format", [1.25, 2], out var formatted));
+        Assert.Equal("1.25", Assert.IsType<string>(formatted));
+        Assert.True(model.TryInvokeTransform("format", [1.25, "2147483648"], out var rejected));
+        Assert.Null(rejected);
+        Assert.Equal("transform failed", Assert.Throws<FormatException>(() => model.TryInvokeTransform("broken", [], out _)).Message);
+        Assert.Throws<NotSupportedException>(() => model.TryInvokeTransform("typed", [new object()], out _));
+
+        using var otherContext = ui.CreateContext("other-transforms", 320, 200);
+        using var other = otherContext.CreateDataModel("menu");
+        Assert.False(other.TryInvokeTransform("describe", [], out _));
+    }
     private sealed class InvalidCommand { [RmlCommand] public static void Action() { } }
     private sealed class DuplicateCommand
     {

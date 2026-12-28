@@ -34,6 +34,8 @@ context.Update().Render();
 
 Provide `assets/spinner.json` or resolve it through the file interface. Both elements need a renderer supporting generated textures. Update and render the context while the animation is playing. Repeated builder calls register a plugin only once.
 
+After changing `src` on an attached element, call `EnsureSvgSourceLoaded()` or `EnsureLottieSourceLoaded()` to load the new source immediately. The corresponding plugin must be enabled for the session. External files use the session file interface, and missing or invalid content is reported through the native log.
+
 **Lua executes code in your process.** Enable `WithLua()` only for documents and scripts you trust. The built-in Lua environment opens standard libraries and provides access to the host system. Referencing the package alone does not enable scripting. With the plugin enabled, inline event code such as `onclick="document.title = 'updated'"` executes during native event dispatch. This differs from a managed `Subscribe` callback delivered after dispatch.
 
 For contributors, the default Cargo feature set produces separate libraries for all plugins so each can be packaged independently. A minimal native source build uses `cargo build --locked --release --no-default-features --manifest-path native/rmlui-rs/Cargo.toml`. Add `--features svg,lottie` to build just those two plugins alongside core. The full solution expects all modules. See [building](building.md) and [third-party notices](../licenses/optional/).

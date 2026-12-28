@@ -67,11 +67,11 @@ Custom decorator, filter and font-effect registration supports local properties 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `RegisterProperty`, `RegisterShorthand` | Gap for registering definitions on an arbitrary native property specification. |
-| `GetProperty` | Partial through global `RmlUi.GetPropertyDefinition` by ID or name, and `RmlEffectSpecification.GetPropertyId` and `GetDefaultValue` by local name. The effect view does not expose the full native definition. |
-| `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Partial through the corresponding global `RmlUi` ID-list methods. They do not enumerate arbitrary effect-local specifications. |
-| `GetShorthand` | Partial. `RmlUi.GetShorthandDefinition` exposes global definitions with ordered direct items. Inspection of arbitrary effect-local shorthand definitions remains open. |
-| `ParsePropertyDeclaration` | Partial through global `RmlUi.TryParsePropertyDeclaration` and `RmlEffectSpecification.TryParsePropertyDeclaration` by name. They return managed snapshots rather than writing into a supplied native dictionary. The native property-ID overload is not exposed on the effect view. |
-| `ParseShorthandDeclaration` | Partial through name-based `TryParsePropertyDeclaration` on the global session or effect view. Native shorthand-ID parsing into an existing dictionary is not exposed. |
+| `GetProperty` | Available through global and local property definition snapshots by name or ID. Local definitions include the property flags, relative target, and parsed default. |
+| `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through the three registered property list methods on the global session and the local effect view. |
+| `GetShorthand` | Available through global and local shorthand definitions by name or ID, with each direct item and its flags in declaration order. Local names are accepted for lookup. The native local definitions contain IDs without reverse-name lookup. |
+| `ParsePropertyDeclaration` | Available by name and local property ID on the effect view. Returns managed snapshots keyed by local IDs. Supplying an existing native output dictionary remains open. |
+| `ParseShorthandDeclaration` | Available by name through the effect declaration parser or by local ID through `TryParseShorthandDeclaration`. Supplying an existing native output dictionary remains open. |
 | `SetPropertyDefaults` | Partial through `RmlEffectSpecification.GetDefaultValues`, which returns snapshots keyed by local IDs. It does not fill a caller-owned native property dictionary. |
 | `PropertiesToString` | Gap for formatting an arbitrary native property dictionary with delimiter and name options. Individual `RmlStyleProperty` snapshots provide their own text. |
 

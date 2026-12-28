@@ -26,8 +26,31 @@ public sealed class EffectParserChainTests
         Assert.Equal(new[] { "4px", "small" }, attempts);
 
         var spec = Assert.IsType<RmlEffectSpecification>(GetSpecification(ui, kind));
+        var globalId = ui.RegisterStyleProperty("extent", "99px", "length");
+        byte propertyId = Assert.IsType<byte>(spec.GetPropertyId("extent"));
+        byte shorthandId = Assert.IsType<byte>(spec.GetShorthandId(kind));
+        var definition = Assert.IsType<RmlEffectPropertyDefinition>(spec.GetPropertyDefinition("extent"));
+        Assert.Equal(definition, spec.GetPropertyDefinition(propertyId));
+        Assert.Equal(propertyId, definition.Id);
+        Assert.Equal(new[] { propertyId }, spec.GetRegisteredProperties());
+        Assert.False(definition.IsInherited);
+        Assert.False(definition.IsLayoutForced);
+        Assert.Equal(RmlRelativeTarget.None, definition.RelativeTarget);
+        Assert.Empty(spec.GetRegisteredInheritedProperties());
+        Assert.Empty(spec.GetRegisteredPropertiesForcingLayout());
+        var shorthand = Assert.IsType<RmlEffectShorthandDefinition>(spec.GetShorthandDefinition(kind));
+        Assert.Equal(shorthandId, shorthand.Id);
+        Assert.Equal(RmlShorthandType.FallThrough, shorthand.Type);
+        Assert.False(shorthand.IsInherited);
+        Assert.Equal(new RmlEffectShorthandItem(propertyId, null, false, false), Assert.Single(shorthand.Items));
+        Assert.Equal<RmlEffectShorthandItem>(shorthand.Items, spec.GetShorthandDefinition(shorthandId)!.Items);
+        Assert.Equal(new[] { "4px", "small" }, attempts);
+
         var size = Assert.IsType<RmlStyleProperty>(spec.GetDefaultValue("extent"));
         Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), size.NumericValue);
+        Assert.Equal(new RmlNumericValue(99, RmlUnit.Px), ui.GetPropertyDefinition(globalId)!.DefaultValue.NumericValue);
+        Assert.Equal(size, definition.DefaultValue);
+        Assert.Equal(size, spec.GetDefaultValue(propertyId));
         Assert.Equal(1, size.ParserIndex);
 
         Assert.True(spec.TryParsePropertyDeclaration(kind, "4px", out var precedence));
@@ -39,6 +62,12 @@ public sealed class EffectParserChainTests
         var last = Assert.Single(fallback).Value;
         Assert.Equal(new RmlNumericValue(16, RmlUnit.Px), last.NumericValue);
         Assert.Equal(2, last.ParserIndex);
+        Assert.True(spec.TryParseShorthandDeclaration(shorthandId, "4px", out var fromShorthand));
+        Assert.Equal(first, fromShorthand[propertyId]);
+        Assert.True(spec.TryParsePropertyDeclaration(propertyId, "16px", out var fromLonghand));
+        Assert.Equal(last, fromLonghand[propertyId]);
+        Assert.False(spec.TryParseShorthandDeclaration(shorthandId, "invalid", out var empty));
+        Assert.Empty(empty);
         Assert.False(spec.TryParsePropertyDeclaration(kind, "invalid", out _));
     }
 
