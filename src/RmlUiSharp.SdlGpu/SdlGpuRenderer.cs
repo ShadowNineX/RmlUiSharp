@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.SdlGpu;
 
-/// <summary>Renders RmlUi geometry and gradient shaders on a host-owned SDL3 GPU device and window.</summary>
+/// <summary>Renders RmlUi geometry and built-in decorator shaders on a host-owned SDL3 GPU device and window.</summary>
 /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
 /// <param name="window">A valid SDL_Window pointer claimed by the device.</param>
 public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer

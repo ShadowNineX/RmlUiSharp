@@ -43,7 +43,7 @@ The renderer creates a private transparent UI base and reuses an offscreen color
 | `SaveLayerAsTexture` | GPU copy of the active scissor region into an independently owned texture. |
 | `SaveLayerAsMaskImage` | Captures the active layer as a per-pixel alpha mask for composites at the same target size. Releasing the handle allows later masks in the current frame to reuse its target. A retained mask from a failed frame becomes invalid. |
 | `CompileFilter`, `ReleaseFilter` | Compiles `opacity`, `brightness`, `contrast`, `invert`, `grayscale`, `sepia`, `hue-rotate`, `saturate`, `blur`, and `drop-shadow`. Releases compiled filters and captured mask handles. |
-| `CompileShader`, `RenderShader`, `ReleaseShader` | Linear, radial and conic gradient decorators, including repeating variants. |
+| `CompileShader`, `RenderShader`, `ReleaseShader` | Linear, radial and conic gradients, including repeating variants, and the animated `creation` shader. |
 
 Opacity and mask images use the bundled shaders and SDL GPU blending. Color transforms process RGB in premultiplied space, preserve alpha and apply in filter-list order. Blur and drop shadows use RmlUi's separable seven-tap Gaussian on premultiplied pixels. Large kernels downscale in up to ten half-scale steps, stopping if another step would empty the scissor. The renderer clips intermediate samples to the effect region and composites the original layer over the colored drop shadow. A backdrop filter can process the private UI layers. The application's own pixels are outside that source.
 
@@ -51,11 +51,13 @@ The native module and shared SDL3 runtime are required in the application output
 
 Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, independent captures across repeated sibling layers, a failed geometry upload, alternating sibling masks that share a single target, and all seven color transforms over host pixels. Native spatial tests cover hard and soft drop shadows, consecutive shadows, a blurred stencil-backed box shadow, scissor bounds and extreme filter parameters. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Color transforms, blur and drop shadows were verified with DXIL on Windows Direct3D 12 and SPIR-V on Windows Vulkan. The embedded Metal shaders have not been run on macOS. Other platform and driver combinations also await qualification.
 
-## Gradient decorators
+## Decorator shaders
 
-Every SDL GPU renderer advertises `RmlRendererCapabilities.Shaders` for linear, radial, and conic gradients, including repeating variants. Draws use the current target, transform, scissor and any enabled stencil clip. The backend uses the first 16 resolved stops with premultiplied stop colors and RmlUi's smoothstep interpolation. Coincident stops form a hard transition. Collapsed shapes and repeat periods of zero use the final accepted stop. The `creation` shader and custom named shaders remain unavailable.
+Every SDL GPU renderer advertises `RmlRendererCapabilities.Shaders` for linear, radial, and conic gradients, including repeating variants, and `shader("creation")`. Draws use the current target, transform, scissor and any enabled stencil clip. The backend uses the first 16 resolved stops with premultiplied stop colors and RmlUi's smoothstep interpolation. Coincident stops form a hard transition. Collapsed shapes and repeat periods of zero use the final accepted stop. The animated `creation` shader takes its aspect ratio from the element and samples the active system interface's elapsed time when RmlUi records the draw. Custom named shaders remain unavailable.
 
-The native tests verify all six gradient variants on Windows Direct3D 12 and Vulkan, including scissoring, rounded stencil masks and a filtered intermediate layer. The managed tests exercise a gradient in the default renderer. The embedded Metal shader awaits macOS runtime qualification.
+The `creation` shader follows the pinned GL3 shader and applies vertex alpha only to the output alpha channel. Ordinary element opacity can leave visible RGB contributions. Use `filter: opacity(0.5)` on a layer-enabled renderer to attenuate the full composite.
+
+The native tests verify all six gradient variants on Windows Direct3D 12 and Vulkan, including scissoring, rounded stencil masks and a filtered intermediate layer. Native and managed tests verify that `creation` animates with the system clock and keeps the sampled time if the clock advances before frame completion. The managed tests also exercise a gradient in the default renderer. The embedded Metal shaders await macOS runtime qualification.
 
 ## Embedded shaders
 

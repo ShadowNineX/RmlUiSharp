@@ -2,6 +2,10 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Dictionary.h>
 #include <RmlUi/Core/DecorationTypes.h>
+#include <RmlUi/Core/SystemInterface.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstdlib>
@@ -419,6 +423,86 @@ void TestGradientArguments(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GP
     SDL_UnmapGPUTransferBuffer(device, transfer);
 }
 
+struct CreationClock : Rml::SystemInterface {
+    double elapsed = 0.0;
+    double GetElapsedTime() override { return elapsed; }
+};
+
+void TestCreationShader(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer, bool stencil, bool layers) {
+    CreationClock system;
+    Rml::SetSystemInterface(&system);
+    Rml::SetRenderInterface(renderer);
+    Require(Rml::Initialise(), "Initialize RmlUi Creation test");
+    auto* context = Rml::CreateContext("sdl-creation", {Size, Size}, renderer);
+    Require(context, "Create animated shader context");
+    auto* document = context->LoadDocumentFromMemory(R"RML(<rml><head><style>
+        body {margin:0}
+        #clip {position:absolute; left:5px; top:5px; width:22px; height:22px; border-radius:5px; overflow:hidden;}
+        #creation {display:block; width:26px; height:22px; decorator:shader("creation"); filter:opacity(0.5);}
+        #singular {position:absolute; left:0; top:0; width:1px; height:1px; decorator:shader("creation");}
+        </style></head><body><div id="clip"><div id="creation"/></div><div id="singular"/></body></rml>)RML");
+    Require(document, "Load native RML Creation decorator");
+    auto* creation = document->GetElementById("creation");
+    if (!layers) Require(creation && creation->SetProperty("filter", "none"), "Disable layer filter in direct renderer");
+    document->Show();
+    context->Update();
+
+    auto render = [&](double elapsed, double at_submission) {
+        system.elapsed = elapsed;
+        auto* command = ClearHost(device, target);
+        Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin animated shader frame");
+        context->Render();
+        system.elapsed = at_submission;
+        Require(sharp_sdlgpu_end(renderer) == 1, "Complete animated shader frame");
+        ReadPixels(device, command, target, transfer);
+        const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+        Require(pixels, "Map animated shader readback");
+        std::array<uint8_t, Size * Size * 4> result;
+        for (uint32_t y = 0; y < Size; ++y)
+            std::copy_n(pixels + y * PitchPixels * 4, Size * 4, result.begin() + y * Size * 4);
+        SDL_UnmapGPUTransferBuffer(device, transfer);
+        return result;
+    };
+    const auto first = render(.25, .25);
+    const auto queued = render(.25, 1.0);
+    const auto animated = render(1.0, 1.0);
+    const auto invalid_clock = render(std::numeric_limits<double>::infinity(), 0.0);
+    const auto zero = render(0.0, 0.0);
+    Require(first == queued, "Creation samples time when RmlUi records the draw");
+    Require(first != animated, "Creation animates when the system clock changes");
+    Require(invalid_clock == zero, "Creation falls back safely for a nonfinite clock");
+
+    auto channel = [](const auto& pixels, int x, int y, int c) { return pixels[(y * Size + x) * 4 + c]; };
+    const double uv_x = 4.5 / 26.0, uv_y = 4.5 / 22.0;
+    const double x = (uv_x - .5) * (26.0 / 22.0), y = uv_y - .5;
+    const double radius = std::sqrt(x*x + y*y);
+    const double phase = .25 + .07;
+    const double bend = (std::sin(phase) + 1.0) * std::abs(std::sin(radius * 9.0 - 2.0 * phase));
+    const double u = uv_x + x / radius * bend, v = uv_y + y / radius * bend;
+    const double wrapped_x = u - std::floor(u) - .5, wrapped_y = v - std::floor(v) - .5;
+    double expected = std::clamp(.01 / (radius * std::sqrt(wrapped_x*wrapped_x + wrapped_y*wrapped_y)), 0.0, 1.0) * 255.0;
+    if (layers) expected *= .5;
+    Require(std::abs(channel(first, 9, 9, 1) - expected) < 2.0, "Creation matches the pinned waveform at a known phase and aspect");
+    Require(channel(first, 28, 16, 1) == 0 && channel(first, 28, 16, 0) == 255, "Creation preserves host pixels outside scissor");
+    if (stencil) Require(channel(first, 5, 5, 1) == 0 && channel(first, 5, 5, 0) == 255,
+        "Creation honors the rounded stencil clip");
+    Require(channel(first, 0, 0, 3) == 255, "The center singularity preserves output alpha");
+    Require(!renderer->CompileShader("shader", {{"value", Rml::Variant(Rml::String("unknown"))},
+        {"dimensions", Rml::Variant(Rml::Vector2f(4.f))}}), "Reject unsupported shader names");
+    Require(!renderer->CompileShader("shader", {{"value", Rml::Variant(Rml::String("creation"))},
+        {"dimensions", Rml::Variant(Rml::Vector2f(0.f))}}), "Reject invalid Creation dimensions");
+    Require(!renderer->CompileShader("shader", {{"value", Rml::Variant(Rml::String("creation"))},
+        {"dimensions", Rml::Variant(Rml::Vector2f(std::numeric_limits<float>::max(), std::numeric_limits<float>::min()))}}),
+        "Reject Creation aspect ratio overflow");
+
+    std::printf("creation: known-phase=%u next-phase=%u clip=%u layer=%d\n",
+        channel(first, 9, 9, 1), channel(animated, 9, 9, 1), channel(first, 5, 5, 1), int(layers));
+    Rml::Shutdown();
+    Rml::SetRenderInterface(nullptr);
+    Rml::SetSystemInterface(nullptr);
+}
+
 void TestSpatialFilters(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
     Rml::RenderInterface* renderer) {
     Rml::SetRenderInterface(renderer);
@@ -605,12 +689,14 @@ int main(int argc, char** argv) {
         TestFrame(device, target, transfer, renderer, false, true);
         TestFrame(device, target, transfer, renderer, false);
         TestRmlGradients(device, target, transfer, renderer, true, layers);
+        TestCreationShader(device, target, transfer, renderer, true, layers);
         if (layers) TestTextureCaptureRecovery(device, target, transfer, renderer);
         sharp_sdlgpu_destroy(renderer);
     }
     auto* plain = sharp_sdlgpu_create(device, window);
     Require(plain, "Create SDL GPU plain gradient renderer");
     TestRmlGradients(device, target, transfer, plain, false, false);
+    TestCreationShader(device, target, transfer, plain, false, false);
     TestGradientArguments(device, target, transfer, plain);
     sharp_sdlgpu_destroy(plain);
 
@@ -626,7 +712,7 @@ int main(int argc, char** argv) {
 
     SDL_ReleaseGPUTransferBuffer(device, transfer);
     SDL_ReleaseGPUTexture(device, target);
-    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling, color transforms, spatial filters and gradients passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    std::printf("SDL GPU stencil, upload recovery, sibling layers, mask recycling, color transforms, spatial filters, gradients and Creation passed on %s.\n", SDL_GetGPUDeviceDriver(device));
     SDL_ReleaseWindowFromGPUDevice(device, window);
     SDL_DestroyGPUDevice(device);
     SDL_DestroyWindow(window);

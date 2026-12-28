@@ -128,10 +128,51 @@ public sealed partial class SdlGpuRendererTests
         AssertPixel(pixels, 3, 9, Magenta);
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreationUsesTheManagedClockWhenQueued(bool withLayers) => WithGpuWindow((device, window) =>
+    {
+        var clock = new CreationClock();
+        var renderer = withLayers ? SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true)
+            : new SdlGpuRenderer(device, window);
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("sdl-creation-test", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0}
+            #clip {position:absolute; left:5px; top:5px; width:22px; height:22px; border-radius:5px; overflow:hidden;}
+            #effect {display:block; width:26px; height:22px; decorator:shader("creation");}
+            </style></head><body><div id="clip"><div id="effect"/></div></body></rml>
+            """).Show();
+        if (withLayers) document["effect"].SetStyle("filter", "opacity(0.5)");
+
+        clock.Elapsed = 0.25;
+        byte[] first = RenderPixels(device, window, renderer, context, 32, 32);
+        byte[] queued = RenderPixels(device, window, renderer, context, 32, 32, () => clock.Elapsed = 1);
+        byte[] later = RenderPixels(device, window, renderer, context, 32, 32);
+        Assert.Equal<byte>(first, queued);
+
+        const int green = 9 * ReadbackPitch + 9 * 4 + 1;
+        Assert.InRange((int)first[green], withLayers ? 8 : 17, withLayers ? 12 : 21);
+        Assert.InRange((int)later[green], withLayers ? 3 : 8, withLayers ? 7 : 12);
+        Assert.True(first[green] > later[green]);
+        AssertPixel(later, 28, 16, Magenta);
+        if (withLayers) AssertPixel(later, 5, 5, Magenta);
+    });
+
+    private sealed class CreationClock : IRmlSystemInterface
+    {
+        public double Elapsed { get; set; }
+        public double? GetElapsedTime() => Elapsed;
+    }
+
     private static void AssertPixel(byte[] pixels, int x, int y, byte[] expected) =>
         Assert.Equal<byte>(expected, pixels.AsSpan(y * ReadbackPitch + 4 * x, 4).ToArray());
 
-    private static byte[] RenderPixels(nint device, nint window, SdlGpuRenderer renderer, RmlContext context, int width, int height)
+    private static byte[] RenderPixels(nint device, nint window, SdlGpuRenderer renderer, RmlContext context, int width, int height,
+        Action? afterRender = null)
     {
         const uint colorTarget = 1u << 1;
         uint format = Sdl.GetWindowFormat(device, window);
@@ -155,7 +196,11 @@ public sealed partial class SdlGpuRendererTests
             Sdl.EndRenderPass(clear);
 
             renderer.BeginFrame(command, color, width, height);
-            try { context.Render(); }
+            try
+            {
+                context.Render();
+                afterRender?.Invoke();
+            }
             finally { renderer.EndFrame(); }
 
             nint copy = Sdl.BeginCopyPass(command);

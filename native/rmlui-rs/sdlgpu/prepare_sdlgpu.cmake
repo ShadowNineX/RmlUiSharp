@@ -131,7 +131,7 @@ private:
 ]=] "${suffix}" "\n#include \"sdlgpu_stencil.hpp\"\n")
     rmlui_add_sdlgpu_layers(header_text source_text)
     rmlui_add_sdlgpu_gradients(header_text source_text)
-    rmlui_embed_sdlgpu_shaders("${output_path}/shaders" color_transform spatial_filter gradient)
+    rmlui_embed_sdlgpu_shaders("${output_path}/shaders" color_transform spatial_filter gradient creation)
     file(MAKE_DIRECTORY "${output_path}")
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.h" CONTENT "${header_text}" @ONLY)
     file(CONFIGURE OUTPUT "${output_path}/RmlUi_Renderer_SDL_GPU.cpp" CONTENT "${source_text}" @ONLY)
