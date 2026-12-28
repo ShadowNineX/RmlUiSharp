@@ -64,6 +64,6 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | `GetProperty`, `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through `RmlUi.GetPropertyDefinition` and the corresponding property ID sets on the session. |
 | `GetShorthandUnderlyingProperties` | Available through `RmlUi.GetShorthandUnderlyingProperties`. |
 | `GetShorthand` | Available through `RmlUi.GetShorthandDefinition` by name or ID, including ordered items, parser type and inheritance. |
-| `GetPropertySpecification` | Partial. The session exposes IDs, default values, metadata, declaration parsing and shorthand expansion. Arbitrary mutable specifications remain open. |
+| `GetPropertySpecification` | Partial. The session exposes global IDs, default values, metadata, declaration parsing and shorthand expansion. `RmlUi.CreatePropertySpecification` creates an independent native specification with local registration and parsing. Direct access to the global specification object remains native. |
 | `ParsePropertyDeclaration` | Available through `RmlUi.TryParsePropertyDeclaration` for snapshots or `RmlPropertyDictionary.TryParseDeclaration` for repeated parsing into a session-owned native dictionary. |
 | `GetPropertyId`, `GetShorthandId`, `GetPropertyName`, `GetShorthandName` | Available as same-named `RmlUi` methods. Tests verify all 99 built-in property IDs and 20 shorthand IDs. |

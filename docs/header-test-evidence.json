@@ -10,7 +10,7 @@
     "command": "dotnet run tools/verify.cs",
     "log": "artifacts/verify-swarm-v32.log",
     "result": "Windows x64 passed 2,004 managed tests without skips, 15 Rust tests, and four clean consumers. Core and Lua consumers passed as separate Native AOT executables on both target frameworks.",
-    "platformQualification": "On Linux x64 under WSL revision dedcae1 passed 1,898 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,930 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 98158c5 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52383656576."
   },
   "entries": [
     {

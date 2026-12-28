@@ -64,7 +64,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
 - [x] Typed authoring for RmlUi's transform primitives and native property application.
-- [ ] Mutable property specifications and remaining native style operations. Verify property IDs, custom values and shorthand expansion against upstream semantics.
+- [x] Independent mutable property specifications with ordered parser chains and local property and shorthand IDs. The [effect inventory](effect-inventory.md#propertyspecificationh) tracks remaining native registration overloads and dictionary operations.
+- [ ] Remaining native style operations, including post-registration definition changes and the raw global specification object. Audit property IDs, custom values and shorthand expansion against upstream semantics.
 - [x] Native XML event parsing, persistent CDATA tags and custom tag handlers. Native text measurement and line layout, projected bounds, rectangular clipping and typed color-stop and box-shadow variants.
 - [x] Native manual formatting and anchored positioning and owned managed memory streams.
 - [x] Managed access to native data variable addresses, including current array indices, scalar definitions and writable leaves. See [data binding](data-binding.md) for conversion and lifetime behavior.
