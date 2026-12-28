@@ -1,0 +1,153 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class MeshUtilitiesTests
+{
+    private static readonly RmlColor Tint = new(64, 32, 16, 128);
+
+    [Fact]
+    public void QuadOverloadsCopyNativePositionsIndicesAndUvs()
+    {
+        var plain = RmlMeshUtilities.GenerateQuad(new(2, 3), new(7, 11), Tint);
+        var textured = RmlMeshUtilities.GenerateQuad(new(-1, -2), new(2, 4), Tint, new(0.25f, 0.125f), new(0.75f, 0.5f));
+
+        Assert.False(plain.IsEmpty);
+        Assert.Equal([0, 3, 1, 1, 3, 2], plain.Indices.ToArray());
+        Assert.Equal(plain.Indices.ToArray(), textured.Indices.ToArray());
+        Assert.Equal([
+            new(new(2, 3), Tint, new(0, 0)), new(new(9, 3), Tint, new(1, 0)),
+            new(new(9, 14), Tint, new(1, 1)), new(new(2, 14), Tint, new(0, 1))
+        ], plain.Vertices.ToArray());
+        Assert.Equal([
+            new(new(-1, -2), Tint, new(0.25f, 0.125f)), new(new(1, -2), Tint, new(0.75f, 0.125f)),
+            new(new(1, 2), Tint, new(0.75f, 0.5f)), new(new(-1, 2), Tint, new(0.25f, 0.5f))
+        ], textured.Vertices.ToArray());
+    }
+
+    [Fact]
+    public void LineSnapsBothEndpointsUsingRmlRounding()
+    {
+        var mesh = RmlMeshUtilities.GenerateLine(new(-1.5f, 0.4f), new(3.1f, 1.2f), Tint);
+        Assert.Equal(new Vector2(-1, 0), mesh.Vertices[0].Position);
+        Assert.Equal(new Vector2(2, 2), mesh.Vertices[2].Position);
+        Assert.Equal([0, 3, 1, 1, 3, 2], mesh.Indices.ToArray());
+    }
+
+    [Fact]
+    public void RoundedFillUsesOffsetInsetAndDefaultUvs()
+    {
+        var box = new RmlRenderBox(new(80, 60), new(7, -5), new(3, 4, 5, 6), new(12, 16, 18, 14));
+        var mesh = RmlMeshUtilities.GenerateBackground(box, Tint);
+        Assert.True(mesh.Vertices.Length > 4);
+        Assert.Equal(3 * (mesh.Vertices.Length - 2), mesh.Indices.Length);
+        Assert.All(mesh.Vertices.ToArray(), vertex =>
+        {
+            Assert.Equal(Tint, vertex.Color);
+            Assert.Equal(Vector2.Zero, vertex.TexCoord);
+            Assert.InRange(vertex.Position.X, 12.999f, 93.001f);
+            Assert.InRange(vertex.Position.Y, -2.001f, 58.001f);
+        });
+        Assert.DoesNotContain(new RmlVertex(new(13, -2), Tint), mesh.Vertices.ToArray());
+        AssertValidIndices(mesh);
+    }
+
+    [Fact]
+    public void BorderColorsFollowClockwiseEdgeOrderAndCanOmitFill()
+    {
+        var box = new RmlRenderBox(new(80, 60), new(7, -5), new(3, 4, 5, 6), new(12, 16, 18, 14));
+        var red = new RmlColor(200, 0, 0, 200);
+        var green = new RmlColor(0, 200, 0, 200);
+        var blue = new RmlColor(0, 0, 200, 200);
+        var gray = new RmlColor(55, 55, 55);
+        var border = RmlMeshUtilities.GenerateBackgroundBorder(box, default, red, green, blue, gray);
+        Assert.Contains(border.Vertices.ToArray(), v => v.Color == red && Math.Abs(v.Position.Y + 5) < 0.001f);
+        Assert.Contains(border.Vertices.ToArray(), v => v.Color == green && Math.Abs(v.Position.X - 97) < 0.001f);
+        Assert.Contains(border.Vertices.ToArray(), v => v.Color == blue && Math.Abs(v.Position.Y - 63) < 0.001f);
+        Assert.Contains(border.Vertices.ToArray(), v => v.Color == gray && Math.Abs(v.Position.X - 7) < 0.001f);
+        Assert.All(border.Vertices.ToArray(), v => Assert.Equal(Vector2.Zero, v.TexCoord));
+        AssertValidIndices(border);
+
+        var combined = RmlMeshUtilities.GenerateBackgroundBorder(box, Tint, red, green, blue, gray);
+        Assert.Equal(border.Indices.Length + RmlMeshUtilities.GenerateBackground(box, Tint).Indices.Length, combined.Indices.Length);
+        Assert.Contains(combined.Vertices.ToArray(), v => v.Color == Tint);
+        AssertValidIndices(combined);
+    }
+
+    [Fact]
+    public void TransparentOrZeroAreaFillReturnsAnEmptyMeshAndDegenerateBordersStayValid()
+    {
+        var box = new RmlRenderBox(new(80, 60), Vector2.Zero, new(3, 4, 5, 6), new(12, 16, 18, 14));
+        var empty = RmlMeshUtilities.GenerateBackground(box, default);
+        Assert.True(empty.IsEmpty);
+        Assert.True(empty.Vertices.IsEmpty);
+        Assert.True(empty.Indices.IsEmpty);
+        Assert.Throws<InvalidOperationException>(() => empty.ToElementGeometry());
+
+        box = box with { FillSize = new(60, 0), BorderRadius = new(0, 10, 5, 0) };
+        Assert.True(RmlMeshUtilities.GenerateBackground(box, Tint).IsEmpty);
+        var border = RmlMeshUtilities.GenerateBackgroundBorder(box, default, Tint, Tint, Tint, Tint);
+        Assert.False(border.IsEmpty);
+        AssertValidIndices(border);
+        Assert.All(border.Vertices.ToArray(), vertex => Assert.Equal(Tint, vertex.Color));
+    }
+
+    [Fact]
+    public void InvalidCoordinatesAndRadiiAreRejectedWithoutPoisoningTheNextCall()
+    {
+        Assert.Throws<RmlException>(() => RmlMeshUtilities.GenerateLine(new(float.NaN, 0), Vector2.One, Tint));
+        Assert.Throws<RmlException>(() => RmlMeshUtilities.GenerateQuad(new(float.MaxValue, 0), new(float.MaxValue, 2), Tint));
+        Assert.Throws<RmlException>(() => RmlMeshUtilities.GenerateBackground(new(Vector2.One, Vector2.Zero, default, new(-1, 0, 0, 0)), Tint));
+        Assert.Throws<RmlException>(() => RmlMeshUtilities.GenerateBackground(new(Vector2.One, Vector2.Zero, default, new(float.MaxValue, 0, 0, 0)), Tint));
+        Assert.Equal(4, RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, Tint).Vertices.Length);
+    }
+
+    [Fact]
+    public void CustomElementCanGenerateAndDrawMeshInsideRenderCallback()
+    {
+        var renderer = new MeshRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var element = new MeshElement();
+        ui.RegisterElementInstancer("native-mesh", _ => element);
+        using var context = ui.CreateContext("native-mesh", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><native-mesh style='display:block;width:40px;height:20px;'/></body></rml>").Show();
+        context.Update();
+        context.Render();
+        context.Render();
+
+        Assert.Equal(2, renderer.Draws.Count);
+        Assert.Equal(element.Source!.Vertices.ToArray(), renderer.Draws[0]);
+        Assert.Equal(renderer.Draws[0], renderer.Draws[1]);
+        Assert.Equal(new Vector2(40, 20), renderer.Draws[0][2].Position);
+    }
+
+    private static void AssertValidIndices(RmlMesh mesh)
+    {
+        Assert.Equal(0, mesh.Indices.Length % 3);
+        var last = mesh.Vertices.Length - 1;
+        Assert.All(mesh.Indices.ToArray(), index => Assert.InRange(index, 0, last));
+    }
+
+    private sealed class MeshRenderer : IRmlRenderer
+    {
+        public List<RmlVertex[]> Draws { get; } = [];
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+            Draws.Add(vertices.ToArray());
+    }
+
+    private sealed class MeshElement : IRmlCustomElement
+    {
+        private RmlElementGeometry? _geometry;
+        public RmlMesh? Source { get; private set; }
+
+        public void OnRender(RmlElementRenderContext context)
+        {
+            Source ??= RmlMeshUtilities.GenerateQuad(Vector2.Zero, context.Size, Tint);
+            _geometry ??= Source.ToElementGeometry();
+            context.Draw(_geometry);
+        }
+    }
+}

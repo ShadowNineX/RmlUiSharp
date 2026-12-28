@@ -18,6 +18,7 @@
 #include <iterator>
 #include "attributes.hpp"
 #include "boxes.hpp"
+#include "mesh_utilities.hpp"
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
 #include "xml_node_handler.hpp"
@@ -1215,11 +1216,17 @@ public:
         auto& el = node(id);
         return remember(by_id ? el.GetElementById(str(query)) : el.QuerySelector(str(query)));
     }
-    rust::Vec<int64_t> query_all(int64_t id, rust::Str selector, int mode) {
+    int64_t exact_element_id(int64_t id, rust::Str value) {
+        return remember(Rml::ElementUtilities::GetElementById(&node(id), str(value)));
+    }
+    void element_scale(int64_t id, float& scale) {
+        scale = Rml::ElementUtilities::GetDensityIndependentPixelRatio(&node(id));
+    }
+    rust::Vec<int64_t> query_all(int64_t id, rust::Str selector, int mode, rust::Str stop_tag) {
         Rml::ElementList matches;
         switch (mode) {
         case 0: node(id).QuerySelectorAll(matches, str(selector)); break;
-        case 1: node(id).GetElementsByTagName(matches, str(selector)); break;
+        case 1: Rml::ElementUtilities::GetElementsByTagName(matches, &node(id), str(selector), str(stop_tag)); break;
         case 2: node(id).GetElementsByClassName(matches, str(selector)); break;
         default: throw std::runtime_error("Invalid query mode.");
         }
@@ -1318,8 +1325,10 @@ public:
     }
     void clear_text_lines(int64_t id) { require_text_node(node(id)).ClearLines(); }
     void add_text_line(int64_t id, rust::Str text, float x, float y) {
-        if (!std::isfinite(x) || !std::isfinite(y))
-            throw std::invalid_argument("The text line position must be finite.");
+        // RmlUi adds translation to this offset and builds a signed integer clipping rectangle.
+        constexpr float maximum_offset = 16'777'216.f;
+        if (!(std::abs(x) <= maximum_offset && std::abs(y) <= maximum_offset))
+            throw std::invalid_argument("Text line coordinates must be within 16777216 pixels of the origin.");
         require_text_node(node(id)).AddLine({x, y}, str(text));
     }
     void suppress_text_auto_layout(int64_t id) { require_text_node(node(id)).SuppressAutoLayout(); }

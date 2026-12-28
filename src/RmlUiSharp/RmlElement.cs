@@ -109,6 +109,16 @@ public sealed partial class RmlElement
     /// <param name="id">Element ID.</param>
     /// <returns>The element, or <see langword="null"/>.</returns>
     public RmlElement? GetById(string id) => Find(id, true);
+
+    /// <summary>Finds the first element with the literal ID, starting with this element and searching breadth first.</summary>
+    /// <param name="id">The exact ID, without expanding native tokens such as <c>#self</c>.</param>
+    /// <returns>The matching element, or null when the subtree does not contain that ID.</returns>
+    public RmlElement? GetByExactId(string id)
+    {
+        var match = Ui.Check(Native.ExactElementId(Id, RmlUi.Text(id)));
+        return match == 0 ? null : new(_document, match);
+    }
+
     /// <summary>Finds the first descendant matching a selector.</summary>
     /// <param name="selector">RML selector.</param>
     /// <returns>The element, or <see langword="null"/>.</returns>
@@ -130,14 +140,20 @@ public sealed partial class RmlElement
     /// <returns>A snapshot of matching elements.</returns>
     public IReadOnlyList<RmlElement> GetElementsByTagName(string tag) => FindAll(tag, 1);
 
+    /// <summary>Finds descendants with the exact native tag name and excludes children of elements with a specified tag.</summary>
+    /// <param name="tag">The tag to match.</param>
+    /// <param name="stopTag">The tag whose descendants should be skipped, or an empty string. Matching stop elements themselves are included.</param>
+    /// <returns>A snapshot of matching elements in breadth-first order.</returns>
+    public IReadOnlyList<RmlElement> GetElementsByTagName(string tag, string stopTag) => FindAll(tag, 1, RmlUi.Text(stopTag));
+
     /// <summary>Finds descendants with the exact class name, in breadth-first order.</summary>
     /// <param name="className">Class name, not a selector.</param>
     /// <returns>A snapshot of matching elements.</returns>
     public IReadOnlyList<RmlElement> GetElementsByClassName(string className) => FindAll(className, 2);
 
-    private IReadOnlyList<RmlElement> FindAll(string query, int mode)
+    private IReadOnlyList<RmlElement> FindAll(string query, int mode, string? stopTag = null)
     {
-        var matches = Native.QueryMatches(Ui, Id, RmlUi.Name(query), mode);
+        var matches = Native.QueryMatches(Ui, Id, RmlUi.Name(query), mode, stopTag);
         var elements = new RmlElement[matches.Length];
         for (var i = 0; i < matches.Length; i++)
             elements[i] = new(_document, matches[i]);

@@ -84,8 +84,11 @@ public sealed partial class RmlContext
     public RmlDocument LoadDocumentFromMemory(ReadOnlyMemory<byte> markup, string sourceUrl = MemorySource) =>
         LoadDocumentFromMemory(markup.Span, sourceUrl);
 
-    internal static string StreamSourceUrl(Stream stream, string? sourceUrl, string fallback) =>
-        SourceUrl(sourceUrl ?? (stream as RmlMemoryStream)?.SourceUrl ?? (stream as FileStream)?.Name ?? fallback);
+    internal static string StreamSourceUrl(Stream stream, string? sourceUrl, string? fallback = null)
+    {
+        var source = sourceUrl ?? (stream as RmlMemoryStream)?.SourceUrl ?? (stream as FileStream)?.Name ?? fallback;
+        return source is null ? "" : SourceUrl(source);
+    }
 
     internal static string SourceUrl(string sourceUrl)
     {

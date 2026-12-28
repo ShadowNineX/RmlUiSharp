@@ -103,6 +103,41 @@ public sealed class TextLineTests
         Assert.Equal("é", Assert.Single(node.GetTextLines()).Text);
     }
 
+    [Fact]
+    public void OutOfRangeManualPositionsLeaveStoredLinesAndRenderingIntact()
+    {
+        var renderer = new LineRenderer();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(new LineFont()).WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("manual-line-bounds", 320, 200);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var container = document["line"];
+        var node = container.AppendChild(document.CreateTextNode("original"));
+        context.Update().Render();
+        node.SuppressTextAutoLayout().ClearTextLines().AddTextLine("visible", Vector2.Zero);
+        var storedLines = node.GetTextLines();
+
+        foreach (var position in new Vector2[]
+        {
+            new(float.MaxValue, 0), new(-float.MaxValue, 0),
+            new(0, float.MaxValue), new(0, -float.MaxValue),
+            new(16_777_218, 0), new(0, -16_777_218),
+        })
+            Assert.Throws<ArgumentOutOfRangeException>("position", () => node.AddTextLine("invalid", position));
+
+        Assert.Equal(storedLines, node.GetTextLines());
+        Assert.Equal("original", node.TextContent);
+        Assert.Equal(1, container.ChildCount);
+        Assert.Equal("original", container.GetChild(0)?.TextContent);
+        renderer.DrawCount = 0;
+        context.Update().Render();
+        Assert.Equal(new RmlTextLine("visible", Vector2.Zero, 56), Assert.Single(node.GetTextLines()));
+        Assert.True(renderer.DrawCount > 0);
+
+        var boundary = new Vector2(16_777_216, -16_777_216);
+        node.AddTextLine("boundary", boundary);
+        Assert.Equal(new RmlTextLine("boundary", boundary, 0), node.GetTextLines()[1]);
+    }
+
     private const string Markup = """
         <rml><head><style>body{font-family:line-probe;font-size:16px;}</style></head>
         <body><div id="line" /></body></rml>

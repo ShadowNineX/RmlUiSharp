@@ -289,6 +289,7 @@ public:
     void ReleaseGeometry(uintptr_t geometry) override { delete reinterpret_cast<Geometry*>(geometry); }
 
     uintptr_t LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
+        if (source.empty()) return 0;
         return cb.load_texture(id, source.c_str(), &size.x, &size.y);
     }
     uintptr_t GenerateTexture(Rml::Span<const Rml::byte> data, Rml::Vector2i size) override {

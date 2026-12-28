@@ -51,7 +51,7 @@ The header also declares pooled and templated native instancer implementations. 
 | `GenerateLine` | Available through `RmlElement.GenerateTextLine` on native text nodes. The result includes native measurement, byte consumption and completion. Offsets use UTF-8 bytes at Unicode scalar boundaries. |
 | `ClearLines`, `AddLine`, `SuppressAutoLayout`, `GetLines` | Available through `ClearTextLines`, `AddTextLine`, `SuppressTextAutoLayout`, and `GetTextLines` on native text nodes. Suppression prevents raw text changes from dirtying layout. An independent layout can still regenerate lines. |
 
-`RmlElement.IsTextNode` identifies native text nodes. `RmlTextLine` snapshots the public native `Line` fields as text, local pixel baseline offset, and the cached pixel width. The managed read-only list owns its text and can outlive the native node. The native `LineList` collection and borrowed C++ access remain internal.
+`RmlElement.IsTextNode` identifies native text nodes. `RmlTextLine` snapshots the public native `Line` fields as text, local pixel baseline offset, and the cached pixel width. The managed read-only list owns its text and can outlive the native node. Manual baseline offsets accept up to ±16,777,216 pixels on each axis to leave room for native integer clipping bounds. The native `LineList` collection and borrowed C++ access remain internal.
 
 ## ElementScroll.h
 
@@ -69,9 +69,9 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetElementById` | Partial through `RmlElement.GetById` and document ID lookup. The standalone utility, including its exact root and tree semantics, is not directly exposed. |
-| `GetElementsByTagName`, `GetElementsByClassName` | Partial through same-named `RmlElement` descendant queries. The tag utility's `stop_tag` argument and caller-supplied output list are not exposed. |
-| `GetDensityIndependentPixelRatio` | Partial through a context's scale APIs. There is no standalone element utility with the native detached-element fallback. |
+| `GetElementById` | Available through `RmlElement.GetByExactId`, which queries the root and its descendants without expanding special ID tokens. |
+| `GetElementsByTagName`, `GetElementsByClassName` | Available through same-named `RmlElement` queries, including an optional stop tag on the tag search. Results are owned managed snapshots in native breadth-first order. |
+| `GetDensityIndependentPixelRatio` | Available through `RmlElement.DensityIndependentPixelRatio`, including the native fallback of 1 for elements without a context. |
 | `GetStringWidth` | Available through `RmlElement.MeasureText`, including the preceding Unicode character for native kerning and shaping. |
 | `GetBoundingBox` | Available through `RmlElement.TryGetWindowBounds` for each concrete box area and the native automatic area that includes box-shadow ink overflow. |
 | `GetClippingRegion` | Partial through `RmlElement.GetScissorRegion(forceClipSelf)` for the rectangular query. Native clip-mask geometry is not exposed. |
@@ -79,7 +79,7 @@ The native `Orientation` enum belongs to this unexposed helper. Context updates 
 | `FormatElement`, `BuildBox`, `PositionElement` | Available through `RmlElement.FormatLayout`, `BuildLayoutBox` and `TryPositionInParent`. These use pinned native layout helpers with an optional inline box and native edge anchoring. `BuildLayoutBox` returns an owned snapshot. |
 | `ApplyTransform`, `ApplyDataViewsControllers` | Gap as standalone native utilities. Renderer transforms and data-model bindings do not expose these utility calls. |
 
-`PositionAnchor` and its bit flags are not exposed as an equivalent managed utility argument.
+`RmlPositionAnchor` represents the native `PositionAnchor` flags and corner combinations.
 
 ## Stream.h
 

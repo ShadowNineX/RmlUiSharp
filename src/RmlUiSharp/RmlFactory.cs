@@ -49,14 +49,13 @@ public sealed partial class RmlElement
 
     /// <summary>Parses an RML stream into this element without removing its existing children.</summary>
     /// <param name="stream">Readable UTF-8 RML starting at the current position. The caller retains ownership.</param>
-    /// <param name="sourceUrl">Source URL for parser diagnostics and relative paths. Defaults to a file stream's name when available.</param>
+    /// <param name="sourceUrl">Source URL for parser diagnostics and relative paths. Overrides an <see cref="RmlMemoryStream"/> source URL or <see cref="FileStream"/> name when supplied.</param>
     /// <returns>The native factory's result. Parser diagnostics can still be emitted for malformed RML.</returns>
     public bool InstanceElementStream(Stream stream, string? sourceUrl = null)
     {
         var parent = Id;
         ArgumentNullException.ThrowIfNull(stream);
-        sourceUrl ??= (stream as FileStream)?.Name;
-        var source = sourceUrl is null ? "" : RmlContext.SourceUrl(sourceUrl);
+        var source = RmlContext.StreamSourceUrl(stream, sourceUrl);
         nuint handle;
         using (Ui.EnterCallback()) handle = Ui.Streams.Open(stream, owned: false);
         try { return Ui.Check(Native.InstanceElementStream(parent, handle, source)) != 0; }

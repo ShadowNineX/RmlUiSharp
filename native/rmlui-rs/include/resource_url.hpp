@@ -47,14 +47,29 @@ inline bool resource_path_query_supported(std::string_view path) {
     return query == std::string_view::npos || resource_url_query_supported(Rml::String(path.substr(query + 1)));
 }
 
-inline bool resource_source_query_supported(std::string_view source) {
+inline bool read_resource_port(std::string_view port, int& value) {
+    if (port.empty())
+        return false;
+    const auto result = std::from_chars(port.data(), port.data() + port.size(), value);
+    return result.ec == std::errc{} && result.ptr == port.data() + port.size();
+}
+
+inline bool resource_source_url_supported(std::string_view source) {
     const auto colon = source.find(':');
     if (colon != std::string_view::npos && source.substr(colon, 3) == "://") {
         source.remove_prefix(colon + 3);
+        // The native parser takes the first '@' anywhere after the protocol.
         const auto login = source.find('@');
         if (login != std::string_view::npos)
             source.remove_prefix(login + 1);
         const auto slash = source.find('/');
+        const auto authority = source.substr(0, slash);
+        const auto port_delimiter = authority.find(':');
+        if (port_delimiter != std::string_view::npos) {
+            int port = 0;
+            if (!read_resource_port(authority.substr(port_delimiter + 1), port))
+                return false;
+        }
         if (slash == std::string_view::npos)
             return true;
         source.remove_prefix(slash + 1);
@@ -79,10 +94,8 @@ inline bool resource_url_authority_supported(std::string_view authority) {
     if (colon == 0 || colon + 1 == authority.size())
         return false;
 
-    const auto port = authority.substr(colon + 1);
     int parsed = 0;
-    const auto result = std::from_chars(port.data(), port.data() + port.size(), parsed);
-    return result.ec == std::errc{} && result.ptr == port.data() + port.size() && parsed >= 0;
+    return read_resource_port(authority.substr(colon + 1), parsed) && parsed >= 0;
 }
 
 inline bool resource_url_input_supported(const Rml::String& source) {
@@ -113,8 +126,8 @@ inline bool resource_url_input_supported(const Rml::String& source) {
 }
 
 inline void require_resource_source_url(const Rml::String& source) {
-    if (!resource_source_query_supported(source))
-        throw std::invalid_argument("Unsupported resource source URL query.");
+    if (!resource_source_url_supported(source))
+        throw std::invalid_argument("Unsupported resource source URL.");
 }
 
 inline void require_resource_file_path(const Rml::String& path) {
@@ -124,7 +137,7 @@ inline void require_resource_file_path(const Rml::String& path) {
 }
 
 inline bool default_resource_join_supported(const Rml::String& document, const Rml::String& path) {
-    if (document.find('?') == Rml::String::npos && path.find('?') == Rml::String::npos)
+    if (document.find('?') == Rml::String::npos && path.find_first_of("?:") == Rml::String::npos)
         return true;
 
     // RmlUi forwards rooted and drive paths without passing them through URL here.
@@ -134,7 +147,8 @@ inline bool default_resource_join_supported(const Rml::String& document, const R
 
     const auto slash = document.find_last_of("/\\");
     const auto directory = slash == Rml::String::npos ? Rml::String{} : document.substr(0, slash + 1);
-    return resource_path_query_supported(Rml::StringUtilities::Replace(directory + path, '\\', '/'));
+    using Rml::StringUtilities::Replace;
+    return resource_source_url_supported(Replace(directory, ':', '|') + Replace(path, '\\', '/'));
 }
 
 inline bool transfer_resource_url(rust::Str source, size_t destination, size_t write_parts, size_t write_parameter) {

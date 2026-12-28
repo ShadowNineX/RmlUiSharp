@@ -17,11 +17,34 @@ public sealed class ElementQueryTests
         document["nested"].SetClass("menu:item");
         document["sibling"].SetClass("menu:item");
         Assert.Equal(new[] { "outer", "sibling", "nested" }, root.GetElementsByTagName("span").Select(e => e.ElementId));
+        Assert.Equal(new[] { "outer", "sibling" }, root.GetElementsByTagName("span", stopTag: "span").Select(e => e.ElementId));
+        Assert.Equal(3, root.GetElementsByTagName("span", stopTag: "").Count);
         Assert.Equal(new[] { "sibling", "nested" }, root.GetElementsByClassName("menu:item").Select(e => e.ElementId));
         Assert.Empty(root.GetElementsByTagName("SPAN"));
         Assert.Empty(root.GetElementsByClassName("Menu:item"));
         Assert.Empty(root.GetElementsByClassName("token"));
         Assert.Equal(3, root.QueryAll("span").Count);
+    }
+
+    [Fact]
+    public void LiteralIdsAndDensityUseNativeSubtreeAndContextRules()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("literal-query", 100, 100).SetScale(2.5f);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="root"><span id="#self"/></div></body></rml>
+            """);
+        var root = document["root"];
+        Assert.Equal("root", root.GetById("#self")?.ElementId);
+        Assert.Equal("#self", root.GetByExactId("#self")?.ElementId);
+        Assert.Equal("root", root.GetByExactId("root")?.ElementId);
+        Assert.Null(root.GetByExactId("#parent"));
+        Assert.Equal(2.5f, root.DensityIndependentPixelRatio);
+        Assert.Equal(2.5f, root.GetByExactId("#self")!.DensityIndependentPixelRatio);
+        var detached = document.CreateElement("div");
+        Assert.Equal(1, detached.DensityIndependentPixelRatio);
+        root.AppendChild(detached);
+        Assert.Equal(2.5f, detached.DensityIndependentPixelRatio);
     }
 
     [Fact]

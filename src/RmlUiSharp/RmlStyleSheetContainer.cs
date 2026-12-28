@@ -76,7 +76,7 @@ public sealed partial class RmlUi
         {
             // A callback can fail after native parsing has already returned an owned container.
             Native.ReleaseStyleSheetContainer(result);
-            _callbackError = null;
+            TakeCallbackError();
             throw;
         }
     }
@@ -99,14 +99,14 @@ public sealed partial class RmlUi
 
     /// <summary>Reads UTF-8 RCSS from a stream's current position. The caller retains ownership.</summary>
     /// <param name="stream">Readable input stream.</param>
-    /// <param name="sourceUrl">Base URL for diagnostics and relative resources. Defaults to a file stream's name or the native default.</param>
+    /// <param name="sourceUrl">Base URL for diagnostics and relative resources. Overrides an <see cref="RmlMemoryStream"/> source URL or <see cref="FileStream"/> name when supplied.</param>
     /// <param name="beginLineNumber">The source line number for the first line.</param>
     public RmlStyleSheetContainer LoadStyleSheet(Stream stream, string? sourceUrl = null, int beginLineNumber = 1)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(beginLineNumber);
-        var source = StyleSource(sourceUrl ?? (stream as FileStream)?.Name);
+        var source = RmlContext.StreamSourceUrl(stream, sourceUrl);
         nuint handle;
         using (EnterCallback()) handle = Streams.Open(stream, owned: false);
         try { return FinishStyleSheet(Native.LoadStyleSheetStream(handle, source, beginLineNumber)); }

@@ -177,6 +177,8 @@ public sealed partial class RmlUi : IDisposable
 
     private readonly Dictionary<ulong, EventListener> _handlers = [];
     private readonly Queue<(ulong Token, RmlEvent Event)> _events = [];
+    private int _checkedEventCount;
+    private bool _discardUncheckedEvents;
     private ulong _nextToken;
     private ExceptionDispatchInfo? _callbackError;
     private int _callbackDepth;
@@ -260,7 +262,7 @@ public sealed partial class RmlUi : IDisposable
         catch when (status >= 0)
         {
             Native.Remove(name);
-            _callbackError = null;
+            TakeCallbackError();
             throw;
         }
         var context = TrackContext(name, renderer);
@@ -416,36 +418,50 @@ public sealed partial class RmlUi : IDisposable
 
     internal uint CallbackFailureVersion { get; private set; }
 
-    internal void Capture(Exception error)
+    internal void Capture(Exception error, bool discardDeferredEvents = false)
     {
         CallbackFailureVersion = unchecked(CallbackFailureVersion + 1);
         _callbackError ??= ExceptionDispatchInfo.Capture(error);
+        _discardUncheckedEvents |= discardDeferredEvents;
+    }
+
+    private ExceptionDispatchInfo? TakeCallbackError()
+    {
+        var error = _callbackError;
+        _callbackError = null;
+        if (_discardUncheckedEvents)
+        {
+            // Rotate the prefix from earlier checked calls, then discard the failed call's suffix.
+            for (int i = 0; i < _checkedEventCount; i++) _events.Enqueue(_events.Dequeue());
+            while (_events.Count > _checkedEventCount) _events.Dequeue();
+            _discardUncheckedEvents = false;
+        }
+        _checkedEventCount = _events.Count;
+        return error;
     }
 
     internal long Check(long result)
     {
-        var error = _callbackError;
-        _callbackError = null;
-        error?.Throw();
+        TakeCallbackError()?.Throw();
         return result < 0 ? throw new RmlException(Native.ReadOutput()) : result;
     }
 
     internal void DiscardModel(long id)
     {
         Native.ModelRemove(id);
-        _callbackError = null;
+        TakeCallbackError();
     }
 
     internal void DiscardDetached(long id)
     {
         Native.ReleaseDetached(id);
-        _callbackError = null;
+        TakeCallbackError();
     }
 
     internal void DiscardDocument(long id)
     {
         Native.Close(id);
-        _callbackError = null;
+        TakeCallbackError();
     }
 
     internal string Read(long result)
@@ -512,8 +528,11 @@ public sealed partial class RmlUi : IDisposable
         try
         {
             while (_events.TryDequeue(out var pending))
+            {
+                if (_checkedEventCount > 0) _checkedEventCount--;
                 if (_handlers.TryGetValue(pending.Token, out var handler))
                     handler.Deferred?.Invoke(pending.Event);
+            }
         }
         finally
         {

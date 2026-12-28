@@ -86,10 +86,20 @@ public sealed class StyleSheetContainerTests
         using var span = ui.LoadStyleSheetFromMemory(bytes.AsSpan(), "span.rcss", 17);
         using var memory = ui.LoadStyleSheetFromMemory(bytes.AsMemory(), "memory.rcss", 17);
         using var streamed = ui.LoadStyleSheet(stream, "stream.rcss", 17);
+        using var rmlStream = RmlMemoryStream.FromReadOnly(bytes, "assets/theme.rcss");
+        using var labeled = ui.LoadStyleSheet(rmlStream, beginLineNumber: 17);
+        rmlStream.Position = 0;
+        using var overridden = ui.LoadStyleSheet(rmlStream, "override/theme.rcss", 17);
         Array.Clear(bytes);
         Assert.True(stream.CanRead);
         Assert.True(stream.Reads > 1);
-        foreach (var (sheet, path) in new[] { (text, "text.rcss"), (span, "span.rcss"), (memory, "memory.rcss"), (streamed, "stream.rcss") })
+        Assert.True(rmlStream.CanRead);
+        Assert.Equal("assets/theme.rcss", rmlStream.SourceUrl);
+        foreach (var (sheet, path) in new[]
+        {
+            (text, "text.rcss"), (span, "span.rcss"), (memory, "memory.rcss"), (streamed, "stream.rcss"),
+            (labeled, "assets/theme.rcss"), (overridden, "override/theme.rcss")
+        })
         {
             using var document = context.LoadDocumentFromMemory(Document).Show();
             document.SetStyleSheetContainer(sheet);

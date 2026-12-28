@@ -58,7 +58,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             *token = Host.TrackNativeInstanceRelease(plan.Release);
             return 1;
         }
-        catch (Exception ex) { CaptureInstanceFailure(ex, plan?.Release); return 0; }
+        catch (Exception ex) { CaptureInstanceFailure(ex, plan?.Release, discardDeferredEvents: true); return 0; }
     }
 
     private static void ApplyEventOverrides(IReadOnlyDictionary<string, object?> updates, nint destination,
@@ -79,9 +79,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         }
     }
 
-    private static void CaptureInstanceFailure(Exception error, Action? release)
+    private static void CaptureInstanceFailure(Exception error, Action? release, bool discardDeferredEvents = false)
     {
-        Host.Capture(error);
+        Host.Capture(error, discardDeferredEvents);
         try { release?.Invoke(); }
         catch (Exception ex) { Host.Capture(ex); }
     }

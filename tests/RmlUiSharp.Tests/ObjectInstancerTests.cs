@@ -119,8 +119,10 @@ public sealed class ObjectInstancerTests
         Assert.Equal(1, released);
     }
 
-    [Fact]
-    public void EventFactoryCannotReenterTheSessionAndNativeDispatchStillCompletes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EventFactoryCannotReenterTheSessionAndNativeDispatchStillCompletes(bool typed)
     {
         using var ui = RmlUi.Create();
         ui.RegisterEventType("launch", true, true);
@@ -134,18 +136,78 @@ public sealed class ObjectInstancerTests
         using var document = context.LoadDocumentFromMemory(Markup).Show();
         var target = document["launch"];
         var received = new List<string>();
+        var deferred = new List<string>();
         using var listener = target.Intercept("launch", e =>
         {
             received.Add(e.TargetId);
             return RmlEventPropagation.Continue;
         });
+        using var subscription = target.Subscribe("launch", e => deferred.Add(e.TargetId));
 
-        var error = Assert.Throws<InvalidOperationException>(() => target.DispatchEvent("launch"));
+        bool Dispatch() => typed ? target.DispatchEvent("launch", new Dictionary<string, object?> { ["count"] = 1 })
+            : target.DispatchEvent("launch");
+        var error = Assert.Throws<InvalidOperationException>(() => Dispatch());
         Assert.Contains("Do not re-enter", error.Message, StringComparison.Ordinal);
         Assert.Equal(["launch"], received);
+        ui.DispatchEvents();
+        Assert.Empty(deferred);
         attemptReentry = false;
-        Assert.True(target.DispatchEvent("launch"));
+        Assert.True(Dispatch());
         Assert.Equal(["launch", "launch"], received);
+        Assert.Equal(["launch"], deferred);
+    }
+
+    [Theory]
+    [InlineData("click")]
+    [InlineData("keydown")]
+    public void ClickAndKeyInputDiscardDeferredSnapshotsFromTheFailedNativeCall(string type)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var target = document["launch"].Focus();
+        var failure = new InvalidOperationException("failed native event factory");
+        ui.RegisterEventInstancer(info => info.Type == type ? throw failure : null);
+        int intercepted = 0;
+        int deferred = 0;
+        using var listener = context.Intercept(type, _ => { intercepted++; return RmlEventPropagation.Continue; }, capture: true);
+        using var subscription = context.Subscribe(type, _ => deferred++, capture: true);
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+        {
+            if (type == "click") target.Click();
+            else context.KeyDown(RmlKey.A);
+        }));
+        Assert.Equal(1, intercepted);
+        context.Update();
+        Assert.Equal(0, deferred);
+    }
+
+    [Fact]
+    public void FailedReentrantDispatchPreservesEarlierDeferredSnapshotsAndTheirOrder()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("outer", true, true);
+        ui.RegisterEventType("prior", true, true);
+        ui.RegisterEventType("failed", true, true);
+        var failure = new InvalidOperationException("failed nested factory");
+        ui.RegisterEventInstancer(info => info.Type == "failed" ? throw failure : null);
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var target = document["launch"];
+        var trace = new List<string>();
+        using var first = target.Subscribe("outer", _ =>
+        {
+            trace.Add("first");
+            target.DispatchEvent("prior");
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => target.DispatchEvent("failed")));
+        });
+        using var second = target.Subscribe("outer", _ => trace.Add("second"));
+        using var prior = target.Subscribe("prior", _ => trace.Add("prior"));
+        using var failed = target.Subscribe("failed", _ => trace.Add("failed"));
+
+        Assert.True(target.DispatchEvent("outer"));
+        Assert.Equal(["first", "second", "prior"], trace);
     }
 
     [Fact]

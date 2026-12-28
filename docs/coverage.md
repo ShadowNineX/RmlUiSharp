@@ -35,7 +35,7 @@ On an upstream update, inspect the header and source changes, update the version
 | Events | Registration and dispatch, capture and bubbling, attributed handlers, context and element subscriptions, [managed inline listeners and event instancers](event-attributes.md), synchronous propagation control and typed parameters including color stops and box shadows | Remaining variant types and arbitrary native event subclasses |
 | Data binding | Two-way scalars and arrays, [custom native scalar registration](data-inventory.md#datamodelhandleh), [nested structures and collections](data-binding.md#nested-structures-and-collections), attributed properties, generated schemas in supported private scopes and selected closed generic forms, bound views, notifications, commands, transforms, getter and setter delegates, lookup, enumeration and removal of C# models | Unselected generic forms and inaccessible schemas need explicit registration. Broader variants and mutable native type registries remain open. |
 | Platform | File opener backed by .NET streams, whole-file callback, [owned memory streams](extension-inventory.md#streammemoryh), system clock, logging, translation, asset path and [URL inspection](extension-inventory.md#urlh), keyboard, clipboard, cursor and input method handlers | Mutable native URL state and native stream internals |
-| Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, and typed named filter and shader callbacks. MonoGame DesktopGL has opt-in layers, capture, built-in filters, gradients and `shader("creation")`. SDL GPU has opt-in stencil masks, layers and texture capture. | Complete the [renderer matrix](rendering.md), including wider host and device coverage and SDL GPU filters and shaders |
+| Rendering | Managed draw and texture callbacks, [native mesh generation](graphics-inventory.md#meshutilitiesh), transforms, scissoring, clip masks, layers, and typed named filter and shader callbacks. MonoGame DesktopGL has opt-in layers, capture, built-in filters, gradients and `shader("creation")`. SDL GPU has opt-in stencil masks, layers, texture capture, opacity and alpha masks. | Complete the [renderer matrix](rendering.md), including wider host and device coverage and SDL GPU shaders and additional filters |
 | Fonts | Pinned FreeType, paths and memory sources, [custom engine lifecycle, shaping, metrics, native glyph effects, generated atlases and multiline meshes](fonts.md#custom-engine) | Direct renderer or layer texture adoption and effect parameter introspection. Verify fallback and complex-script cases. |
 | Plugins and parsing | Independently packaged SVG, Lottie and Lua, debugger control, [managed plugins](plugins.md), [native XML parsing with managed events](extension-inventory.md#basexmlparserh) and [custom XML tag handlers](extension-inventory.md#xmlparserh) | Live native plugin objects, XML parser internals, broader script lifecycle and debugger inspection |
 
@@ -44,7 +44,7 @@ On an upstream update, inspect the header and source changes, update the version
 These are implementation gates, not percentage estimates. Keep the detailed inventories as the source of truth for individual declarations.
 
 - [x] Typed nested structures and collections, change tracking, and two-way scalar edits through native data addresses.
-- [x] Core packaged .NET 11 Native AOT smoke with generated and handwritten row metadata; reusable host AOT verification command.
+- [x] Core Windows package smoke on .NET 10 and 11 Native AOT with generated and handwritten row metadata and reusable host verification.
 - [x] Session RCSS registration for longhands, shorthands and ordered parser chains.
 - [x] Generated attributed nested object and collection schemas in public and supported private scopes and selected closed generic forms, typed two-way edits, notifications, root replacement and AOT consumer.
 - [x] Reusable context-scoped typed structure registry, nested schema reuse, cycle protection, and independent model ownership.
@@ -64,9 +64,10 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Mutable property specifications and remaining native style operations. Verify property IDs, custom values and shorthand expansion against upstream semantics.
 - [x] Native XML event parsing, persistent CDATA tags and custom tag handlers. Native text measurement and line layout, projected bounds, rectangular clipping and typed color-stop and box-shadow variants.
 - [x] Native manual formatting and anchored positioning and owned managed memory streams.
+- [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
 - [x] MonoGame DesktopGL advanced effects and pixel tests on Windows x64 and macOS arm64. See [MonoGame support](monogame.md#offscreen-layers-and-filters) for the qualified host target and effect behavior.
-- [x] Opt-in SDL GPU stencil clip masks, layers and texture capture, and Direct3D 11 built-in filter pixel qualification on Windows.
+- [x] Opt-in SDL GPU stencil clip masks, layers, texture and mask capture, and opacity filters. Windows device tests cover both SDL Direct3D 12 and Vulkan. Direct3D 11 built-in filter and host-state pixel tests pass on WARP.
 - [ ] Qualify other MonoGame backends and complete remaining renderer-specific gaps. Establish physical-device qualification separately from build coverage.
 - [ ] Cross-platform behavioral qualification for all supported RIDs and both TFMs, including package consumers, Native AOT, and explicit handling of skipped device tests. Audit overloads independently of declaration-name coverage.
 

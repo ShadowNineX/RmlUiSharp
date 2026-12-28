@@ -49,7 +49,8 @@ public sealed partial class RmlUi
     /// <param name="factory">Describes the event's customization, or returns null for default native construction.</param>
     /// <returns>This session.</returns>
     /// <remarks>The callback runs before listeners receive the event. Factory and release callbacks must not call back into RmlUi.
-    /// On a factory or parameter conversion error, native dispatch continues with the original event, then the managed operation reports the error.</remarks>
+    /// On a factory or parameter conversion error, native dispatch continues with the original event, then the managed operation reports the error.
+    /// Deferred subscriptions queued by that native call are discarded.</remarks>
     /// <exception cref="InvalidOperationException">An event instancer is already registered.</exception>
     public RmlUi RegisterEventInstancer(Func<RmlEventInstanceInfo, RmlEventInstancePlan?> factory)
     {

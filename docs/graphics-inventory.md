@@ -34,7 +34,7 @@ Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and o
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Mesh.h).
 
-There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors, `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. `RmlElementGeometry` is an immutable managed mesh description for custom elements. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent individual vertex and index data. `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. General native mesh containers remain open.
+There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors, `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. `RmlMesh` owns the vertex and index data returned by the native mesh generators. `RmlElementGeometry` is an immutable managed mesh description for custom elements. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent individual vertex and index data. `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. Native mutable mesh and textured mesh containers remain open.
 
 ## MeshUtilities.h
 
@@ -42,8 +42,11 @@ There are no ordinary public function declarations in this header. Native `Mesh`
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GenerateQuad` | Gap for both native overloads, including explicit texture coordinates. Applications can construct vertex/index data themselves for their own renderer. |
-| `GenerateLine`, `GenerateBackgroundBorder`, `GenerateBackground` | Gap for native mesh generation. `RmlRenderBox` describes box data, but does not generate geometry. |
+| `GenerateQuad` | Available through both `RmlMeshUtilities.GenerateQuad` overloads, with default or explicit texture coordinates. |
+| `GenerateLine` | Available through `RmlMeshUtilities.GenerateLine`, using RmlUi's endpoint snapping. |
+| `GenerateBackgroundBorder`, `GenerateBackground` | Available through the corresponding `RmlMeshUtilities` methods using `RmlRenderBox` and premultiplied colors. Colors follow top-right-bottom-left order. A collapsed fill axis yields square corners to avoid undefined native radius scaling on degenerate boxes. |
+
+Each method starts with an empty native mesh, then copies the resulting buffers to an owned `RmlMesh`. Applications can pass its spans to `RmlElementRenderContext.Draw` or call `ToElementGeometry()` for retained geometry. The upstream generators can append into an existing mutable native mesh.
 
 ## Texture.h
 

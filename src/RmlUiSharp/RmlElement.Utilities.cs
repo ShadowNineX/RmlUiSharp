@@ -6,6 +6,16 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlElement
 {
+    /// <summary>Gets the owning context's density-independent pixel ratio, or 1 for an element without a context.</summary>
+    public float DensityIndependentPixelRatio
+    {
+        get
+        {
+            Ui.Check(Native.ElementScale(Id, out var scale));
+            return scale;
+        }
+    }
+
     /// <summary>Measures text in pixels using this element's current font and shaping settings.</summary>
     /// <param name="text">The text to measure.</param>
     /// <param name="previousCharacter">An optional preceding Unicode character for kerning.</param>

@@ -69,10 +69,20 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_query_all", StringMarshalling = StringMarshalling.Utf8)]
     private static partial long QueryAll(long id, string selector, int mode, out long* matches);
 
+    [LibraryImport(Library, EntryPoint = "rml_query_tags_until", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial long QueryTagsUntil(long id, string tag, string stopTag, out long* matches);
+
+    [LibraryImport(Library, EntryPoint = "rml_exact_element_id", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ExactElementId(long id, string value);
+
+    [LibraryImport(Library, EntryPoint = "rml_element_scale")]
+    internal static partial long ElementScale(long id, out float scale);
+
     // Rust owns the per-thread buffer until the next query. Consume it before returning to user code.
-    internal static ReadOnlySpan<long> QueryMatches(RmlUi ui, long id, string query, int mode)
+    internal static ReadOnlySpan<long> QueryMatches(RmlUi ui, long id, string query, int mode, string? stopTag)
     {
-        var count = checked((int)ui.Check(QueryAll(id, query, mode, out var matches)));
+        var result = stopTag is null ? QueryAll(id, query, mode, out var matches) : QueryTagsUntil(id, query, stopTag, out matches);
+        var count = checked((int)ui.Check(result));
         return new(matches, count);
     }
 

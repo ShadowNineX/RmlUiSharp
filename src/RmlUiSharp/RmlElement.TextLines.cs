@@ -52,12 +52,16 @@ public sealed partial class RmlElement
 
     /// <summary>Adds a stored line to a text node for rendering.</summary>
     /// <param name="text">The line contents.</param>
-    /// <param name="position">The baseline offset from the first line's origin, in pixels.</param>
+    /// <param name="position">The baseline offset from the first line's origin, in pixels. Each coordinate must be within ±16,777,216.</param>
     /// <returns>This text node.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A baseline coordinate is non-finite or outside the supported range.</exception>
     /// <remarks>Adding a line leaves the raw <see cref="TextContent"/> unchanged. Automatic layout can replace stored lines.</remarks>
     public RmlElement AddTextLine(string text, Vector2 position)
     {
-        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y)) throw new ArgumentOutOfRangeException(nameof(position));
+        // Keep whole-pixel precision for the local offset and leave room for integer render bounds.
+        const float maximumOffset = 16_777_216;
+        if (!(MathF.Abs(position.X) <= maximumOffset && MathF.Abs(position.Y) <= maximumOffset))
+            throw new ArgumentOutOfRangeException(nameof(position), position, "Text line coordinates must be within ±16,777,216 pixels.");
         Ui.Check(Native.AddTextLine(Id, RmlUi.Text(text), position.X, position.Y));
         return this;
     }

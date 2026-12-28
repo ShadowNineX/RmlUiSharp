@@ -22,13 +22,14 @@ class Files final : public Rml::FileInterface {
     const Callbacks& cb;
 public:
     explicit Files(const Callbacks& cb) : cb(cb) {}
-    Rml::FileHandle Open(const Rml::String& path) override { return cb.open_file(path.c_str()); }
+    Rml::FileHandle Open(const Rml::String& path) override { return path.empty() ? 0 : cb.open_file(path.c_str()); }
     size_t Read(void* buffer, size_t size, Rml::FileHandle handle) override { return cb.read_file(handle, buffer, size); }
     bool Seek(Rml::FileHandle handle, long offset, int origin) override { return cb.seek_file(handle, offset, origin) != 0; }
     size_t Tell(Rml::FileHandle handle) override { return cb.tell_file(handle); }
     size_t Length(Rml::FileHandle handle) override { return cb.length_file(handle); }
     void Close(Rml::FileHandle handle) override { cb.close_file(handle); }
     bool LoadFile(const Rml::String& path, Rml::String& out_data) override {
+        if (path.empty()) return false;
         if (!cb.load_file)
             return Rml::FileInterface::LoadFile(path, out_data);
         Rml::String data;
@@ -83,15 +84,15 @@ public:
         if (!cb.elapsed_time || !cb.join_path(document.c_str(), path.c_str(), &joined, append_bytes)) {
             if (!default_resource_join_supported(document, path)) {
                 output.clear();
-                Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path query.");
+                Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path or URL.");
                 return;
             }
             SystemInterface::JoinPath(joined, document, path);
         }
         // A joined path may be reparsed by a resource file stream or template loader.
-        if (!resource_path_query_supported(joined) || !resource_source_query_supported(joined)) {
+        if (!resource_path_query_supported(joined) || !resource_source_url_supported(joined)) {
             output.clear();
-            Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path query.");
+            Rml::Log::Message(Rml::Log::LT_WARNING, "Ignored a malformed resource path or URL.");
             return;
         }
         output = std::move(joined);

@@ -40,7 +40,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `SetDefaultScrollBehavior` | Available through [SetDefaultScrollBehavior](scrolling.md). |
 | `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
 | `GetRenderManager` | Partial. `RmlContext.Renderer` exposes the configured backend. The native render manager itself is internal. |
-| `SetInstancer` | Gap. |
+| `SetInstancer` | Partial. `RmlUi.RegisterContextInstancer` lets the pinned native factory associate its managed-backed instancer with newly created contexts. Existing contexts retain their original instancer. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
@@ -114,7 +114,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `BindCustomDataVariable`, `RegisterArray` | Partial. [Collection bindings](data-binding.md#collections) use native custom variables and RmlUi's array definition for lists of scalars or objects with scalar members. General type registration and user-defined variables remain open. |
 | `BindEventCallback`, `RegisterTransformFunc` | Partial through [BindEventCallback, RmlCommand and RegisterTransform](data-binding.md#commands-and-transforms). Arguments and results are limited to supported variants and callbacks cannot re-enter RmlUi. |
 | `RegisterStruct` | Partial through [collections of objects](data-binding.md#collections-of-objects). Row bindings own native structure definitions. [Fluent nested schemas](data-binding.md#nested-structures-and-collections) use native structure and array variable definitions with typed accessors. Generated attributed schemas use the same per-binding native tree. Reusable typed context structure registration is exposed through `RmlContext.RegisterDataStructure<T>`; native definitions remain per model rather than exposing C++ template type registration. |
-| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Gap. |
+| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Partial through `RmlDataModel.RegisterScalar<T, TValue>` and `BindScalar<T>`, which own context-scoped native scalar definitions. Arbitrary definitions and direct registry access remain gaps. |
 
 ## Verification limits
 

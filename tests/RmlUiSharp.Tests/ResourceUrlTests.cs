@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -128,6 +130,29 @@ public sealed class ResourceUrlTests
     }
 
     [Theory]
+    [InlineData("https://assets.invalid:2147483648/views/menu.rml")]
+    [InlineData("https://viewer@assets.invalid:9999999999999999/views/menu.rml")]
+    public void StructuredSourcePortsAreCheckedBeforeNativeParsing(string source)
+    {
+        const string markup = "<rml><head><title>Recovered</title></head><body/></rml>";
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("invalid-port", 300, 240);
+        using var documentStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(markup));
+
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(markup, source));
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory("<rml><body/></rml>"u8, source));
+        Assert.Throws<RmlException>(() => context.LoadDocument(documentStream, source));
+        Assert.Throws<RmlException>(() => ui.LoadStyleSheetFromMemory("body { width:42px; }", source));
+        Assert.Equal(0, documentStream.Position);
+        Assert.Equal(0, context.DocumentCount);
+
+        const string validSource = "https://viewer@assets.invalid:8443/views/menu.rml";
+        using var document = context.LoadDocument(documentStream, validSource);
+        Assert.Equal("Recovered", document.Title);
+        Assert.Equal(validSource, document.SourceUrl);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void ReferencedStylesheetWithMalformedQueryDoesNotPreventFollowingValidStylesheet(bool useResolver)
@@ -149,10 +174,36 @@ public sealed class ResourceUrlTests
         using var document = context.LoadDocumentFromMemory(markup, "views/menu.rml").Show();
         context.Update();
 
-        Assert.Contains(system.Messages, message => message.Contains("malformed resource path query", StringComparison.Ordinal));
-        Assert.DoesNotContain(opened, path => path.Contains("invalid.rcss", StringComparison.Ordinal));
+        Assert.Contains(system.Messages, message => message.Contains("malformed resource path or URL", StringComparison.Ordinal));
+        Assert.DoesNotContain(opened, path => path.Length == 0 || path.Contains("invalid.rcss", StringComparison.Ordinal));
         Assert.Contains("views/valid.rcss", opened);
         Assert.Equal(42, document["box"].Bounds.Width);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RejectedImagePathDoesNotReachRendererAndOtherTexturesStillLoad(bool useResolver)
+    {
+        const string markup = """
+            <rml><head><title>Texture probe</title></head><body>
+                <img src='missing.png?flag&amp;&amp;other'/>
+                <img src='available.png?version=1'/>
+                <img src='?direct'/>
+            </body></rml>
+            """;
+        var renderer = new RecordingRenderer();
+        var system = new RecordingSystem { ResolveResources = useResolver };
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(system).WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("invalid-texture", 300, 240);
+        using var document = context.LoadDocumentFromMemory(markup, "views/menu.rml").Show();
+        context.Update();
+        context.Render();
+
+        Assert.Contains(system.Messages, message => message.Contains("malformed resource path or URL", StringComparison.Ordinal));
+        Assert.Equal(["views/available.png", "?direct"], renderer.Loaded);
+        Assert.Contains((nuint)1, renderer.Drawn);
+        Assert.Contains((nuint)2, renderer.Drawn);
     }
 
     [Fact]
@@ -179,13 +230,34 @@ public sealed class ResourceUrlTests
         internal List<string> Messages { get; } = [];
         internal bool ResolveResources { get; init; }
 
-        public string? JoinPath(string documentPath, string path) =>
-            ResolveResources && path.StartsWith("invalid.rcss", StringComparison.Ordinal) ? "views/invalid.rcss?flag&&other" : null;
+        public string? JoinPath(string documentPath, string path)
+        {
+            if (!ResolveResources) return null;
+            if (path.StartsWith("invalid.rcss", StringComparison.Ordinal)) return "views/invalid.rcss?flag&&other";
+            if (path.StartsWith("missing.png", StringComparison.Ordinal)) return "https://assets.invalid:2147483648/missing.png";
+            return null;
+        }
 
         public bool? LogMessage(RmlLogType type, string message)
         {
             Messages.Add(message);
             return true;
         }
+    }
+
+    private sealed class RecordingRenderer : IRmlRenderer
+    {
+        internal List<string> Loaded { get; } = [];
+        internal HashSet<nuint> Drawn { get; } = [];
+
+        public RmlTexture LoadTexture(string source)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(source);
+            Loaded.Add(source);
+            return new((nuint)Loaded.Count, 8, 8);
+        }
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+            Drawn.Add(texture);
     }
 }

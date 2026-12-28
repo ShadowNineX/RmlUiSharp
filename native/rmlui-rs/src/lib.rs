@@ -14,6 +14,14 @@ mod ffi {
         include!("bridge.hpp");
         type Engine;
         type Callbacks;
+        // The visitor and its destination are borrowed for this call only.
+        unsafe fn generate_mesh(
+            kind: u8,
+            data: &[f32],
+            colors: &[u32],
+            destination: usize,
+            visitor: usize,
+        ) -> Result<()>;
         unsafe fn start(
             cb: *const Callbacks,
             size: usize,
@@ -35,7 +43,10 @@ mod ffi {
             id: i64,
             selector: &str,
             mode: i32,
+            stop_tag: &str,
         ) -> Result<Vec<i64>>;
+        fn exact_element_id(self: Pin<&mut Engine>, id: i64, value: &str) -> Result<i64>;
+        fn element_scale(self: Pin<&mut Engine>, id: i64, scale: &mut f32) -> Result<()>;
         fn bounds(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1035,6 +1046,40 @@ extern "C" fn rml_output() -> *const c_char {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_generate_mesh(
+    kind: u8,
+    data: *const f32,
+    count: usize,
+    colors: *const u32,
+    color_count: usize,
+    destination: usize,
+    visitor: usize,
+) -> i64 {
+    boundary(|| {
+        if data.is_null()
+            || !matches!(count, 4 | 8 | 12)
+            || colors.is_null()
+            || !matches!(color_count, 1 | 5)
+        {
+            return Err("Invalid mesh buffers".into());
+        }
+        // SAFETY: LibraryImport pins both spans and the managed callback state stays
+        // alive until the synchronous native call returns.
+        unsafe {
+            ffi::generate_mesh(
+                kind,
+                std::slice::from_raw_parts(data, count),
+                std::slice::from_raw_parts(colors, color_count),
+                destination,
+                visitor,
+            )
+        }
+        .map(|()| 0)
+        .map_err(|error| error.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rml_start(cb: *const ffi::Callbacks, size: usize, custom: u8) -> i64 {
     boundary(|| {
         ACTIVE
@@ -1161,17 +1206,48 @@ unsafe extern "C" fn rml_query_all(
     mode: i32,
     data: *mut *const i64,
 ) -> i64 {
+    unsafe { query_matches(id, selector, mode, c"".as_ptr(), data) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_query_tags_until(
+    id: i64,
+    tag: *const c_char,
+    stop_tag: *const c_char,
+    data: *mut *const i64,
+) -> i64 {
+    unsafe { query_matches(id, tag, 1, stop_tag, data) }
+}
+
+unsafe fn query_matches(
+    id: i64,
+    selector: *const c_char,
+    mode: i32,
+    stop_tag: *const c_char,
+    data: *mut *const i64,
+) -> i64 {
     with_engine(|engine| {
         if data.is_null() {
             return Err("Missing query output".into());
         }
+        let stop_tag = unsafe { utf8(stop_tag)? };
         let matches = engine
-            .query_all(id, unsafe { utf8(selector)? }, mode)
+            .query_all(id, unsafe { utf8(selector)? }, mode, stop_tag)
             .map_err(|e| e.to_string())?;
         let count = matches.len();
         unsafe { *data = matches.as_ptr() };
         MATCHES.set(matches);
         Ok(count as i64)
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_scale(id: i64, scale: &mut f32) -> i64 {
+    with_engine(|engine| {
+        engine
+            .element_scale(id, scale)
+            .map(|_| 0)
+            .map_err(|e| e.to_string())
     })
 }
 
@@ -1932,6 +2008,7 @@ export!(title(id: i64));
 export!(set_title(id: i64, title: str));
 export!(reload_styles(id: i64));
 export!(query(id: i64, query: str, by_id: bool));
+export!(exact_element_id(id: i64, value: str));
 export!(append(id: i64, tag: str));
 export!(tag(id: i64));
 export!(element_id(id: i64));

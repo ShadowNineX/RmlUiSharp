@@ -91,7 +91,7 @@ public sealed partial class RmlUi
             // A managed initialization error is observed after RmlUi registers the plugin.
             // Keep the entry alive for the matching native shutdown callback.
             Native.UnregisterPlugin(token);
-            _callbackError = null;
+            TakeCallbackError();
             _managedPlugins.Remove(token);
             throw;
         }

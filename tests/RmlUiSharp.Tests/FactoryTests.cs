@@ -67,4 +67,29 @@ public sealed class FactoryTests
         Assert.Throws<ObjectDisposedException>(() => root.InstanceElementStream(stream));
         Assert.Throws<ObjectDisposedException>(() => root.InstanceElement("input", "input"));
     }
+
+    [Fact]
+    public void StreamFactoryReportsTheMemorySourceAndAnExplicitOverride()
+    {
+        var sources = new List<string>();
+        using var ui = RmlUi.Create();
+        ui.RegisterXmlNodeHandler("source-marker", new(OnStart: start =>
+        {
+            sources.Add(start.Location.SourceUrl);
+            return RmlXmlNodeCreation.CreateElement;
+        }));
+        using var context = ui.CreateContext("factory-source", 300, 160);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='root'/></body></rml>");
+        var root = document["root"];
+        using var stream = RmlMemoryStream.FromReadOnly("<source-marker/>"u8, "assets/snippet.rml");
+
+        Assert.True(root.InstanceElementStream(stream));
+        stream.Position = 0;
+        Assert.True(root.InstanceElementStream(stream, "override/snippet.rml"));
+
+        Assert.Equal(["assets/snippet.rml", "override/snippet.rml"], sources);
+        Assert.Equal(2, root.ChildCount);
+        Assert.True(stream.CanRead);
+        Assert.Equal("assets/snippet.rml", stream.SourceUrl);
+    }
 }
