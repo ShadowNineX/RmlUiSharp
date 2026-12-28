@@ -294,7 +294,7 @@ public:
             reinterpret_cast<decltype(ElementCallbacks::intrinsic)>(intrinsic),
             reinterpret_cast<decltype(ElementCallbacks::default_action)>(default_action),
             reinterpret_cast<decltype(ElementCallbacks::render)>(render)};
-        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(token, callbacks));
+        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(token, callbacks, render_manager_identities));
         if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
         try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
         catch (...) { element_instancers.erase(entry.first); throw; }
@@ -482,6 +482,15 @@ public:
     }
     void release_callback_texture(int64_t id, int64_t texture) {
         render_manager_identities.release_callback_texture(id, texture);
+    }
+    int64_t compile_manager_filter(rust::Str context_name, int64_t id, rust::Str name, size_t source) {
+        Rml::Dictionary parameters;
+        if (source && !cb.read_dictionary(source, &parameters, VariantData::insert))
+            throw std::runtime_error("Could not read parameters for the compiled filter.");
+        return render_manager_identities.compile_filter(context(context_name).GetRenderManager(), id, str(name), parameters);
+    }
+    void release_manager_filter(int64_t id, int64_t filter) {
+        render_manager_identities.release_compiled_filter(id, filter);
     }
     int64_t snapshot_textures() {
         texture_sources = Rml::GetTextureSourceList();
@@ -1895,7 +1904,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 15)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 16)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

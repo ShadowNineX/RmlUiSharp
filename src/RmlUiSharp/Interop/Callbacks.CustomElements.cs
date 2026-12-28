@@ -31,6 +31,9 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int> ResetState;
     public delegate* unmanaged[Cdecl]<nint, int, int, int> ApplyElementClip;
     public delegate* unmanaged[Cdecl]<nint, int, int> ApplyElementTransform;
+    public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int> BeginLayer;
+    public delegate* unmanaged[Cdecl]<nint, int, int> RestoreLayerState;
+    public delegate* unmanaged[Cdecl]<nint, int, int> EndLayer;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
@@ -77,7 +80,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         ElementRenderOperations* operations)
     {
         using var scope = Host.EnterCallback();
-        try { Host.GetCustomElement(token).OnRender(new(new(width, height), writer, draw, operations)); }
+        try { Host.GetCustomElement(token).OnRender(new(Host, new(width, height), writer, draw, operations)); }
         catch (Exception ex) { Host.Capture(ex); }
     }
 

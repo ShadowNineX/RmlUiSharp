@@ -3,6 +3,7 @@
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/Factory.h>
 #include "event.hpp"
+#include "render_manager_identity.hpp"
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
@@ -33,12 +34,22 @@ struct ElementMeshWriter {
 
     Rml::Element& element;
     Rml::RenderManager* manager;
+    RenderManagerIdentity& resources;
     Cache& cache;
     Rml::RenderState initial_state;
     bool state_dirty = false;
+    struct LayerFrame {
+        Rml::FilterHandleList filters;
+        Rml::RenderState state;
+        Rml::LayerHandle destination;
+        Rml::BlendMode blend;
+        bool state_dirty;
+        bool synthetic_scissor = false;
+    };
+    std::vector<LayerFrame> layers;
 
-    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, Cache& cache)
-        : element(element), manager(manager), cache(cache) {
+    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
+        : element(element), manager(manager), resources(resources), cache(cache) {
         // The native clip geometry and transform pointers remain valid while the
         // synchronous callback runs: no DOM mutation or context re-entry is permitted.
         if (manager) initial_state = manager->GetState();
@@ -46,8 +57,74 @@ struct ElementMeshWriter {
 
     void restore_state() {
         if (!state_dirty) return;
-        manager->SetState(initial_state);
-        state_dirty = false;
+        if (layers.empty()) {
+            manager->SetState(initial_state);
+            state_dirty = false;
+        } else {
+            const auto& layer = layers.back();
+            manager->SetState(layer.state);
+            state_dirty = layer.state_dirty;
+        }
+    }
+
+    static int begin_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count, int blend) noexcept {
+        if (!writer || !writer->manager || (count && !filter_ids) || blend < 0 || blend > 1)
+            return -1;
+        try {
+            auto& manager = *writer->manager;
+            LayerFrame frame{{}, manager.GetState(), manager.GetTopLayer(), Rml::BlendMode(blend), writer->state_dirty};
+            if (!writer->resources.append_filter_handles(manager, filter_ids, count, frame.filters))
+                return -1;
+            writer->layers.push_back(std::move(frame));
+            Rml::LayerHandle source;
+            try { source = manager.PushLayer(); }
+            catch (...) { writer->layers.pop_back(); return -1; }
+            if (!source) {
+                // RmlUi records a stack entry even when the renderer returns its zero sentinel.
+                const bool previous = std::exchange(discard_empty_custom_layer, true);
+                end_layer(writer, 0);
+                discard_empty_custom_layer = previous;
+                return 0;
+            }
+            return 1;
+        } catch (...) { return -1; }
+    }
+
+    static int restore_layer_state(ElementMeshWriter* writer, int composite) noexcept {
+        if (!writer || writer->layers.empty()) return 0;
+        auto& frame = writer->layers.back();
+        try {
+            auto& manager = *writer->manager;
+            manager.SetState(frame.state);
+            if (composite && !frame.state.scissor_region.Valid()) {
+                frame.synthetic_scissor = true;
+                manager.SetScissorRegion(Rml::Rectanglei::FromSize(manager.GetViewport()));
+            }
+            return 1;
+        } catch (...) {
+            writer->state_dirty = true;
+            return 0;
+        }
+    }
+
+    static int end_layer(ElementMeshWriter* writer, int composite) noexcept {
+        if (!writer || writer->layers.empty()) return 0;
+        const auto& frame = writer->layers.back();
+        auto& manager = *writer->manager;
+        int success = 1;
+        try {
+            if (composite)
+                manager.CompositeLayers(manager.GetTopLayer(), frame.destination, frame.blend, frame.filters);
+        } catch (...) { success = 0; }
+        try { manager.PopLayer(); }
+        catch (...) { success = 0; }
+        if (frame.synthetic_scissor) {
+            try { manager.SetScissorRegion(frame.state.scissor_region); }
+            catch (...) { success = 0; }
+        }
+        writer->state_dirty = frame.state_dirty || !success;
+        writer->layers.pop_back();
+        return success;
     }
 
     static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
@@ -181,6 +258,9 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::reset_state) reset_state;
     decltype(&ElementMeshWriter::apply_element_clip) apply_element_clip;
     decltype(&ElementMeshWriter::apply_element_transform) apply_element_transform;
+    decltype(&ElementMeshWriter::begin_layer) begin_layer;
+    decltype(&ElementMeshWriter::restore_layer_state) restore_layer_state;
+    decltype(&ElementMeshWriter::end_layer) end_layer;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -206,6 +286,7 @@ class ManagedElement final : public Rml::Element {
     const ElementCallbacks& cb;
     const int64_t token;
     std::unordered_set<ManagedElement*>& instances;
+    RenderManagerIdentity& resources;
     ElementMeshWriter::Cache geometry;
     Rml::RenderManager* geometry_manager = nullptr;
 
@@ -222,8 +303,8 @@ class ManagedElement final : public Rml::Element {
 
 public:
     ManagedElement(const Rml::String& tag, const ElementCallbacks& cb, int64_t token,
-        std::unordered_set<ManagedElement*>& instances)
-        : Rml::Element(tag), cb(cb), token(token), instances(instances) { instances.insert(this); }
+        std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
+        : Rml::Element(tag), cb(cb), token(token), instances(instances), resources(resources) { instances.insert(this); }
     ~ManagedElement() override {
         clear_geometry();
         instances.erase(this);
@@ -268,12 +349,17 @@ protected:
             geometry_manager = manager;
         }
         for (auto& entry : geometry) entry.second.used = false;
-        ElementMeshWriter writer{*this, manager, geometry};
+        ElementMeshWriter writer{*this, manager, resources, geometry};
         static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
             ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
-            ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform};
+            ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform,
+            ElementMeshWriter::begin_layer, ElementMeshWriter::restore_layer_state, ElementMeshWriter::end_layer};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
+        while (!writer.layers.empty()) {
+            ElementMeshWriter::restore_layer_state(&writer, 0);
+            ElementMeshWriter::end_layer(&writer, 0);
+        }
         writer.restore_state();
         for (auto it = geometry.begin(); it != geometry.end();) {
             if (it->second.used) ++it;
@@ -314,9 +400,11 @@ class ManagedElementInstancer final : public Rml::ElementInstancer {
     const int64_t factory;
     const ElementCallbacks cb;
     std::unordered_set<ManagedElement*> instances;
+    RenderManagerIdentity& resources;
 
 public:
-    ManagedElementInstancer(int64_t factory, ElementCallbacks cb) : factory(factory), cb(cb) {
+    ManagedElementInstancer(int64_t factory, ElementCallbacks cb, RenderManagerIdentity& resources)
+        : factory(factory), cb(cb), resources(resources) {
         if (factory <= 0 || !cb.create || !cb.release || !cb.notify || !cb.intrinsic || !cb.default_action || !cb.render)
             throw std::invalid_argument("Invalid managed element instancer callbacks.");
     }
@@ -330,7 +418,7 @@ public:
         if (instance <= 0) return nullptr;
 
         try {
-            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, instances));
+            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, instances, resources));
         } catch (...) {
             cb.release(instance);
             throw;

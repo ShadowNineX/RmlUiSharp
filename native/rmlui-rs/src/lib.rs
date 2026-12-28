@@ -204,6 +204,14 @@ mod ffi {
             height: &mut i32,
         ) -> Result<()>;
         fn release_callback_texture(self: Pin<&mut Engine>, id: i64, texture: i64) -> Result<()>;
+        fn compile_manager_filter(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            id: i64,
+            name: &str,
+            source: usize,
+        ) -> Result<i64>;
+        fn release_manager_filter(self: Pin<&mut Engine>, id: i64, filter: i64) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
         fn register_event_type(
@@ -2173,6 +2181,8 @@ export!(
     callback_texture_dimensions(name: str, id: i64, texture: i64, width: out_int, height: out_int)
 );
 export!(release_callback_texture(id: i64, texture: i64));
+export!(compile_manager_filter(context_name: str, id: i64, name: str, source: usize));
+export!(release_manager_filter(id: i64, filter: i64));
 export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));

@@ -78,8 +78,8 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `AddHandleTo` | Gap for building a native `FilterHandleList` from manager-owned filter objects. `IRmlRenderer.CompositeLayers` receives a borrowed span of renderer filter handles instead. |
-| `Release` | Partial through `IRmlRenderer.ReleaseFilter` and `IRmlRenderer.ReleaseShader` callbacks. Native `CompiledFilter` and `CompiledShader` unique resource wrappers are not public managed objects. |
+| `AddHandleTo` | Available through `RmlElementRenderContext.TryDrawLayer` with manager-owned filters from `RmlRenderManager.CompileFilter`. The bridge appends the checked native filter handles in caller order and composites onto the enclosing layer. Native lists and raw handles stay inside the adapter. |
+| `Release` | Available for `CompiledFilter` through `RmlCompiledFilter.Dispose` and renderer release callbacks. Direct ownership of standalone `CompiledShader` instances remains open. |
 
 ## Transform.h
 

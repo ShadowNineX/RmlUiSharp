@@ -1,7 +1,9 @@
 #pragma once
 
 #include "services.hpp"
+#include "filter_parameters.hpp"
 #include <RmlUi/Core/CallbackTexture.h>
+#include <RmlUi/Core/CompiledFilterShader.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/RenderManager.h>
@@ -23,12 +25,14 @@ class RenderManagerIdentity {
         int64_t id;
         std::map<SourceKey, Rml::TextureSource> textures;
         std::unordered_map<int64_t, Rml::CallbackTexture> callback_textures;
+        std::unordered_map<int64_t, Rml::CompiledFilter> compiled_filters;
         explicit Manager(int64_t id) : id(id) {}
     };
 
     std::unordered_map<Rml::RenderManager*, Manager> managers;
     int64_t next_id = 0;
     int64_t next_texture_id = 0;
+    int64_t next_filter_id = 0;
 
     Manager& require_manager(Rml::RenderManager& manager, int64_t id) {
         const auto entry = managers.find(&manager);
@@ -114,6 +118,42 @@ public:
                 return;
             }
         }
+    }
+
+    int64_t compile_filter(Rml::RenderManager& manager, int64_t id, const Rml::String& name, const Rml::Dictionary& values) {
+        auto& filters = require_manager(manager, id).compiled_filters;
+        if (!valid_named_builtin_filter(name, values))
+            throw std::invalid_argument("Invalid built-in filter parameters.");
+        if (next_filter_id == (std::numeric_limits<int64_t>::max)())
+            throw std::overflow_error("No compiled filter identities remain.");
+        auto filter = manager.CompileFilter(name, values);
+        if (!filter) return 0;
+        const auto filter_id = ++next_filter_id;
+        filters.emplace(filter_id, std::move(filter));
+        return filter_id;
+    }
+
+    void release_compiled_filter(int64_t manager_id, int64_t filter_id) {
+        for (auto& pair : managers) {
+            if (pair.second.id == manager_id) {
+                auto owned = pair.second.compiled_filters.extract(filter_id);
+                return;
+            }
+        }
+    }
+
+    bool append_filter_handles(Rml::RenderManager& manager, const int64_t* ids, size_t count, Rml::FilterHandleList& handles) {
+        if (count == 0) return true;
+        const auto entry = managers.find(&manager);
+        if (entry == managers.end()) return false;
+        auto& filters = entry->second.compiled_filters;
+        handles.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            auto filter = filters.find(ids[i]);
+            if (filter == filters.end()) return false;
+            filter->second.AddHandleTo(handles);
+        }
+        return handles.size() == count;
     }
 
     void forget_unused() {

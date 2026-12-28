@@ -145,16 +145,18 @@ public readonly record struct RmlElementRenderState(Vector2 ViewportSize, RmlCli
 /// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
 /// The native render manager applies the element's current transform and clipping state.</remarks>
 // Native callback pointers are borrowed in this ref struct; Draw pins validated spans only for the call.
-public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
+public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
 {
+    private readonly RmlUi _owner;
     private readonly nint _writer;
     private readonly delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> _draw;
     private readonly ElementRenderOperations* _operations;
 
-    internal RmlElementRenderContext(Vector2 size, nint writer,
+    internal RmlElementRenderContext(RmlUi owner, Vector2 size, nint writer,
         delegate* unmanaged[Cdecl]<nint, ulong, RmlVertex*, nuint, int*, nuint, byte*, nuint, int> draw,
         ElementRenderOperations* operations)
     {
+        _owner = owner;
         Size = size;
         _writer = writer;
         _draw = draw;
@@ -225,7 +227,7 @@ public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/un
         return result != 0;
     }
 
-    /// <summary>Restores the scissor, clip mask and transform inherited when the current callback began.</summary>
+    /// <summary>Restores the scissor, clip mask and transform inherited by the current drawing layer or callback.</summary>
     public void RestoreDrawingState()
     {
         Guard();

@@ -311,6 +311,11 @@ struct Callbacks {
     } geometry;
 };
 
+// A scoped layer request can fail before the backend has a target to pop.
+// RmlUi still records a zero stack entry, so discard that entry without popping
+// the enclosing managed renderer target.
+inline thread_local bool discard_empty_custom_layer = false;
+
 class Renderer final : public Rml::RenderInterface {
     // RmlUi guarantees immutable storage until ReleaseGeometry.
     struct Geometry {
@@ -374,7 +379,9 @@ public:
     void CompositeLayers(uintptr_t source, uintptr_t destination, Rml::BlendMode blend, Rml::Span<const Rml::CompiledFilterHandle> filters) override {
         cb.render_effects.composite_layers(id, source, destination, int(blend), filters.data(), filters.size());
     }
-    void PopLayer() override { cb.render_effects.pop_layer(id); }
+    void PopLayer() override {
+        if (!discard_empty_custom_layer) cb.render_effects.pop_layer(id);
+    }
     uintptr_t SaveLayerAsTexture() override { return cb.render_effects.save_texture(id); }
     uintptr_t SaveLayerAsMaskImage() override { return cb.render_effects.save_mask(id); }
     uintptr_t CompileFilter(const Rml::String& name, const Rml::Dictionary& values) override {

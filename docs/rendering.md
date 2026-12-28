@@ -63,3 +63,15 @@ The advanced callbacks mirror the 6.3 render interface. Implement clip mask enab
 Implement `IRmlShaderParameterRenderer` if you need additional shader parameters. The callback receives the standard `RmlShaderParameters` projection and a read-only snapshot of supported native variants. For example, a linear gradient supplies `length` as a float, and `color_stop_list` as an owned `RmlColorStopList` with normalized, unit-bearing positions and premultiplied RGBA8 colors. You can retain the snapshot after compilation. The normal `RenderShader` and `ReleaseShader` callbacks still use the handle you return.
 
 For decorators and mask images, load an RCSS stylesheet or add a nonempty `<head><style>body { margin: 0; }</style></head>`. Upstream 6.3 checks for a compiled stylesheet before instantiating those effects. A document containing only inline style attributes can return the property text without creating the effect.
+
+### Filter a custom element drawing layer
+
+Compile the filter outside the render callback with `context.GetRenderManager().CompileFilter("opacity", parameters)`.
+The parameters are the same named variant values used by `IRmlFilterParameterRenderer`. Keep the returned
+`RmlCompiledFilter` alive while drawing and dispose it on the session thread after drawing is finished.
+
+Inside `IRmlCustomElement.OnRender`, call `drawing.TryDrawLayer(layer => layer.Draw(mesh), [filter])`.
+The filter list runs in order. The layer composites onto the enclosing target with premultiplied source-over
+blending by default. Use `RmlBlendMode.Replace` to replace the destination colors. A backend without layer support
+returns false and skips the drawing action. When the drawing action throws, the bridge discards its temporary layer
+and lets the exception surface from the context render.
