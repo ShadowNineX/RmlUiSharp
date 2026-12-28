@@ -207,7 +207,7 @@ public sealed partial class RmlElement
         return this;
     }
 
-    /// <summary>Replaces children with plain text without parsing markup.</summary>
+    /// <summary>Updates a text node in place or replaces another element's children with plain text.</summary>
     /// <param name="text">Text content.</param>
     /// <returns>This element.</returns>
     public RmlElement SetText(string text) => Changed(Native.SetText(Id, RmlUi.Text(text)));

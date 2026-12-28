@@ -7,6 +7,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_is_text_node")]
     internal static partial long IsTextNode(long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_get_text_node_text")]
+    internal static partial long GetTextNodeText(long id);
+
     [LibraryImport(Library, EntryPoint = "rml_generate_text_line")]
     internal static partial long GenerateTextLine(long id, int offset, float maximumWidth, float rightSpacing, byte flags,
         nuint destination, nuint visitor);

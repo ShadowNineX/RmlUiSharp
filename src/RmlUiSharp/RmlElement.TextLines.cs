@@ -21,8 +21,29 @@ public sealed partial class RmlElement
     /// <summary>Gets whether this element is a native text node.</summary>
     public bool IsTextNode => Ui.Check(Native.IsTextNode(Id)) != 0;
 
+    /// <summary>Copies the raw text stored on this text node.</summary>
+    /// <returns>The node's own text, before line generation, escape decoding, or whitespace processing.</returns>
+    /// <exception cref="RmlException">The node was released or the receiver is a different kind of element.</exception>
+    /// <exception cref="ObjectDisposedException">The originating document, context, or session was disposed.</exception>
+    public string GetTextNodeText() => Ui.Read(Native.GetTextNodeText(Id));
+
+    /// <summary>Updates the raw text stored on this text node in place.</summary>
+    /// <param name="text">The new raw text.</param>
+    /// <returns>This text node.</returns>
+    /// <exception cref="RmlException">The node was released or the receiver is a different kind of element.</exception>
+    /// <exception cref="ObjectDisposedException">The originating document, context, or session was disposed.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains an embedded NUL character.</exception>
+    /// <remarks>A change invalidates layout unless <see cref="SuppressTextAutoLayout"/> was called.
+    /// Assigning the same text leaves layout alone.</remarks>
+    public RmlElement SetTextNodeText(string text)
+    {
+        if (!IsTextNode) throw new RmlException("The element is not a text node.");
+        return SetText(text);
+    }
+
     /// <summary>Generates and measures one line on a text node without changing its stored lines.</summary>
-    /// <param name="utf8Offset">The UTF-8 byte offset into <see cref="TextContent"/>, at a Unicode scalar boundary.</param>
+    /// <param name="utf8Offset">The UTF-8 byte offset into the text returned by <see cref="GetTextNodeText"/>, at a Unicode scalar boundary.</param>
     /// <param name="maximumWidth">The maximum available width in pixels, or positive infinity for an unlimited line.</param>
     /// <param name="rightSpacing">Extra width reserved on the last line, in pixels.</param>
     /// <param name="trimLeadingWhitespace">Whether to discard leading whitespace when the node collapses whitespace.</param>
@@ -55,7 +76,7 @@ public sealed partial class RmlElement
     /// <param name="position">The baseline offset from the first line's origin, in pixels. Each coordinate must be within ±16,777,216.</param>
     /// <returns>This text node.</returns>
     /// <exception cref="ArgumentOutOfRangeException">A baseline coordinate is non-finite or outside the supported range.</exception>
-    /// <remarks>Adding a line leaves the raw <see cref="TextContent"/> unchanged. Automatic layout can replace stored lines.</remarks>
+    /// <remarks>Adding a line leaves the node's raw text unchanged. Automatic layout can replace stored lines.</remarks>
     public RmlElement AddTextLine(string text, Vector2 position)
     {
         // Keep whole-pixel precision for the local offset and leave room for integer render bounds.

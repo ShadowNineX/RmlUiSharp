@@ -52,6 +52,12 @@ document["status"].InsertBefore(removed);
 
 `IsDetached` is true for roots and descendants in a detached subtree. Call `ReleaseDetached` only on a detached root that is no longer needed. Releasing it invalidates every reference to that subtree. Detached roots are also released when their originating document, context or session closes. Insertion rejects a different originating document and cycles. `TextContent` reads raw text recursively. `AppendChild` can also create a non-DOM child with `dom: false`.
 
+### Raw text nodes
+
+Use `IsTextNode` to identify a native text node. `GetTextNodeText()` reads the node's own raw text, including whitespace and literal escape sequences. `SetTextNodeText(text)` changes that text in place and returns the node. Both methods throw `RmlException` for other elements. An empty string clears the raw text and keeps the node in the tree.
+
+A changed value invalidates layout unless `SuppressTextAutoLayout()` was called for the node. Assigning the same value leaves layout alone. Call `Update()` to recompute invalidated layout. An independent layout pass can still regenerate lines after suppression.
+
 ## Events
 
 Use [event attributes](event-attributes.md) to register controller methods in one call. `On` keeps a listener until RmlUi detaches it. A subtree held by `RemoveChild` can retain its listeners. `Subscribe` returns a disposable registration for earlier cancellation. Subscribe on a context to listen at the shared root of every document. Pass `capture: true` to observe events on the way down to the target.

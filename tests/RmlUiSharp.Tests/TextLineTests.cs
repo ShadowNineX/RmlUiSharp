@@ -6,6 +6,50 @@ namespace RmlUiSharp.Tests;
 public sealed class TextLineTests
 {
     [Fact]
+    public void RawTextUsesOnlyTheNativeNodeAndPreservesItsChildren()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("raw-text", 320, 200);
+        using var document = context.LoadDocumentFromMemory(Markup);
+        var node = document.CreateTextNode("  é &amp; 🦊");
+        var child = node.AppendChild(document.CreateTextNode("child"));
+
+        Assert.Equal("  é &amp; 🦊", node.GetTextNodeText());
+        Assert.Equal("  é &amp; 🦊child", node.TextContent);
+        Assert.Same(node, node.SetTextNodeText("<changed>"));
+        Assert.Equal("<changed>", node.GetTextNodeText());
+        Assert.Equal("<changed>child", node.TextContent);
+
+        node.SetTextNodeText("");
+        Assert.Empty(node.GetTextNodeText());
+        Assert.Equal("child", child.GetTextNodeText());
+        Assert.Equal("child", node.TextContent);
+        node.ReleaseDetached();
+        Assert.Throws<RmlException>(() => node.GetTextNodeText());
+        Assert.Throws<RmlException>(() => node.SetTextNodeText("released"));
+    }
+
+    [Fact]
+    public void ChangedRawTextInvalidatesLayoutAndIdenticalTextKeepsStoredLines()
+    {
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(new LineFont()).Build();
+        using var context = ui.CreateContext("raw-text-layout", 320, 200);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var node = document["line"].AppendChild(document.CreateTextNode("original"));
+        context.Update();
+        Assert.Equal("original", Assert.Single(node.GetTextLines()).Text);
+
+        node.ClearTextLines().AddTextLine("manual", Vector2.Zero).SetTextNodeText("original");
+        context.Update();
+        Assert.Equal("manual", Assert.Single(node.GetTextLines()).Text);
+
+        node.SetTextNodeText("updated");
+        Assert.Equal("updated", node.GetTextNodeText());
+        context.Update();
+        Assert.Equal("updated", Assert.Single(node.GetTextLines()).Text);
+    }
+
+    [Fact]
     public void GenerationUsesUtf8OffsetsAndNativeFontWidths()
     {
         var font = new LineFont();
@@ -59,7 +103,7 @@ public sealed class TextLineTests
             context.Update().Render();
             Assert.Equal(new RmlTextLine("original", Vector2.Zero, 64), Assert.Single(node.GetTextLines()));
 
-            var manual = node.SuppressTextAutoLayout().SetText("changed").ClearTextLines();
+            var manual = node.SuppressTextAutoLayout().SetTextNodeText("changed").ClearTextLines();
             Assert.Same(node, manual);
             Assert.Empty(node.GetTextLines());
             node.AddTextLine("one", Vector2.Zero).AddTextLine("🦊", new(2, 20));
@@ -67,7 +111,7 @@ public sealed class TextLineTests
             font.Generated.Clear();
             renderer.DrawCount = 0;
             context.Update().Render();
-            Assert.Equal("changed", node.TextContent);
+            Assert.Equal("changed", node.GetTextNodeText());
             Assert.Equal(new[] { ("one", Vector2.Zero), ("🦊", new Vector2(2, 20)) }, font.Generated);
             Assert.True(renderer.DrawCount > 0);
             snapshot = node.GetTextLines();
@@ -89,6 +133,12 @@ public sealed class TextLineTests
         var node = container.AppendChild(document.CreateTextNode("é"));
         context.Update();
 
+        Assert.Throws<RmlException>(() => container.GetTextNodeText());
+        Assert.Throws<RmlException>(() => container.SetTextNodeText("text"));
+        Assert.Throws<ArgumentNullException>("text", () => node.SetTextNodeText(null!));
+        Assert.Throws<ArgumentException>("text", () => node.SetTextNodeText("embedded\0nul"));
+        Assert.Equal("é", node.GetTextNodeText());
+        Assert.Equal("é", container.GetChild(0)?.TextContent);
         Assert.Throws<RmlException>(() => container.GetTextLines());
         Assert.Throws<RmlException>(() => container.ClearTextLines());
         Assert.Throws<RmlException>(() => container.AddTextLine("text", Vector2.Zero));

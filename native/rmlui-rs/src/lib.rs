@@ -274,6 +274,7 @@ mod ffi {
         fn release_detached(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn get_text(self: Pin<&mut Engine>, id: i64) -> Result<String>;
         fn is_text_node(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
+        fn get_text_node_text(self: Pin<&mut Engine>, id: i64) -> Result<String>;
         fn generate_text_line(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2303,6 +2304,7 @@ export!(is_detached(id: i64));
 export!(release_detached(id: i64));
 export!(get_text(id: i64));
 export!(is_text_node(id: i64));
+export!(get_text_node_text(id: i64));
 export!(
     generate_text_line(
         id: i64,

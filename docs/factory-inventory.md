@@ -47,7 +47,7 @@ The header also declares pooled and templated native instancer implementations. 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `SetText`, `GetText` | Partial through `RmlDocument.CreateTextNode`, `RmlElement.TextContent` and `SetText`. These are general managed tree operations rather than an exposed native `ElementText` object, and setting element text can replace child nodes. |
+| `SetText`, `GetText` | Available through `RmlElement.SetTextNodeText` and `GetTextNodeText` on native text nodes. The getter returns a managed copy of the node's raw text. The setter updates the node in place and preserves native layout invalidation behavior. |
 | `GenerateLine` | Available through `RmlElement.GenerateTextLine` on native text nodes. The result includes native measurement, byte consumption and completion. Offsets use UTF-8 bytes at Unicode scalar boundaries. |
 | `ClearLines`, `AddLine`, `SuppressAutoLayout`, `GetLines` | Available through `ClearTextLines`, `AddTextLine`, `SuppressTextAutoLayout`, and `GetTextLines` on native text nodes. Suppression prevents raw text changes from dirtying layout. An independent layout can still regenerate lines. |
 

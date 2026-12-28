@@ -1841,6 +1841,7 @@ public:
         return text;
     }
     bool is_text_node(int64_t id) { return dynamic_cast<Rml::ElementText*>(&node(id)) != nullptr; }
+    rust::String get_text_node_text(int64_t id) { return require_text_node(node(id)).GetText(); }
     bool generate_text_line(int64_t id, int32_t offset, float maximum_width, float right_spacing,
                             uint8_t flags, size_t destination, size_t visitor) {
         return sharp::generate_text_line(require_text_node(node(id)), offset, maximum_width, right_spacing,
@@ -1993,7 +1994,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 20)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 21)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }
