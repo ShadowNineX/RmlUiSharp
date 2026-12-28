@@ -7,7 +7,7 @@ namespace RmlUiSharp;
 /// the managed renderer and custom drawing APIs. Their rows are the mathematical columns of the corresponding RmlUi matrices.
 /// In a product <c>first * second</c>, a point moves through <c>first</c> and then <c>second</c>.
 /// Trigonometric angles are in radians.</remarks>
-public static class RmlMatrix
+public static partial class RmlMatrix
 {
     /// <summary>Creates a diagonal matrix with one independent factor on each homogeneous axis.</summary>
     /// <param name="x">Diagonal x component.</param>

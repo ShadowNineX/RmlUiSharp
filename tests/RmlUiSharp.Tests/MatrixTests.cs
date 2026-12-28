@@ -6,6 +6,33 @@ namespace RmlUiSharp.Tests;
 public sealed class MatrixTests
 {
     [Fact]
+    public void MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns()
+    {
+        float[] rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 1];
+        float[] columns = [1, 5, 9, 0, 2, 6, 10, 0, 3, 7, 11, 0, 4, 8, 12, 1];
+        var matrix = RmlMatrix.FromRows(new(1, 2, 3, 4), new(5, 6, 7, 8), new(9, 10, 11, 12), Vector4.UnitW);
+
+        Assert.Equal(matrix, RmlMatrix.FromColumns(new(1, 5, 9, 0), new(2, 6, 10, 0), new(3, 7, 11, 0), new(4, 8, 12, 1)));
+        Assert.Equal(matrix, RmlMatrix.FromRowMajor(rows));
+        Assert.Equal(matrix, RmlMatrix.FromColumnMajor(columns));
+        Assert.Equal(new Vector4(4, 8, 12, 1), Vector4.Transform(Vector4.UnitW, matrix));
+        Assert.Equal(new Vector4(2, 6, 10, 0), Vector4.Transform(Vector4.UnitY, matrix));
+
+        var destination = new float[17];
+        destination[^1] = -1;
+        RmlMatrix.CopyToRowMajor(matrix, destination);
+        Assert.Equal(rows, destination[..16]);
+        RmlMatrix.CopyToColumnMajor(matrix, destination);
+        Assert.Equal(columns, destination[..16]);
+        Assert.Equal(-1f, destination[^1]);
+        Assert.Equal(matrix, RmlMatrix.FromColumnMajor(destination));
+        Assert.Throws<ArgumentException>(() => RmlMatrix.FromRowMajor(rows.AsSpan(1)));
+        Assert.Throws<ArgumentException>(() => RmlMatrix.FromColumnMajor(columns.AsSpan(1)));
+        Assert.Throws<ArgumentException>(() => RmlMatrix.CopyToRowMajor(matrix, destination.AsSpan(2)));
+        Assert.Throws<ArgumentException>(() => RmlMatrix.CopyToColumnMajor(matrix, destination.AsSpan(2)));
+    }
+
+    [Fact]
     public void DiagonalTranslationAndScaleFollowTheHomogeneousAxes()
     {
         var point = new Vector4(2, 3, 5, 1);

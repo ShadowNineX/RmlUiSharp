@@ -52,7 +52,8 @@ The inline `Colour` constructors and arithmetic/operator implementations back th
 | `Skew`, `SkewX`, `SkewY` | Available through `CreateSkew` and its axis-specific factories. Angles are in radians. |
 | `Compose` | Available through `Compose` using component arguments or an `RmlDecomposedTransform` snapshot. It preserves the native translation accumulation, quaternion and shear coefficients. In 6.3, the xy step also reapplies the yz shear if the xz step was skipped. |
 | `Transpose`, `Invert`, `Determinant`, `Identity` | Partial through `Matrix4x4.Transpose`, `Matrix4x4.Invert`, `GetDeterminant` and `Matrix4x4.Identity`. Inversion and determinant use .NET's numerical implementation. |
-| `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor`, `data`, `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns` | Partial. Managed construction and indexing use the row-vector layout. Native storage views, raw pointers and storage conversions have no direct binding. |
+| `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor` | Available through the corresponding `RmlMatrix` factories. Their arguments use RmlUi's mathematical row and column order. The returned matrix uses the managed renderer layout. |
+| `data`, `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns` | Partial. `CopyToRowMajor` and `CopyToColumnMajor` write the matrix into caller-owned storage in RmlUi order. Ordinary managed indexing uses the row-vector layout. Borrowed native storage views and raw pointers remain private. |
 
 Generic component types, the row-major and column-major storage strategies, and the native access helpers `StrideVector`, `StrideAccess`, `ConstStrideVector`, `ConstStrideAccess`, `PackedVector`, `PackedAccess` and `ConstPackedAccess` remain outside the managed API.
 
