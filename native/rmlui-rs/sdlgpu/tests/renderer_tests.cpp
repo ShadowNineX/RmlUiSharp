@@ -1,0 +1,206 @@
+#include <RmlUi/Core.h>
+#include <SDL3/SDL.h>
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+
+extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_clip_masks(SDL_GPUDevice*, SDL_Window*) noexcept;
+extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_layers(SDL_GPUDevice*, SDL_Window*, int) noexcept;
+extern "C" void sharp_sdlgpu_destroy(Rml::RenderInterface*) noexcept;
+extern "C" int sharp_sdlgpu_begin(Rml::RenderInterface*, SDL_GPUCommandBuffer*, SDL_GPUTexture*, uint32_t, uint32_t) noexcept;
+extern "C" int sharp_sdlgpu_end(Rml::RenderInterface*) noexcept;
+
+namespace {
+constexpr uint32_t Size = 32;
+constexpr uint32_t PitchPixels = 64;
+
+void Require(bool condition, const char* message) {
+    if (condition) return;
+    std::fprintf(stderr, "%s: %s\n", message, SDL_GetError());
+    std::exit(EXIT_FAILURE);
+}
+
+SDL_GPUCommandBuffer* ClearHost(SDL_GPUDevice* device, SDL_GPUTexture* target) {
+    auto* command = SDL_AcquireGPUCommandBuffer(device);
+    Require(command, "Acquire command buffer");
+    SDL_GPUColorTargetInfo color{};
+    color.texture = target;
+    color.clear_color = {1, 0, 1, 1};
+    color.load_op = SDL_GPU_LOADOP_CLEAR;
+    color.store_op = SDL_GPU_STOREOP_STORE;
+    auto* clear_pass = SDL_BeginGPURenderPass(command, &color, 1, nullptr);
+    Require(clear_pass, "Clear host color target");
+    SDL_EndGPURenderPass(clear_pass);
+    return command;
+}
+
+void ReadPixels(SDL_GPUDevice* device, SDL_GPUCommandBuffer* command, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer) {
+    auto* copy = SDL_BeginGPUCopyPass(command);
+    Require(copy, "Begin readback after the renderer drains all passes");
+    const SDL_GPUTextureRegion source{target, 0, 0, 0, 0, 0, Size, Size, 1};
+    const SDL_GPUTextureTransferInfo destination{transfer, 0, PitchPixels, Size};
+    SDL_DownloadFromGPUTexture(copy, &source, &destination);
+    SDL_EndGPUCopyPass(copy);
+    Require(SDL_SubmitGPUCommandBuffer(command), "Submit UI frame");
+    Require(SDL_WaitForGPUIdle(device), "Wait for readback");
+}
+
+void TestFrame(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer, bool invalid_inverse) {
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin UI frame");
+    const Rml::ColourbPremultiplied green(0, 255, 0, 255);
+    const Rml::Vertex quad[] = {{{0, 0}, green, {}}, {{Size, 0}, green, {}},
+        {{Size, Size}, green, {}}, {{0, Size}, green, {}}};
+    const int indices[] = {0, 1, 2, 0, 2, 3};
+    const auto geometry = renderer->CompileGeometry({quad, 4}, {indices, 6});
+    Require(geometry != 0, "Compile full-frame quad");
+    renderer->EnableClipMask(true);
+    if (invalid_inverse)
+        renderer->RenderToClipMask(Rml::ClipMaskOperation::SetInverse, 0, {});
+    else
+        renderer->RenderToClipMask(Rml::ClipMaskOperation::Set, geometry, {});
+    renderer->RenderGeometry(geometry, {}, 0);
+    renderer->ReleaseGeometry(geometry);
+    Require(sharp_sdlgpu_end(renderer) == (invalid_inverse ? 0 : 1), "EndFrame reports the mask result");
+
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map readback");
+    for (uint32_t y = 0; y < Size; ++y) {
+        for (uint32_t x = 0; x < Size; ++x) {
+            const auto* pixel = pixels + (y * PitchPixels + x) * 4;
+            const auto red_blue = invalid_inverse ? 255 : 0;
+            const auto green_value = invalid_inverse ? 0 : 255;
+            Require(pixel[0] == red_blue && pixel[1] == green_value && pixel[2] == red_blue && pixel[3] == 255,
+                invalid_inverse ? "Invalid inverse mask preserves all host pixels" : "Next frame recovers with a valid mask");
+        }
+    }
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+}
+
+void TestSiblingLayers(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    auto* command = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin frame with sibling layers");
+    const Rml::ColourbPremultiplied green(0, 255, 0, 255);
+    const Rml::ColourbPremultiplied white(255, 255, 255, 255);
+    const Rml::Vertex large[] = {{{0, 0}, green, {}}, {{Size, 0}, green, {}},
+        {{Size, Size}, green, {}}, {{0, Size}, green, {}}};
+    const Rml::Vertex small[] = {{{0, 0}, white, {0, 0}}, {{8, 0}, white, {1, 0}},
+        {{8, 8}, white, {1, 1}}, {{0, 8}, white, {0, 1}}};
+    const int indices[] = {0, 1, 2, 0, 2, 3};
+    const auto fill = renderer->CompileGeometry({large, 4}, {indices, 6});
+    const auto captured_quad = renderer->CompileGeometry({small, 4}, {indices, 6});
+    Require(fill != 0 && captured_quad != 0, "Compile sibling test geometry");
+    Rml::TextureHandle capture = 0;
+    for (int i = 0; i < 64; ++i) {
+        const auto filled = renderer->PushLayer();
+        Require(filled != 0, "Push filled sibling");
+        renderer->RenderGeometry(fill, {}, 0);
+        if (i == 0) capture = renderer->SaveLayerAsTexture();
+        renderer->PopLayer();
+
+        const auto empty = renderer->PushLayer();
+        Require(empty != 0 && empty != filled, "Push a distinct empty sibling");
+        renderer->CompositeLayers(empty, 0, Rml::BlendMode::Replace, {});
+        renderer->PopLayer();
+    }
+    Require(capture != 0, "Capture the first sibling before target reuse");
+    renderer->RenderGeometry(captured_quad, {}, capture);
+    renderer->ReleaseTexture(capture);
+    renderer->ReleaseGeometry(fill);
+    renderer->ReleaseGeometry(captured_quad);
+    Require(sharp_sdlgpu_end(renderer) == 1, "End sibling layers frame");
+
+    ReadPixels(device, command, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map sibling layer readback");
+    Require(pixels[(4 * PitchPixels + 4) * 4 + 1] == 255, "Capture survives reuse by later siblings");
+    Require(pixels[(16 * PitchPixels + 16) * 4 + 1] == 0, "Reuse clears prior pixels in an empty sibling");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+}
+
+void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    Rml::SetRenderInterface(renderer);
+    Require(Rml::Initialise(), "Initialize RmlUi");
+    auto* context = Rml::CreateContext("sdl-capture-recovery", {Size, Size}, renderer);
+    Require(context, "Create capture recovery context");
+    auto* document = context->LoadDocumentFromMemory(R"RML(<rml><head><style>
+        body {margin:0}
+        #box {position:absolute; left:4px; top:4px; width:12px; height:12px; background-color:#000000;
+             box-shadow:#00ff00 6px 0px 0px 0px;}
+        </style></head><body><div id="box"/></body></rml>)RML");
+    Require(document, "Load box-shadow document");
+    document->Show();
+    context->Update();
+
+    auto* failed = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, failed, target, Size, Size), "Begin frame with box-shadow capture");
+    context->Render();
+    // Reject the frame after RmlUi cached the returned capture texture.
+    const Rml::CompiledFilterHandle invalid_filter = 1;
+    renderer->CompositeLayers(0, 0, Rml::BlendMode::Replace, {&invalid_filter, 1});
+    Require(sharp_sdlgpu_end(renderer) == 0, "EndFrame rejects the invalid layer command");
+    Require(SDL_CancelGPUCommandBuffer(failed), "Cancel the failed frame and its unsubmitted capture");
+
+    auto* recovered = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, recovered, target, Size, Size), "Begin recovery with the same document");
+    context->Render();
+    Require(sharp_sdlgpu_end(renderer) == 1, "End recovered frame");
+    ReadPixels(device, recovered, target, transfer);
+    const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+    Require(pixels, "Map box-shadow readback");
+    Require(pixels[(9 * PitchPixels + 17) * 4 + 1] == 255, "Recover the cached box-shadow texture");
+    SDL_UnmapGPUTransferBuffer(device, transfer);
+    Rml::Shutdown();
+    Rml::SetRenderInterface(nullptr);
+}
+}
+
+int main(int argc, char** argv) {
+    Require(SDL_Init(SDL_INIT_VIDEO), "Initialize SDL video");
+    auto* window = SDL_CreateWindow("RmlUi SDL GPU stencil failure test", Size, Size, SDL_WINDOW_HIDDEN);
+    Require(window, "Create SDL window");
+    auto* device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
+        true, argc > 1 ? argv[1] : nullptr);
+    Require(device, "Create SDL GPU device");
+    Require(SDL_ClaimWindowForGPUDevice(device, window), "Claim SDL GPU window");
+
+    SDL_GPUTextureCreateInfo texture_info{};
+    texture_info.type = SDL_GPU_TEXTURETYPE_2D;
+    texture_info.format = SDL_GetGPUSwapchainTextureFormat(device, window);
+    texture_info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+    texture_info.width = Size;
+    texture_info.height = Size;
+    texture_info.layer_count_or_depth = 1;
+    texture_info.num_levels = 1;
+    texture_info.sample_count = SDL_GPU_SAMPLECOUNT_1;
+    auto* target = SDL_CreateGPUTexture(device, &texture_info);
+    Require(target, "Create host color target");
+    const SDL_GPUTransferBufferCreateInfo transfer_info{SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, 4 * PitchPixels * Size, 0};
+    auto* transfer = SDL_CreateGPUTransferBuffer(device, &transfer_info);
+    Require(transfer, "Create readback buffer");
+
+    for (bool layers : {false, true}) {
+        auto* renderer = layers ? sharp_sdlgpu_create_with_layers(device, window, 1) : sharp_sdlgpu_create_with_clip_masks(device, window);
+        Require(renderer, "Create SDL GPU stencil renderer");
+        TestFrame(device, target, transfer, renderer, true);
+        TestFrame(device, target, transfer, renderer, false);
+        if (layers) TestTextureCaptureRecovery(device, target, transfer, renderer);
+        sharp_sdlgpu_destroy(renderer);
+    }
+    auto* layers_only = sharp_sdlgpu_create_with_layers(device, window, 0);
+    Require(layers_only, "Create SDL GPU layer renderer without stencil");
+    TestSiblingLayers(device, target, transfer, layers_only);
+    sharp_sdlgpu_destroy(layers_only);
+
+    SDL_ReleaseGPUTransferBuffer(device, transfer);
+    SDL_ReleaseGPUTexture(device, target);
+    std::printf("SDL GPU stencil, capture recovery and sibling layers passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    SDL_ReleaseWindowFromGPUDevice(device, window);
+    SDL_DestroyGPUDevice(device);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+}

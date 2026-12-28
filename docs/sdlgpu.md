@@ -28,21 +28,25 @@ The host must use the actual acquired texture dimensions and avoid passing null 
 
 ## Clip masks
 
-Use `SdlGpuRenderer.CreateWithClipMasks(device, window)` to enable stencil clipping. The renderer creates its own depth-stencil attachment sized to the current color target. It prefers `D24_UNORM_S8_UINT` and falls back to `D32_FLOAT_S8_UINT`. Session creation fails if the device cannot create the required texture and pipelines. An initial mask supports up to 254 intersections per clip. The renderer discards an unrepresentable clip to prevent drawing outside its mask.
+Use `SdlGpuRenderer.CreateWithClipMasks(device, window)` to enable stencil clipping. The renderer creates its own depth-stencil attachment sized to the current color target. It prefers `D24_UNORM_S8_UINT` and falls back to `D32_FLOAT_S8_UINT`. Session creation checks stencil format support and creates the required pipelines. The attachment is allocated in `BeginFrame` on first use and after a size change. An allocation failure throws from `BeginFrame`. An initial mask supports up to 254 intersections per clip. The renderer discards an unrepresentable clip to prevent drawing outside its mask. If recording a stencil mask pass fails, the renderer suppresses subsequent UI draws and reports failure from `EndFrame` after closing its active passes.
 
-## Offscreen layers
+## Offscreen layers and filters
 
 Use `SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true)` for layer effects that also need stencil, such as unblurred box shadows. Pass `false` or omit the option to use layers without a stencil attachment. The device must support the window's format as both a color target and a sampled texture. Use the same `BeginFrame` and `EndFrame` sequence as the regular renderer.
 
-The renderer creates a private transparent UI base and offscreen layers sized to the current color target. It blends the completed UI over the host's opaque or premultiplied contents. The host texture is only a destination, so an SDL write-only swapchain texture is supported. If layer rendering fails, `EndFrame` throws before presenting the incomplete UI base. The host still controls command buffer submission and teardown.
+The renderer creates a private transparent UI base and reuses an offscreen color target at each active layer depth. Each logical layer starts transparent. GPU texture captures have independent storage. It blends the completed UI over the host's opaque or premultiplied contents. The host texture is only a destination, so an SDL write-only swapchain texture is supported. If layer rendering fails, `EndFrame` throws before presenting the incomplete UI base. After a failed frame, the renderer invalidates cached geometry and captured textures so they can be rebuilt if the host discards the command buffer. The host still controls command buffer submission and teardown.
 
 | RmlUi 6.3 operation | SDL GPU support |
 | --- | --- |
 | `PushLayer`, `PopLayer` | Nested offscreen targets, restored in stack order. |
-| `CompositeLayers` | Premultiplied blend or replace, with scissor and optional stencil. An in-place composite reads from a separate GPU texture. |
+| `CompositeLayers` | Premultiplied blend or replace, with optional filters, scissor and stencil. In-place and filtered composites use a separate GPU texture. |
 | `SaveLayerAsTexture` | GPU copy of the active scissor region into an independently owned texture. |
-| `SaveLayerAsMaskImage`, `CompileFilter`, `CompileShader` | Remain unavailable. |
+| `SaveLayerAsMaskImage` | Captures the active layer for use as a per-pixel alpha mask in composites at the same target size. |
+| `CompileFilter`, `ReleaseFilter` | Supports `opacity` and releases compiled opacity and captured mask handles. |
+| `CompileShader` | Unavailable. |
+
+Opacity and mask images use the bundled shaders and SDL GPU blending. Other named filters, including blur, drop shadow and color transforms, remain unavailable. A backdrop filter can process the private UI layers. The application's own pixels are outside that source.
 
 The native module and shared SDL3 runtime are required in the application output. SDL3_image is statically linked to the module and uses its bundled image support. The backend owns GPU pipelines and resources, while the host controls the device and window. See [coverage](coverage.md) for broader API limits.
 
-Windows x64 tests read back clipped pixels and an unblurred box shadow from RML documents on .NET 10 and 11. Native pixel probes exercised set, inverse, intersection, disable, resize, nested replace, in-place blend, and texture capture on SDL's Direct3D 12 and Vulkan drivers. Other SDL GPU driver and platform combinations await qualification for clip masks and layers.
+Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, and independent captures across repeated sibling layers. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Other platform and driver combinations await qualification.

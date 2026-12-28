@@ -10,33 +10,52 @@ function(rmlui_add_sdlgpu_layers header source)
         Rml::Span<const Rml::CompiledFilterHandle> filters) override;
     void PopLayer() override;
     Rml::TextureHandle SaveLayerAsTexture() override;
+    Rml::CompiledFilterHandle SaveLayerAsMaskImage() override;
+    Rml::CompiledFilterHandle CompileFilter(const Rml::String& name, const Rml::Dictionary& parameters) override;
+    void ReleaseFilter(Rml::CompiledFilterHandle handle) override;
 
 private:
     struct Layer {
         SDL_GPUTexture* texture = nullptr;
         bool initialized = false;
     };
+    struct LayerFilter {
+        ~LayerFilter() { if (mask) SDL_ReleaseGPUTexture(device, mask); }
+        SDL_GPUDevice* device = nullptr;
+        SDL_GPUTexture* mask = nullptr;
+        float opacity = 1.f;
+        uint32_t width = 0;
+        uint32_t height = 0;
+    };
+    using FilterList = Rml::Vector<Rml::SharedPtr<LayerFilter>>;
+    Rml::UnorderedMap<Rml::CompiledFilterHandle, Rml::SharedPtr<LayerFilter>> layer_filters;
     const bool layers_enabled;
     const SDL_GPUTextureFormat color_format;
     bool layer_error = false;
+    bool captured_layer_texture = false;
     SDL_GPUGraphicsPipeline* replace_texture_pipeline = nullptr;
     SDL_GPUGraphicsPipeline* replace_masked_texture_pipeline = nullptr;
-    SDL_GPUTexture* alias_scratch = nullptr;
+    Layer alias_scratch;
+    SDL_GPUGraphicsPipeline* opacity_filter_pipeline = nullptr;
+    SDL_GPUGraphicsPipeline* mask_filter_pipeline = nullptr;
     Rml::CompiledGeometryHandle layer_quad = 0;
     Layer* playing_layer = nullptr;
     Rml::Vector<Rml::UniquePtr<Layer>> frame_layers;
+    Rml::Vector<SDL_GPUTexture*> layer_surfaces;
     Rml::Vector<Layer*> layer_stack;
     SDL_Rect capture_scissor{};
 
-    void CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* texture);
+    void CreateLayerPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* color, SDL_GPUShader* texture);
     void PrepareLayerFrame();
     void PresentLayers();
     void ReleaseLayerFrame();
+    void ReleaseFailedFrameResources();
     Layer* CreateLayer();
     Layer* FindLayer(Rml::LayerHandle handle) const;
     void SelectLayer(Layer* layer);
     bool EnsureLayerInitialized(Layer* layer);
-    void DrawLayerComposite(Layer* source, Layer* destination, Rml::BlendMode mode);
+    void DrawLayerComposite(Layer* source, Layer* destination, Rml::BlendMode mode, const FilterList& filters);
+    Rml::CompiledFilterHandle RegisterFilter(Rml::SharedPtr<LayerFilter> filter);
     void CopyLayerTexture(Layer* source, SDL_GPUTexture* destination, SDL_Rect region);
     SDL_GPUTexture* CreateLayerTexture(uint32_t width, uint32_t height);
     SDL_GPUColorTargetInfo ColorTarget() const;
@@ -48,11 +67,13 @@ private:
         Layer* layer;
     };
     struct LayerCompositeCommand : Command {
-        LayerCompositeCommand(Layer* from, Layer* to, Rml::BlendMode mode) : from(from), to(to), mode(mode) {}
-        void Update(RenderInterface_SDL_GPU& renderer) override { renderer.DrawLayerComposite(from, to, mode); }
+        LayerCompositeCommand(Layer* from, Layer* to, Rml::BlendMode mode, FilterList filters)
+            : from(from), to(to), mode(mode), filters(std::move(filters)) {}
+        void Update(RenderInterface_SDL_GPU& renderer) override { renderer.DrawLayerComposite(from, to, mode, filters); }
         Layer* from;
         Layer* to;
         Rml::BlendMode mode;
+        FilterList filters;
     };
     struct LayerCaptureCommand : Command {
         LayerCaptureCommand(Layer* from, SDL_GPUTexture* to, SDL_Rect region) : from(from), to(to), region(region) {}
@@ -62,29 +83,36 @@ private:
         SDL_Rect region;
     };
 
+    struct LayerMaskCaptureCommand : Command {
+        LayerMaskCaptureCommand(Layer* from, Rml::SharedPtr<LayerFilter> filter) : from(from), filter(std::move(filter)) {}
+        void Update(RenderInterface_SDL_GPU& renderer) override {
+            renderer.CopyLayerTexture(from, filter->mask, {0, 0, static_cast<int>(filter->width), static_cast<int>(filter->height)});
+        }
+        Layer* from;
+        Rml::SharedPtr<LayerFilter> filter;
+    };
+
 	struct EnableClipMaskCommand : Command]=] h "${h}")
 
     string(REPLACE "SDL_GPUTextureFormat stencil_format) :\n\tstencil_format(stencil_format), device(device)"
         "SDL_GPUTextureFormat stencil_format, bool enable_layers) :\n\tlayers_enabled(enable_layers), color_format(SDL_GetGPUSwapchainTextureFormat(device, window)), stencil_format(stencil_format), device(device)" c "${c}")
     string(REPLACE "target.format = SDL_GetGPUSwapchainTextureFormat(device, window);" "target.format = color_format;" c "${c}")
     string(REPLACE "\tSDL_ReleaseGPUShader(device, color_shader);"
-        "\tif (layers_enabled)\n\t\tCreateLayerPipelines(info, target, texture_shader);\n\tSDL_ReleaseGPUShader(device, color_shader);" c "${c}")
+        "\tif (layers_enabled)\n\t\tCreateLayerPipelines(info, target, color_shader, texture_shader);\n\tSDL_ReleaseGPUShader(device, color_shader);" c "${c}")
     string(REPLACE "\tCreatePipelines();"
-        "\tCreatePipelines();\n\tif (layers_enabled && (!replace_texture_pipeline || (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID && !replace_masked_texture_pipeline)))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU layer pipelines.\");\n\t}" c "${c}")
+        "\tCreatePipelines();\n\tif (layers_enabled && (!replace_texture_pipeline || !opacity_filter_pipeline || !mask_filter_pipeline || (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID && !replace_masked_texture_pipeline)))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU layer pipelines.\");\n\t}" c "${c}")
     string(REPLACE "\tReleaseStencilResources();"
-        "\tReleaseStencilResources();\n\tReleaseLayerFrame();\n\tif (replace_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_texture_pipeline);\n\tif (replace_masked_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_masked_texture_pipeline);" c "${c}")
+        "\tReleaseStencilResources();\n\tReleaseLayerFrame();\n\tif (opacity_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, opacity_filter_pipeline);\n\tif (mask_filter_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, mask_filter_pipeline);\n\tif (replace_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_texture_pipeline);\n\tif (replace_masked_texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, replace_masked_texture_pipeline);" c "${c}")
     string(REPLACE "\tSetTransform(nullptr);\n\tEnableScissorRegion(false);"
         "\tPrepareLayerFrame();\n\tSetTransform(nullptr);\n\tEnableScissorRegion(false);" c "${c}")
     string(REPLACE "\tcommands.clear();" "\tcommands.clear();\n\tPresentLayers();" c "${c}")
     string(REPLACE "\t\trender_pass = nullptr;\n\t}\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()"
-        "\t\trender_pass = nullptr;\n\t}\n\tReleaseLayerFrame();\n\tif (layer_error) throw std::runtime_error(\"An SDL GPU layer command failed.\");\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()" c "${c}")
+        "\t\trender_pass = nullptr;\n\t}\n\tReleaseLayerFrame();\n\tif (layer_error || stencil_pass_error) ReleaseFailedFrameResources();\n\tif (stencil_pass_error) throw std::runtime_error(\"An SDL GPU clip mask command failed.\");\n\tif (layer_error) throw std::runtime_error(\"An SDL GPU layer command failed.\");\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()" c "${c}")
     string(REPLACE "\tSDL_GPUColorTargetInfo color_info{};\n\tcolor_info.texture = swapchain_texture;\n\tcolor_info.load_op = SDL_GPU_LOADOP_LOAD;\n\tcolor_info.store_op = SDL_GPU_STOREOP_STORE;"
         "\tauto color_info = ColorTarget();\n\tif (!color_info.texture) return false;" c "${c}")
     string(REPLACE "\t\tfirst_stencil_pass = false;" "\t\tif (playing_layer) playing_layer->initialized = true;\n\t\tfirst_stencil_pass = false;" c "${c}")
     string(REPLACE "\t\tLog::Message(Log::LT_ERROR, \"Failed to begin render pass: %s\", SDL_GetError());"
         "\t\tlayer_error |= layers_enabled;\n\t\tLog::Message(Log::LT_ERROR, \"Failed to begin render pass: %s\", SDL_GetError());" c "${c}")
-    string(REPLACE "\t\tif (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID)\n\t\t{\n\t\t\tShutdown();"
-        "\t\tif (layers_enabled || stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID)\n\t\t{\n\t\t\tShutdown();" c "${c}")
     string(REPLACE "\tcommands.push_back(Rml::MakeUnique<EnableScissorRegionCommand>(enable));"
         "\tif (!enable) capture_scissor = {0, 0, static_cast<int>(swapchain_width), static_cast<int>(swapchain_height)};\n\tcommands.push_back(Rml::MakeUnique<EnableScissorRegionCommand>(enable));" c "${c}")
     string(REPLACE "\tcommands.push_back(Rml::MakeUnique<SetScissorRegionCommand>(region));"

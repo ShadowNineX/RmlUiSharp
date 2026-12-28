@@ -17,6 +17,8 @@ function(rmlui_prepare_sdlgpu source_path output_path)
     string(REPLACE "RenderInterface_SDL_GPU(SDL_GPUDevice* device, SDL_Window* window);"
         "RenderInterface_SDL_GPU(SDL_GPUDevice* device, SDL_Window* window, SDL_GPUTextureFormat stencil_format = SDL_GPU_TEXTUREFORMAT_INVALID);"
         header_text "${header_text}")
+    string(REPLACE "SDL_GPUGraphicsPipeline* texture_pipeline;" "SDL_GPUGraphicsPipeline* texture_pipeline = nullptr;" header_text "${header_text}")
+    string(REPLACE "SDL_GPUGraphicsPipeline* color_pipeline;" "SDL_GPUGraphicsPipeline* color_pipeline = nullptr;" header_text "${header_text}")
     string(REPLACE "SDL_GPUSampler* linear_sampler;" "SDL_GPUSampler* linear_sampler = nullptr;" header_text "${header_text}")
     string(REPLACE "\nprivate:" [=[
 	void EnableClipMask(bool enable) override;
@@ -36,12 +38,13 @@ private:
 	bool clear_stencil = true;
 	uint8_t clear_stencil_value = 0;
 	int clip_reference = 0;
+	bool stencil_pass_error = false;
 	void CreateStencilPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* color, SDL_GPUShader* texture);
 	void ReleaseStencilResources();
 	void PrepareStencilFrame(uint32_t width, uint32_t height);
 	SDL_GPUDepthStencilTargetInfo StencilTarget();
-	void DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation, Rml::TextureHandle texture,
-	                  SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference);
+	bool DrawGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f translation, Rml::TextureHandle texture,
+	                  SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference, float opacity = 1.f);
 	void DrawClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation);
 ]=] header_text "${header_text}")
     string(REPLACE "\n\tstruct EnableScissorRegionCommand : Command" [=[
@@ -61,7 +64,10 @@ private:
 
 	struct EnableScissorRegionCommand : Command]=] header_text "${header_text}")
 
-    string(REPLACE "#include <SDL3_image/SDL_image.h>" "#include <SDL3_image/SDL_image.h>\n#include <stdexcept>" source_text "${source_text}")
+    string(REPLACE "#include <SDL3_image/SDL_image.h>" "#include <SDL3_image/SDL_image.h>\n#include <RmlUi/Core/Core.h>\n#include <stdexcept>" source_text "${source_text}")
+    string(REPLACE "\tSDL_GPUShader* vert_shader = CreateShaderFromMemory(device, ShaderTypeVert);"
+        "\tSDL_GPUShader* vert_shader = CreateShaderFromMemory(device, ShaderTypeVert);\n\tif (!color_shader || !texture_shader || !vert_shader)\n\t{\n\t\tif (color_shader) SDL_ReleaseGPUShader(device, color_shader);\n\t\tif (texture_shader) SDL_ReleaseGPUShader(device, texture_shader);\n\t\tif (vert_shader) SDL_ReleaseGPUShader(device, vert_shader);\n\t\treturn;\n\t}"
+        source_text "${source_text}")
     string(REPLACE "\tinfo.target_info.color_target_descriptions = &target;"
         "\tinfo.target_info.color_target_descriptions = &target;\n\tinfo.target_info.has_depth_stencil_target = stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID;\n\tinfo.target_info.depth_stencil_format = stencil_format;"
         source_text "${source_text}")
@@ -72,10 +78,14 @@ private:
         "RenderInterface_SDL_GPU(SDL_GPUDevice* device, SDL_Window* window, SDL_GPUTextureFormat stencil_format) :\n\tstencil_format(stencil_format), device(device)"
         source_text "${source_text}")
     string(REPLACE "\tCreatePipelines();"
-        "\tCreatePipelines();\n\tif (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID &&\n\t\t(!texture_pipeline || !color_pipeline || !masked_color_pipeline || !masked_texture_pipeline ||\n\t\t !replace_stencil_pipeline || !intersect_stencil_pipeline))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU clip mask pipelines.\");\n\t}"
+        "\tCreatePipelines();\n\tif (!texture_pipeline || !color_pipeline)\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create essential SDL GPU pipelines.\");\n\t}\n\tif (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID &&\n\t\t(!masked_color_pipeline || !masked_texture_pipeline ||\n\t\t !replace_stencil_pipeline || !intersect_stencil_pipeline))\n\t{\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create SDL GPU clip mask pipelines.\");\n\t}"
         source_text "${source_text}")
     string(REPLACE "\tSDL_ReleaseGPUGraphicsPipeline(device, texture_pipeline);"
-        "\tSDL_ReleaseGPUGraphicsPipeline(device, texture_pipeline);\n\tReleaseStencilResources();"
+        "\tif (texture_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, texture_pipeline);\n\tReleaseStencilResources();"
+        source_text "${source_text}")
+    string(REPLACE "\tSDL_ReleaseGPUGraphicsPipeline(device, color_pipeline);" "\tif (color_pipeline) SDL_ReleaseGPUGraphicsPipeline(device, color_pipeline);"
+        source_text "${source_text}")
+    string(REPLACE "\tSDL_ReleaseGPUSampler(device, linear_sampler);" "\tif (linear_sampler) SDL_ReleaseGPUSampler(device, linear_sampler);"
         source_text "${source_text}")
     string(REPLACE "\tthis->command_buffer = command_buffer;"
         "\tPrepareStencilFrame(width, height);\n\tthis->command_buffer = command_buffer;" source_text "${source_text}")
@@ -83,7 +93,7 @@ private:
         "\tauto stencil = StencilTarget();\n\trender_pass = SDL_BeginGPURenderPass(command_buffer, &color_info, 1, stencil.texture ? &stencil : nullptr);\n\tif (render_pass)\n\t{\n\t\tfirst_stencil_pass = false;\n\t\tclear_stencil = false;\n\t}"
         source_text "${source_text}")
     string(REPLACE "\t\tLog::Message(Log::LT_ERROR, \"Failed to acquire command buffer: %s\", SDL_GetError());\n\t\treturn;"
-        "\t\tLog::Message(Log::LT_ERROR, \"Failed to create SDL GPU sampler: %s\", SDL_GetError());\n\t\tif (stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID)\n\t\t{\n\t\t\tShutdown();\n\t\t\tthrow std::runtime_error(\"Failed to create the SDL GPU sampler.\");\n\t\t}\n\t\treturn;"
+        "\t\tLog::Message(Log::LT_ERROR, \"Failed to create SDL GPU sampler: %s\", SDL_GetError());\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create the SDL GPU sampler.\");"
         source_text "${source_text}")
 
     # Route ordinary and stencil geometry through one buffer-binding method.

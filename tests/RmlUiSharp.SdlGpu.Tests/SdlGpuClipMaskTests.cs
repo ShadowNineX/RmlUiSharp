@@ -44,7 +44,7 @@ public sealed partial class SdlGpuRendererTests
     {
         var renderer = SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.ClipMask));
-        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Filters));
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Filters));
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("sdl-layer-test", 32, 32);
         using var document = context.LoadDocumentFromMemory("""
@@ -65,6 +65,46 @@ public sealed partial class SdlGpuRendererTests
         AssertPixel(leftShadow, 5, 9, Black);
         AssertPixel(leftShadow, 2, 9, Green);
         AssertPixel(leftShadow, 17, 9, Magenta);
+    });
+
+    [Fact]
+    public void LayersApplyRmlOpacityAndAlphaMasksOverHostPixels() => WithGpuWindow((device, window) =>
+    {
+        var renderer = SdlGpuRenderer.CreateWithLayers(device, window);
+        Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters));
+        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("sdl-filter-test", 32, 32);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0}
+            div {position:absolute; left:4px; top:4px; width:24px; height:8px; background-color:#00ff00;}
+            #opacity {filter:opacity(0.5);}
+            #mask {top:16px; filter:opacity(0.5); mask-image:horizontal-gradient(black transparent);}
+            </style></head><body><div id="opacity"/><div id="mask"/></body></rml>
+            """).Show();
+
+        byte[] filtered = RenderPixels(device, window, renderer, context, 32, 32);
+        AssertFiltered(12, 8, 128);
+        AssertFiltered(6, 20, 114);
+        AssertFiltered(25, 20, 14);
+        AssertPixel(filtered, 28, 20, Magenta);
+
+        document["mask"].SetStyle("filter", "none");
+        document["mask"].SetStyle("mask-image", "none");
+        byte[] resized = RenderPixels(device, window, renderer, context, 28, 24);
+        AssertPixel(resized, 6, 20, Green);
+        AssertPixel(resized, 25, 20, Green);
+        AssertPixel(resized, 3, 20, Magenta);
+
+        void AssertFiltered(int x, int y, int green)
+        {
+            int offset = y * ReadbackPitch + x * 4;
+            Assert.InRange((int)filtered[offset], 253 - green, 257 - green);
+            Assert.InRange((int)filtered[offset + 1], green - 2, green + 2);
+            Assert.InRange((int)filtered[offset + 2], 253 - green, 257 - green);
+            Assert.Equal(255, filtered[offset + 3]);
+        }
     });
 
     private static void AssertPixel(byte[] pixels, int x, int y, byte[] expected) =>

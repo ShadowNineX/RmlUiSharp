@@ -56,6 +56,7 @@ void RenderInterface_SDL_GPU::PrepareStencilFrame(uint32_t width, uint32_t heigh
         stencil_height = height;
     }
     clip_enabled = false;
+    stencil_pass_error = false;
     clip_reference = 0;
     first_stencil_pass = true;
     clear_stencil = true;
@@ -74,11 +75,13 @@ SDL_GPUDepthStencilTargetInfo RenderInterface_SDL_GPU::StencilTarget() {
     return result;
 }
 
-void RenderInterface_SDL_GPU::DrawGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture,
-    SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference) {
-    if (handle == 0 || layer_error || !BeginRenderPass()) return;
+bool RenderInterface_SDL_GPU::DrawGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture,
+    SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference, float opacity) {
+    if (handle == 0 || layer_error || stencil_pass_error || !BeginRenderPass()) return false;
     auto* geometry = reinterpret_cast<GeometryView*>(handle);
     SDL_BindGPUGraphicsPipeline(render_pass, pipeline);
+    if (opacity_filter_pipeline && pipeline == opacity_filter_pipeline)
+        SDL_SetGPUBlendConstants(render_pass, {opacity, opacity, opacity, opacity});
     if (stencil_texture && clip_enabled) SDL_SetGPUStencilReference(render_pass, stencil_reference);
     if (texture) {
         SDL_GPUTextureSamplerBinding binding{};
@@ -94,6 +97,7 @@ void RenderInterface_SDL_GPU::DrawGeometry(CompiledGeometryHandle handle, Vector
     SDL_PushGPUVertexUniformData(command_buffer, 0, &transform, sizeof(transform));
     SDL_PushGPUVertexUniformData(command_buffer, 1, &translation, sizeof(translation));
     SDL_DrawGPUIndexedPrimitives(render_pass, geometry->num_indices, 1, 0, 0, 0);
+    return true;
 }
 
 void RenderInterface_SDL_GPU::EnableClipMask(bool enable) {
@@ -114,8 +118,12 @@ void RenderInterface_SDL_GPU::DrawClipMask(ClipMaskOperation operation, Compiled
             clip_reference = 0;
             return;
         }
-        DrawGeometry(handle, translation, 0, intersect_stencil_pipeline, static_cast<uint8_t>(clip_reference));
-        ++clip_reference;
+        if (DrawGeometry(handle, translation, 0, intersect_stencil_pipeline, static_cast<uint8_t>(clip_reference))) {
+            ++clip_reference;
+        } else {
+            clip_reference = 0;
+            stencil_pass_error = true;
+        }
         return;
     }
 
@@ -126,6 +134,11 @@ void RenderInterface_SDL_GPU::DrawClipMask(ClipMaskOperation operation, Compiled
     }
     clear_stencil = true;
     clear_stencil_value = inverse ? 1 : 0;
-    DrawGeometry(handle, translation, 0, replace_stencil_pipeline, inverse ? 0 : 1);
-    clip_reference = 1;
+    if (DrawGeometry(handle, translation, 0, replace_stencil_pipeline, inverse ? 0 : 1)) {
+        clip_reference = 1;
+    } else {
+        clip_reference = 0;
+        clear_stencil_value = 0;
+        stencil_pass_error = true;
+    }
 }

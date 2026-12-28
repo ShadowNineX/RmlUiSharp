@@ -25,7 +25,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     /// <returns>A renderer that requires an SDL GPU stencil texture format.</returns>
     public static SdlGpuRenderer CreateWithClipMasks(nint device, nint window) => new(device, window, true);
 
-    /// <summary>Creates a renderer with offscreen layers, GPU texture capture, and optional stencil clip masks.</summary>
+    /// <summary>Creates a renderer with offscreen layers, GPU texture capture, opacity and layer-mask filters, and optional stencil clip masks.</summary>
     /// <param name="device">A valid SDL_GPUDevice pointer from the same SDL3 library as this backend.</param>
     /// <param name="window">A valid SDL_Window pointer claimed by the device.</param>
     /// <param name="enableStencilClipMask">Whether to use a backend-owned stencil attachment for clip masks.</param>
@@ -37,7 +37,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     public override RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures |
         RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform |
         (_clipMasks ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None) |
-        (_layers ? RmlRendererCapabilities.Layers : RmlRendererCapabilities.None);
+        (_layers ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters : RmlRendererCapabilities.None);
 
     internal override nint CreateRenderer()
     {
@@ -70,6 +70,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     /// <param name="swapchainTexture">An acquired window texture or a single-sample color texture of the same format.</param>
     /// <param name="width">Color target width in pixels.</param>
     /// <param name="height">Color target height in pixels.</param>
+    /// <exception cref="RmlException">The renderer could not prepare the frame resources.</exception>
     public void BeginFrame(nint commandBuffer, nint swapchainTexture, int width, int height)
     {
         nint handle = Handle;
@@ -84,6 +85,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     }
 
     /// <summary>Records the captured UI commands into the host command buffer.</summary>
+    /// <exception cref="RmlException">The renderer could not record the complete frame.</exception>
     public void EndFrame()
     {
         nint handle = Handle;
