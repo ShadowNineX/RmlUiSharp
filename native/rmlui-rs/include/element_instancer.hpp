@@ -9,6 +9,7 @@
 #include <RmlUi/Core/ElementDocument.h>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <stdexcept>
 #include <unordered_map>
@@ -21,7 +22,9 @@ struct ElementRenderStateData {
     int has_scissor, x, y, width, height;
     int has_clip_mask;
     float transform[16];
+    Rml::LayerHandle top_layer, next_layer;
 };
+static_assert(offsetof(ElementRenderStateData, top_layer) == 96);
 
 struct ElementMeshWriter {
     struct Entry { Rml::Geometry geometry; bool used; };
@@ -54,7 +57,11 @@ struct ElementMeshWriter {
         const auto size = writer->manager->GetViewport();
         const auto& state = writer->manager->GetState();
         const auto region = state.scissor_region;
-        *result = {size.x, size.y, region.Valid(), region.Left(), region.Top(), region.Width(), region.Height(), !state.clip_mask_list.empty(), {}};
+        const auto top_layer = writer->manager->GetTopLayer();
+        // Zero is reserved for the base layer. GetNextLayer asserts if an offscreen layer was never pushed.
+        const auto next_layer = top_layer ? writer->manager->GetNextLayer() : Rml::LayerHandle{};
+        *result = {size.x, size.y, region.Valid(), region.Left(), region.Top(), region.Width(), region.Height(),
+            !state.clip_mask_list.empty(), {}, top_layer, next_layer};
         const auto column_major = Rml::ColumnMajorMatrix4f(state.transform);
         std::memcpy(result->transform, column_major.data(), sizeof(result->transform));
         return 1;

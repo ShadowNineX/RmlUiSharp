@@ -110,12 +110,36 @@ public sealed class RmlElementGeometry
     }
 }
 
+/// <summary>Identifies a layer in the renderer used by a custom element.</summary>
+/// <remarks>Compare identifiers from the same render callback. Renderers can reuse layer handles.</remarks>
+public readonly record struct RmlElementRenderLayer
+{
+    private readonly nuint _handle;
+
+    internal RmlElementRenderLayer(nuint handle) => _handle = handle;
+
+    /// <summary>Gets whether this identifies the renderer's base layer.</summary>
+    public bool IsBaseLayer => _handle == 0;
+
+    /// <summary>Checks whether this layer matches a handle already supplied by the renderer.</summary>
+    /// <param name="rendererHandle">Handle from this callback's renderer, with zero identifying the base layer.</param>
+    /// <returns>Whether both values identify the same layer.</returns>
+    public bool Matches(nuint rendererHandle) => _handle == rendererHandle;
+}
+
 /// <summary>A snapshot of the native drawing state for a custom element.</summary>
 /// <param name="ViewportSize">Render manager viewport size in pixels.</param>
 /// <param name="Scissor">The effective viewport-relative scissor rectangle, or null when disabled.</param>
 /// <param name="Transform">The matrix applied after the native geometry translation.</param>
 /// <param name="HasClipMask">Whether the native render manager has an active clip mask.</param>
-public readonly record struct RmlElementRenderState(Vector2 ViewportSize, RmlClip? Scissor, Matrix4x4 Transform, bool HasClipMask);
+public readonly record struct RmlElementRenderState(Vector2 ViewportSize, RmlClip? Scissor, Matrix4x4 Transform, bool HasClipMask)
+{
+    /// <summary>Gets the target for the current draw, or the base layer when no offscreen handle is active.</summary>
+    public RmlElementRenderLayer TopLayer { get; internal init; }
+
+    /// <summary>Gets the layer immediately below the current target, or the base layer when there is no offscreen layer underneath.</summary>
+    public RmlElementRenderLayer NextLayer { get; internal init; }
+}
 
 /// <summary>Temporary drawing context for a custom element.</summary>
 /// <remarks>Only valid during the synchronous render callback. Coordinates are relative to the element's content box.
@@ -140,7 +164,7 @@ public readonly unsafe ref struct RmlElementRenderContext // sonda-ignore: cs/un
     /// <summary>Computed content box size in pixels.</summary>
     public Vector2 Size { get; }
 
-    /// <summary>Reads the current viewport, clipping and transform without borrowing native resources.</summary>
+    /// <summary>Reads the current viewport, clipping, transform and layer identifiers without borrowing native resources.</summary>
     public RmlElementRenderState State
     {
         get

@@ -11,9 +11,14 @@ internal struct ElementRenderStateData
     public int HasScissor, X, Y, Width, Height;
     public int HasClipMask;
     public Matrix4x4 Transform;
+    public nuint TopLayer, NextLayer;
 
     public readonly RmlElementRenderState Snapshot() => new(new(ViewportWidth, ViewportHeight),
-        HasScissor != 0 ? new RmlClip(X, Y, Width, Height) : null, Transform, HasClipMask != 0);
+        HasScissor != 0 ? new RmlClip(X, Y, Width, Height) : null, Transform, HasClipMask != 0)
+    {
+        TopLayer = new(TopLayer),
+        NextLayer = new(NextLayer)
+    };
 }
 
 // Borrowed native function table. Only held by the render callback's ref struct.

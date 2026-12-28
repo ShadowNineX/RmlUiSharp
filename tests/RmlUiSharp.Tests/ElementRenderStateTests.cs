@@ -6,6 +6,46 @@ namespace RmlUiSharp.Tests;
 public sealed class ElementRenderStateTests
 {
     [Fact]
+    public void ReportsBaseAndNestedLayerTargetsWithoutChangingTheStack()
+    {
+        var renderer = new Recorder(layers: true);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var observedDepths = new List<int>();
+        ui.RegisterElementInstancer("custom-layer", _ => new Behavior(draw =>
+        {
+            var inherited = draw.State;
+            observedDepths.Add(renderer.Layers.Count);
+            Assert.True(inherited.TopLayer.Matches(renderer.Layers.Count == 0 ? 0 : renderer.Layers[^1]));
+            Assert.True(inherited.NextLayer.Matches(renderer.Layers.Count < 2 ? 0 : renderer.Layers[^2]));
+            Assert.Equal(renderer.Layers.Count == 0, inherited.TopLayer.IsBaseLayer);
+            Assert.Equal(renderer.Layers.Count < 2, inherited.NextLayer.IsBaseLayer);
+            draw.IntersectScissor(new(0, 0, 12, 12));
+            draw.Draw(Triangle, [0, 1, 2]);
+            draw.RestoreDrawingState();
+            Assert.Equal(inherited, draw.State);
+        }));
+        using var context = ui.CreateContext("layer-state", 160, 120);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            custom-layer { display:block; width:12px; height:12px; }
+            .layer { filter:opacity(0.5); }
+            </style></head><body>
+            <custom-layer/>
+            <div class="layer">
+                <custom-layer/>
+                <div class="layer"><custom-layer/></div>
+                <custom-layer/>
+            </div>
+            <custom-layer/>
+            </body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Equal([0, 0, 1, 1, 2], observedDepths.Order());
+        Assert.Equal(5, renderer.Draws.Count);
+        Assert.Empty(renderer.Layers);
+    }
+
+    [Fact]
     public void FirstScissorUsesViewportWhenClippingIsDisabled()
     {
         var renderer = new Recorder();
@@ -149,10 +189,15 @@ public sealed class ElementRenderStateTests
         public void OnRender(RmlElementRenderContext context) => draw(context);
     }
 
-    private sealed class Recorder(bool compile = false) : IRmlCompiledGeometryRenderer
+    private sealed class Recorder(bool compile = false, bool layers = false) : IRmlCompiledGeometryRenderer
     {
+        private nuint _nextLayer = nuint.MaxValue;
+        public RmlRendererCapabilities Capabilities => layers
+            ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters
+            : RmlRendererCapabilities.None;
         public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
         public RmlClip? Scissor { get; private set; }
+        public List<nuint> Layers { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Draws { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Releases { get; } = [];
 
@@ -163,5 +208,13 @@ public sealed class ElementRenderStateTests
         public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices) => compile ? 1u : 0u;
         public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture) => Draws.Add((Scissor, Transform));
         public void ReleaseGeometry(nuint geometry) => Releases.Add((Scissor, Transform));
+        public nuint CompileFilter(string name, RmlFilterParameters parameters) => layers ? 1u : 0u;
+        public nuint PushLayer()
+        {
+            var handle = _nextLayer--;
+            Layers.Add(handle);
+            return handle;
+        }
+        public void PopLayer() => Layers.RemoveAt(Layers.Count - 1);
     }
 }
