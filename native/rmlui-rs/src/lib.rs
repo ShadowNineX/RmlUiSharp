@@ -134,6 +134,12 @@ mod ffi {
             token: usize,
             visitor: usize,
         ) -> Result<()>;
+        fn register_xml_node_handler_with_context(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: usize,
+            visitor: usize,
+        ) -> Result<()>;
         fn load_font_stream(
             self: Pin<&mut Engine>,
             handle: usize,
@@ -1967,6 +1973,7 @@ export!(
 );
 export!(register_xml_cdata_tag(tag: str));
 export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
+export!(register_xml_node_handler_with_context(tag: str, token: usize, visitor: usize));
 export!(
     load_font_stream(
         handle: usize,

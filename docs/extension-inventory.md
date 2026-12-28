@@ -104,9 +104,10 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 | `RegisterNodeHandler` | Available through `RmlUi.RegisterXmlNodeHandler` for unused custom tag names in subsequent native document parses. The native parser selects the registered handler wherever the custom tag appears. Its children follow default handling and any explicit native tag handlers. Existing handlers, built-in markup and optional extension tags are protected. |
 | `GetNodeHandler`, `ReleaseHandlers` | Partial through collision detection at registration and automatic registry cleanup at session shutdown. Public native handler lookup, replacement and removal remain open. |
 | `GetSourceURL`, `HandleData` | Partial through source and data snapshots in `RmlXmlNodeHandler` callbacks and the standalone `RmlXmlParser.Parse` visitor. `RmlDocument.SourceUrl` also exposes the loaded document's source string. |
-| `GetDocumentHeader`, `PushHandler`, `PushDefaultHandler`, `GetParseFrame` | Gap for native DOM parser internals and handler stack control. |
+| `GetDocumentHeader`, `GetParseFrame` | Available as owned snapshots via `RmlXmlNodeHandler.IncludeParserContext` and the callback event's `ParserContext`. The start and end events observe the parent frame. A data event observes its own frame, whose element can differ from its tag after `UseParent`. The header includes its accumulated title, template link order, and inline or resolved linked resources with native source lines. |
+| `PushHandler`, `PushDefaultHandler` | Gap for arbitrary managed control of the native handler stack. The registered node adapter uses the default handler for its children. |
 
-The public `ParseFrame` struct contains tag, element and handler pointers; no managed parse-frame equivalent is exposed. Protected `HandleElementStart` and `HandleElementEnd` overrides are not independent public subclass hooks here.
+The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and handler availability. The parser, element and handler pointers stay in Core. `RmlXmlDocumentHeaderSnapshot` describes what that parser has accumulated at the callback, including resources with paths already resolved by native header parsing. The writable document header API accepts authoring input separately. Protected `HandleElementStart` and `HandleElementEnd` overrides remain outside the public managed callback surface.
 
 ## ../Lottie/ElementLottie.h
 

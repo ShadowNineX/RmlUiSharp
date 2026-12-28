@@ -28,6 +28,7 @@ public sealed class XmlParserTests
         Assert.True(stream.CanRead);
         Assert.True(stream.ReadCount > 1);
         var opens = events.OfType<RmlXmlElementStart>().ToArray();
+        Assert.All(opens, node => Assert.Null(node.ParserContext));
         Assert.Equal(new[] { "root", "Script", "container", "leaf" }, opens.Select(node => node.Name));
         Assert.Equal(new[] { "Script", "container", "leaf", "ROOT" }, events.OfType<RmlXmlElementEnd>().Select(node => node.Name));
         Assert.Equal("航空 & maps", Assert.Single(opens[0].Attributes).Value);

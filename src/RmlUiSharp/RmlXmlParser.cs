@@ -17,7 +17,11 @@ public abstract record RmlXmlEvent(RmlXmlLocation Location);
 /// <param name="Name">The tag spelling supplied by the parser.</param>
 /// <param name="Attributes">An owned, read-only snapshot of RmlUi-decoded attribute names and values.</param>
 public sealed record RmlXmlElementStart(RmlXmlLocation Location, string Name,
-    IReadOnlyDictionary<string, string> Attributes) : RmlXmlEvent(Location);
+    IReadOnlyDictionary<string, string> Attributes) : RmlXmlEvent(Location)
+{
+    /// <summary>Gets the parent parse frame and header when requested by a registered node handler. Standalone parses leave this null.</summary>
+    public RmlXmlNodeContext? ParserContext { get; init; }
+}
 
 /// <summary>An element closing, including the closing event of a self-closing tag.</summary>
 /// <param name="Location">The native parser location when the closing was reported.</param>

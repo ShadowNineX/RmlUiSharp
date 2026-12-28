@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rml_xml_parser.hpp"
+#include <Core/DocumentHeader.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/XMLNodeHandler.h>
@@ -9,20 +10,69 @@
 
 namespace sharp {
 
+struct XmlNodeStringView {
+    const char* data = nullptr;
+    size_t size = 0;
+
+    static XmlNodeStringView from(const Rml::String& text) noexcept { return {text.data(), text.size()}; }
+};
+
+struct XmlHeaderResourceView {
+    XmlNodeStringView path, content;
+    int32_t line, is_inline;
+};
+
+struct ManagedXmlParserContextView {
+    XmlNodeStringView frame_tag, element_tag, element_id;
+    int32_t has_node_handler, has_child_handler;
+    XmlNodeStringView header_source, header_title;
+    size_t template_count, stylesheet_count, script_count;
+    const Rml::DocumentHeader* header;
+    int (*read_resource)(const Rml::DocumentHeader*, int, size_t, XmlHeaderResourceView*);
+
+    static int ReadResource(const Rml::DocumentHeader* header, int kind, size_t index, XmlHeaderResourceView* output) noexcept {
+        if (kind == 0) {
+            if (index >= header->template_resources.size()) return 0;
+            *output = {XmlNodeStringView::from(header->template_resources[index]), {}, 0, 0};
+            return 1;
+        }
+        if (kind != 1 && kind != 2) return 0;
+        const auto& resources = kind == 1 ? header->rcss : header->scripts;
+        if (index >= resources.size()) return 0;
+        const auto& resource = resources[index];
+        *output = {XmlNodeStringView::from(resource.path), XmlNodeStringView::from(resource.content), resource.line, resource.is_inline};
+        return 1;
+    }
+
+    static ManagedXmlParserContextView Snapshot(Rml::XMLParser& parser) {
+        const auto& frame = *parser.GetParseFrame();
+        const auto* header = parser.GetDocumentHeader();
+        return {
+            XmlNodeStringView::from(frame.tag),
+            frame.element ? XmlNodeStringView::from(frame.element->GetTagName()) : XmlNodeStringView{},
+            frame.element ? XmlNodeStringView::from(frame.element->GetId()) : XmlNodeStringView{},
+            frame.node_handler != nullptr, frame.child_handler != nullptr,
+            XmlNodeStringView::from(header->source), XmlNodeStringView::from(header->title),
+            header->template_resources.size(), header->rcss.size(), header->scripts.size(), header, ReadResource
+        };
+    }
+};
+
 struct ManagedXmlNodeView {
     XmlEventView event;
     const char* source;
     size_t source_length;
     const char* opening_name;
     size_t opening_name_length;
+    const ManagedXmlParserContextView* context;
 };
 
 class ManagedXmlNodeHandler final : public Rml::XMLNodeHandler {
 public:
     using Visit = int (*)(uintptr_t, const ManagedXmlNodeView*);
 
-    ManagedXmlNodeHandler(Rml::String tag, uintptr_t token, Visit visit)
-        : tag(std::move(tag)), token(token), visit(visit) {}
+    ManagedXmlNodeHandler(Rml::String tag, uintptr_t token, Visit visit, bool include_context)
+        : tag(std::move(tag)), token(token), visit(visit), include_context(include_context) {}
 
     ~ManagedXmlNodeHandler() override { visit(token, nullptr); }
 
@@ -65,18 +115,24 @@ private:
     const Rml::String tag;
     const uintptr_t token;
     const Visit visit;
+    const bool include_context;
 
     int Emit(Rml::XMLParser& parser, XmlEventView::Kind kind, const Rml::String& text,
              Rml::Span<const XmlAttributeView> attributes, int data_type) const {
         const auto& source = parser.GetSourceURL().GetURL();
         const XmlEventView event{text.data(), text.size(), attributes.data(), attributes.size(), kind, data_type,
             parser.GetLineNumber(), parser.GetLineNumberOpenTag()};
-        const ManagedXmlNodeView node{event, source.data(), source.size(), tag.data(), tag.size()};
+        ManagedXmlNodeView node{event, source.data(), source.size(), tag.data(), tag.size(), nullptr};
+        if (include_context) {
+            const auto context = ManagedXmlParserContextView::Snapshot(parser);
+            node.context = &context;
+            return visit(token, &node);
+        }
         return visit(token, &node);
     }
 };
 
-inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor) {
+inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false) {
     if (!token || !visitor) throw std::invalid_argument("An XML node callback is required.");
     auto tag = Rml::StringUtilities::ToLower(Rml::String(name.data(), name.size()));
     if (tag.empty() || tag.find_first_of(" \t\r\n/<>=\"'") != Rml::String::npos)
@@ -89,7 +145,7 @@ inline void register_managed_xml_node_handler(rust::Str name, size_t token, size
         throw std::invalid_argument("This XML node name is reserved or already has a native handler.");
 
     Rml::XMLParser::RegisterNodeHandler(tag,
-        Rml::MakeShared<ManagedXmlNodeHandler>(tag, token, reinterpret_cast<ManagedXmlNodeHandler::Visit>(visitor)));
+        Rml::MakeShared<ManagedXmlNodeHandler>(tag, token, reinterpret_cast<ManagedXmlNodeHandler::Visit>(visitor), include_context));
 }
 
 } // namespace sharp

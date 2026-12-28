@@ -24,14 +24,55 @@ public enum RmlXmlNodeDataAction
 /// <param name="Location">The native parser location when the closing was reported.</param>
 /// <param name="OpeningName">The registered opening tag.</param>
 /// <param name="ClosingName">The encountered close tag, which may differ in malformed markup.</param>
-public sealed record RmlXmlNodeEnd(RmlXmlLocation Location, string OpeningName, string ClosingName);
+public sealed record RmlXmlNodeEnd(RmlXmlLocation Location, string OpeningName, string ClosingName)
+{
+    /// <summary>Gets the parent parse frame and header when requested. RmlUi has already popped the closing node's frame.</summary>
+    public RmlXmlNodeContext? ParserContext { get; init; }
+}
 
 /// <summary>Data reported inside the registered markup node.</summary>
 /// <param name="Location">The native parser location when the data was reported.</param>
 /// <param name="OpeningName">The registered opening tag.</param>
 /// <param name="Text">The markup data reported by RmlUi.</param>
 /// <param name="Kind">How RmlUi classified the data.</param>
-public sealed record RmlXmlNodeData(RmlXmlLocation Location, string OpeningName, string Text, RmlXmlDataKind Kind);
+public sealed record RmlXmlNodeData(RmlXmlLocation Location, string OpeningName, string Text, RmlXmlDataKind Kind)
+{
+    /// <summary>Gets the data node's current parse frame and header when requested.</summary>
+    public RmlXmlNodeContext? ParserContext { get; init; }
+}
+
+/// <summary>Owned snapshots of the parser state when a registered XML node handler runs.</summary>
+/// <param name="Frame">The top frame at the time of the callback.</param>
+/// <param name="Header">The document header accumulated by this parser up to the callback.</param>
+public sealed record RmlXmlNodeContext(RmlXmlParseFrameSnapshot Frame, RmlXmlDocumentHeaderSnapshot Header);
+
+/// <summary>Describes the top XML parser frame without retaining the native element or handlers.</summary>
+/// <param name="TagName">The tag of the parse frame. On start or end this is the parent frame.</param>
+/// <param name="ElementTagName">The associated element tag, or null if the frame has no element.</param>
+/// <param name="ElementId">The associated element ID, or null if the frame has no element. An element without an ID gives an empty string.</param>
+/// <param name="HasNodeHandler">Whether RmlUi assigned a handler to the frame.</param>
+/// <param name="HasChildHandler">Whether RmlUi assigned a default handler to its children.</param>
+public sealed record RmlXmlParseFrameSnapshot(string TagName, string? ElementTagName, string? ElementId,
+    bool HasNodeHandler, bool HasChildHandler);
+
+/// <summary>Metadata and resources currently collected by one native document parser.</summary>
+/// <param name="SourceUrl">The native header source URL, which remains empty until RmlUi processes a head tag.</param>
+/// <param name="Title">The title collected so far.</param>
+/// <param name="TemplateResources">The template links in their original header order.</param>
+/// <param name="StyleSheets">Inline or resolved linked stylesheets in header order.</param>
+/// <param name="Scripts">Inline or resolved linked scripts in header order.</param>
+public sealed record RmlXmlDocumentHeaderSnapshot(string SourceUrl, string Title, IReadOnlyList<string> TemplateResources,
+    IReadOnlyList<RmlXmlHeaderResource> StyleSheets, IReadOnlyList<RmlXmlHeaderResource> Scripts);
+
+/// <summary>A stylesheet or script resource as observed in the native parser header.</summary>
+/// <param name="Path">The inline source URL or resolved linked resource path.</param>
+/// <param name="Content">The inline markup text, or null for a link.</param>
+/// <param name="SourceLine">The opening line of inline content, or zero for a link.</param>
+public sealed record RmlXmlHeaderResource(string Path, string? Content, int SourceLine)
+{
+    /// <summary>Gets whether this resource contains inline content.</summary>
+    public bool IsInline => Content is not null;
+}
 
 /// <summary>Managed callbacks for a native, tag-specific XML node handler.</summary>
 /// <param name="OnStart">An optional opening callback. The default creates the element.</param>
@@ -39,7 +80,11 @@ public sealed record RmlXmlNodeData(RmlXmlLocation Location, string OpeningName,
 /// <param name="OnData">An optional data callback. The default forwards data to the existing native behavior.</param>
 /// <remarks>Callbacks are synchronous on the session thread. Snapshots can be retained. Do not re-enter RmlUi from a callback.</remarks>
 public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreation>? OnStart = null,
-    Action<RmlXmlNodeEnd>? OnEnd = null, Func<RmlXmlNodeData, RmlXmlNodeDataAction>? OnData = null);
+    Action<RmlXmlNodeEnd>? OnEnd = null, Func<RmlXmlNodeData, RmlXmlNodeDataAction>? OnData = null)
+{
+    /// <summary>Gets whether callback events include owned snapshots of the parse frame and document header.</summary>
+    public bool IncludeParserContext { get; init; }
+}
 
 public sealed partial class RmlUi
 {
@@ -58,7 +103,7 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(handler);
         nuint token = checked(++_nextXmlNodeHandler);
         _xmlNodeHandlers.Add(token, handler);
-        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token)); }
+        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler.IncludeParserContext)); }
         catch
         {
             _xmlNodeHandlers.Remove(token);

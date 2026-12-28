@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -41,6 +43,89 @@ public sealed class XmlNodeHandlerTests
         Assert.Equal("flight-line", closed.OpeningName);
         Assert.Equal("flight-line", closed.ClosingName);
         Assert.Equal(opened.Location.SourceUrl, closed.Location.SourceUrl);
+        Assert.Null(opened.ParserContext);
+        Assert.Null(contents.ParserContext);
+        Assert.Null(closed.ParserContext);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SnapshotsNativeFramesAndAccumulatedHeaderWithoutBorrowingParserState(bool useParent)
+    {
+        var starts = new List<RmlXmlElementStart>();
+        var ends = new List<RmlXmlNodeEnd>();
+        var data = new List<RmlXmlNodeData>();
+        using (var ui = RmlUi.CreateBuilder().WithFileInterface(path =>
+        {
+            var text = path switch
+            {
+                "views/templates/launch.rml" => "<template name='launch'><head></head><body></body></template>",
+                "views/styles/runway.rcss" => "div { display: block; }",
+                _ => null
+            };
+            return text is null ? null : new MemoryStream(Encoding.UTF8.GetBytes(text));
+        }).Build())
+        {
+            ui.RegisterXmlNodeHandler("probe-frame", new(
+                OnStart: entry =>
+                {
+                    starts.Add(entry);
+                    return useParent || entry.ParserContext?.Frame.TagName == "head"
+                        ? RmlXmlNodeCreation.UseParent : RmlXmlNodeCreation.CreateElement;
+                },
+                OnEnd: ends.Add,
+                OnData: entry => { data.Add(entry); return RmlXmlNodeDataAction.Forward; })
+                { IncludeParserContext = true });
+            using var context = ui.CreateContext("xml-parser-context", 140, 80);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml>
+                <head>
+                <title>航空</title>
+                <probe-frame/>
+                <link type="text/template" href="templates/launch.rml"/>
+                <link type="text/rcss" href="styles/runway.rcss"/>
+                <style>#parent { width: 23px; }</style>
+                <script src="scripts/runway.lua"/>
+                <script>prepare()</script>
+                </head>
+                <body><div id="parent"><probe-frame id="node">こんにちは</probe-frame></div></body>
+                </rml>
+                """, "views/runway.rml").Show();
+            context.Update();
+            Assert.Equal("こんにちは", document["parent"].TextContent);
+            Assert.Equal(23f, document["parent"].Bounds.Width);
+        }
+
+        Assert.Equal(2, starts.Count);
+        var head = Assert.IsType<RmlXmlNodeContext>(starts[0].ParserContext);
+        Assert.Equal("head", head.Frame.TagName);
+        Assert.Equal("航空", head.Header.Title);
+        Assert.Empty(head.Header.TemplateResources);
+        Assert.Empty(head.Header.StyleSheets);
+        Assert.Empty(head.Header.Scripts);
+
+        var body = Assert.IsType<RmlXmlNodeContext>(starts[1].ParserContext);
+        Assert.Equal("div", body.Frame.TagName);
+        Assert.Equal("div", body.Frame.ElementTagName);
+        Assert.Equal("parent", body.Frame.ElementId);
+        Assert.True(body.Frame.HasNodeHandler);
+        Assert.True(body.Frame.HasChildHandler);
+        Assert.Equal("views/runway.rml", body.Header.SourceUrl);
+        Assert.Equal("航空", body.Header.Title);
+        Assert.Equal("templates/launch.rml", Assert.Single(body.Header.TemplateResources));
+        Assert.Collection(body.Header.StyleSheets,
+            linked => Assert.Equal(new("views/styles/runway.rcss", null, 0), linked),
+            inline => Assert.Equal(new("views/runway.rml", "#parent { width: 23px; }", 7), inline));
+        Assert.Collection(body.Header.Scripts,
+            linked => Assert.Equal(new("views/scripts/runway.lua", null, 0), linked),
+            inline => Assert.Equal(new("views/runway.rml", "prepare()", 9), inline));
+
+        var dataFrame = Assert.IsType<RmlXmlNodeContext>(Assert.Single(data).ParserContext).Frame;
+        Assert.Equal("probe-frame", dataFrame.TagName);
+        Assert.Equal(useParent ? "div" : "probe-frame", dataFrame.ElementTagName);
+        Assert.Equal(useParent ? "parent" : "node", dataFrame.ElementId);
+        Assert.Equal(body.Frame, Assert.IsType<RmlXmlNodeContext>(ends[1].ParserContext).Frame);
     }
 
     [Fact]

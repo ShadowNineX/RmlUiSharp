@@ -1403,6 +1403,9 @@ public:
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
     }
+    void register_xml_node_handler_with_context(rust::Str tag, size_t token, size_t visitor) {
+        register_managed_xml_node_handler(tag, token, visitor, true);
+    }
     int64_t load_stream(rust::Str name, rust::Slice<const uint8_t> data, rust::Str source) {
         const auto location = str(source);
         require_resource_source_url(location);
