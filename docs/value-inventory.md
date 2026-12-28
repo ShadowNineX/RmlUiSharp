@@ -128,6 +128,6 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TransformPrimitive.h).
 
-**Gap**
+**Partial**
 
-`RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. `RmlElement.SetStyle` accepts RCSS transform text and `IRmlRenderer.SetTransform` receives a resolved `Matrix4x4` for rendering. The native union, template constructors and direct primitive construction and mutation remain gaps.
+`RmlTransformBuilder` accepts authored primitive kinds and typed operands, including CSS-order 2D and 3D matrix entries. `RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. Authored snapshots can be copied into a builder. `IRmlRenderer.SetTransform` receives the resolved `Matrix4x4` for rendering. Animation-only decomposed matrices are read-only snapshots, and the raw native union, templated constructors, and internal `Matrix4f` constructor remain outside the managed authoring API.

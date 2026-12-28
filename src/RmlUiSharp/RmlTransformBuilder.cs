@@ -1,0 +1,79 @@
+using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Builds a reusable transform property from an ordered list of native transform primitives.</summary>
+/// <remarks>Each build captures the current list. Use the resulting property with
+/// <see cref="RmlElement.SetStyle(RmlParsedProperty)"/> or as an animation endpoint in the same session.</remarks>
+public sealed class RmlTransformBuilder
+{
+    private readonly List<Native.TransformPrimitiveData> _primitives = [];
+
+    /// <summary>Appends a primitive from typed operands and returns this builder.</summary>
+    /// <param name="kind">An authored transform primitive kind.</param>
+    /// <param name="operands">Operands in the corresponding RCSS function order, with explicit units.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The kind is unknown or an operand cannot be represented.</exception>
+    /// <exception cref="NotSupportedException">The kind is an animation-only decomposed matrix.</exception>
+    /// <remarks>For example, use a length or percent for X and Y translation, a length for Z translation,
+    /// degrees or radians for angles, and unitless numbers for scales and matrix entries.</remarks>
+    public RmlTransformBuilder Add(RmlTransformPrimitiveKind kind, params ReadOnlySpan<RmlNumericValue> operands)
+    {
+        if (kind == RmlTransformPrimitiveKind.DecomposedMatrix4)
+            throw new NotSupportedException("Decomposed transform matrices are animation snapshots.");
+        if ((uint)kind > (uint)RmlTransformPrimitiveKind.Perspective)
+            throw new ArgumentOutOfRangeException(nameof(kind));
+        if (operands.Length > Native.MaximumTransformOperands)
+            throw new ArgumentOutOfRangeException(nameof(operands));
+
+        var primitive = new Native.TransformPrimitiveData { Kind = kind, Count = operands.Length };
+        for (int i = 0; i < operands.Length; i++)
+        {
+            operands[i].Validate();
+            primitive.Operands[i] = operands[i];
+        }
+        _primitives.Add(primitive);
+        return this;
+    }
+
+    /// <summary>Appends a computed primitive snapshot and returns this builder.</summary>
+    /// <param name="primitive">An authored primitive observed in a computed style.</param>
+    /// <exception cref="NotSupportedException">The snapshot is an animation-only decomposed matrix.</exception>
+    public RmlTransformBuilder Add(RmlComputedTransformPrimitive primitive)
+    {
+        ArgumentNullException.ThrowIfNull(primitive);
+        Span<RmlNumericValue> operands = stackalloc RmlNumericValue[primitive.Operands.Count];
+        for (int i = 0; i < operands.Length; i++) operands[i] = primitive.Operands[i];
+        return Add(primitive.Kind, operands);
+    }
+
+    /// <summary>Clears the builder and returns it for reuse.</summary>
+    public RmlTransformBuilder Clear()
+    {
+        _primitives.Clear();
+        return this;
+    }
+
+    /// <summary>Creates a native transform property for the supplied session.</summary>
+    /// <param name="ui">The RmlUi session that will own the property.</param>
+    /// <returns>A reusable property that the caller disposes on the UI thread.</returns>
+    /// <exception cref="RmlException">A primitive's operand count or units do not match its kind.</exception>
+    public RmlParsedProperty Build(RmlUi ui)
+    {
+        ArgumentNullException.ThrowIfNull(ui);
+        ui.Guard();
+        using var transfer = new StyleTransfer();
+        var primitives = CollectionsMarshal.AsSpan(_primitives);
+        var handle = Native.CreateTransformProperty(primitives, (nuint)primitives.Length, transfer.Destination);
+        try
+        {
+            ui.Check(handle);
+            return new(ui, handle, RmlPropertyId.Transform, transfer.Properties.Single());
+        }
+        catch
+        {
+            if (handle > 0) Native.ReleaseProperty(handle);
+            throw;
+        }
+    }
+}

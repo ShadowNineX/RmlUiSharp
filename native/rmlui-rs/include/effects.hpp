@@ -29,4 +29,20 @@ inline void send_effect_properties(WriteProperty write, uintptr_t destination, c
         send_property(write, destination, "", pair.second);
     }
 }
+
+inline void send_effect_declaration(WriteProperty write, uintptr_t destination, const Rml::PropertyDictionary& properties,
+                                    PropertyIds& ids, int& property_count, int& variable_shorthand) {
+    const auto& custom = properties.GetCustomProperties();
+    const auto& shorthands = properties.GetVarShorthands();
+    // A single declaration can add one custom property or one variable shorthand with longhand placeholders.
+    if (custom.size() + shorthands.size() > 1) throw std::logic_error("Unexpected effect declaration entries.");
+    send_effect_properties(write, destination, properties, ids);
+    property_count = int(properties.GetProperties().size());
+    variable_shorthand = 0;
+    for (const auto& pair : custom) send_property(write, destination, pair.first, pair.second);
+    for (const auto& pair : shorthands) {
+        variable_shorthand = int(pair.first);
+        send_property(write, destination, "", pair.second);
+    }
+}
 } // namespace sharp

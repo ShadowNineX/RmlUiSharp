@@ -12,7 +12,7 @@ endfunction()
 function(sharp_write_guarded_rmlui_source file source expected)
     string(SHA256 actual "${source}")
     if(NOT actual STREQUAL expected)
-        message(FATAL_ERROR "The RmlUi 6.3 numeric guard produced unexpected output for ${file}: ${actual}")
+        message(FATAL_ERROR "The RmlUi 6.3 source guard produced unexpected output for ${file}: ${actual}")
     endif()
     if(EXISTS "${file}")
         # CMake may write CRLF on Windows. Compare the normalized source used for checksums.

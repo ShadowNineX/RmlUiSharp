@@ -6,6 +6,7 @@
 #include "tree.hpp"
 #include "text_lines.hpp"
 #include "text_input.hpp"
+#include "transform_authoring.hpp"
 #include "stylesheets.hpp"
 #include "effects.hpp"
 #include "element_instancer.hpp"
@@ -19,8 +20,10 @@
 #include "attributes.hpp"
 #include "boxes.hpp"
 #include "mesh_utilities.hpp"
+#include "string_utilities.hpp"
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
+#include "document_header.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/StreamMemory.h>
@@ -585,16 +588,8 @@ public:
             } catch (...) { return 0; }
         })) throw std::runtime_error("Could not read transform arguments.");
 
-        const auto key = str(name);
         Rml::Variant result;
-        // Stock format narrows its precision to int. Normalize valid inputs with a checked conversion first.
-        if (key == "format" && arguments.size() >= 2 && arguments.size() <= 3) {
-            int precision = 0;
-            if (!RegisteredScalarDefinition::convert_int(arguments[1], precision) || precision < 0 || precision > 32)
-                arguments[1] = -1; // Preserve RmlUi's invalid-precision warning and empty result.
-            else arguments[1] = precision;
-        }
-        if (!current.constructor.GetDataTypeRegister()->GetTransformFuncRegister()->Call(key, arguments, result)) return false;
+        if (!current.constructor.GetDataTypeRegister()->GetTransformFuncRegister()->Call(str(name), arguments, result)) return false;
         const auto snapshot = VariantData::from(result, nullptr);
         if (!reinterpret_cast<Write>(write)(transfer, &snapshot)) throw std::runtime_error("Could not return the transform result.");
         return true;
@@ -785,6 +780,22 @@ public:
         bool success = shorthand ? specification->ParseShorthandDeclaration(properties, Rml::ShorthandId(id), str(value))
                                  : specification->ParsePropertyDeclaration(properties, Rml::PropertyId(id), str(value));
         if (success) send_effect_properties(cb.write_style_property, destination, properties, ids);
+        return success;
+    }
+    bool effect_declaration_snapshot(int kind, rust::Str effect, int id, bool shorthand, rust::Str name, rust::Str value,
+                                     size_t destination, PropertyIds& ids, int& property_count, int& variable_shorthand) {
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification) return false;
+        Rml::PropertyDictionary properties;
+        const auto text = str(value);
+        bool success;
+        if (id < 0) success = specification->ParsePropertyDeclaration(properties, str(name), text);
+        else if (shorthand && id < int(Rml::ShorthandId::MaxNumIds))
+            success = specification->ParseShorthandDeclaration(properties, Rml::ShorthandId(id), text);
+        else if (!shorthand && id < int(Rml::PropertyId::MaxNumIds))
+            success = specification->ParsePropertyDeclaration(properties, Rml::PropertyId(id), text);
+        else return false;
+        if (success) send_effect_declaration(cb.write_style_property, destination, properties, ids, property_count, variable_shorthand);
         return success;
     }
     bool effect_properties(int kind, rust::Str effect, rust::Str name, rust::Str value, bool defaults, size_t destination, PropertyIds& ids) {
@@ -1007,6 +1018,10 @@ public:
         metadata = {int(definition->IsInherited()), int(definition->IsLayoutForced()), int(definition->GetRelativeTarget())};
         send_property(cb.write_style_property, destination, Specification::GetPropertyName(definition->GetId()), *definition->GetDefaultValue());
         return true;
+    }
+    int64_t create_transform_property(size_t input, size_t count, size_t destination) {
+        auto primitives = make_transform_primitives(reinterpret_cast<const TransformPrimitiveData*>(input), count);
+        return parsed_properties.retain(Rml::Transform::MakeProperty(std::move(primitives)), cb.write_style_property, destination);
     }
     int64_t parse_property(int id, rust::Str text, size_t destination) {
         return parsed_properties.parse(id, text, cb.write_style_property, destination);
@@ -1277,6 +1292,9 @@ public:
         document(id).LoadInlineScript(str(content), str(path), line);
     }
     void load_external_script(int64_t id, rust::Str path) { document(id).LoadExternalScript(str(path)); }
+    void process_document_header(int64_t id, rust::Str source, rust::Str title, size_t resources, size_t read) {
+        sharp::process_document_header(document(id), str(source), str(title), resources, read);
+    }
     void show(int64_t id, int modal, int focus, int scroll) {
         document(id).Show(Rml::ModalFlag(modal), Rml::FocusFlag(focus), Rml::ScrollFlag(scroll));
     }

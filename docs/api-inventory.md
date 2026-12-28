@@ -51,7 +51,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetContext` | Available as `Context`. |
-| `ProcessHeader` | Gap for manually assembled document headers. |
+| `ProcessHeader` | Available as [`RmlDocument.ProcessHeader(RmlDocumentHeader)`](dom-and-events.md#document-headers) with ordered native templates, inline and linked RCSS, and scripting resources. Scripts use the active document scripting plugin. |
 | `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Available as same-named [document methods](stylesheets.md) using live views and owned container copies. |
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
 | `CreateElement`, `CreateTextNode`, `FindNextTabElement` | Partial through same-named methods. Elements use tracked detached ownership and document checks. |
@@ -100,7 +100,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetElementsByTagName`, `GetElementsByClassName` | Available through direct native tag and class searches in breadth-first order. |
 | `Contains`, `GetEventDispatcherSummary`, `GetClosestScrollableContainer` | Available as `Contains`, `DispatcherSummary` and `ClosestScrollableContainer` within the document. |
 | `SetInstancer`, `ProcessDefaultAction` | Partial: `RmlUi.RegisterElementInstancer` installs a native-owned custom element subclass; `IRmlCustomElement.OnDefaultAction` receives a snapshot during native default action dispatch. Direct mutation or triggering of these internal hooks remains unavailable. |
-| `GetEventDispatcher`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetTransformState`, `GetDataModel`, `GetComputedValues` | Gap. These include upstream's publicly declared internal and extension hooks. |
+| `GetEventDispatcher`, `GetElementBackgroundBorder`, `GetElementScroll`, `GetTransformState`, `GetDataModel` | Internal. The pinned header groups these under Internal Functions. RmlUi owns the returned objects and can update or release them during dispatch, layout, rendering and document teardown. Managed subscriptions, scrolling, projection, and data binding expose the related behavior. |
+| `GetComputedValues` | Partial through `RmlElement.GetComputedStyle`, which returns an owned snapshot of supported layout, rendering and interaction values. See the [computed value inventory](style-types-inventory.md#computedvaluesh) for individual fields. |
 
 ## DataModelHandle.h
 

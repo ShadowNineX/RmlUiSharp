@@ -45,4 +45,7 @@ internal static unsafe partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_load_external_script", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long LoadExternalScript(long id, string path);
+
+    [LibraryImport(Library, EntryPoint = "rml_process_document_header", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ProcessDocumentHeader(long id, string source, string title, nuint resources, nuint read);
 }

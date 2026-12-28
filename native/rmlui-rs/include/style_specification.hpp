@@ -211,7 +211,11 @@ public:
         const auto* definition = property_definition(id);
         Rml::Property value;
         if (!definition || !definition->ParseValue(value, Rml::String(text.data(), text.size()))) return 0;
-        send_property(write, destination, Specification::GetPropertyName(definition->GetId()), value);
+        return retain(std::move(value), write, destination);
+    }
+
+    int64_t retain(Rml::Property value, WriteProperty write, uintptr_t destination) {
+        send_property(write, destination, Specification::GetPropertyName(value.definition->GetId()), value);
         if (next == std::numeric_limits<int64_t>::max()) throw std::overflow_error("No parsed property handles remain.");
         entries.emplace(++next, std::move(value));
         return next;

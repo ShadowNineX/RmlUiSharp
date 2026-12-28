@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -27,9 +28,22 @@ public readonly record struct RmlEffectShorthandItem(byte? Property, byte? Short
 public sealed record RmlEffectShorthandDefinition(byte Id, RmlShorthandType Type, bool IsInherited,
     IReadOnlyList<RmlEffectShorthandItem> Items);
 
+/// <summary>A pending shorthand whose value contains an RCSS variable expression.</summary>
+/// <param name="Id">The shorthand ID in this effect's local specification.</param>
+/// <param name="Value">The original variable expression and its property metadata.</param>
+public sealed record RmlEffectVariableShorthand(byte Id, RmlStyleProperty Value);
+
+/// <summary>A snapshot of the native dictionary produced by parsing one effect declaration.</summary>
+/// <param name="Properties">Local longhands keyed by ID, including pending variable shorthand placeholders.</param>
+/// <param name="CustomProperty">A named RCSS custom property, when one was declared.</param>
+/// <param name="VariableShorthand">The original shorthand expression, when it requires variable substitution.</param>
+public sealed record RmlEffectDeclaration(IReadOnlyDictionary<byte, RmlStyleProperty> Properties,
+    RmlStyleProperty? CustomProperty, RmlEffectVariableShorthand? VariableShorthand);
+
 /// <summary>A read-only view of a registered decorator, filter, or font-effect property specification.</summary>
 /// <remarks>The view belongs to its RmlUi session and resolves the registered effect on each operation.
-/// Property IDs are local to this specification. Property snapshot names are empty because these IDs are not global RCSS property IDs.</remarks>
+/// Property and shorthand IDs are local to this specification. Their property snapshots have empty names.
+/// Custom property snapshots retain their RCSS names.</remarks>
 public sealed class RmlEffectSpecification
 {
     private readonly RmlUi _ui;
@@ -123,6 +137,7 @@ public sealed class RmlEffectSpecification
     }
 
     /// <summary>Parses an effect property or shorthand into local property IDs and value snapshots.</summary>
+    /// <remarks>Use <see cref="TryParseDeclaration(string, string, out RmlEffectDeclaration)"/> to also retrieve custom properties and variable shorthand expressions.</remarks>
     /// <param name="name">Property or shorthand name.</param>
     /// <param name="value">RCSS value to parse.</param>
     /// <param name="properties">Parsed local properties, or an empty dictionary when parsing fails.</param>
@@ -146,6 +161,7 @@ public sealed class RmlEffectSpecification
         TryParseDeclaration(id, value, false, out properties);
 
     /// <summary>Parses an effect shorthand by its local shorthand ID into value snapshots.</summary>
+    /// <remarks>Use <see cref="TryParseShorthand"/> to also retrieve the original variable shorthand expression.</remarks>
     /// <param name="id">A shorthand ID from this specification.</param>
     /// <param name="value">RCSS value to parse.</param>
     /// <param name="properties">Parsed properties, or an empty dictionary when parsing fails.</param>
@@ -163,6 +179,50 @@ public sealed class RmlEffectSpecification
         return success;
     }
 
+    /// <summary>Parses a named declaration and snapshots all native dictionary entries it produced.</summary>
+    /// <param name="name">A local property, local shorthand, or RCSS custom property name.</param>
+    /// <param name="value">RCSS value to parse.</param>
+    /// <param name="declaration">The declaration snapshot, or null when parsing fails.</param>
+    /// <returns>Whether RmlUi accepted the declaration.</returns>
+    public bool TryParseDeclaration(string name, string value, [NotNullWhen(true)] out RmlEffectDeclaration? declaration) =>
+        TryReadDeclaration(-1, false, name, value, out declaration);
+
+    /// <summary>Parses and snapshots a longhand declaration by its local property ID.</summary>
+    /// <param name="id">A longhand property ID from this specification.</param>
+    /// <param name="value">RCSS value to parse.</param>
+    /// <param name="declaration">The declaration snapshot, or null when parsing fails.</param>
+    /// <returns>Whether RmlUi accepted the declaration.</returns>
+    public bool TryParseDeclaration(byte id, string value, [NotNullWhen(true)] out RmlEffectDeclaration? declaration) =>
+        TryReadDeclaration(id, false, "", value, out declaration);
+
+    /// <summary>Parses and snapshots a shorthand by its local ID, including any pending variable expression.</summary>
+    /// <param name="id">A shorthand ID from this specification.</param>
+    /// <param name="value">RCSS value to parse.</param>
+    /// <param name="declaration">The declaration snapshot, or null when parsing fails.</param>
+    /// <returns>Whether RmlUi accepted the declaration.</returns>
+    public bool TryParseShorthand(byte id, string value, [NotNullWhen(true)] out RmlEffectDeclaration? declaration) =>
+        TryReadDeclaration(id, true, "", value, out declaration);
+
+    private bool TryReadDeclaration(int id, bool shorthand, string name, string value, out RmlEffectDeclaration? declaration)
+    {
+        _ui.Guard();
+        using var transfer = new StyleTransfer();
+        if (_ui.Check(Native.EffectDeclarationSnapshot(_kind, _name, id, shorthand, id < 0 ? RmlUi.Name(name) : "",
+                RmlUi.Text(value), transfer.Destination, out var ids, out var propertyCount, out var shorthandId)) == 0)
+        {
+            declaration = null;
+            return false;
+        }
+
+        var properties = ReadProperties(transfer, ids, propertyCount);
+        var remaining = transfer.Properties.Count - propertyCount;
+        if (remaining > 1 || (remaining == 0 && shorthandId != 0))
+            throw new RmlException("Invalid effect declaration metadata returned by RmlUi.");
+        var extra = remaining == 1 ? transfer.Properties[propertyCount] : null;
+        declaration = shorthandId == 0 ? new(properties, extra, null) : new(properties, null, new(checked((byte)shorthandId), extra!));
+        return true;
+    }
+
     /// <summary>Returns a snapshot of the effect's default values keyed by local property ID.</summary>
     public IReadOnlyDictionary<byte, RmlStyleProperty> GetDefaultValues()
     {
@@ -172,11 +232,14 @@ public sealed class RmlEffectSpecification
         return ReadProperties(transfer, ids);
     }
 
-    internal static IReadOnlyDictionary<byte, RmlStyleProperty> ReadProperties(StyleTransfer transfer, Native.PropertyIds ids)
+    internal static IReadOnlyDictionary<byte, RmlStyleProperty> ReadProperties(StyleTransfer transfer, Native.PropertyIds ids) =>
+        ReadProperties(transfer, ids, transfer.Properties.Count);
+
+    private static IReadOnlyDictionary<byte, RmlStyleProperty> ReadProperties(StyleTransfer transfer, Native.PropertyIds ids, int count)
     {
-        if (transfer.Properties.Count > 128) throw new RmlException("Invalid effect property metadata returned by RmlUi.");
-        var result = new Dictionary<byte, RmlStyleProperty>(transfer.Properties.Count);
-        for (int i = 0; i < transfer.Properties.Count; i++) result.Add((byte)ids[i], transfer.Properties[i]);
+        if ((uint)count > 128 || count > transfer.Properties.Count) throw new RmlException("Invalid effect property metadata returned by RmlUi.");
+        var result = new Dictionary<byte, RmlStyleProperty>(count);
+        for (int i = 0; i < count; i++) result.Add((byte)ids[i], transfer.Properties[i]);
         return new ReadOnlyDictionary<byte, RmlStyleProperty>(result);
     }
 }

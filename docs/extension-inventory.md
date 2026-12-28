@@ -42,13 +42,19 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 ## StringUtilities.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StringUtilities.h). These free functions and helper types are not a managed `RmlUi` utility API. .NET string and encoding methods are alternatives with their own semantics, not guaranteed native equivalents.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StringUtilities.h), [managed API](../src/RmlUiSharp/RmlStringUtilities.cs).
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `CreateString`, `FormatString`, `ExpandString`, `JoinString`, `ToLower`, `ToUpper`, `EncodeRml`, `DecodeRml`, `Replace`, `IsWhitespace`, `StripWhitespace`, `TrimTrailingDotZeros`, `StartsWith`, `EndsWith`, `StringCompareCaseInsensitive` | Gap for direct native utility calls. Overloads, quote rules and byte-oriented behavior are not mapped. |
-| `ToCharacter`, `BytesUTF8`, `ToUTF8`, `LengthUTF8`, `SeekForwardUTF8`, `SeekBackwardUTF8`, `ConvertCharacterOffsetToByteOffset`, `ConvertByteOffsetToCharacterOffset` | Gap for direct native UTF-8 conversion and pointer-walking helpers. Native selection APIs use their documented character offsets. |
-| `begin`, `end`, `empty`, `size`, `get`, `offset` | Gap for native `StringView` and `StringIteratorU8` methods. Constructors, conversion and iterator operators are not listed. |
+| `EncodeRml`, `DecodeRml` | Available through `RmlStringUtilities`, using the native named and numeric entity rules. Numeric escapes outside the Unicode scalar range are rejected before calling upstream. |
+| Both `ExpandString` overloads | Available through `RmlStringUtilities.ExpandString`, returning a read-only list and using the selected native quote and whitespace behavior. Delimiters and custom quote characters use nonzero ASCII. |
+| `JoinString` | Available as a managed equivalent for a fresh destination through `RmlStringUtilities.JoinString`. A NUL delimiter concatenates without a separator, and join has no quoting or escaping. |
+| `ConvertCharacterOffsetToByteOffset`, `ConvertByteOffsetToCharacterOffset` | Available through `GetUtf8ByteOffset` and `GetUnicodeScalarOffset` for valid Unicode and an in-range scalar boundary, including the end. Native clamping and offsets inside encoded scalars are outside the managed contract. |
+| `ToCharacter`, `BytesUTF8`, both `ToUTF8` overloads, `LengthUTF8` | Standard .NET equivalents for well-formed Unicode use `Rune.DecodeFromUtf8`, `Rune.Utf8SequenceLength`, `Rune.EncodeToUtf8`, and `EnumerateRunes`. Upstream malformed-byte behavior has no managed mapping. |
+| `SeekForwardUTF8`, `SeekBackwardUTF8`, `begin`, `end`, `empty`, `size`, `get`, `offset` | Gap for native pointer-walking helpers and borrowed `StringView` or `StringIteratorU8` access. .NET spans and rune enumeration cover managed buffer iteration. |
+| `CreateString`, `FormatString`, `ToLower`, `ToUpper`, `TrimTrailingDotZeros`, `StringCompareCaseInsensitive` | Gap for the native varargs, byte-oriented case/locale rules, and decimal text trimming. .NET formatting and casing provide their own contracts. |
+| Both `Replace` overloads, `StartsWith`, `EndsWith` | Standard .NET equivalents for valid managed text use ordinal `string.Replace`, `StartsWith`, and `EndsWith`. Native overloads and handling of arbitrary UTF-8 bytes remain unbound. |
+| `IsWhitespace`, both `StripWhitespace` overloads | The native set is carriage return, line feed, space, and tab. A .NET check for those four values and explicit `Trim('\r', '\n', ' ', '\t')` are equivalent on valid text. |
 
 ## URL.h
 

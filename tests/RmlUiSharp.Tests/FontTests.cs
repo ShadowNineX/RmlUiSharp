@@ -255,6 +255,8 @@ public sealed class FontTests
 
         var (run, style) = Assert.Single(engine.GeneratedRuns);
         Assert.Equal(new RmlTextRun(11, "🚀 Ship", "he", RmlDirection.RightToLeft, RmlKerning.None, 2), run);
+        Assert.Contains(("demo", RmlFontStyle.Normal, RmlFontWeight.Normal, 16), engine.FaceRequests);
+        Assert.Contains((nuint)11, engine.MetricsRequests);
         Assert.Contains(engine.Measurements, entry => entry is { Previous: 0x1f680, Run.Text: " Ship" } && entry.Run.Language == run.Language);
         Assert.Equal((nuint)22, style.Effects);
         Assert.Equal(0.5f, style.Opacity);
@@ -456,6 +458,8 @@ public sealed class FontTests
         public List<RmlFontEffect> Effects { get; } = [];
         public List<(RmlTextRun Run, int Previous)> Measurements { get; } = [];
         public List<(RmlTextRun Run, RmlTextStyle Style)> GeneratedRuns { get; } = [];
+        public List<(string Family, RmlFontStyle Style, RmlFontWeight Weight, int Size)> FaceRequests { get; } = [];
+        public List<nuint> MetricsRequests { get; } = [];
         public int Version { get; set; }
         public Action<RmlTextRun>? AfterGlyphMesh { get; set; }
         public RmlGlyphAtlas? Atlas { get; init; }
@@ -476,10 +480,17 @@ public sealed class FontTests
             return true;
         }
 
-        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) =>
-            family == "demo" ? (Released ? 12u : 11u) : 0u;
+        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size)
+        {
+            FaceRequests.Add((family, style, weight, size));
+            return family == "demo" ? (Released ? 12u : 11u) : 0u;
+        }
 
-        public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
+        public RmlFontMetrics GetMetrics(nuint face)
+        {
+            MetricsRequests.Add(face);
+            return new(16, 12, 4, 16, 8, 2, 1);
+        }
 
         public nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects)
         {

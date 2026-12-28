@@ -7,6 +7,8 @@ using RmlUiSharp;
 #if SMOKE_EXTENSIONS
 SmokeRendererPackages();
 #endif
+if (RmlStringUtilities.DecodeRml("&lt;&#128640;") != "<🚀")
+    throw new InvalidOperationException("The packaged native string utilities did not decode RML entities.");
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
@@ -28,11 +30,20 @@ ui.RegisterElementInstancer("smoke-element", args =>
     if (!Equals(args.Attributes["label"], "probe")) throw new InvalidOperationException("Custom element attributes failed.");
     return elementBehavior;
 });
-using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-element id='probe' label='probe'/></body></rml>").Show())
+using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-element id='probe' label='probe'/></body></rml>"))
 {
+    customDocument.ProcessHeader(new("package-smoke.rml", "Packaged header")).Show();
+    if (customDocument.Title != "Packaged header" || customDocument.SourceUrl != "package-smoke.rml")
+        throw new InvalidOperationException("The packaged document did not process its header.");
+    var probe = customDocument["probe"];
+    using var transform = new RmlTransformBuilder()
+        .Add(RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(2, RmlUnit.Px)).Build(ui);
+    probe.SetStyle(transform);
     context.Update().Render();
+    if (probe.GetComputedStyle().Transform is not [{ Kind: RmlTransformPrimitiveKind.TranslateX }])
+        throw new InvalidOperationException("The packaged typed transform did not reach computed style.");
     if (renderer.Draws == 0) throw new InvalidOperationException("The packaged custom element did not render geometry.");
-    if (!customDocument["probe"].TryGetIntrinsicDimensions(out var dimensions, out var ratio) ||
+    if (!probe.TryGetIntrinsicDimensions(out var dimensions, out var ratio) ||
         dimensions != new Vector2(32, 16) || ratio != 2 || elementBehavior.Updates == 0)
         throw new InvalidOperationException("The packaged custom element instancer failed.");
 }

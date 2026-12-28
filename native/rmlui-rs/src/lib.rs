@@ -22,6 +22,15 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> Result<()>;
+        fn rml_transform_entities(utf8: &str, decode: bool) -> Result<String>;
+        fn rml_expand_string(
+            utf8: &str,
+            delimiter: u8,
+            quote: u8,
+            unquote: u8,
+            ignore_repeated_delimiters: bool,
+        ) -> Result<Vec<String>>;
+        fn rml_convert_utf8_offset(utf8: &str, offset: i32, scalar_to_byte: bool) -> i32;
         unsafe fn start(
             cb: *const Callbacks,
             size: usize,
@@ -88,6 +97,14 @@ mod ffi {
             line: i32,
         ) -> Result<()>;
         fn load_external_script(self: Pin<&mut Engine>, id: i64, path: &str) -> Result<()>;
+        fn process_document_header(
+            self: Pin<&mut Engine>,
+            id: i64,
+            source: &str,
+            title: &str,
+            resources: usize,
+            read: usize,
+        ) -> Result<()>;
         fn load_document_stream(
             self: Pin<&mut Engine>,
             name: &str,
@@ -542,6 +559,12 @@ mod ffi {
         fn shorthand_id(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn property_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
         fn shorthand_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
+        fn create_transform_property(
+            self: Pin<&mut Engine>,
+            input: usize,
+            count: usize,
+            destination: usize,
+        ) -> Result<i64>;
         fn parse_property(
             self: Pin<&mut Engine>,
             id: i32,
@@ -729,6 +752,19 @@ mod ffi {
             value: &str,
             destination: usize,
             ids: &mut [u8; 128],
+        ) -> Result<bool>;
+        fn effect_declaration_snapshot(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: i32,
+            shorthand: bool,
+            name: &str,
+            value: &str,
+            destination: usize,
+            ids: &mut [u8; 128],
+            property_count: &mut i32,
+            variable_shorthand: &mut i32,
         ) -> Result<bool>;
         fn effect_properties(
             self: Pin<&mut Engine>,
@@ -1132,6 +1168,103 @@ unsafe extern "C" fn rml_generate_mesh(
         }
         .map(|()| 0)
         .map_err(|error| error.to_string())
+    })
+}
+
+// SAFETY: for non-empty input, the caller pins count readable bytes for the duration of 'a.
+unsafe fn string_utility_utf8<'a>(bytes: *const u8, count: usize) -> Result<&'a str, String> {
+    if count == 0 {
+        return Ok("");
+    }
+    if bytes.is_null() || count > i32::MAX as usize {
+        return Err("Invalid UTF-8 input buffer".into());
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(bytes, count) })
+        .map_err(|error| error.to_string())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_transform_entities(bytes: *const u8, count: usize, decode: u8) -> i64 {
+    boundary(|| {
+        let text = unsafe { string_utility_utf8(bytes, count) }?;
+        if text.contains('\0') {
+            return Err("NUL is not valid in RML entity input".into());
+        }
+        let result =
+            ffi::rml_transform_entities(text, decode != 0).map_err(|error| error.to_string())?;
+        output(result)
+    })
+}
+
+type ExpandedStringVisitor = unsafe extern "C" fn(usize, *const u8, usize) -> i32;
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_expand_string(
+    bytes: *const u8,
+    count: usize,
+    delimiter: u8,
+    quote: u8,
+    unquote: u8,
+    ignore_repeated_delimiters: u8,
+    destination: usize,
+    visitor: Option<ExpandedStringVisitor>,
+) -> i64 {
+    boundary(|| {
+        let text = unsafe { string_utility_utf8(bytes, count) }?;
+        let visit = visitor.ok_or("Missing expanded string visitor")?;
+        if destination == 0
+            || !delimiter.is_ascii()
+            || delimiter == 0
+            || !quote.is_ascii()
+            || !unquote.is_ascii()
+            || (quote == 0) != (unquote == 0)
+            || text.contains('\0')
+        {
+            return Err("Invalid string expansion arguments".into());
+        }
+        let values = ffi::rml_expand_string(
+            text,
+            delimiter,
+            quote,
+            unquote,
+            ignore_repeated_delimiters != 0,
+        )
+        .map_err(|error| error.to_string())?;
+        for value in values {
+            // SAFETY: managed supplies the live visitor and destination for this synchronous call.
+            if unsafe { visit(destination, value.as_ptr(), value.len()) } == 0 {
+                return Err("Could not return an expanded string".into());
+            }
+        }
+        Ok(0)
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_convert_utf8_offset(
+    bytes: *const u8,
+    count: usize,
+    offset: i32,
+    scalar_to_byte: u8,
+) -> i64 {
+    boundary(|| {
+        let text = unsafe { string_utility_utf8(bytes, count) }?;
+        let scalar_to_byte = scalar_to_byte != 0;
+        if offset < 0
+            || if scalar_to_byte {
+                offset as usize > text.chars().count()
+            } else {
+                !text.is_char_boundary(offset as usize)
+            }
+        {
+            // -1 is the regular native failure code. -2 indicates an invalid caller offset.
+            return Ok(-2);
+        }
+        Ok(i64::from(ffi::rml_convert_utf8_offset(
+            text,
+            offset,
+            scalar_to_byte,
+        )))
     })
 }
 
@@ -1610,6 +1743,7 @@ export!(update_document(id: i64));
 export!(find_next_tab_element(id: i64, current: i64, forward: bool, wrap: bool));
 export!(load_inline_script(id: i64, content: str, path: str, line: i32));
 export!(load_external_script(id: i64, path: str));
+export!(process_document_header(id: i64, source: str, title: str, resources: usize, read: usize));
 export!(load_document_stream(name: str, handle: usize, source: str));
 export!(
     parse_rml_xml(
@@ -1958,6 +2092,7 @@ export!(property_id(name: str));
 export!(shorthand_id(name: str));
 export!(property_name(id: i32));
 export!(shorthand_name(id: i32));
+export!(create_transform_property(input: usize, count: usize, destination: usize));
 export!(parse_property(id: i32, text: str, destination: usize));
 export!(release_property(handle: i64));
 export!(set_parsed_property(id: i64, handle: i64));
@@ -2030,6 +2165,20 @@ export!(structural_attribute_at(index: i32));
 export!(instance_element(parent: i64, instancer: str, tag: str, source: usize));
 export!(instance_element_text(parent: i64, text: str));
 export!(instance_element_stream(parent: i64, handle: usize, source: str));
+export!(
+    effect_declaration_snapshot(
+        kind: i32,
+        effect: str,
+        id: i32,
+        shorthand: bool,
+        name: str,
+        value: str,
+        destination: usize,
+        ids: property_ids,
+        property_count: out_int,
+        variable_shorthand: out_int,
+    )
+);
 export!(
     effect_properties(
         kind: i32,

@@ -12,6 +12,29 @@ using var subscription = document["button"].Subscribe("click", e =>
 
 `SetText` inserts plain text. `SetInnerRml` parses markup and replaces children, so only use trusted markup. Replacing children through markup changes, closing a document or disposing its context invalidates affected `RmlElement` references. Query again after structural changes. `Value` and `SetValue` apply to form controls. `Bounds` reflects layout, so update the context before relying on it.
 
+## Document headers
+
+`RmlDocument.ProcessHeader` applies RmlUi's header pipeline to an existing document. Use it when your application assembles the title and resources in code.
+
+```csharp
+document.ProcessHeader(new RmlDocumentHeader(
+    sourceUrl: "views/menu.rml",
+    title: "Flight controls",
+    templateResources: ["templates/common.rml"],
+    styleSheets:
+    [
+        RmlDocumentResource.External("styles/menu.rcss"),
+        RmlDocumentResource.Inline("#controls { width: 420px; }", sourceLine: 24)
+    ]));
+document.Show();
+```
+
+The header snapshots its resource lists. Linked resources resolve relative to the source URL through the active system interface. Templates contribute their headers before the document's own styles and scripts. RmlUi skips a template link that would revisit a template in the same branch and logs a warning. RCSS entries merge in order. A successfully loaded cascade replaces the document's previous stylesheet. If no stylesheet loads, the existing stylesheet stays in use.
+
+The processor updates the source URL and title and hides the document. Call `Show` when you want it to appear again. Inline resources use the document source by default and accept a separate source URL and one-based opening line for diagnostics. A scripting plugin such as Lua handles the script resources in order.
+
+If a managed resource callback fails, `ProcessHeader` propagates the original exception. Native processing may already have applied some changes.
+
 ## Detached elements
 
 Create elements and text nodes through the document, then insert them into an element from the same document. `AppendChild` and `InsertBefore` transfer a detached root to the parent. `RemoveChild` and `ReplaceChild` return the removed subtree as a detached root, which can be reinserted or released. `Clone` creates another detached root.

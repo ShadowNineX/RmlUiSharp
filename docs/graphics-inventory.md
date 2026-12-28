@@ -88,4 +88,5 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetNumPrimitives`, `GetPrimitive`, `GetPrimitives` | Partial through the read-only `RmlComputedStyle.Transform` snapshot array, which retains primitive types and unit-bearing operands. |
-| `MakeProperty`, `ClearPrimitives`, `AddPrimitive` | Gap for construction and mutation of native `Transform` primitive lists and the helper property. `RmlElement.SetStyle` accepts RCSS transform text. |
+| `MakeProperty` | Available through `RmlTransformBuilder.Build`, which calls the native helper and returns a session-owned `RmlParsedProperty` for element styles and animations. |
+| `ClearPrimitives`, `AddPrimitive` | Partial through fluent builder mutations before construction. In-place mutation of a native transform already owned by a property remains open. |

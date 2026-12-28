@@ -154,6 +154,9 @@ public sealed class ComputedStyleTests
     [InlineData("skewX(0.5rad)", RmlTransformPrimitiveKind.SkewX, 1, .5f, RmlUnit.Rad)]
     [InlineData("skewY(0.5rad)", RmlTransformPrimitiveKind.SkewY, 1, .5f, RmlUnit.Rad)]
     [InlineData("skew(0.25rad,0.5rad)", RmlTransformPrimitiveKind.Skew2D, 2, .5f, RmlUnit.Rad)]
+    [InlineData("translate(20%,2dp)", RmlTransformPrimitiveKind.Translate2D, 2, 2, RmlUnit.Dp)]
+    [InlineData("scale(2,3)", RmlTransformPrimitiveKind.Scale2D, 2, 3, RmlUnit.Number)]
+    [InlineData("rotate(0.5rad)", RmlTransformPrimitiveKind.Rotate2D, 1, .5f, RmlUnit.Rad)]
     [InlineData("perspective(100px)", RmlTransformPrimitiveKind.Perspective, 1, 100, RmlUnit.Px)]
     public void ComputedTransformPreservesNativePrimitiveArguments(string css, RmlTransformPrimitiveKind kind,
         int operandCount, float finalNumber, RmlUnit finalUnit)
@@ -167,6 +170,12 @@ public sealed class ComputedStyleTests
         Assert.Equal(kind, primitive.Kind);
         Assert.Equal(operandCount, primitive.Operands.Count);
         Assert.Equal(new RmlNumericValue(finalNumber, finalUnit), primitive.Operands[^1]);
+        using var property = new RmlTransformBuilder().Add(primitive).Build(ui);
+        box.SetStyle(property);
+        context.Update();
+        var regenerated = Assert.Single(box.GetComputedStyle().Transform);
+        Assert.Equal(primitive.Kind, regenerated.Kind);
+        Assert.Equal<RmlNumericValue>(primitive.Operands, regenerated.Operands);
         Assert.Null(primitive.Decomposed);
     }
 
@@ -188,6 +197,7 @@ public sealed class ComputedStyleTests
 
         var primitive = Assert.Single(box.GetComputedStyle().Transform);
         Assert.Equal(RmlTransformPrimitiveKind.DecomposedMatrix4, primitive.Kind);
+        Assert.Throws<NotSupportedException>(() => new RmlTransformBuilder().Add(primitive));
         Assert.Empty(primitive.Operands);
         var matrix = Assert.IsType<RmlDecomposedTransform>(primitive.Decomposed);
         Assert.Equal(new Vector4(0, 0, 0, 1), matrix.Perspective);

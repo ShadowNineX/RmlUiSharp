@@ -79,6 +79,31 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ProcessHeaderRunsInlineAndLinkedScriptsInNativeOrder()
+    {
+        var opened = new List<string>();
+        using var ui = RmlUi.CreateBuilder().WithLua().WithFileInterface(path =>
+        {
+            opened.Add(path);
+            return path == "ui/scripts/append.lua"
+                ? new MemoryStream("header_order = header_order .. 'B'"u8.ToArray())
+                : null;
+        }).Build();
+        using var context = ui.CreateContext("lua-header", 200, 200);
+        using var document = context.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        document.ProcessHeader(new("ui/menu.rml", "Lua header", scripts:
+            [
+                RmlDocumentResource.Inline("header_order = 'A'", "ui/custom.lua", 25),
+                RmlDocumentResource.External("scripts/append.lua"),
+                RmlDocumentResource.Inline("header_order = header_order .. 'C'", sourceLine: 27)
+            ]));
+
+        ui.ExecuteLua("assert(header_order == 'ABC')");
+        Assert.Equal(["ui/scripts/append.lua"], opened);
+        Assert.False(document.IsVisible);
+    }
+
+    [Fact]
     public void ScriptErrorsAreReportedWithoutLosingTheSession()
     {
         var log = new Log();

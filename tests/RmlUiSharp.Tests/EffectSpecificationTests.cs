@@ -4,6 +4,62 @@ namespace RmlUiSharp.Tests;
 public sealed class EffectSpecificationTests
 {
     [Fact]
+    public void EffectDeclarationSnapshotPreservesNamedCustomProperties()
+    {
+        using var ui = RmlUi.Create();
+        var spec = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification("brightness"));
+        Assert.True(spec.TryParseDeclaration("--accent", "#123456", out var declaration));
+        Assert.Empty(declaration.Properties);
+        Assert.Null(declaration.VariableShorthand);
+        var custom = Assert.IsType<RmlStyleProperty>(declaration.CustomProperty);
+        Assert.Equal("--accent", custom.Name);
+        Assert.Equal(RmlUnit.String, custom.Unit);
+        Assert.Equal("#123456", custom.Value);
+
+        Assert.False(spec.TryParseDeclaration("absent", "#123456", out declaration));
+        Assert.Null(declaration);
+    }
+
+    [Fact]
+    public void EffectDeclarationSnapshotPreservesVariableShorthandAndLocalPlaceholders()
+    {
+        using var ui = RmlUi.Create();
+        var spec = Assert.IsType<RmlEffectSpecification>(ui.GetFontEffectSpecification("shadow"));
+        byte offset = Assert.IsType<byte>(spec.GetShorthandId("offset"));
+        byte x = Assert.IsType<byte>(spec.GetPropertyId("offset-x"));
+        byte y = Assert.IsType<byte>(spec.GetPropertyId("offset-y"));
+        const string expression = "var(--offset)";
+
+        Assert.True(spec.TryParseDeclaration("offset", expression, out var byName));
+        Assert.True(spec.TryParseShorthand(offset, expression, out var byId));
+        var shorthand = Assert.IsType<RmlEffectVariableShorthand>(byName.VariableShorthand);
+        Assert.Equal(offset, shorthand.Id);
+        Assert.Equal("", shorthand.Value.Name);
+        Assert.Equal(RmlUnit.VarExpression, shorthand.Value.Unit);
+        Assert.Equal(expression, shorthand.Value.Value);
+        Assert.Equal(shorthand, byId.VariableShorthand);
+        Assert.Null(byName.CustomProperty);
+        Assert.Null(byId.CustomProperty);
+        Assert.Equal(new[] { x, y }.Order(), byName.Properties.Keys.Order());
+        foreach (byte id in byName.Properties.Keys)
+        {
+            var placeholder = byName.Properties[id];
+            Assert.Equal(RmlUnit.ShorthandPlaceholder, placeholder.Unit);
+            Assert.Equal("", placeholder.Name);
+            Assert.Null(placeholder.Value);
+            Assert.Equal(placeholder, byId.Properties[id]);
+        }
+
+        Assert.True(spec.TryParseDeclaration(x, expression, out var longhand));
+        Assert.Null(longhand.VariableShorthand);
+        Assert.Null(longhand.CustomProperty);
+        var property = Assert.Single(longhand.Properties);
+        Assert.Equal(x, property.Key);
+        Assert.Equal(RmlUnit.VarExpression, property.Value.Unit);
+        Assert.Equal(expression, property.Value.Value);
+    }
+
+    [Fact]
     public void DecoratorSpecificationParsesBoxShorthandIntoLocalIds()
     {
         using var ui = RmlUi.Create();

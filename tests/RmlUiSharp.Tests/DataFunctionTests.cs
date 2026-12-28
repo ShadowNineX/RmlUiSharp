@@ -193,6 +193,35 @@ public sealed partial class DataFunctionTests
         Assert.False(other.TryInvokeTransform("describe", [], out _));
     }
     private sealed class InvalidCommand { [RmlCommand] public static void Action() { } }
+
+    [Theory]
+    [InlineData("1.25", "2", "1.25", 1)]
+    [InlineData(" -2.6 ", " +2 ", "-2.60", -3)]
+    [InlineData("1.25", "2147483648", null, 1)]
+    [InlineData("1.25", "2.5", null, 1)]
+    [InlineData("1.25", "1e5000", null, 1)]
+    [InlineData("1e5000", "2", null, null)]
+    [InlineData("2.5tail", "2", null, null)]
+    public void BuiltInNumericTransformsShareCheckedConversionWithRmlPipes(
+        string value, string precision, string? formatted, int? rounded)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("checked-transforms", 320, 200);
+        using var model = context.CreateDataModel("menu").Bind("value", value).Bind("precision", precision);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body data-model="menu"><p id="format">{{value | format(precision)}}</p><p id="round">{{value | round}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.True(model.TryInvokeTransform("format", [value, precision], out var formatResult));
+        Assert.True(model.TryInvokeTransform("round", [value], out var roundResult));
+        if (formatted is null) Assert.Null(formatResult);
+        else Assert.Equal(formatted, Assert.IsType<string>(formatResult));
+        if (rounded is null) Assert.Null(roundResult);
+        else Assert.Equal((double)rounded.Value, Assert.IsType<double>(roundResult));
+        Assert.Equal(formatted ?? "", doc["format"].TextContent);
+        Assert.Equal(rounded?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", doc["round"].TextContent);
+    }
     private sealed class DuplicateCommand
     {
         [RmlCommand("run")] public void A() { }

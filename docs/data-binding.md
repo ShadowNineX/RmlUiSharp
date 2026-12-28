@@ -307,7 +307,7 @@ Register the same type separately in each context that uses it. Custom scalar de
 
 ### Call transforms from C#
 
-Use `model.TryInvokeTransform("format", [1.25, 2], out var value)` to call the same context registry used by RML pipes. This works for native built-ins and for transforms registered by any model in the context. A missing name returns false. An existing transform can return true with an empty result. The result is a managed snapshot with the supported variant's original type. Exceptions from managed transform delegates propagate to the caller.
+Use `model.TryInvokeTransform("format", [1.25, 2], out var value)` to call the same context registry used by RML pipes. This works for native built-ins and for transforms registered by any model in the context. A missing name returns false. An existing transform can return true with an empty result. The result is a managed snapshot with the supported variant's original type. Exceptions from managed transform delegates propagate to the caller. The built-in `round` and `format` transforms accept finite numbers and complete numeric strings, including signed strings. Invalid or overflowing inputs produce an empty result. `format` precision must be a whole number from 0 to 32.
 
 ### Reusable context structure schemas
 
