@@ -39,6 +39,7 @@ private:
 	uint8_t clear_stencil_value = 0;
 	int clip_reference = 0;
 	bool stencil_pass_error = false;
+	bool geometry_upload_error = false;
 	void CreateStencilPipelines(SDL_GPUGraphicsPipelineCreateInfo info, SDL_GPUColorTargetDescription target, SDL_GPUShader* color, SDL_GPUShader* texture);
 	void ReleaseStencilResources();
 	void PrepareStencilFrame(uint32_t width, uint32_t height);
@@ -88,12 +89,23 @@ private:
     string(REPLACE "\tSDL_ReleaseGPUSampler(device, linear_sampler);" "\tif (linear_sampler) SDL_ReleaseGPUSampler(device, linear_sampler);"
         source_text "${source_text}")
     string(REPLACE "\tthis->command_buffer = command_buffer;"
-        "\tPrepareStencilFrame(width, height);\n\tthis->command_buffer = command_buffer;" source_text "${source_text}")
+        "\tPrepareStencilFrame(width, height);\n\tgeometry_upload_error = false;\n\tthis->command_buffer = command_buffer;" source_text "${source_text}")
     string(REPLACE "\trender_pass = SDL_BeginGPURenderPass(command_buffer, &color_info, 1, nullptr);"
         "\tauto stencil = StencilTarget();\n\trender_pass = SDL_BeginGPURenderPass(command_buffer, &color_info, 1, stencil.texture ? &stencil : nullptr);\n\tif (render_pass)\n\t{\n\t\tfirst_stencil_pass = false;\n\t\tclear_stencil = false;\n\t}"
         source_text "${source_text}")
     string(REPLACE "\t\tLog::Message(Log::LT_ERROR, \"Failed to acquire command buffer: %s\", SDL_GetError());\n\t\treturn;"
         "\t\tLog::Message(Log::LT_ERROR, \"Failed to create SDL GPU sampler: %s\", SDL_GetError());\n\t\tShutdown();\n\t\tthrow std::runtime_error(\"Failed to create the SDL GPU sampler.\");"
+        source_text "${source_text}")
+
+    # RmlUi can skip a mask callback when its geometry upload failed.
+    string(REPLACE "\tif (!BeginCopyPass())\n\t{\n\t\treturn 0;"
+        "\tif (!BeginCopyPass())\n\t{\n\t\tgeometry_upload_error |= layers_enabled || stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID;\n\t\treturn 0;"
+        source_text "${source_text}")
+    string(REPLACE "\t\tLog::Message(Log::LT_ERROR, \"Failed to request buffer(s)\");"
+        "\t\tgeometry_upload_error |= layers_enabled || stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID;\n\t\tLog::Message(Log::LT_ERROR, \"Failed to request buffer(s)\");"
+        source_text "${source_text}")
+    string(REPLACE "\t\tLog::Message(Log::LT_ERROR, \"Failed to map transfer buffer(s): %s\", SDL_GetError());"
+        "\t\tgeometry_upload_error |= layers_enabled || stencil_format != SDL_GPU_TEXTUREFORMAT_INVALID;\n\t\tLog::Message(Log::LT_ERROR, \"Failed to map transfer buffer(s): %s\", SDL_GetError());\n\t\tif (vertex_data) SDL_UnmapGPUTransferBuffer(device, geometry->vertex_buffer->transfer_buffer);\n\t\tif (index_data) SDL_UnmapGPUTransferBuffer(device, geometry->index_buffer->transfer_buffer);"
         source_text "${source_text}")
 
     # Route ordinary and stencil geometry through one buffer-binding method.

@@ -15,17 +15,23 @@ function(rmlui_add_sdlgpu_layers header source)
     void ReleaseFilter(Rml::CompiledFilterHandle handle) override;
 
 private:
+    friend struct SdlGpuRendererTestAccess;
     struct Layer {
         SDL_GPUTexture* texture = nullptr;
         bool initialized = false;
     };
-    struct LayerFilter {
-        ~LayerFilter() { if (mask) SDL_ReleaseGPUTexture(device, mask); }
+    struct MaskSurface {
+        ~MaskSurface() { if (texture) SDL_ReleaseGPUTexture(device, texture); }
         SDL_GPUDevice* device = nullptr;
-        SDL_GPUTexture* mask = nullptr;
-        float opacity = 1.f;
+        SDL_GPUTexture* texture = nullptr;
         uint32_t width = 0;
         uint32_t height = 0;
+        bool available = false;
+        bool usable = true;
+    };
+    struct LayerFilter {
+        Rml::SharedPtr<MaskSurface> mask;
+        float opacity = 1.f;
     };
     using FilterList = Rml::Vector<Rml::SharedPtr<LayerFilter>>;
     Rml::UnorderedMap<Rml::CompiledFilterHandle, Rml::SharedPtr<LayerFilter>> layer_filters;
@@ -42,6 +48,7 @@ private:
     Layer* playing_layer = nullptr;
     Rml::Vector<Rml::UniquePtr<Layer>> frame_layers;
     Rml::Vector<SDL_GPUTexture*> layer_surfaces;
+    Rml::Vector<Rml::SharedPtr<MaskSurface>> mask_surfaces;
     Rml::Vector<Layer*> layer_stack;
     SDL_Rect capture_scissor{};
 
@@ -56,6 +63,7 @@ private:
     bool EnsureLayerInitialized(Layer* layer);
     void DrawLayerComposite(Layer* source, Layer* destination, Rml::BlendMode mode, const FilterList& filters);
     Rml::CompiledFilterHandle RegisterFilter(Rml::SharedPtr<LayerFilter> filter);
+    Rml::SharedPtr<MaskSurface> AcquireMaskSurface();
     void CopyLayerTexture(Layer* source, SDL_GPUTexture* destination, SDL_Rect region);
     SDL_GPUTexture* CreateLayerTexture(uint32_t width, uint32_t height);
     SDL_GPUColorTargetInfo ColorTarget() const;
@@ -86,7 +94,8 @@ private:
     struct LayerMaskCaptureCommand : Command {
         LayerMaskCaptureCommand(Layer* from, Rml::SharedPtr<LayerFilter> filter) : from(from), filter(std::move(filter)) {}
         void Update(RenderInterface_SDL_GPU& renderer) override {
-            renderer.CopyLayerTexture(from, filter->mask, {0, 0, static_cast<int>(filter->width), static_cast<int>(filter->height)});
+            const auto& mask = *filter->mask;
+            renderer.CopyLayerTexture(from, mask.texture, {0, 0, static_cast<int>(mask.width), static_cast<int>(mask.height)});
         }
         Layer* from;
         Rml::SharedPtr<LayerFilter> filter;
@@ -107,7 +116,7 @@ private:
         "\tPrepareLayerFrame();\n\tSetTransform(nullptr);\n\tEnableScissorRegion(false);" c "${c}")
     string(REPLACE "\tcommands.clear();" "\tcommands.clear();\n\tPresentLayers();" c "${c}")
     string(REPLACE "\t\trender_pass = nullptr;\n\t}\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()"
-        "\t\trender_pass = nullptr;\n\t}\n\tReleaseLayerFrame();\n\tif (layer_error || stencil_pass_error) ReleaseFailedFrameResources();\n\tif (stencil_pass_error) throw std::runtime_error(\"An SDL GPU clip mask command failed.\");\n\tif (layer_error) throw std::runtime_error(\"An SDL GPU layer command failed.\");\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()" c "${c}")
+        "\t\trender_pass = nullptr;\n\t}\n\tReleaseLayerFrame();\n\tif (layer_error || stencil_pass_error || geometry_upload_error) ReleaseFailedFrameResources();\n\tif (geometry_upload_error) throw std::runtime_error(\"An SDL GPU geometry upload failed.\");\n\tif (stencil_pass_error) throw std::runtime_error(\"An SDL GPU clip mask command failed.\");\n\tif (layer_error) throw std::runtime_error(\"An SDL GPU layer command failed.\");\n}\n\nbool RenderInterface_SDL_GPU::BeginCopyPass()" c "${c}")
     string(REPLACE "\tSDL_GPUColorTargetInfo color_info{};\n\tcolor_info.texture = swapchain_texture;\n\tcolor_info.load_op = SDL_GPU_LOADOP_LOAD;\n\tcolor_info.store_op = SDL_GPU_STOREOP_STORE;"
         "\tauto color_info = ColorTarget();\n\tif (!color_info.texture) return false;" c "${c}")
     string(REPLACE "\t\tfirst_stencil_pass = false;" "\t\tif (playing_layer) playing_layer->initialized = true;\n\t\tfirst_stencil_pass = false;" c "${c}")

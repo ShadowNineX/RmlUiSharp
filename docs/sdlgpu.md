@@ -28,7 +28,7 @@ The host must use the actual acquired texture dimensions and avoid passing null 
 
 ## Clip masks
 
-Use `SdlGpuRenderer.CreateWithClipMasks(device, window)` to enable stencil clipping. The renderer creates its own depth-stencil attachment sized to the current color target. It prefers `D24_UNORM_S8_UINT` and falls back to `D32_FLOAT_S8_UINT`. Session creation checks stencil format support and creates the required pipelines. The attachment is allocated in `BeginFrame` on first use and after a size change. An allocation failure throws from `BeginFrame`. An initial mask supports up to 254 intersections per clip. The renderer discards an unrepresentable clip to prevent drawing outside its mask. If recording a stencil mask pass fails, the renderer suppresses subsequent UI draws and reports failure from `EndFrame` after closing its active passes.
+Use `SdlGpuRenderer.CreateWithClipMasks(device, window)` to enable stencil clipping. The renderer creates its own depth-stencil attachment sized to the current color target. It prefers `D24_UNORM_S8_UINT` and falls back to `D32_FLOAT_S8_UINT`. Session creation checks stencil format support and creates the required pipelines. The attachment is allocated in `BeginFrame` on first use and after a size change. An allocation failure throws from `BeginFrame`. An initial mask supports up to 254 intersections per clip. The renderer discards an unrepresentable clip to prevent drawing outside its mask. If stencil recording or a geometry upload fails, the renderer suppresses subsequent UI draws and reports failure from `EndFrame` after closing its active passes.
 
 ## Offscreen layers and filters
 
@@ -41,7 +41,7 @@ The renderer creates a private transparent UI base and reuses an offscreen color
 | `PushLayer`, `PopLayer` | Nested offscreen targets, restored in stack order. |
 | `CompositeLayers` | Premultiplied blend or replace, with optional filters, scissor and stencil. In-place and filtered composites use a separate GPU texture. |
 | `SaveLayerAsTexture` | GPU copy of the active scissor region into an independently owned texture. |
-| `SaveLayerAsMaskImage` | Captures the active layer for use as a per-pixel alpha mask in composites at the same target size. |
+| `SaveLayerAsMaskImage` | Captures the active layer as a per-pixel alpha mask for composites at the same target size. Releasing the handle allows later masks in the current frame to reuse its target. A retained mask from a failed frame becomes invalid. |
 | `CompileFilter`, `ReleaseFilter` | Supports `opacity` and releases compiled opacity and captured mask handles. |
 | `CompileShader` | Unavailable. |
 
@@ -49,4 +49,4 @@ Opacity and mask images use the bundled shaders and SDL GPU blending. Other name
 
 The native module and shared SDL3 runtime are required in the application output. SDL3_image is statically linked to the module and uses its bundled image support. The backend owns GPU pipelines and resources, while the host controls the device and window. See [coverage](coverage.md) for broader API limits.
 
-Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, and independent captures across repeated sibling layers. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Other platform and driver combinations await qualification.
+Windows x64 xUnit tests read back clipping, unblurred box shadows, opacity and masks from RML documents on .NET 10 and 11 with SDL's Direct3D 12 and Vulkan drivers. Native pixel checks on both drivers cover stencil failure recovery, a canceled layer capture followed by rendering the same document, independent captures across repeated sibling layers, a failed geometry upload, and alternating sibling masks that share a single target. The native test executable is built with `cmake --build <native-build-dir> --config Release --target rmlui_sdlgpu_tests` and accepts an optional SDL GPU driver name. Other platform and driver combinations await qualification.

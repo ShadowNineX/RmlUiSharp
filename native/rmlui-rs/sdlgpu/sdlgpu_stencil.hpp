@@ -77,7 +77,7 @@ SDL_GPUDepthStencilTargetInfo RenderInterface_SDL_GPU::StencilTarget() {
 
 bool RenderInterface_SDL_GPU::DrawGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture,
     SDL_GPUGraphicsPipeline* pipeline, uint8_t stencil_reference, float opacity) {
-    if (handle == 0 || layer_error || stencil_pass_error || !BeginRenderPass()) return false;
+    if (handle == 0 || layer_error || stencil_pass_error || geometry_upload_error || !BeginRenderPass()) return false;
     auto* geometry = reinterpret_cast<GeometryView*>(handle);
     SDL_BindGPUGraphicsPipeline(render_pass, pipeline);
     if (opacity_filter_pipeline && pipeline == opacity_filter_pipeline)
@@ -111,7 +111,7 @@ void RenderInterface_SDL_GPU::RenderToClipMask(ClipMaskOperation operation, Comp
 }
 
 void RenderInterface_SDL_GPU::DrawClipMask(ClipMaskOperation operation, CompiledGeometryHandle handle, Vector2f translation) {
-    if (!clip_enabled) return;
+    if (!clip_enabled || geometry_upload_error) return;
     if (operation == ClipMaskOperation::Intersect) {
         if (clip_reference == 0 || clip_reference >= 255) {
             // Stencil saturation must not let geometry escape a clip that cannot be represented.

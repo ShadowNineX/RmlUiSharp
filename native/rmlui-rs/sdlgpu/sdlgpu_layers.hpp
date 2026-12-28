@@ -95,7 +95,7 @@ void RenderInterface_SDL_GPU::PresentLayers() {
     if (!layers_enabled || layer_stack.empty()) return;
     layer_error |= layer_stack.size() != 1;
     auto* base = layer_stack.front();
-    if (!layer_error && !stencil_pass_error && base->initialized) {
+    if (!layer_error && !stencil_pass_error && !geometry_upload_error && base->initialized) {
         SelectLayer(nullptr);
         clip_enabled = false;
         transform = proj;
@@ -113,6 +113,11 @@ void RenderInterface_SDL_GPU::ReleaseLayerFrame() {
     for (auto* surface : layer_surfaces)
         if (surface) SDL_ReleaseGPUTexture(device, surface);
     layer_surfaces.clear();
+    if (layer_error || stencil_pass_error || geometry_upload_error) {
+        // The host may discard this frame, including the copies for any mask handles kept alive by callers.
+        for (const auto& mask : mask_surfaces) mask->usable = false;
+    }
+    mask_surfaces.clear();
     if (alias_scratch.texture) SDL_ReleaseGPUTexture(device, alias_scratch.texture);
     alias_scratch = {};
     playing_layer = nullptr;
@@ -195,7 +200,7 @@ void RenderInterface_SDL_GPU::CompositeLayers(LayerHandle source, LayerHandle de
 }
 
 void RenderInterface_SDL_GPU::DrawLayerComposite(Layer* from, Layer* to, BlendMode mode, const FilterList& filters) {
-    if (layer_error || stencil_pass_error || (clip_enabled && (clip_reference == 0 || clip_reference > 255))) return;
+    if (layer_error || stencil_pass_error || geometry_upload_error || (clip_enabled && (clip_reference == 0 || clip_reference > 255))) return;
     auto* previous = playing_layer;
     if (!EnsureLayerInitialized(from) || !to->texture) {
         layer_error = true;
@@ -225,12 +230,14 @@ void RenderInterface_SDL_GPU::DrawLayerComposite(Layer* from, Layer* to, BlendMo
             scissor = full_target;
             clip_enabled = false;
             for (const auto& filter : filters) {
-                if (filter->mask && (filter->width != swapchain_width || filter->height != swapchain_height)) {
+                const auto& mask = filter->mask;
+                if (mask && (!mask->usable || mask->width != swapchain_width || mask->height != swapchain_height)) {
                     layer_error = true;
                     break;
                 }
-                const auto pipeline = filter->mask ? mask_filter_pipeline : opacity_filter_pipeline;
-                if (!DrawGeometry(layer_quad, {}, reinterpret_cast<TextureHandle>(filter->mask), pipeline, 0, filter->opacity)) {
+                const auto pipeline = mask ? mask_filter_pipeline : opacity_filter_pipeline;
+                const auto texture = reinterpret_cast<TextureHandle>(mask ? mask->texture : nullptr);
+                if (!DrawGeometry(layer_quad, {}, texture, pipeline, 0, filter->opacity)) {
                     layer_error = true;
                     break;
                 }
@@ -297,20 +304,36 @@ CompiledFilterHandle RenderInterface_SDL_GPU::CompileFilter(const String& name, 
     return RegisterFilter(std::move(filter));
 }
 
+Rml::SharedPtr<RenderInterface_SDL_GPU::MaskSurface> RenderInterface_SDL_GPU::AcquireMaskSurface() {
+    for (const auto& mask : mask_surfaces) {
+        if (mask->available) {
+            mask->available = false;
+            return mask;
+        }
+    }
+
+    auto mask = std::make_shared<MaskSurface>();
+    mask->device = device;
+    mask->width = swapchain_width;
+    mask->height = swapchain_height;
+    mask->texture = CreateLayerTexture(mask->width, mask->height);
+    if (!mask->texture) return {};
+    mask_surfaces.push_back(mask);
+    return mask;
+}
+
 CompiledFilterHandle RenderInterface_SDL_GPU::SaveLayerAsMaskImage() {
-    if (layer_stack.empty() || layer_error) return 0;
+    if (layer_stack.empty() || layer_error || geometry_upload_error) return 0;
     auto filter = std::make_shared<LayerFilter>();
-    filter->device = device;
-    filter->width = swapchain_width;
-    filter->height = swapchain_height;
-    filter->mask = CreateLayerTexture(filter->width, filter->height);
+    filter->mask = AcquireMaskSurface();
     if (!filter->mask) {
         layer_error = true;
         return 0;
     }
+    auto capture = Rml::MakeUnique<LayerMaskCaptureCommand>(layer_stack.back(), filter);
     const auto handle = RegisterFilter(filter);
     try {
-        commands.push_back(Rml::MakeUnique<LayerMaskCaptureCommand>(layer_stack.back(), std::move(filter)));
+        commands.push_back(std::move(capture));
     } catch (...) {
         ReleaseFilter(handle);
         throw;
@@ -319,6 +342,12 @@ CompiledFilterHandle RenderInterface_SDL_GPU::SaveLayerAsMaskImage() {
 }
 
 void RenderInterface_SDL_GPU::ReleaseFilter(CompiledFilterHandle handle) {
-    // Capture and composite commands keep their own references until playback finishes.
-    layer_filters.erase(handle);
+    const auto iterator = layer_filters.find(handle);
+    if (iterator == layer_filters.end()) return;
+    if (const auto& mask = iterator->second->mask) {
+        // Later captures in this frame play after all queued uses of the released handle.
+        // Old-frame surfaces never reenter this frame's pool.
+        mask->available = true;
+    }
+    layer_filters.erase(iterator);
 }

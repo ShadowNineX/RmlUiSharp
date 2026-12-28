@@ -1,3 +1,4 @@
+#include "RmlUi_Renderer_SDL_GPU.h"
 #include <RmlUi/Core.h>
 #include <SDL3/SDL.h>
 #include <cstdio>
@@ -9,6 +10,26 @@ extern "C" Rml::RenderInterface* sharp_sdlgpu_create_with_layers(SDL_GPUDevice*,
 extern "C" void sharp_sdlgpu_destroy(Rml::RenderInterface*) noexcept;
 extern "C" int sharp_sdlgpu_begin(Rml::RenderInterface*, SDL_GPUCommandBuffer*, SDL_GPUTexture*, uint32_t, uint32_t) noexcept;
 extern "C" int sharp_sdlgpu_end(Rml::RenderInterface*) noexcept;
+
+struct SdlGpuRendererTestAccess {
+    static size_t MaskSurfaceCount(Rml::RenderInterface* renderer) {
+        return static_cast<RenderInterface_SDL_GPU*>(renderer)->mask_surfaces.size();
+    }
+
+    static Rml::CompiledGeometryHandle CompileWithoutCommandBuffer(Rml::RenderInterface* renderer,
+        Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int> indices) {
+        auto* backend = static_cast<RenderInterface_SDL_GPU*>(renderer);
+        if (backend->copy_pass) {
+            SDL_EndGPUCopyPass(backend->copy_pass);
+            backend->copy_pass = nullptr;
+        }
+        auto* command = backend->command_buffer;
+        backend->command_buffer = nullptr;
+        const auto result = renderer->CompileGeometry(vertices, indices);
+        backend->command_buffer = command;
+        return result;
+    }
+};
 
 namespace {
 constexpr uint32_t Size = 32;
@@ -46,7 +67,7 @@ void ReadPixels(SDL_GPUDevice* device, SDL_GPUCommandBuffer* command, SDL_GPUTex
 }
 
 void TestFrame(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
-    Rml::RenderInterface* renderer, bool invalid_inverse) {
+    Rml::RenderInterface* renderer, bool invalid_inverse, bool upload_failure = false) {
     auto* command = ClearHost(device, target);
     Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin UI frame");
     const Rml::ColourbPremultiplied green(0, 255, 0, 255);
@@ -60,9 +81,15 @@ void TestFrame(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuf
         renderer->RenderToClipMask(Rml::ClipMaskOperation::SetInverse, 0, {});
     else
         renderer->RenderToClipMask(Rml::ClipMaskOperation::Set, geometry, {});
+    if (upload_failure) {
+        // This is the native error path when RmlUi cannot compile a subsequent clip and omits its mask callback.
+        Require(SdlGpuRendererTestAccess::CompileWithoutCommandBuffer(renderer, {quad, 4}, {indices, 6}) == 0,
+            "SDL rejects a geometry upload without a recording command buffer");
+    }
     renderer->RenderGeometry(geometry, {}, 0);
     renderer->ReleaseGeometry(geometry);
-    Require(sharp_sdlgpu_end(renderer) == (invalid_inverse ? 0 : 1), "EndFrame reports the mask result");
+    const bool fail_closed = invalid_inverse || upload_failure;
+    Require(sharp_sdlgpu_end(renderer) == (fail_closed ? 0 : 1), "EndFrame reports the mask or upload result");
 
     ReadPixels(device, command, target, transfer);
     const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
@@ -70,10 +97,10 @@ void TestFrame(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuf
     for (uint32_t y = 0; y < Size; ++y) {
         for (uint32_t x = 0; x < Size; ++x) {
             const auto* pixel = pixels + (y * PitchPixels + x) * 4;
-            const auto red_blue = invalid_inverse ? 255 : 0;
-            const auto green_value = invalid_inverse ? 0 : 255;
+            const auto red_blue = fail_closed ? 255 : 0;
+            const auto green_value = fail_closed ? 0 : 255;
             Require(pixel[0] == red_blue && pixel[1] == green_value && pixel[2] == red_blue && pixel[3] == 255,
-                invalid_inverse ? "Invalid inverse mask preserves all host pixels" : "Next frame recovers with a valid mask");
+                fail_closed ? "Invalid clip or upload preserves all host pixels" : "Next frame recovers with a valid mask");
         }
     }
     SDL_UnmapGPUTransferBuffer(device, transfer);
@@ -119,6 +146,87 @@ void TestSiblingLayers(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTra
     Require(pixels[(4 * PitchPixels + 4) * 4 + 1] == 255, "Capture survives reuse by later siblings");
     Require(pixels[(16 * PitchPixels + 16) * 4 + 1] == 0, "Reuse clears prior pixels in an empty sibling");
     SDL_UnmapGPUTransferBuffer(device, transfer);
+}
+
+void TestSequentialMasks(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
+    Rml::RenderInterface* renderer) {
+    constexpr uint32_t Tile = 4;
+    const Rml::ColourbPremultiplied green(0, 255, 0, 255);
+    const Rml::ColourbPremultiplied white(255, 255, 255, 255);
+    const Rml::Vertex large[] = {{{0, 0}, green, {}}, {{Size, 0}, green, {}},
+        {{Size, Size}, green, {}}, {{0, Size}, green, {}}};
+    const Rml::Vertex tile[] = {{{0, 0}, white, {}}, {{Tile, 0}, white, {}},
+        {{Tile, Tile}, white, {}}, {{0, Tile}, white, {}}};
+    const int indices[] = {0, 1, 2, 0, 2, 3};
+    Rml::CompiledFilterHandle retained = 0;
+    for (bool next_frame : {false, true}) {
+        auto* command = ClearHost(device, target);
+        Require(sharp_sdlgpu_begin(renderer, command, target, Size, Size), "Begin frame with sequential masks");
+        const auto fill = renderer->CompileGeometry({large, 4}, {indices, 6});
+        const auto shape = renderer->CompileGeometry({tile, 4}, {indices, 6});
+        Require(fill && shape, "Compile mask test geometry");
+        Require(SdlGpuRendererTestAccess::MaskSurfaceCount(renderer) == 0, "Start with an empty frame mask pool");
+        if (!next_frame) {
+            renderer->PushLayer();
+            renderer->RenderGeometry(shape, {}, 0);
+            retained = renderer->SaveLayerAsMaskImage();
+            Require(retained != 0, "Retain a mask across frames");
+            renderer->PopLayer();
+        }
+
+        const auto solid = renderer->PushLayer();
+        renderer->RenderGeometry(fill, {}, 0);
+        for (uint32_t y = 0; y < Size; y += Tile) {
+            for (uint32_t x = 0; x < Size; x += Tile) {
+                renderer->PushLayer();
+                if (((x / Tile + y / Tile) % 2 == 0) != next_frame)
+                    renderer->RenderGeometry(shape, {static_cast<float>(x), static_cast<float>(y)}, 0);
+                const auto mask = renderer->SaveLayerAsMaskImage();
+                Require(mask != 0 && mask != retained, "Capture a distinct logical mask");
+                renderer->PopLayer();
+                renderer->CompositeLayers(solid, 0, Rml::BlendMode::Blend, {&mask, 1});
+                renderer->ReleaseFilter(mask);
+            }
+        }
+        Require(SdlGpuRendererTestAccess::MaskSurfaceCount(renderer) == (next_frame ? 1u : 2u),
+            "64 sibling masks reuse one surface plus any live mask captured in this frame");
+        renderer->CompositeLayers(solid, 0, Rml::BlendMode::Blend, {&retained, 1});
+        if (next_frame) renderer->ReleaseFilter(retained);
+        renderer->PopLayer();
+        renderer->ReleaseGeometry(fill);
+        renderer->ReleaseGeometry(shape);
+        Require(sharp_sdlgpu_end(renderer) == 1, "End sequential mask frame");
+        ReadPixels(device, command, target, transfer);
+        const auto* pixels = static_cast<const uint8_t*>(SDL_MapGPUTransferBuffer(device, transfer, false));
+        Require(pixels, "Map sequential mask readback");
+        for (uint32_t y = 1; y < Size; y += Tile) {
+            for (uint32_t x = 1; x < Size; x += Tile) {
+                const bool checker = ((x / Tile + y / Tile) % 2 == 0) != next_frame;
+                const bool top_left = x < Tile && y < Tile;
+                Require(pixels[(y * PitchPixels + x) * 4 + 1] == (checker || top_left ? 255 : 0),
+                    "Sequential masks keep checkerboard polarity and an independently retained corner");
+            }
+        }
+        SDL_UnmapGPUTransferBuffer(device, transfer);
+    }
+}
+
+void TestCanceledMask(SDL_GPUDevice* device, SDL_GPUTexture* target, Rml::RenderInterface* renderer) {
+    auto* failed = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, failed, target, Size, Size), "Begin frame with a mask capture");
+    const auto mask = renderer->SaveLayerAsMaskImage();
+    Require(mask != 0, "Capture a mask before the frame fails");
+    const Rml::CompiledFilterHandle invalid_filter = 1;
+    renderer->CompositeLayers(0, 0, Rml::BlendMode::Replace, {&invalid_filter, 1});
+    Require(sharp_sdlgpu_end(renderer) == 0, "Reject the original frame");
+    Require(SDL_CancelGPUCommandBuffer(failed), "Cancel the mask capture");
+
+    auto* retry = ClearHost(device, target);
+    Require(sharp_sdlgpu_begin(renderer, retry, target, Size, Size), "Begin after canceling a mask capture");
+    renderer->CompositeLayers(0, 0, Rml::BlendMode::Replace, {&mask, 1});
+    renderer->ReleaseFilter(mask);
+    Require(sharp_sdlgpu_end(renderer) == 0, "Reject a retained mask from a failed frame");
+    Require(SDL_CancelGPUCommandBuffer(retry), "Cancel the retry");
 }
 
 void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, SDL_GPUTransferBuffer* transfer,
@@ -187,6 +295,7 @@ int main(int argc, char** argv) {
         auto* renderer = layers ? sharp_sdlgpu_create_with_layers(device, window, 1) : sharp_sdlgpu_create_with_clip_masks(device, window);
         Require(renderer, "Create SDL GPU stencil renderer");
         TestFrame(device, target, transfer, renderer, true);
+        TestFrame(device, target, transfer, renderer, false, true);
         TestFrame(device, target, transfer, renderer, false);
         if (layers) TestTextureCaptureRecovery(device, target, transfer, renderer);
         sharp_sdlgpu_destroy(renderer);
@@ -194,11 +303,13 @@ int main(int argc, char** argv) {
     auto* layers_only = sharp_sdlgpu_create_with_layers(device, window, 0);
     Require(layers_only, "Create SDL GPU layer renderer without stencil");
     TestSiblingLayers(device, target, transfer, layers_only);
+    TestSequentialMasks(device, target, transfer, layers_only);
+    TestCanceledMask(device, target, layers_only);
     sharp_sdlgpu_destroy(layers_only);
 
     SDL_ReleaseGPUTransferBuffer(device, transfer);
     SDL_ReleaseGPUTexture(device, target);
-    std::printf("SDL GPU stencil, capture recovery and sibling layers passed on %s.\n", SDL_GetGPUDeviceDriver(device));
+    std::printf("SDL GPU stencil, upload recovery, sibling layers and mask recycling passed on %s.\n", SDL_GetGPUDeviceDriver(device));
     SDL_ReleaseWindowFromGPUDevice(device, window);
     SDL_DestroyGPUDevice(device);
     SDL_DestroyWindow(window);
