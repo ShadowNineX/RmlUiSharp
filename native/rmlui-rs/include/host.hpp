@@ -280,7 +280,7 @@ struct Callbacks {
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
                     MeshWriter*, decltype(&MeshWriter::submit), decltype(&MeshWriter::submit_atlas),
                     decltype(&MeshWriter::submit_callback_texture),
-                    const Effect*, size_t, decltype(&MeshWriter::evaluate_glyph));
+                    const Effect*, size_t, decltype(&MeshWriter::evaluate_glyph), int);
     AdoptFontTexture adopt_font_texture;
     int (*version)(uintptr_t);
     int (*create_renderer)(int, Rml::RenderInterface**, int*);
@@ -521,10 +521,19 @@ public:
         // ElementText passes one mesh list across all lines. Keep previous successful runs intact.
         const auto first_mesh = meshes.size();
         MeshWriter writer{manager, meshes, atlases, callback_textures, cb.adopt_font_texture, renderer_managers, config ? &config->effects : nullptr};
+        const auto renderer = std::find(renderer_managers.begin(), renderer_managers.end(), &manager);
+        int renderer_id = renderer == renderer_managers.end() ? -1 : int(renderer - renderer_managers.begin());
+        // Lua creates contexts through Core directly, always using the default render interface.
+        // Register it before the first mesh so its lazy texture callback observes the same slot.
+        if (renderer_id < 0 && (renderer_managers.empty() || !renderer_managers.front())) {
+            prepare_renderer(0);
+            associate_renderer(0, manager);
+            renderer_id = 0;
+        }
         const int width = cb.generate(&run, config ? config->managed_handle : 0, position.x, position.y, &colour, opacity, &writer,
                                       MeshWriter::submit, MeshWriter::submit_atlas, MeshWriter::submit_callback_texture,
                                       config ? config->summaries.data() : nullptr,
-                                      config ? config->summaries.size() : 0, MeshWriter::evaluate_glyph);
+                                      config ? config->summaries.size() : 0, MeshWriter::evaluate_glyph, renderer_id);
         if (writer.discard) {
             meshes.resize(first_mesh);
             faces[face].retry_geometry = true;

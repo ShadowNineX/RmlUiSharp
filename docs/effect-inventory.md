@@ -14,7 +14,7 @@ Each section covers public declarations in its own header, including multiple cl
 | `InstanceDecorator` | Available through `RmlUi.RegisterDecoratorInstancer` and `RegisterDecoratorInstancerWithResources`, with a local RCSS schema and immutable named property snapshots. |
 | `GetSprite` | Partial through `RmlDecoratorInstantiationContext.GetSprite`, which finds the sprite in the active stylesheet and returns copied metadata and an atlas texture. `RmlStyleSheet.GetSprite` separately inspects metadata without loading the atlas. |
 | `GetTexture` | Partial through `RmlDecoratorInstantiationContext.GetTexture` and `RmlDecoratorGeometryContext.AddMeshWithTexture`. The lookup uses the decorator property's native declaration source. A resource reference belongs to the creating decorator instance and resolves on the renderer that paints each element. |
-| `GetRenderManager` | Gap for direct access to the native manager. The instancing context resolves resources and the geometry context submits retained meshes through that manager. |
+| `GetRenderManager` | Partial through `RmlDecoratorInstantiationContext.GetRenderManager`. The callback-scoped view identifies the instancing manager and queries dimensions of explicit texture sources in the same file cache as the context API. Geometry callbacks retain their renderer-specific texture size lookup when the decorator is reused on another manager. |
 
 The native invalid decorator-data handle constant and protected decorator texture helpers are not independent managed extension APIs.
 

@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 14;
+    private readonly ulong _abiVersion = 15;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -43,7 +43,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<nuint, FontMetrics*, void> _metrics = &Metrics;
     private delegate* unmanaged[Cdecl]<TextRun*, uint, int> _measure = &Measure;
     private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas, SubmitFontTexture,
-        RmlFontEffect*, nuint, EvaluateGlyph, int> _generate = &Generate;
+        RmlFontEffect*, nuint, EvaluateGlyph, int, int> _generate = &Generate;
     private delegate* unmanaged[Cdecl]<int, ulong, int*, int*, nuint> _adoptFontTexture = &AdoptFontTexture;
     private delegate* unmanaged[Cdecl]<nuint, int> _version = &Version;
 
@@ -780,14 +780,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int Generate(TextRun* run, nuint effects, float x, float y, RmlColor* color, float opacity, nint writer,
         SubmitMesh submit, SubmitAtlas submitAtlas, SubmitFontTexture submitFontTexture, RmlFontEffect* fontEffects,
-        nuint effectCount, EvaluateGlyph evaluateGlyph)
+        nuint effectCount, EvaluateGlyph evaluateGlyph, int rendererId)
     {
         using var scope = Host.EnterCallback();
         uint initialFailure = Host.CallbackFailureVersion;
         try
         {
             int width = Fonts.GenerateText(run->ToManaged(), new(effects, new(x, y), *color, opacity),
-                new(Host, writer, submit, submitAtlas, submitFontTexture, evaluateGlyph, new(fontEffects, checked((int)effectCount))));
+                new(Host, writer, submit, submitAtlas, submitFontTexture, evaluateGlyph, new(fontEffects, checked((int)effectCount)),
+                    Host.FontRenderer(rendererId)));
             if (initialFailure == Host.CallbackFailureVersion) return width;
         }
         catch (Exception ex)

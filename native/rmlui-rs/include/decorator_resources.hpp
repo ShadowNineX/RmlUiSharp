@@ -1,6 +1,7 @@
 #pragma once
 
 #include "decorator_path_capture.hpp"
+#include "render_manager_identity.hpp"
 #include <RmlUi/Core/Decorator.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/Spritesheet.h>
@@ -29,7 +30,32 @@ struct DecoratorTextureSource {
 
 struct DecoratorResourceLookup {
     const Rml::DecoratorInstancerInterface& instancer_interface;
+    System& system;
+    RenderManagerIdentity& managers;
     std::vector<DecoratorTextureSource> textures;
+
+    static int64_t manager_identity(const DecoratorResourceLookup* lookup) noexcept {
+        try {
+            if (!lookup) return 0;
+            return lookup->managers.remember(lookup->instancer_interface.GetRenderManager());
+        } catch (...) { return 0; }
+    }
+
+    static int texture_dimensions(const DecoratorResourceLookup* lookup, const char* source, size_t source_length,
+                                  const char* definition_source, size_t definition_length, int* width, int* height) noexcept {
+        try {
+            if (!lookup || !source || !source_length || (definition_length && !definition_source) || !width || !height)
+                return 0;
+            auto& manager = lookup->instancer_interface.GetRenderManager();
+            const auto id = lookup->managers.remember(manager);
+            const Rml::String definition = definition_length ? Rml::String(definition_source, definition_length) : Rml::String();
+            const auto texture = lookup->managers.texture(lookup->system, manager, id, Rml::String(source, source_length), definition);
+            const auto size = texture.GetDimensions();
+            *width = size.x;
+            *height = size.y;
+            return 1;
+        } catch (...) { return 0; }
+    }
 
     static int get(DecoratorResourceLookup* lookup, const char* source, size_t length,
                    int is_sprite, DecoratorResourceData* result) noexcept {
@@ -72,6 +98,11 @@ struct DecoratorResourceLookup {
             return 1;
         } catch (...) { return -1; }
     }
+};
+
+struct DecoratorManagerOperations {
+    decltype(&DecoratorResourceLookup::manager_identity) identity;
+    decltype(&DecoratorResourceLookup::texture_dimensions) texture_dimensions;
 };
 
 } // namespace sharp

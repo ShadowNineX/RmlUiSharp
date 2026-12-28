@@ -317,7 +317,7 @@ private:
         if (key.empty() || Rml::Factory::GetDecoratorInstancer(key))
             throw std::invalid_argument("Decorator instancer name is already registered or invalid.");
         auto entry = decorator_instancers.emplace(key, std::make_unique<ManagedDecoratorInstancer>(token, callbacks,
-            reinterpret_cast<const EffectPropertyDescriptor*>(props), count, shorthand));
+            reinterpret_cast<const EffectPropertyDescriptor*>(props), count, shorthand, system, render_manager_identities));
         if (!entry.second) throw std::invalid_argument("Decorator already registered.");
         try { Rml::Factory::RegisterDecoratorInstancer(key, entry.first->second.get()); }
         catch (...) { decorator_instancers.erase(entry.first); throw; }
@@ -1799,7 +1799,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 14)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 15)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

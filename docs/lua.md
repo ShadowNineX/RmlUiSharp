@@ -84,6 +84,11 @@ int selectedIndex = ui.GetLuaGlobalIndex("selected"); // 1 in C#
 using var state = RmlLuaState.Create();
 using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
 ui.ExecuteLua("assert(type(rmlui) ~= 'nil')");
+var interpreter = ui.GetLuaState();
+Console.WriteLine(interpreter.IsState(state)); // True
+Console.WriteLine(interpreter.StackDepth);
 ```
+
+Use `GetLuaState()` for a read-only view of either a built-in or host-owned interpreter. The view reports the current main-stack depth and can compare identity with a live state from the selected package. Both queries run on the session's creating thread. Disposing the session invalidates its view. Disposing a supplied state makes that handle unavailable for comparisons, while the session's lease keeps its interpreter usable through shutdown.
 
 The session retains a reference to the state through native shutdown. Create a fresh `RmlLuaState` for each session because Lua globals can retain native objects from the session where they were created. Dispose the session first, then the state. `RmlLuaState` derives from `System.Runtime.InteropServices.SafeHandle`. It owns a Lua pointer and releases it through the same module that created it. The API accepts a state created by the selected package. Never exchange state pointers between independently built Lua libraries.

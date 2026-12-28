@@ -7,6 +7,14 @@ using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlU
 
 namespace RmlUiSharp.Interop;
 
+// Native operations table borrowed only during a resource-aware decorator factory callback.
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DecoratorManagerOperations // sonda-ignore: cs/unsafe-code
+{
+    public delegate* unmanaged[Cdecl]<nint, long> Identity;
+    public delegate* unmanaged[Cdecl]<nint, byte*, nuint, byte*, nuint, int*, int*, int> TextureDimensions;
+}
+
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     internal static nuint DecoratorCreateCallback => (nuint)(delegate* unmanaged[Cdecl]<long, nint,
@@ -16,23 +24,24 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         SubmitDecoratorMesh, int>)&GenerateDecorator;
     internal static nuint DecoratorCreateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, nint,
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>,
-        nint, LookupDecoratorResource, long>)&CreateDecoratorWithResources;
+        nint, LookupDecoratorResource, DecoratorManagerOperations*, long>)&CreateDecoratorWithResources;
     internal static nuint DecoratorGenerateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float,
         nint, SubmitDecoratorMesh, SubmitTexturedDecoratorMesh, ReadDecoratorTextureSize, int>)&GenerateDecoratorWithResources;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateDecorator(long factory, nint view,
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read) =>
-        CreateDecoratorCore(factory, view, read, 0, null);
+        CreateDecoratorCore(factory, view, read, 0, null, null);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateDecoratorWithResources(long factory, nint view,
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read, nint resources,
-        LookupDecoratorResource lookup) => CreateDecoratorCore(factory, view, read, resources, lookup);
+        LookupDecoratorResource lookup, DecoratorManagerOperations* managerOperations) =>
+        CreateDecoratorCore(factory, view, read, resources, lookup, managerOperations);
 
     private static long CreateDecoratorCore(long factory, nint view,
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int> read, nint resources,
-        LookupDecoratorResource lookup)
+        LookupDecoratorResource lookup, DecoratorManagerOperations* managerOperations)
     {
         using var scope = Host.EnterCallback();
         try
@@ -40,7 +49,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             using var transfer = new StyleTransfer();
             if (read(view, transfer.Destination, &WriteStyleProperty) == 0) return 0;
             var properties = transfer.Properties.ToDictionary(p => p.Name, StringComparer.Ordinal).AsReadOnly();
-            return Host.CreateCustomDecorator(factory, new(properties, resources, lookup));
+            return Host.CreateCustomDecorator(factory, new(properties, Host.RenderManagerSessionIdentity, resources, lookup, managerOperations));
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

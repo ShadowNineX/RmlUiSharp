@@ -97,6 +97,8 @@ public sealed class BoxFont : IRmlFontEngine
 
 Create the session with `RmlUi.CreateBuilder().WithRenderer(new AtlasRenderer(graphics)).WithFontEngine(new BoxFont()).Build()` and style text with `font-family: Box` and `font-size: 16px`. This example resolves a built-in face and uses an atlas generated from pixels instead of registering font files.
 
+During `GenerateText`, use `meshes.Renderer` to select resources for the current context's backend. A session can share the same font engine across contexts with different renderers. The value can be null for a session without an associated backend. Submit glyphs through the writer so RmlUi can cache and release the resulting geometry.
+
 `RmlGlyphAtlas` copies its pixels. Reuse an instance across lines and frames to use the same texture. RmlUi uploads it on demand through `GenerateTexture`, caches one texture per render manager, and releases uploaded handles through `ReleaseTexture`. Releasing renderer textures allows a later draw to upload the atlas again. Releasing font resources or shutting down the session drops the native atlas sources. The managed atlas can still be reused after a font-resource release. For atlas changes, make a replacement atlas and change the corresponding face version. Previous atlas sources stay cached until font-resource release or shutdown.
 
 For source-backed textures or untextured triangles, use `RmlMeshWriter.Add`. Each mesh submission copies the vertex and index spans before returning. The writer is only valid during `GenerateText`.

@@ -42,6 +42,8 @@ var (width, height) = texture.GetDimensions();
 
 The lookup registers the resolved path in the native cache. If the managed path resolver throws, the lookup reports that exception and a later call can resolve the source again. Reading dimensions can load the texture on the renderer. After `ReleaseTextures` or `ReleaseTexture`, the same view can load it again. When a render manager is released, a later context can create a new manager identity for that backend.
 
+Inside a resource-aware decorator factory, `context.GetRenderManager()` provides a temporary view of the manager that instantiated the effect. Compare its `Identity` with a context's `RmlRenderManager.Identity`, or call `GetTextureDimensions(source)` to read an explicit texture source from the same cache. A reused decorator can draw on another manager. Use `RmlDecoratorGeometryContext.GetTextureSize` for the actual paint-time renderer.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.

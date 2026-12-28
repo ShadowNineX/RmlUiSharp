@@ -233,6 +233,8 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<ulong, Func<IRmlRenderBackend, RmlTexture>> _fontTextureFactories = [];
 
+    internal IRmlRenderBackend? FontRenderer(int id) => id < 0 ? null : _renderers[id];
+
     internal void RememberFontTexture(RmlGlyphTexture source)
     {
         if (source.CreateTexture is { } create) _fontTextureFactories.TryAdd(source.Id, create);
@@ -274,7 +276,7 @@ public readonly unsafe ref struct RmlMeshWriter
         delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int> submitAtlas,
         delegate* unmanaged[Cdecl]<nint, RmlVertex*, nuint, int*, nuint, ulong, int, int> submitCallbackTexture,
         delegate* unmanaged[Cdecl]<nint, nuint, GlyphInput*, GlyphPlacement*, GlyphPlacement*, byte*, nuint, int> evaluateGlyph,
-        ReadOnlySpan<RmlFontEffect> fontEffects)
+        ReadOnlySpan<RmlFontEffect> fontEffects, IRmlRenderBackend? renderer)
     {
         _owner = owner;
         _writer = writer;
@@ -283,7 +285,12 @@ public readonly unsafe ref struct RmlMeshWriter
         _submitCallbackTexture = submitCallbackTexture;
         _evaluateGlyph = evaluateGlyph;
         FontEffects = fontEffects;
+        Renderer = renderer;
     }
+
+    /// <summary>Gets the backend for this run, or null when no renderer is associated with its native manager.</summary>
+    /// <remarks>Use the backend identity to select per-renderer glyph resources. Submit geometry through this writer.</remarks>
+    public IRmlRenderBackend? Renderer { get; }
 
     /// <summary>Gets the ordered effects prepared for this text run. The span is borrowed during <see cref="IRmlFontEngine.GenerateText"/> only.</summary>
     public ReadOnlySpan<RmlFontEffect> FontEffects { get; }

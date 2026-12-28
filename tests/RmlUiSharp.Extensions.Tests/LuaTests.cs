@@ -4,6 +4,110 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void LuaCreatedFirstContextRoutesGlyphsAndTextureFactoriesToTheDefaultBackend()
+    {
+        var renderer = new LuaFontRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(renderer).WithLua().Build();
+        ui.ExecuteLua("assert(rmlui:CreateContext('lua-font', Vector2i.new(240, 100)))");
+        using var context = Assert.IsType<RmlContext>(ui.GetContext("lua-font"));
+        Assert.Same(renderer, context.Renderer);
+        using var document = context.LoadDocumentFromMemory("<rml><body style='font-family: demo;'>Text</body></rml>").Show();
+        context.Update().Render();
+        Assert.Same(renderer, renderer.GlyphBackend);
+        Assert.Same(renderer, renderer.TextureBackend);
+        Assert.True(renderer.Drawn);
+    }
+
+    private sealed class LuaFontRenderer : IRmlRenderer, IRmlFontEngine
+    {
+        public IRmlRenderBackend? GlyphBackend { get; private set; }
+        public IRmlRenderBackend? TextureBackend { get; private set; }
+        public bool Drawn { get; private set; }
+        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) => 1;
+        public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
+        public int MeasureText(in RmlTextRun run, int previousCharacter) => run.Text.Length * 8;
+        public int GenerateText(in RmlTextRun run, in RmlTextStyle style, RmlMeshWriter meshes)
+        {
+            GlyphBackend = meshes.Renderer;
+            var texture = new RmlGlyphTexture(backend =>
+            {
+                TextureBackend = backend;
+                return new(71, 1, 1);
+            });
+            meshes.AddWithTexture([new(new(0, 0), style.Color), new(new(1, 0), style.Color),
+                new(new(0, 1), style.Color)], [0, 1, 2], texture);
+            return run.Text.Length * 8;
+        }
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+            System.Numerics.Vector2 translation, nuint texture) => Drawn |= texture == 71;
+    }
+
+    [Fact]
+    public void BuiltInLuaStateViewTracksTheSessionAndProtectedStack()
+    {
+        using var foreign = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var view = ui.GetLuaState();
+        var depth = view.StackDepth;
+        Assert.False(view.IsState(foreign));
+        Assert.Throws<ArgumentNullException>(() => view.IsState(null!));
+
+        using (var call = ui.CompileLua("return 'done', true"))
+            Assert.Equal(new object?[] { "done", true }, call.Invoke([], 2));
+        Assert.Throws<RmlException>(() => ui.CompileLua("if"));
+        Assert.Equal(depth, view.StackDepth);
+
+        ui.Dispose();
+        using var next = RmlUi.CreateBuilder().WithLua().Build();
+        Assert.Throws<ObjectDisposedException>(() => _ = view.StackDepth);
+        Assert.Throws<ObjectDisposedException>(() => view.IsState(foreign));
+        Assert.False(next.GetLuaState().IsState(foreign));
+    }
+
+    [Fact]
+    public void HostLuaStateViewVerifiesIdentityAndRejectsDisposedHandles()
+    {
+        using var state = RmlLuaState.Create();
+        using var foreign = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        var view = ui.GetLuaState();
+        var depth = view.StackDepth;
+        Assert.True(view.IsState(state));
+        Assert.False(view.IsState(foreign));
+
+        foreign.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.IsState(foreign));
+        state.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.IsState(state));
+        ui.ExecuteLua("assert(type(rmlui) ~= 'nil')");
+        Assert.Equal(depth, view.StackDepth);
+    }
+
+    [Fact]
+    public void LuaStateQueriesRequireLuaAndTheCreatingThread()
+    {
+        using (var disabled = RmlUi.Create())
+            Assert.Throws<InvalidOperationException>(() => disabled.GetLuaState());
+
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        var view = ui.GetLuaState();
+        Exception? depthError = null;
+        Exception? identityError = null;
+        var thread = new Thread(() =>
+        {
+            depthError = Record.Exception(() => _ = view.StackDepth);
+            identityError = Record.Exception(() => view.IsState(state));
+        });
+        thread.Start();
+        thread.Join();
+        Assert.IsType<InvalidOperationException>(depthError);
+        Assert.IsType<InvalidOperationException>(identityError);
+        Assert.True(view.IsState(state));
+    }
+
+    [Fact]
     public void NamedGlobalsUsePinnedVariantRulesWithoutCallingMetamethods()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

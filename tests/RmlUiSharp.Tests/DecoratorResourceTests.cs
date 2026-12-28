@@ -65,6 +65,43 @@ public sealed class DecoratorResourceTests
     }
 
     [Fact]
+    public void FactoryManagerMatchesItsContextAndSharesTheNativeFileCache()
+    {
+        var renderer = new ResourceRenderer();
+        var alternateRenderer = new ResourceRenderer(90, 32);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var first = ui.CreateContext("factory-manager-first", 64, 64);
+        using var second = ui.CreateContext("factory-manager-second", 64, 64, alternateRenderer);
+        var firstManager = first.GetRenderManager();
+        var secondManager = second.GetRenderManager();
+        var source = new RmlTextureSource("cover.tga", DecoratorSource);
+        var observed = new List<(RmlRenderManagerIdentity Identity, int Width, int Height)>();
+
+        Assert.Equal((16, 16), source.GetTexture(firstManager).GetDimensions());
+        ui.RegisterDecoratorInstancerWithResources("custom-image", [new("source", "cover.tga", "string")], context =>
+        {
+            var manager = context.GetRenderManager();
+            var (width, height) = manager.GetTextureDimensions(source);
+            observed.Add((manager.Identity, width, height));
+            return new Quad(Assert.IsType<RmlDecoratorTexture>(context.GetTexture("cover.tga")));
+        });
+
+        using var firstSheet = ui.LoadStyleSheetFromMemory(DecoratorRule, DecoratorSource);
+        using var secondSheet = ui.LoadStyleSheetFromMemory(DecoratorRule, DecoratorSource);
+        using var firstDocument = first.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(firstSheet).Show();
+        using var secondDocument = second.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(secondSheet).Show();
+        first.Update().Render();
+        second.Update().Render();
+
+        Assert.Equal([(firstManager.Identity, 16, 16), (secondManager.Identity, 32, 16)], observed);
+        Assert.NotEqual(firstManager.Identity, secondManager.Identity);
+        Assert.Equal(CoverSource, Assert.Single(renderer.Loaded));
+        Assert.Equal(CoverSource, Assert.Single(alternateRenderer.Loaded));
+        Assert.Equal((32, 16), source.GetTexture(secondManager).GetDimensions());
+        Assert.Single(alternateRenderer.Loaded);
+    }
+
+    [Fact]
     public void TextureCannotBeSubmittedByADifferentFactoryInvocation()
     {
         using var ui = RmlUi.CreateBuilder().WithRenderer(new ResourceRenderer()).Build();

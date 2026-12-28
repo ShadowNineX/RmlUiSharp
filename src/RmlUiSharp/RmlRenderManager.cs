@@ -2,6 +2,21 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
+/// <summary>Opaque identity of a native render manager within its session.</summary>
+/// <remarks>Equality identifies the same manager. An identity can be retained as a historical value after the manager is released.</remarks>
+public readonly record struct RmlRenderManagerIdentity
+{
+    private readonly object _session;
+    private readonly long _id;
+
+    internal RmlRenderManagerIdentity(object session, long id) => (_session, _id) = (session, id);
+}
+
+public sealed partial class RmlUi
+{
+    internal object RenderManagerSessionIdentity { get; } = new();
+}
+
 /// <summary>Identifies the native render manager and resource cache used by a context.</summary>
 /// <remarks>Operations use the originating context on its session thread. Contexts sharing a renderer can share one manager.
 /// A new context can obtain another reference even after the original context is disposed.</remarks>
@@ -15,6 +30,9 @@ public sealed class RmlRenderManager
     /// <summary>Gets the backend configured for the context.</summary>
     public IRmlRenderBackend? Renderer => _context.Renderer;
 
+    /// <summary>Gets the identity shared by context and decorator references to this native manager.</summary>
+    public RmlRenderManagerIdentity Identity => new(_context.Ui.RenderManagerSessionIdentity, _id);
+
     /// <summary>Gets whether the originating context or its session has been disposed.</summary>
     public bool IsDisposed => _context.IsDisposed;
 
@@ -22,7 +40,7 @@ public sealed class RmlRenderManager
     /// <param name="other">Another render manager reference.</param>
     /// <returns>Whether both references identify the same manager. Historical identity comparisons remain available after disposal.</returns>
     public bool SharesResourcesWith(RmlRenderManager? other) =>
-        other is not null && ReferenceEquals(_context.Ui, other._context.Ui) && _id == other._id;
+        other is not null && Identity == other.Identity;
 
     /// <summary>Resolves a texture source in this manager's file texture cache.</summary>
     /// <param name="source">File name or renderer source identifier and its declaration path.</param>

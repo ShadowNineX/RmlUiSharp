@@ -141,4 +141,14 @@ extern "C" SHARP_EXPORT int rmlui_lua_load_file(const char* path) noexcept {
         return Rml::Lua::Interpreter::GetLuaState() && Rml::Lua::Interpreter::LoadFile(path);
     } catch (...) { return 0; }
 }
+
+extern "C" SHARP_EXPORT int rmlui_lua_stack_depth() noexcept {
+    auto* active = Rml::Lua::Interpreter::GetLuaState();
+    return active ? lua_gettop(active) : -1;
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_matches_state(const lua_State* candidate) noexcept {
+    const auto* active = Rml::Lua::Interpreter::GetLuaState();
+    return active ? int(active == candidate) : -1;
+}
 #endif

@@ -10,6 +10,8 @@ namespace RmlUiSharp;
 /// <remarks>Attach to one RmlUi session. Dispose on the creating thread after disposing the UI. The standard libraries are available.</remarks>
 public sealed class RmlLuaState : SafeHandle
 {
+    private bool _disposed;
+
     private RmlLuaState(nint state) : base(nint.Zero, ownsHandle: true) => SetHandle(state);
 
     /// <summary>Gets whether the native Lua state pointer is null.</summary>
@@ -23,12 +25,45 @@ public sealed class RmlLuaState : SafeHandle
         return new(state);
     }
 
+    // A session lease can keep the native handle open after the host calls Dispose.
+    internal void ThrowIfDisposed() =>
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) || IsClosed, this);
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        Volatile.Write(ref _disposed, true);
+        base.Dispose(disposing);
+    }
+
     /// <inheritdoc />
     protected override bool ReleaseHandle()
     {
         LuaExtensions.CloseState(handle);
         return true;
     }
+}
+
+/// <summary>Provides read-only access to the Lua interpreter installed in an RmlUi session.</summary>
+/// <remarks>Use the view on the session's creating thread. Its lifetime ends when the session is disposed.</remarks>
+public sealed class RmlLuaStateView
+{
+    private readonly RmlUi _ui;
+
+    internal RmlLuaStateView(RmlUi ui) => _ui = ui;
+
+    /// <summary>Gets the current number of values on the session interpreter's main stack.</summary>
+    /// <exception cref="ObjectDisposedException">The session is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The caller is on another thread or inside a native callback.</exception>
+    public int StackDepth => LuaExtensions.ReadStackDepth(_ui);
+
+    /// <summary>Checks whether the session uses the supplied host-owned interpreter.</summary>
+    /// <param name="state">A live state created by the selected RmlUiSharp Lua package.</param>
+    /// <returns>True when the two states identify the same native interpreter.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="state"/> is null.</exception>
+    /// <exception cref="ObjectDisposedException">The session or supplied state is disposed.</exception>
+    /// <exception cref="InvalidOperationException">The caller is on another thread or inside a native callback.</exception>
+    public bool IsState(RmlLuaState state) => LuaExtensions.MatchesState(_ui, state);
 }
 
 /// <summary>A compiled trusted Lua chunk owned by one RmlUi session.</summary>
@@ -94,6 +129,10 @@ public static partial class LuaExtensions
     private static partial int DoString(string code, string name);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_load_file", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int LoadFile(string path);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_stack_depth")]
+    private static partial int StackDepth();
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_matches_state")]
+    private static partial int IsSameState(RmlLuaState state);
     /// <summary>Gets the interpreter version compiled into the selected native plugin.</summary>
     public static string LuaVersion => Marshal.PtrToStringUTF8(Version())!;
 
@@ -111,6 +150,7 @@ public static partial class LuaExtensions
             ArgumentNullException.ThrowIfNull(state);
             return builder.Register("Lua", () =>
             {
+                state.ThrowIfDisposed();
                 var status = InitializeState(RmlUi.Current.RetainPluginHandle(state));
                 if (status == StateAlreadyAttached)
                     throw new InvalidOperationException("This Lua state has already attached to an RmlUi session. Create a new RmlLuaState for each session.");
@@ -123,6 +163,16 @@ public static partial class LuaExtensions
     {
         /// <summary>Gets whether Lua was initialized for this session.</summary>
         public bool IsLuaEnabled => ui.HasPlugin("Lua");
+
+        /// <summary>Gets a read-only view of the session's Lua interpreter.</summary>
+        /// <returns>A view tied to this session.</returns>
+        /// <exception cref="InvalidOperationException">Lua is disabled, or the caller is on another thread or inside a native callback.</exception>
+        /// <exception cref="ObjectDisposedException">The session is disposed.</exception>
+        public RmlLuaStateView GetLuaState()
+        {
+            ReadStackDepth(ui);
+            return new(ui);
+        }
 
         /// <summary>Compiles trusted Lua source without executing it or modifying the caller's Lua stack.</summary>
         /// <param name="code">Lua source text.</param>
@@ -219,6 +269,24 @@ public static partial class LuaExtensions
         if (!ui.IsLuaEnabled)
             throw new InvalidOperationException("Enable Lua on the builder with WithLua() before running scripts.");
     }
+
+    internal static int ReadStackDepth(RmlUi ui)
+    {
+        EnsureLua(ui);
+        return RequireInterpreter(StackDepth());
+    }
+
+    internal static bool MatchesState(RmlUi ui, RmlLuaState state)
+    {
+        EnsureLua(ui);
+        ArgumentNullException.ThrowIfNull(state);
+        state.ThrowIfDisposed();
+        // The generated P/Invoke holds the SafeHandle alive through the identity comparison.
+        return RequireInterpreter(IsSameState(state)) != 0;
+    }
+
+    private static int RequireInterpreter(int result) =>
+        result >= 0 ? result : throw new RmlException("RmlUi has no active Lua interpreter.");
 
     private static void CheckGlobal(RmlUi ui, int status, string name)
     {

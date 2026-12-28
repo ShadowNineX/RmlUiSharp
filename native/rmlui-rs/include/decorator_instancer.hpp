@@ -98,7 +98,7 @@ struct DecoratorCallbacks {
     void (*release)(int64_t) = nullptr;
     int (*generate)(int64_t, int32_t, float, float, float, DecoratorMeshWriter*, decltype(&DecoratorMeshWriter::add)) = nullptr;
     int64_t (*create_with_resources)(int64_t, const EffectPropertyView*, decltype(&EffectPropertyView::read),
-        DecoratorResourceLookup*, decltype(&DecoratorResourceLookup::get)) = nullptr;
+        DecoratorResourceLookup*, decltype(&DecoratorResourceLookup::get), const DecoratorManagerOperations*) = nullptr;
     int (*generate_with_resources)(int64_t, int32_t, float, float, float, DecoratorMeshWriter*,
         decltype(&DecoratorMeshWriter::add), decltype(&DecoratorMeshWriter::add_texture),
         decltype(&DecoratorMeshWriter::get_texture_size)) = nullptr;
@@ -135,9 +135,12 @@ public:
 class ManagedDecoratorInstancer final : public ManagedEffectInstancer<Rml::DecoratorInstancer> {
     const int64_t token;
     const DecoratorCallbacks cb;
+    System& system;
+    RenderManagerIdentity& managers;
 public:
     ManagedDecoratorInstancer(int64_t token, DecoratorCallbacks cb, const EffectPropertyDescriptor* props, size_t count,
-                              int shorthand) : ManagedEffectInstancer("decorator", props, count, shorthand), token(token), cb(cb) {
+                              int shorthand, System& system, RenderManagerIdentity& managers)
+        : ManagedEffectInstancer("decorator", props, count, shorthand), token(token), cb(cb), system(system), managers(managers) {
         if (token <= 0 || !cb.release || (cb.create_with_resources && !cb.generate_with_resources) ||
             (!cb.create_with_resources && (!cb.create || !cb.generate)))
             throw std::invalid_argument("Invalid managed decorator callbacks.");
@@ -146,9 +149,11 @@ public:
     Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String&, const Rml::PropertyDictionary& properties,
         const Rml::DecoratorInstancerInterface& instancer_interface) override {
         EffectPropertyView view{properties, names};
-        DecoratorResourceLookup resources{instancer_interface, {}};
+        DecoratorResourceLookup resources{instancer_interface, system, managers, {}};
+        static constexpr DecoratorManagerOperations manager_operations{
+            DecoratorResourceLookup::manager_identity, DecoratorResourceLookup::texture_dimensions};
         const auto instance = cb.create_with_resources
-            ? cb.create_with_resources(token, &view, EffectPropertyView::read, &resources, DecoratorResourceLookup::get)
+            ? cb.create_with_resources(token, &view, EffectPropertyView::read, &resources, DecoratorResourceLookup::get, &manager_operations)
             : cb.create(token, &view, EffectPropertyView::read);
         if (instance <= 0) return nullptr;
         try { return Rml::MakeShared<ManagedDecorator>(cb, instance, std::move(resources.textures)); }

@@ -320,6 +320,7 @@ public sealed class FontTests
 
             first.Update().Render().Render();
             second.Update().Render();
+            Assert.Equal<IRmlRenderBackend?>([firstRenderer, firstRenderer, secondRenderer, secondRenderer], engine.RunRenderers);
             AssertAtlasUpload(Assert.Single(firstRenderer.Uploads));
             AssertAtlasUpload(Assert.Single(secondRenderer.Uploads));
             Assert.Equal([(nuint)42, 42, 42, 42], firstRenderer.Draws);
@@ -584,6 +585,7 @@ public sealed class FontTests
         public List<RmlFontEffect> Effects { get; } = [];
         public List<(RmlTextRun Run, int Previous)> Measurements { get; } = [];
         public List<(RmlTextRun Run, RmlTextStyle Style)> GeneratedRuns { get; } = [];
+        public List<IRmlRenderBackend?> RunRenderers { get; } = [];
         public List<(string Family, RmlFontStyle Style, RmlFontWeight Weight, int Size)> FaceRequests { get; } = [];
         public List<nuint> MetricsRequests { get; } = [];
         public int Version { get; set; }
@@ -638,6 +640,7 @@ public sealed class FontTests
             Runs.Add(run.Text);
             Kernings.Add(run.Kerning);
             GeneratedRuns.Add((run, style));
+            RunRenderers.Add(meshes.Renderer);
             var p = style.Baseline;
             ReadOnlySpan<RmlVertex> vertices = [new(p, style.Color), new(p + new Vector2(8, 0), style.Color, new(1, 0)),
                 new(p - new Vector2(0, 12), style.Color, new(0, 1))];
