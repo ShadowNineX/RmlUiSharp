@@ -33,7 +33,7 @@ On an upstream update, inspect the header and source changes, update the version
 | Events | Registration and dispatch, capture and bubbling, attributed handlers, context and element subscriptions, synchronous propagation control and typed scalar, vector and color parameters | Remaining variant types and custom event instancers |
 | Data binding | Two-way scalars, scalar arrays, [observable collections of objects](data-binding.md#collections-of-objects), [nested structures and collections](data-binding.md#nested-structures-and-collections), attributed properties, Roslyn-generated setters, bound views, change notifications, commands, context transforms, getter and setter delegates, lookup, enumeration and removal of C# models | Remaining automatic private/open-generic schemas, general variants and arbitrary native type registration |
 | Platform | File opener backed by .NET streams, system clock, logging, translation, paths, keyboard, clipboard, cursor and input method handlers | Broader stream operations outside loading |
-| Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration. DesktopGL has opt-in nested layers, texture and mask capture, and opacity filters. | Complete the [renderer matrix](rendering.md), including MonoGame color transforms, blur, shadows, gradients and wider host/device coverage |
+| Rendering | Managed draw and texture callbacks, transforms, scissoring, clip masks, layers, filters, shaders and native backend integration. MonoGame DesktopGL has opt-in layers, capture, built-in filters, gradients and `shader("creation")`. | Complete the [renderer matrix](rendering.md), including wider MonoGame host/device coverage and the other backend gaps |
 | Fonts | FreeType, paths, arrays, spans, memory and streams, custom engine with metrics, shaping, effects and geometry | Verify all effect, glyph fallback, invalidation and complex script cases. HarfBuzz is not part of the default build. |
 | Plugins | Independently packaged SVG, Lottie and Lua, debugger control and [managed plugins](plugins.md) | Live native plugin objects, custom event/context instancers, decorators and effect instancers, broader script lifecycle and debugger inspection |
 
@@ -56,7 +56,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Native computed style snapshots for layout, typography, flex, interaction, transforms and rendering flags; preserve unresolved percent/auto lengths.
 - [ ] Opaque computed animation/transition/transform data and mutable property specifications. Verify parser chains, property IDs, custom values and shorthand expansion against upstream semantics.
 - [ ] Remaining native XML, scripting, geometry, utility and lifetime operations. Preserve stream/handle ownership and distinguish engine-owned internals from a useful managed equivalent.
-- [ ] Complete MonoGame advanced effects and remaining renderer-specific gaps. Establish pixel tests and physical-device qualification separately from build coverage.
+- [x] MonoGame DesktopGL advanced effects and Windows GPU pixel tests. See [MonoGame support](monogame.md#offscreen-layers-and-filters) for the qualified host target and effect behavior.
+- [ ] Qualify other MonoGame backends and complete remaining renderer-specific gaps. Establish physical-device qualification separately from build coverage.
 - [ ] Cross-platform behavioral qualification for all supported RIDs and both TFMs, including package consumers, Native AOT, and explicit handling of skipped device tests. Audit overloads independently of declaration-name coverage.
 
 ## Verification standard

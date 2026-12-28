@@ -15,8 +15,7 @@ public partial class GraphicsTests
         private void CheckLayers()
         {
             using var renderer = MonoGameRenderer.CreateWithLayers(GraphicsDevice, enableStencilClipMask: true);
-            Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters));
-            Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
+            Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters | RmlRendererCapabilities.Shaders));
             Assert.Throws<InvalidOperationException>(renderer.PopLayer);
             Assert.Throws<InvalidOperationException>(() => renderer.PushLayer());
 
@@ -40,8 +39,11 @@ public partial class GraphicsTests
             {
                 CheckNestedComposite(renderer, target);
                 CheckFilterCapture(renderer, target);
+                CheckColorFilters(renderer, target);
+                CheckSpatialFilters(renderer, target);
                 CheckLayerStencil(renderer, target);
                 CheckContextOpacity(renderer, target);
+                CheckShaderEffects(renderer, target);
 
                 renderer.PushLayer();
                 renderer.Dispose();
@@ -174,6 +176,97 @@ public partial class GraphicsTests
             AssertPixel(target, 8, 17, Color.Transparent);
         }
 
+        private void CheckColorFilters(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            (string Name, float Value, Color Expected)[] cases =
+            [
+                ("brightness", 2, new(200, 100, 50, 128)),
+                ("contrast", 0, new(64, 64, 64, 128)),
+                ("invert", 1, new(28, 78, 103, 128)),
+                ("grayscale", 1, new(59, 59, 59, 128)),
+                ("sepia", 1, new(82, 73, 57, 128)),
+                ("saturate", 0, new(59, 59, 59, 128)),
+                ("hue-rotate", MathF.PI / 2, new(25, 73, 18, 128))
+            ];
+            foreach (var (name, value, expected) in cases)
+            {
+                GraphicsDevice.Clear(Color.Blue);
+                var layer = renderer.PushLayer();
+                DrawBox(renderer, 4, 3, 10, 8, new(100, 50, 25, 128));
+                var filter = renderer.CompileFilter(name, new(value, 0, default, default));
+                Assert.NotEqual((nuint)0, filter);
+                renderer.SetScissor(new(6, 2, 8, 8));
+                renderer.CompositeLayers(layer, 0, RmlBlendMode.Replace, [filter]);
+                renderer.ReleaseFilter(filter);
+                renderer.PopLayer();
+                renderer.SetScissor(null);
+                AssertPixel(target, 7, 7, expected);
+                AssertPixel(target, 7, 2, Color.Transparent);
+                AssertPixel(target, 5, 5, Color.Blue);
+            }
+
+            GraphicsDevice.Clear(Color.Transparent);
+            var source = renderer.PushLayer();
+            DrawBox(renderer, 4, 3, 10, 8, new(100, 50, 25, 128));
+            var black = renderer.CompileFilter("brightness", default);
+            var invert = renderer.CompileFilter("invert", new(1, 0, default, default));
+            var opacity = renderer.CompileFilter("opacity", new(.5f, 0, default, default));
+            renderer.CompositeLayers(source, source, RmlBlendMode.Replace, [black, invert, opacity]);
+            renderer.CompositeLayers(source, 0, RmlBlendMode.Replace, []);
+            renderer.PopLayer();
+            renderer.ReleaseFilter(black);
+            renderer.ReleaseFilter(invert);
+            renderer.ReleaseFilter(opacity);
+            AssertPixel(target, 7, 7, new(64, 64, 64, 64));
+        }
+
+        private void CheckSpatialFilters(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            GraphicsDevice.Clear(Color.Transparent);
+            var layer = renderer.PushLayer();
+            DrawBox(renderer, 10, 8, 8, 8, new(255, 0, 0));
+            Assert.Equal((nuint)0, renderer.CompileFilter("blur", new(0, -1, default, default)));
+            var blur = renderer.CompileFilter("blur", new(0, 1, default, default));
+            Assert.NotEqual((nuint)0, blur);
+            renderer.CompositeLayers(layer, 0, RmlBlendMode.Replace, [blur]);
+            renderer.ReleaseFilter(blur);
+            renderer.PopLayer();
+            var glow = Pixel(target, 9, 12);
+            Assert.InRange(glow.A, 60, 95);
+            Assert.Equal(glow.A, glow.R);
+            AssertPixel(target, 14, 7, glow);
+            AssertPixel(target, 13, 12, Color.Red);
+            AssertPixel(target, 5, 12, Color.Transparent);
+
+            GraphicsDevice.Clear(Color.Transparent);
+            var larger = renderer.PushLayer();
+            DrawBox(renderer, 10, 8, 8, 8, new(255, 0, 0));
+            blur = renderer.CompileFilter("blur", new(0, 6, default, default));
+            renderer.SetScissor(new(2, 1, 25, 24));
+            renderer.CompositeLayers(larger, 0, RmlBlendMode.Replace, [blur]);
+            renderer.ReleaseFilter(blur);
+            renderer.PopLayer();
+            renderer.SetScissor(null);
+            Assert.InRange(Pixel(target, 14, 12).A, 40, 160);
+            Assert.InRange(Pixel(target, 6, 12).A, 5, 85);
+            AssertPixel(target, 1, 12, Color.Transparent);
+
+            GraphicsDevice.Clear(Color.Transparent);
+            var source = renderer.PushLayer();
+            DrawBox(renderer, 4, 3, 10, 10, new(128, 0, 0, 128));
+            Assert.Equal((nuint)0, renderer.CompileFilter("drop-shadow", new(0, 0, default, new(float.PositiveInfinity, 0))));
+            var shadow = renderer.CompileFilter("drop-shadow", new(0, 1, new(0, 0, 255, 128), new(9, 3)));
+            Assert.NotEqual((nuint)0, shadow);
+            renderer.CompositeLayers(source, 0, RmlBlendMode.Replace, [shadow]);
+            renderer.ReleaseFilter(shadow);
+            renderer.PopLayer();
+            AssertPixel(target, 6, 4, new(128, 0, 0, 128));
+            AssertPixel(target, 19, 10, new(0, 0, 64, 64));
+            var fringe = Pixel(target, 23, 10);
+            Assert.InRange(fringe.B, 12, 27);
+            Assert.Equal(fringe.B, fringe.A);
+        }
+
         private void CheckContextOpacity(MonoGameRenderer renderer, RenderTarget2D target)
         {
             GraphicsDevice.Clear(Color.Blue);
@@ -183,12 +276,18 @@ public partial class GraphicsTests
                 <rml><head><style>
                    body { margin: 0; }
                    #box { display: block; width: 16px; height: 8px; background-color: #ff0000; filter: opacity(0.5); }
-                </style></head><body><div id="box"/></body></rml>
+                   #colored { display: block; position: absolute; left: 18px; top: 0; width: 8px; height: 8px;
+                       background-color: #ff0000; filter: grayscale(1) opacity(0.5); }
+                   #backdrop { display: block; position: absolute; left: 18px; top: 12px; width: 8px; height: 8px;
+                       backdrop-filter: invert(1); }
+                </style></head><body><div id="box"/><div id="colored"/><div id="backdrop"/></body></rml>
                 """).Show();
             context.Update().Render();
             Assert.Same(target, Assert.Single(GraphicsDevice.GetRenderTargets()).RenderTarget);
             AssertPixel(target, 3, 3, new(128, 0, 127));
             AssertPixel(target, 3, 12, Color.Blue);
+            AssertPixel(target, 20, 3, new(27, 27, 154));
+            AssertPixel(target, 20, 15, new(255, 255, 0));
         }
 
         private static void DrawBox(MonoGameRenderer renderer, float x, float y, float width, float height, RmlColor color) =>

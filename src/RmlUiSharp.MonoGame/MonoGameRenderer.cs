@@ -35,7 +35,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     {
     }
 
-    /// <summary>Creates a renderer with offscreen layers, capture, and supported filters.</summary>
+    /// <summary>Creates a DesktopGL renderer with offscreen layers, capture, filters, and shaders.</summary>
     /// <param name="device">The host-owned graphics device.</param>
     /// <param name="open">Opens a texture source. The returned stream is disposed after decoding. Defaults to opening a file.</param>
     /// <param name="enableStencilClipMask">Enable clip masks. The host target must have a stencil attachment.</param>
@@ -55,7 +55,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform |
         (_stencilClipMask ? RmlRendererCapabilities.ClipMask : RmlRendererCapabilities.None) |
-        (_enableLayers ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters : RmlRendererCapabilities.None);
+        (_enableLayers ? RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters | RmlRendererCapabilities.Shaders : RmlRendererCapabilities.None);
 
     /// <inheritdoc />
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, NVector2 translation, nuint texture)
@@ -68,7 +68,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     }
 
     private void DrawCore(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, NVector2 translation, Texture2D? image,
-        DepthStencilState stencil, BlendState blendMode, NMatrix transform, RmlClip? clip)
+        DepthStencilState stencil, BlendState blendMode, NMatrix transform, RmlClip? clip, Effect? effect = null)
     {
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
         if (indices.IsEmpty) return;
@@ -85,11 +85,11 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
         var world = Matrix.CreateTranslation(translation.X, translation.Y, 0) * new Matrix(
             m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
             m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44);
-        DrawTriangles(buffer, image, stencil, blendMode, world, clip, SamplerState.LinearClamp);
+        DrawTriangles(buffer, image, stencil, blendMode, world, clip, SamplerState.LinearClamp, effect);
     }
 
     private void DrawTriangles(VertexPositionColorTexture[] buffer, Texture2D? image, DepthStencilState stencil,
-        BlendState blendMode, Matrix world, RmlClip? clip, SamplerState sampling)
+        BlendState blendMode, Matrix world, RmlClip? clip, SamplerState sampling, Effect? effect = null)
     {
         var viewport = _device.Viewport;
         var region = ResolveClip(clip, viewport.Bounds);
@@ -109,12 +109,22 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
             _device.RasterizerState = clip is null ? _unclipped : _clipped;
             _device.SamplerStates[0] = sampling;
             if (clip is not null) _device.ScissorRectangle = region;
-            _effect.World = world;
-            _effect.View = Matrix.Identity;
-            _effect.Projection = Matrix.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, 0, 1);
-            _effect.TextureEnabled = image is not null;
-            _effect.Texture = image;
-            foreach (var pass in _effect.CurrentTechnique.Passes)
+
+            var projection = Matrix.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, 0, 1);
+            if (effect is null)
+            {
+                _effect.World = world;
+                _effect.View = Matrix.Identity;
+                _effect.Projection = projection;
+                _effect.TextureEnabled = image is not null;
+                _effect.Texture = image;
+            }
+            else
+            {
+                effect.Parameters["Projection"].SetValue(world * projection);
+                effect.Parameters["SourceTexture"]?.SetValue(image);
+            }
+            foreach (var pass in (effect ?? _effect).CurrentTechnique.Passes)
             {
                 pass.Apply();
                 _device.DrawUserPrimitives(PrimitiveType.TriangleList, buffer, 0, buffer.Length / 3);
@@ -123,6 +133,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
         finally
         {
             _effect.Texture = null;
+            effect?.Parameters["SourceTexture"]?.SetValue((Texture2D?)null);
             _device.BlendState = blend;
             _device.BlendFactor = blendFactor;
             _device.DepthStencilState = depth;
@@ -291,6 +302,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     {
         if (_disposed) return;
         DisposeLayers();
+        DisposeShaders();
         foreach (var texture in _textures.Values) texture.Dispose();
         _textures.Clear();
         _effect.Dispose();

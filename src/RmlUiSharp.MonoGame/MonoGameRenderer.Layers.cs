@@ -7,7 +7,11 @@ public sealed partial class MonoGameRenderer
 {
     private sealed record Layer(nuint Handle, RenderTarget2D Target);
     private readonly record struct TargetState(RenderTarget2D Target, Viewport Viewport, Rectangle Scissor);
-    private readonly record struct LayerFilter(float Opacity, RenderTarget2D? Mask = null);
+    private readonly record struct LayerFilter(float Opacity, RenderTarget2D? Mask = null, ColorMatrix? Color = null,
+        float Sigma = 0, Shadow? Shadow = null)
+    {
+        public bool NeedsIntermediate => Color.HasValue || Shadow.HasValue || Sigma >= .1f;
+    }
 
     private readonly bool _enableLayers;
     private readonly List<Layer> _layers = [];
@@ -44,8 +48,8 @@ public sealed partial class MonoGameRenderer
         }
         catch
         {
-            RestoreTarget(previous);
-            target.Dispose();
+            try { RestoreTarget(previous); }
+            finally { target.Dispose(); }
             throw;
         }
     }
@@ -73,22 +77,25 @@ public sealed partial class MonoGameRenderer
         var previous = CaptureTarget();
         var input = FindLayer(source, nameof(source));
         var output = FindLayer(destination, nameof(destination));
+        bool needsIntermediate = false;
         foreach (var filter in filters)
-            if (!_filters.ContainsKey(filter)) throw new ArgumentException("Unknown filter handle.", nameof(filters));
+        {
+            if (!_filters.TryGetValue(filter, out var item)) throw new ArgumentException("Unknown filter handle.", nameof(filters));
+            needsIntermediate |= item.NeedsIntermediate;
+        }
 
         var bounds = input.Bounds;
         if (ResolveClip(_clip, bounds).IsEmpty) return;
         // A separate texture avoids sampling from the active render target during in-place compositing.
         using var scratch = source == destination || !filters.IsEmpty ? CreateTarget(bounds.Width, bounds.Height) : null;
+        using var intermediate = needsIntermediate ? CreateTarget(bounds.Width, bounds.Height) : null;
         try
         {
             if (scratch is not null)
             {
                 BindTarget(scratch);
                 CopySurface(input, bounds, bounds, BlendState.Opaque, DepthStencilState.None, _clip);
-                foreach (var handle in filters)
-                    ApplyFilter(_filters[handle], bounds);
-                input = scratch;
+                input = RenderFilterChain(scratch, intermediate, filters, bounds);
             }
             if (!ReferenceEquals(output, previous.Target) || scratch is not null) BindTarget(output);
             CopySurface(input, bounds, bounds, blendMode == RmlBlendMode.Blend ? BlendState.AlphaBlend : BlendState.Opaque,
@@ -152,8 +159,12 @@ public sealed partial class MonoGameRenderer
     public nuint CompileFilter(string name, RmlFilterParameters parameters)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!_enableLayers || name != "opacity" || !float.IsFinite(parameters.Value)) return 0;
-        return StoreFilter(new(Math.Clamp(parameters.Value, 0, 1)));
+        if (!_enableLayers || !float.IsFinite(parameters.Value)) return 0;
+        if (name == "opacity") return StoreFilter(new(Math.Clamp(parameters.Value, 0, 1)));
+        if (name is "blur" or "drop-shadow") return CompileSpatialFilter(name, parameters);
+        if (MakeColorMatrix(name, parameters.Value) is not { } matrix) return 0;
+        _colorMatrixEffect ??= LoadEffect("RmlUiSharp.MonoGame.ColorMatrix.mgfxo");
+        return StoreFilter(new(1, Color: matrix));
     }
 
     private nuint StoreFilter(LayerFilter filter)
@@ -178,8 +189,26 @@ public sealed partial class MonoGameRenderer
             new Color(1f, 1f, 1f, filter.Opacity));
     }
 
+    private RenderTarget2D RenderFilterChain(RenderTarget2D source, RenderTarget2D? intermediate, ReadOnlySpan<nuint> filters, Rectangle bounds)
+    {
+        foreach (var handle in filters)
+        {
+            var filter = _filters[handle];
+            if (!filter.NeedsIntermediate)
+            {
+                ApplyFilter(filter, bounds);
+                continue;
+            }
+
+            if (filter.Color is { } matrix) ApplyColorMatrix(source, intermediate!, matrix, bounds);
+            else ApplySpatialFilter(source, intermediate!, filter);
+            (source, intermediate) = (intermediate!, source);
+        }
+        return source;
+    }
+
     private void CopySurface(Texture2D? input, Rectangle source, Rectangle destination, BlendState blend,
-        DepthStencilState stencil, RmlClip? clip, Color? color = null)
+        DepthStencilState stencil, RmlClip? clip, Color? color = null, Effect? effect = null, SamplerState? sampling = null)
     {
         float width = input?.Width ?? source.Width, height = input?.Height ?? source.Height;
         float u0 = source.Left / width, v0 = source.Top / height;
@@ -189,7 +218,7 @@ public sealed partial class MonoGameRenderer
         var b = new VertexPositionColorTexture(new(destination.Right, destination.Top, 0), tint, new(u1, v0));
         var c = new VertexPositionColorTexture(new(destination.Right, destination.Bottom, 0), tint, new(u1, v1));
         var d = new VertexPositionColorTexture(new(destination.Left, destination.Bottom, 0), tint, new(u0, v1));
-        DrawTriangles([a, b, c, a, c, d], input, stencil, blend, Matrix.Identity, clip, SamplerState.PointClamp);
+        DrawTriangles([a, b, c, a, c, d], input, stencil, blend, Matrix.Identity, clip, sampling ?? SamplerState.PointClamp, effect);
     }
 
     private RenderTarget2D CreateTarget(int width, int height, bool stencil = false) =>
@@ -250,5 +279,7 @@ public sealed partial class MonoGameRenderer
         _filters.Clear();
         _maskGeometry.Clear();
         _multiplyDestination.Dispose();
+        _colorMatrixEffect?.Dispose();
+        _spatialFilterEffect?.Dispose();
     }
 }
