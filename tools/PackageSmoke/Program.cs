@@ -85,6 +85,13 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     var probe = customDocument["probe"];
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
+    var textNode = customDocument.CreateTextNode("Before");
+    if (textNode.SetTextNodeText("After 🚀").GetTextNodeText() != "After 🚀")
+        throw new InvalidOperationException("The packaged native text-node accessors did not preserve the raw text.");
+    textNode.ReleaseDetached();
+    var shear = RmlMatrix.Compose(Vector3.Zero, Vector3.One, new(2, 0, 3), Vector4.UnitW, Quaternion.Identity);
+    if (Vector4.Transform(Vector4.UnitZ, shear) != new Vector4(0, 6, 1, 0))
+        throw new InvalidOperationException("The packaged matrix helper did not match the pinned shear composition.");
     using var transform = new RmlTransformBuilder()
         .Add(RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(2, RmlUnit.Px)).Build(ui);
     probe.SetStyle(transform);
