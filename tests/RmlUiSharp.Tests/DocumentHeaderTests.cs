@@ -132,6 +132,48 @@ public sealed class DocumentHeaderTests
             log.Cycles);
     }
 
+    [Fact]
+    public void DotSegmentTemplateCycleIsSkippedBeforeOpeningTheAlias()
+    {
+        var opened = new List<string>();
+        var log = new TemplateLog();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithFileInterface(path =>
+        {
+            opened.Add(path);
+            Assert.True(opened.Count <= 8, "Template resolution must stop on the repeated branch.");
+            return new MemoryStream(Encoding.UTF8.GetBytes(Template("a", "./a.rml", 20)));
+        }).Build();
+        using var context = ui.CreateContext("header-cycle-alias", 200, 200);
+        using var document = context.LoadDocumentFromMemory(Markup);
+        document.ProcessHeader(new("ui/menu.rml", templateResources: ["a.rml"])).Show();
+        context.Update();
+
+        Assert.Equal(["ui/a.rml"], opened);
+        Assert.Equal(["Skipping cyclic template reference ui/./a.rml"], log.Cycles);
+        Assert.Equal(new RmlNumericValue(20, RmlUnit.Px), document["panel"].GetStyleProperty("width")?.NumericValue);
+    }
+
+    [Fact]
+    public void OpaqueTemplateAliasesStopAtTheBranchDepthLimit()
+    {
+        const int maxDepth = 64;
+        var log = new TemplateLog();
+        int reads = 0;
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithFileInterface(_ =>
+        {
+            Assert.True(++reads <= maxDepth + 1, "Template resolution must stop at the branch depth limit.");
+            return new MemoryStream(Encoding.UTF8.GetBytes(Template("a", FormattableString.Invariant($"alias-{reads}.rml"), reads)));
+        }).Build();
+        using var context = ui.CreateContext("header-cycle-depth", 200, 200);
+        using var document = context.LoadDocumentFromMemory(Markup);
+        document.ProcessHeader(new("ui/menu.rml", templateResources: ["alias-0.rml"])).Show();
+        context.Update();
+
+        Assert.Equal(maxDepth, reads);
+        Assert.Equal(["Skipping template reference beyond depth 64: ui/alias-64.rml"], log.DepthLimits);
+        Assert.Equal(new RmlNumericValue(maxDepth, RmlUnit.Px), document["panel"].GetStyleProperty("width")?.NumericValue);
+    }
+
     private static string Template(string name, string dependency, int width) => $$"""
         <template name="{{name}}"><head>
         <link type="text/template" href="{{dependency}}"/>
@@ -142,11 +184,14 @@ public sealed class DocumentHeaderTests
     private sealed class TemplateLog : IRmlSystemInterface
     {
         internal List<string> Cycles { get; } = [];
+        internal List<string> DepthLimits { get; } = [];
 
         public bool? LogMessage(RmlLogType type, string message)
         {
             if (type == RmlLogType.Warning && message.StartsWith("Skipping cyclic template", StringComparison.Ordinal))
                 Cycles.Add(message);
+            if (type == RmlLogType.Warning && message.StartsWith("Skipping template reference beyond depth", StringComparison.Ordinal))
+                DepthLimits.Add(message);
             return true;
         }
     }

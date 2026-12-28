@@ -55,6 +55,77 @@ public sealed class TransformAuthoringTests
         Assert.Throws<RmlException>(() => builder.Build(ui));
     }
 
+    [Theory]
+    [InlineData(0f, RmlUnit.Px)]
+    [InlineData(0f, RmlUnit.Dp)]
+    [InlineData(1e-40f, RmlUnit.Px)]
+    public void BuildDeclinesPerspectiveWithoutFiniteReciprocal(float depth, RmlUnit unit)
+    {
+        using var ui = RmlUi.Create();
+        var builder = new RmlTransformBuilder().Add(RmlTransformPrimitiveKind.Perspective, new RmlNumericValue(depth, unit));
+        Assert.Throws<RmlException>(() => builder.Build(ui));
+    }
+
+    [Theory]
+    [InlineData("perspective(0px)", 0f)]
+    [InlineData("perspective(1e-40px)", 0f)]
+    [InlineData("perspective(1e-6px)", -1e6f)]
+    [InlineData("perspective(100px)", -.01f)]
+    public void RcssTransformPerspectiveEmitsFiniteProjection(string transform, float coefficient)
+    {
+        var matrix = RenderPerspective((_, _, box) => box.SetStyle("transform", transform));
+        AssertPerspectiveMatrix(matrix, coefficient);
+    }
+
+    [Theory]
+    [InlineData(1e-40f, RmlUnit.Dp, 0f)]
+    [InlineData(100f, RmlUnit.Px, -.01f)]
+    public void AuthoredPerspectiveChecksRelativeDepthAtRenderTime(float depth, RmlUnit unit, float coefficient)
+    {
+        var matrix = RenderPerspective((ui, _, box) =>
+        {
+            using var property = new RmlTransformBuilder()
+                .Add(RmlTransformPrimitiveKind.Perspective, new RmlNumericValue(depth, unit)).Build(ui);
+            box.SetStyle(property);
+        });
+        AssertPerspectiveMatrix(matrix, coefficient);
+    }
+
+    [Theory]
+    [InlineData("1e-40px", "0px 0px", 0f)]
+    [InlineData("1e-38px", "40px 30px", 0f)]
+    [InlineData("100px", "0px 0px", -.01f)]
+    public void RcssPerspectivePropertyChecksDepthAndOrigin(string depth, string origin, float coefficient)
+    {
+        var matrix = RenderPerspective((_, parent, _) => parent.SetStyle("perspective", depth).SetStyle("perspective-origin", origin));
+        AssertPerspectiveMatrix(matrix, coefficient);
+    }
+
+    private static Matrix4x4 RenderPerspective(Action<RmlUi, RmlElement, RmlElement> configure)
+    {
+        var renderer = new TransformRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("perspective-depth", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; }
+                #parent, #box { position: absolute; left: 0; top: 0; width: 50px; height: 20px; }
+                #box { background-color: red; transform-origin: 0px 0px; }
+            </style></head><body><div id="parent"><div id="box"/></div></body></rml>
+            """).Show();
+        configure(ui, document["parent"], document["box"]);
+        context.Update().Render();
+        return Assert.Single(renderer.DrawTransforms);
+    }
+
+    private static void AssertPerspectiveMatrix(Matrix4x4 matrix, float coefficient)
+    {
+        Assert.True(float.IsFinite(matrix.M34));
+        Assert.Equal(coefficient, matrix.M34, tolerance: Math.Max(.000001, Math.Abs(coefficient) * .000001));
+        matrix.M34 = 0;
+        Assert.Equal(Matrix4x4.Identity, matrix);
+    }
+
     [Fact]
     public void BuilderDeclinesNonFiniteAndUnsupportedPrimitiveInputs()
     {

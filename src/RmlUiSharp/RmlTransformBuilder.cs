@@ -57,7 +57,7 @@ public sealed class RmlTransformBuilder
     /// <summary>Creates a native transform property for the supplied session.</summary>
     /// <param name="ui">The RmlUi session that will own the property.</param>
     /// <returns>A reusable property that the caller disposes on the UI thread.</returns>
-    /// <exception cref="RmlException">A primitive's operand count or units do not match its kind.</exception>
+    /// <exception cref="RmlException">A primitive has incompatible operands, or an authored perspective depth is zero or too small in pixels.</exception>
     public RmlParsedProperty Build(RmlUi ui)
     {
         ArgumentNullException.ThrowIfNull(ui);

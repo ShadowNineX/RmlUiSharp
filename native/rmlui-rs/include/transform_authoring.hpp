@@ -57,7 +57,14 @@ inline Rml::TransformPrimitive make_transform_primitive(const TransformPrimitive
     case Kind::SKEWX: return make_transform_primitive<SkewX, 1>(input, Unit::ANGLE);
     case Kind::SKEWY: return make_transform_primitive<SkewY, 1>(input, Unit::ANGLE);
     case Kind::SKEW2D: return make_transform_primitive<Skew2D, 2>(input, Unit::ANGLE);
-    case Kind::PERSPECTIVE: return make_transform_primitive<Perspective, 1>(input, Unit::LENGTH);
+    case Kind::PERSPECTIVE: {
+        auto primitive = make_transform_primitive<Perspective, 1>(input, Unit::LENGTH);
+        const auto depth = primitive.perspective.values[0];
+        constexpr double max_coefficient = (std::numeric_limits<float>::max)();
+        if (depth.number == 0.f || (depth.unit == Unit::PX && std::abs(double(depth.number)) * max_coefficient < 1.0))
+            throw std::invalid_argument("Perspective depth cannot produce a finite projection.");
+        return primitive;
+    }
     default: throw std::invalid_argument("Unsupported transform primitive.");
     }
 }

@@ -2,8 +2,9 @@ function(sharp_guard_rmlui_data_transforms source_core output_core)
     sharp_read_pinned_rmlui_source("${source_core}/DataTypeRegister.cpp"
         "02c663f37bed7630c72b960604999d604c5fcf1a91c6184c53bf988590c61f80" transforms)
 
-    string(REPLACE "#include <RmlUi/Core/Variant.h>"
-        "#include <RmlUi/Core/Variant.h>\n#include <cmath>\n#include <cstdlib>"
+    set(variant_include [=[#include "../../Include/RmlUi/Core/Variant.h"]=])
+    string(REPLACE "${variant_include}"
+        "${variant_include}\n#include <cmath>\n#include <cstdlib>"
         transforms "${transforms}")
     set(number_helper [=[
 // Validate the full numeric string before the built-in transform can narrow or format it.
@@ -44,5 +45,5 @@ static bool TryReadTransformNumber(const Variant& argument, double& value)
         transforms "${transforms}")
 
     sharp_write_guarded_rmlui_source("${output_core}/DataTypeRegister.cpp" "${transforms}"
-        "7ee85388821adcbc45cf977788352f9b27f82e04fe4fbaa1ea0e044ae9d14f4a")
+        "ce4b8989f481031176c746e67477c2ff36c80c0ac8fbd8f7f20712a1a28d1543")
 endfunction()

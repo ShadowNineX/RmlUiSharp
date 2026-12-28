@@ -131,3 +131,5 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 **Partial**
 
 `RmlTransformBuilder` accepts authored primitive kinds and typed operands, including CSS-order 2D and 3D matrix entries. `RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. Authored snapshots can be copied into a builder. `IRmlRenderer.SetTransform` receives the resolved `Matrix4x4` for rendering. Animation-only decomposed matrices are read-only snapshots, and the raw native union, templated constructors, and internal `Matrix4f` constructor remain outside the managed authoring API.
+
+Transform authoring rejects zero perspective depths and pixel depths whose reciprocal cannot fit in a float. When RmlUi resolves a `perspective()` depth from RCSS or relative authored units, a non-finite depth, zero depth, or unrepresentable reciprocal produces an identity primitive. The separate RCSS `perspective` property skips projection when its resolved perspective coefficients cannot be represented.
