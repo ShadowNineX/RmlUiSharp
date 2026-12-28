@@ -61,7 +61,27 @@ function(sharp_guard_rmlui_templates source_core output_core)
     string(REPLACE "\tconstexpr int Infinite = INT_MAX;" "${template_path_key}\tconstexpr int Infinite = INT_MAX;"
         document "${document}")
 
-    set(template_merge [=[	// Merge templates in native order. A reference is checked against its
+    set(template_merge [=[	DocumentHeader header;
+	constexpr size_t MaxTemplateReferences = 4096;
+	bool template_budget_exceeded = false;
+	const auto enqueue_templates = [&](const DocumentHeader& source_header) {
+		const auto& paths = source_header.template_resources;
+		const size_t remaining = MaxTemplateReferences - header.template_resources.size();
+		if (paths.size() <= remaining)
+			header.MergePaths(header.template_resources, paths, source_header.source);
+		else
+		{
+			template_budget_exceeded = true;
+			if (remaining > 0)
+			{
+				const StringList accepted_paths(paths.begin(), paths.begin() + remaining);
+				header.MergePaths(header.template_resources, accepted_paths, source_header.source);
+			}
+		}
+	};
+	enqueue_templates(*document_header);
+
+	// Merge templates in native order. A reference is checked against its
 	// branch only, so another branch can still merge the same template.
 	constexpr size_t NoParent = size_t(-1);
 	// A virtual file provider may return the same content for opaque paths.
@@ -97,17 +117,27 @@ function(sharp_guard_rmlui_templates source_core output_core)
 			Log::Message(Log::LT_WARNING, "Template %s not found", header.template_resources[i].c_str());
 			continue;
 		}
-		header.MergeHeader(*merge_template->GetHeader());
+		const DocumentHeader& template_header = *merge_template->GetHeader();
+		enqueue_templates(template_header);
+		header.MergeResources(header.rcss, template_header.rcss);
+		header.MergeResources(header.scripts, template_header.scripts);
 		references.resize(header.template_resources.size(), {i, references[i].depth + 1, {}});
 	}
 
+	if (template_budget_exceeded)
+		Log::Message(Log::LT_WARNING, "Skipping template references beyond the document limit of %zu", MaxTemplateReferences);
+
+	// Document resources still take precedence over the templates that were merged.
+	header.MergeResources(header.rcss, document_header->rcss);
+	header.MergeResources(header.scripts, document_header->scripts);
+
 ]=])
-    string(FIND "${document}" "	// Merge in any templates" merge_start)
-    string(FIND "${document}" "	// Merge the document's header last" merge_end)
+    string(FIND "${document}" "	// Construct a new header and copy the template details across" merge_start)
+    string(FIND "${document}" "	// Set the title to the document title." merge_end)
     math(EXPR merge_length "${merge_end} - ${merge_start}")
     string(SUBSTRING "${document}" "${merge_start}" "${merge_length}" upstream_merge)
     string(REPLACE "${upstream_merge}" "${template_merge}" document "${document}")
 
     sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}"
-        "5599cd0b7defba955ccc2519659019ea5361500ea7d85031d86469de5034ccf4")
+        "50abaae0e3ed1f9b5f7d57367d50de0af5287f8a3f49d59ef5ab658db0e1358f")
 endfunction()

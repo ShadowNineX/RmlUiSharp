@@ -8,6 +8,9 @@
 #include <limits>
 
 namespace sharp_lua {
+// Lua 5.5 limits fixed-result calls to 250 results. Use the same limit for every supported ABI.
+constexpr int max_result_count = 250;
+
 enum Kind : int { Nil, Boolean, Integer, Number, String };
 
 struct Value {
@@ -182,8 +185,8 @@ extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char
 extern "C" SHARP_EXPORT int rmlui_lua_call_chunk(int reference, const sharp_lua::Value* arguments, int argument_count,
     int result_count, void* destination, int (*write)(void*, int, const sharp_lua::Value*)) noexcept {
     try {
-        if (reference <= 0 || argument_count < 0 || result_count < 0 || argument_count == (std::numeric_limits<int>::max)() ||
-            result_count == (std::numeric_limits<int>::max)() || (!arguments && argument_count) || (!write && result_count)) return 0;
+        if (reference <= 0 || argument_count < 0 || argument_count == (std::numeric_limits<int>::max)() ||
+            result_count < 0 || result_count > sharp_lua::max_result_count || (!arguments && argument_count) || (!write && result_count)) return 0;
         sharp_lua::Request request{sharp_lua::Action::Invoke};
         request.reference = reference;
         request.arguments = arguments;

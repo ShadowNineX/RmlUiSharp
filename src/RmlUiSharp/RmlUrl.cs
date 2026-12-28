@@ -23,8 +23,7 @@ public sealed class RmlUrl
         PathedFileName = parts.PathedFileName;
         Port = parts.Port;
         Parameters = new ReadOnlyDictionary<string, string>(parameters);
-        QueryString = string.Join("&", parameters.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .Select(pair => $"{EncodeQueryComponent(pair.Key)}={EncodeQueryComponent(pair.Value)}"));
+        QueryString = EncodeQuery(parameters);
     }
 
     /// <summary>Gets the input text, including its original spelling and query.</summary>
@@ -51,6 +50,14 @@ public sealed class RmlUrl
     public IReadOnlyDictionary<string, string> Parameters { get; }
     /// <summary>Gets a UTF-8 percent-encoded query without the leading question mark, sorted by ordinal key.</summary>
     public string QueryString { get; }
+
+    /// <summary>Copies the components and query parameters into a builder that can outlive the session.</summary>
+    /// <returns>A new builder with independent state.</returns>
+    public RmlUrlBuilder ToBuilder() => new(this);
+
+    internal static string EncodeQuery(IEnumerable<KeyValuePair<string, string>> parameters) =>
+        string.Join("&", parameters.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => $"{EncodeQueryComponent(pair.Key)}={EncodeQueryComponent(pair.Value)}"));
 
     /// <summary>Percent-encodes a query key or value as UTF-8.</summary>
     /// <param name="value">One unencoded query component.</param>

@@ -62,7 +62,7 @@ var values = chunk.Invoke(["Hello", "Miles"], resultCount: 1);
 Console.WriteLine((string)values[0]!);
 ```
 
-Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. Results are owned C# values. Lua 5.3 and later preserve integers as `long`; older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
+Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. Results are owned C# values. Lua 5.3 and later preserve integers as `long`; older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
 
 ## Host-owned state
 
@@ -72,4 +72,4 @@ using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
 ui.ExecuteLua("assert(type(rmlui) ~= 'nil')");
 ```
 
-The session retains a reference to the state through native shutdown. Dispose the session first, then the state. `RmlLuaState` derives from `System.Runtime.InteropServices.SafeHandle`. It owns a Lua pointer and releases it through the same module that created it. The API accepts a state created by the selected package. Never exchange state pointers between independently built Lua libraries.
+The session retains a reference to the state through native shutdown. Create a fresh `RmlLuaState` for each session because Lua globals can retain native objects from the session where they were created. Dispose the session first, then the state. `RmlLuaState` derives from `System.Runtime.InteropServices.SafeHandle`. It owns a Lua pointer and releases it through the same module that created it. The API accepts a state created by the selected package. Never exchange state pointers between independently built Lua libraries.

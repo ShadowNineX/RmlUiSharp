@@ -174,6 +174,34 @@ public sealed class DocumentHeaderTests
         Assert.Equal(new RmlNumericValue(maxDepth, RmlUnit.Px), document["panel"].GetStyleProperty("width")?.NumericValue);
     }
 
+    [Fact]
+    public void RepeatedTemplateBranchesStopAtTheHeaderBudgetAndApplyDocumentStyles()
+    {
+        const int maxReferences = 4096;
+        var log = new TemplateLog(maxReferences);
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithFileInterface(path =>
+        {
+            if (!path.StartsWith("ui/node-", StringComparison.Ordinal) ||
+                !int.TryParse(Path.GetFileNameWithoutExtension(path).AsSpan("node-".Length), out int level) || level > 15)
+                return null;
+
+            var link = FormattableString.Invariant($"<link type=\"text/template\" href=\"node-{level + 1}.rml\"/>");
+            string content = $"<template name=\"branch\"><head>{link}{link}</head><body></body></template>";
+            return new MemoryStream(Encoding.UTF8.GetBytes(content));
+        }).Build();
+        using var context = ui.CreateContext("header-template-budget", 200, 200);
+        using var document = context.LoadDocumentFromMemory(Markup);
+        document.ProcessHeader(new("ui/menu.rml", "Bounded",
+            templateResources: ["node-0.rml"],
+            styleSheets: [RmlDocumentResource.Inline("#panel { height: 73px; }")])).Show();
+        context.Update();
+
+        Assert.Equal(maxReferences, log.ResolvedReferences);
+        Assert.Equal(["Skipping template references beyond the document limit of 4096"], log.BudgetLimits);
+        Assert.Equal("Bounded", document.Title);
+        Assert.Equal(new RmlNumericValue(73, RmlUnit.Px), document["panel"].GetStyleProperty("height")?.NumericValue);
+    }
+
     private static string Template(string name, string dependency, int width) => $$"""
         <template name="{{name}}"><head>
         <link type="text/template" href="{{dependency}}"/>
@@ -181,10 +209,19 @@ public sealed class DocumentHeaderTests
         </head><body></body></template>
         """;
 
-    private sealed class TemplateLog : IRmlSystemInterface
+    private sealed class TemplateLog(int maxReferences = int.MaxValue) : IRmlSystemInterface
     {
         internal List<string> Cycles { get; } = [];
         internal List<string> DepthLimits { get; } = [];
+        internal List<string> BudgetLimits { get; } = [];
+        internal int ResolvedReferences { get; private set; }
+
+        public string? JoinPath(string documentPath, string path)
+        {
+            if (path.StartsWith("node-", StringComparison.Ordinal) && ++ResolvedReferences > maxReferences)
+                return "missing-template.rml"; // Keep the fixture bounded even against an unguarded Core.
+            return null;
+        }
 
         public bool? LogMessage(RmlLogType type, string message)
         {
@@ -192,6 +229,8 @@ public sealed class DocumentHeaderTests
                 Cycles.Add(message);
             if (type == RmlLogType.Warning && message.StartsWith("Skipping template reference beyond depth", StringComparison.Ordinal))
                 DepthLimits.Add(message);
+            if (type == RmlLogType.Warning && message.StartsWith("Skipping template references beyond the document limit", StringComparison.Ordinal))
+                BudgetLimits.Add(message);
             return true;
         }
     }

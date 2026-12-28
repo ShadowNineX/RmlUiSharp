@@ -7,7 +7,7 @@ using System.Text;
 namespace RmlUiSharp;
 
 /// <summary>A host-owned Lua interpreter created by the selected RmlUiSharp Lua package.</summary>
-/// <remarks>Dispose on the creating thread after disposing the UI. The standard libraries are available.</remarks>
+/// <remarks>Attach to one RmlUi session. Dispose on the creating thread after disposing the UI. The standard libraries are available.</remarks>
 public sealed class RmlLuaState : SafeHandle
 {
     private RmlLuaState(nint state) : base(nint.Zero, ownsHandle: true) => SetHandle(state);
@@ -43,7 +43,7 @@ public sealed class RmlLuaChunk : IDisposable
 
     /// <summary>Runs this compiled chunk with an isolated Lua stack frame.</summary>
     /// <param name="arguments">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, or <see cref="double"/> values.</param>
-    /// <param name="resultCount">The number of results to return. Lua pads missing results with nil and discards extra results.</param>
+    /// <param name="resultCount">The number of results to return, from zero to 250. Lua pads missing results with nil and discards extra results.</param>
     /// <returns>Owned nil, Boolean, string or number values. Lua 5.3 and later return integral values as <see cref="long"/> when tagged as integers.</returns>
     /// <exception cref="RmlException">Lua failed to execute the chunk or could not represent a value.</exception>
     public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0)
@@ -64,6 +64,8 @@ public sealed class RmlLuaChunk : IDisposable
 /// <summary>Enables the upstream RmlUi Lua plugin and its interpreter for trusted scripts.</summary>
 public static partial class LuaExtensions
 {
+    private const int StateAlreadyAttached = 2;
+
 #if LUA51
     internal const string Library = "rmlui_lua51";
 #elif LUA52
@@ -103,10 +105,17 @@ public static partial class LuaExtensions
 
         /// <summary>Enables Lua using a state owned by the host. The state remains alive until the UI shuts down.</summary>
         /// <param name="state">A state created by this package's <see cref="RmlLuaState.Create"/>.</param>
+        /// <exception cref="InvalidOperationException">Building the session fails if this state has already attached to an RmlUi session.</exception>
         public RmlUiBuilder WithLua(RmlLuaState state)
         {
             ArgumentNullException.ThrowIfNull(state);
-            return builder.Register("Lua", () => InitializeState(RmlUi.Current.RetainPluginHandle(state)));
+            return builder.Register("Lua", () =>
+            {
+                var status = InitializeState(RmlUi.Current.RetainPluginHandle(state));
+                if (status == StateAlreadyAttached)
+                    throw new InvalidOperationException("This Lua state has already attached to an RmlUi session. Create a new RmlLuaState for each session.");
+                return status;
+            });
         }
     }
 
@@ -187,6 +196,8 @@ public static partial class LuaExtensions
 // and immediate result copies in this adapter so no pointer or borrowed value reaches the public API.
 internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-code
 {
+    private const int MaxResultCount = 250;
+
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int CompileChunk(string code, string name);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_call_chunk")]
@@ -210,6 +221,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     internal static int InvokeChunk(int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(resultCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(resultCount, MaxResultCount);
         var wire = new LuaWireValue[arguments.Length];
         values = new object?[resultCount];
         using var destination = new GCHandle<object?[]>(values);

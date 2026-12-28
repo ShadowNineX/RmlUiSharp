@@ -29,7 +29,9 @@ document.ProcessHeader(new RmlDocumentHeader(
 document.Show();
 ```
 
-The header snapshots its resource lists. Linked resources resolve relative to the source URL through the active system interface. Templates contribute their headers before the document's own styles and scripts. Template cycle detection compares resolved paths within each branch after removing dot segments such as `./`. File loading uses the paths produced by the resolver. RmlUi logs a warning and skips cycles and links beyond 64 templates in a branch. The depth limit also bounds chains of opaque aliases from virtual file providers. RCSS entries merge in order. A successfully loaded cascade replaces the document's previous stylesheet. If no stylesheet loads, the existing stylesheet stays in use.
+The header snapshots its resource lists. Linked resources resolve relative to the source URL through the active system interface. Templates contribute their headers before the document's own styles and scripts. Template cycle detection compares resolved paths within each branch after removing dot segments such as `./`. File loading uses the paths produced by the resolver. RmlUi logs a warning and skips cycles and links beyond 64 templates in a branch. The depth limit also bounds chains of opaque aliases from virtual file providers. Each document header can queue up to 4,096 template references across all branches, including repeated links and references that are skipped. RmlUi warns when further references are dropped and still applies the document's own styles and scripts.
+
+RCSS entries merge in order. A successfully loaded cascade replaces the document's previous stylesheet. If no stylesheet loads, the existing stylesheet stays in use.
 
 The processor updates the source URL and title and hides the document. Call `Show` when you want it to appear again. Inline resources use the document source by default and accept a separate source URL and one-based opening line for diagnostics. A scripting plugin such as Lua handles the script resources in order.
 

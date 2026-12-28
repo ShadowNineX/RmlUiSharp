@@ -20,6 +20,8 @@ using SourceElement = Rml::ElementLottie;
 #include <RmlUi/Lua/Lua.h>
 #include <RmlUi/Lua/IncludeLua.h>
 #include <RmlUi/Lua/Interpreter.h>
+#include <mutex>
+#include <unordered_set>
 #if defined(SHARP_LUAJIT)
 #include <luajit.h>
 #endif
@@ -79,6 +81,12 @@ extern "C" SHARP_EXPORT uintptr_t RMLUI_ENSURE_SOURCE_OPERATION() noexcept {
 #endif
 
 #if defined(rmlui_lua_entry)
+namespace {
+std::mutex attached_lua_states_mutex;
+std::unordered_set<lua_State*> attached_lua_states;
+constexpr int lua_state_already_attached = 2;
+} // namespace
+
 extern "C" SHARP_EXPORT const char* rmlui_lua_version() noexcept {
 #if defined(SHARP_LUAJIT)
     return LUAJIT_VERSION;
@@ -97,14 +105,25 @@ extern "C" SHARP_EXPORT lua_State* rmlui_lua_create_state() noexcept {
 }
 
 extern "C" SHARP_EXPORT void rmlui_lua_close_state(lua_State* state) noexcept {
-    if (state)
-        lua_close(state);
+    if (!state)
+        return;
+    {
+        const std::lock_guard lock(attached_lua_states_mutex);
+        attached_lua_states.erase(state);
+    }
+    lua_close(state);
 }
 
 extern "C" SHARP_EXPORT int rmlui_initialize_lua_state(lua_State* state) noexcept {
     try {
         if (!state || !Rml::GetRenderInterface() || Rml::GetVersion() != "6.3")
             return 0;
+        {
+            const std::lock_guard lock(attached_lua_states_mutex);
+            // Globals can keep userdata from this session until the state closes.
+            if (!attached_lua_states.insert(state).second)
+                return lua_state_already_attached;
+        }
         extension::Initialise(state);
         Rml::RegisterPlugin(&sharp_lua::registry_plugin);
         return 1;

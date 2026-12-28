@@ -63,10 +63,15 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `SetURL`, `GetProtocol`, `GetLogin`, `GetPassword`, `GetHost`, `GetPort`, `GetPath`, `GetFileName`, `GetExtension`, `GetParameters`, `GetPathedFileName` | Partial through `RmlUi.TryParseUrl`. It parses a fresh native URL and copies its components, normalized asset path, and decoded parameters into an owned `RmlUrl` snapshot. |
-| `GetURL`, `SetProtocol`, `SetLogin`, `SetPassword`, `SetHost`, `SetPort`, `SetPath`, `PrefixPath`, `SetFileName`, `SetExtension`, `SetParameter`, `SetParameters`, `ClearParameters` | Gap for native reserialization and mutation. The snapshot keeps the original input in `Original`. |
+| `GetURL` | Available through `RmlUrl.Original` for the supplied spelling and `RmlUrlBuilder.ToUrlString()` for fresh serialization of edited components. |
+| `SetProtocol`, `SetLogin`, `SetPassword`, `SetHost`, `SetPort` | Available through `RmlUrlBuilder.WithProtocol`, `WithCredentials`, `WithHost` and `WithPort`. `AsRelative` clears the authority. |
+| `SetPath`, `PrefixPath`, `SetFileName`, `SetExtension` | Available through `RmlUrlBuilder.WithPath`, `PrefixPath`, `WithFileName` and `WithExtension`. |
+| `SetParameter`, `SetParameters`, `ClearParameters` | Available through `RmlUrlBuilder.WithParameter`, `WithParameters` and `ClearParameters`. |
 | `GetQueryString`, `UrlEncode`, `UrlDecode` | Partial through `QueryString`, `EncodeQueryComponent` and `TryDecodeQueryComponent`. These managed helpers percent-encode UTF-8 bytes and reject malformed sequences. Query serialization uses ordinal key order. |
 
 `TryParseUrl` recognizes slash-separated relative paths and supported absolute resource URLs. Absolute URLs use a scheme and `://`, an optional decimal port in the native integer range, and escaped at signs outside the authority. Use the native resource spelling `file:///C|/views/main.rml` for a Windows drive in a URL. General URI features such as IPv6 authorities and fragments are outside this parser's scope. Malformed query entries and embedded null input are rejected before native parsing. Decoded query text must be valid UTF-8. These APIs follow RmlUi resource path semantics, including its `../` normalization and last-value handling for repeated query keys.
+
+`RmlUrl.ToBuilder()` copies the parsed data without retaining engine pointers. `RmlUrlBuilder.Build(ui)` parses a freshly assembled URL using the native parser, including path normalization. Managed serialization rebuilds the query after every mutation, emits valid UTF-8 escapes in ordinal key order, and preserves explicit zero ports and hostless URL schemes. These choices avoid upstream `ClearParameters` leaving a cached query and upstream reconstruction dropping a zero port or hostless scheme.
 
 ## Utilities.h
 

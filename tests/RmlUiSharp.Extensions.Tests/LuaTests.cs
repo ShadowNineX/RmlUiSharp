@@ -143,6 +143,26 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void HostStateCanAttachOnceEvenIfAnEarlierBuildFailedBeforeAttachment()
+    {
+        using var state = RmlLuaState.Create();
+        var builder = RmlUi.CreateBuilder().WithLua(state);
+        using (var active = RmlUi.Create())
+            Assert.Throws<InvalidOperationException>(() => builder.Build());
+
+        using (var first = builder.Build())
+            first.ExecuteLua("assert(type(rmlui) ~= 'nil')");
+
+        Assert.False(state.IsClosed);
+        var reuse = Assert.Throws<InvalidOperationException>(() => RmlUi.CreateBuilder().WithLua(state).Build());
+        Assert.Contains("Create a new RmlLuaState", reuse.Message);
+
+        using var newState = RmlLuaState.Create();
+        using var next = RmlUi.CreateBuilder().WithLua(newState).Build();
+        next.ExecuteLua("assert(type(rmlui) ~= 'nil')");
+    }
+
+    [Fact]
     public void CompiledChunksRunOnlyWhenCalledAndReturnOwnedTypedValues()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -201,6 +221,21 @@ public sealed class LuaTests
         Assert.True(state.IsClosed);
         using var next = RmlUi.CreateBuilder().WithLua().Build();
         using var chunk = next.CompileLua("return true");
+        Assert.True(Assert.IsType<bool>(Assert.Single(chunk.Invoke([], 1))));
+    }
+
+    [Fact]
+    public void CompiledChunksEnforcePortableFixedResultLimit()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var chunk = ui.CompileLua("return true");
+        var maximum = chunk.Invoke([], 250);
+        Assert.Equal(250, maximum.Length);
+        Assert.True(Assert.IsType<bool>(maximum[0]));
+        Assert.All(maximum.Skip(1), Assert.Null);
+
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => chunk.Invoke([], 251));
+        Assert.Equal("resultCount", error.ParamName);
         Assert.True(Assert.IsType<bool>(Assert.Single(chunk.Invoke([], 1))));
     }
 
