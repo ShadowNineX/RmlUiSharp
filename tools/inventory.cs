@@ -66,6 +66,7 @@ var probes = new Dictionary<string, string>(StringComparer.Ordinal)
 };
 var declarations = new HashSet<(string Header, string Name)>();
 var headerSignatures = new Dictionary<string, Dictionary<(string Name, string Signature), SortedSet<int>>>(StringComparer.Ordinal);
+var inventoryReferences = new Dictionary<(string Header, string Name), List<InventoryReference>>();
 var injectedMissing = 0;
 foreach (var item in inventories)
 foreach (var header in item.Headers)
@@ -143,6 +144,14 @@ foreach (var header in item.Headers)
             Console.Error.WriteLine($"{header}: missing `{name}`");
             missing++;
         }
+    var inventoryPath = Path.GetRelativePath(root, item.Path).Replace('\\', '/');
+    var firstLine = inventory.AsSpan(0, start).Count('\n') + 1;
+    foreach (var (name, reference) in FindInventoryReferences(inventoryPath, section, firstLine, names))
+    {
+        if (!inventoryReferences.TryGetValue((header, name), out var references))
+            inventoryReferences[(header, name)] = references = [];
+        references.Add(reference);
+    }
     Console.WriteLine(names.Count == 0 ? $"{header}: manual inventory" : $"{header}: checked {names.Count} distinct declaration names");
 }
 // Use the very same tree as the declaration checks, including on clean CI runners.
@@ -179,7 +188,8 @@ report.AppendLine($"# Pinned RmlUi {DeclarationManifest.CurrentPin} header inven
 report.AppendLine("This audit covers every `.h`, `.hpp` and `.inl` file under the pinned `Include/RmlUi` tree. CI checks each detected function name against its linked inventory. **Manual** covers files with no names detected by the line-based check, including type definitions and inline implementations. **Dependency** identifies third-party containers excluded by the native configuration. The linked inventories describe available APIs, narrowed implementations and remaining gaps. Review test and ownership evidence there.").AppendLine();
 report.AppendLine("Run `dotnet run --file tools/inventory.cs` to verify the inventories and this report. After changing inventory scope or the pinned include tree, regenerate the report with `dotnet run --file tools/inventory.cs -- --write-header-coverage`. The normal check is read-only. Add `-p:NuGetAudit=false` when running offline if NuGet audit is unavailable.").AppendLine();
 report.AppendLine("Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` to export `artifacts/upstream-parity/header-declarations.json`. It records the scope and inventory pages for each header, and the function name, normalized signature text and one-based source lines for each detected spelling. Multiline parameter lists and trailing qualifiers are retained. Within a header, identical normalized spellings share a row with every occurrence recorded. For exact matching, use the header path and the signature text together. `unresolvedNames` lists detected names without a captured signature.").AppendLine();
-report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review. The JSON describes header declarations and inventory name matches. Implementation and test status remain at the granularity documented by each linked inventory.").AppendLine();
+report.AppendLine("Each detected spelling can link to matching inventory entries by repository path and line. `familyStatus` reports a table row's explicit Available, Partial, Gap or Internal label for the whole family. A null status links to a name reference without a classified row. Multiple references retain their own labels and context. Use the referenced rows and the exact behavioral evidence to assess individual overloads.").AppendLine();
+report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review.").AppendLine();
 report.AppendLine("The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed motion, native instancers, XML handlers, scalar data models, and manual text and element layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records a historical Windows x64 pass on .NET 10 and 11 and lists the separate macOS arm64 compositor qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
 report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
 foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.LastIndexOf('/')] : ".", StringComparer.Ordinal)
@@ -217,7 +227,9 @@ if (selfTest)
     Console.WriteLine(signatureTestPassed ? "Signature overload and deduplication self-test passed." : "Signature overload and deduplication self-test failed.");
     var evidenceTestPassed = evidenceValid && TestEvidenceMatching(evidence!.Entries[0], headerDirectory, pinnedRoot, headerSignatures);
     Console.WriteLine(evidenceTestPassed ? "Signature and xUnit evidence matching self-test passed." : "Signature and xUnit evidence matching self-test failed.");
-    return passed && signatureTestPassed && evidenceValid && evidenceTestPassed ? 0 : 1;
+    var referenceTestPassed = TestInventoryReferences();
+    Console.WriteLine(referenceTestPassed ? "Inventory reference self-test passed." : "Inventory reference self-test failed.");
+    return passed && signatureTestPassed && evidenceValid && evidenceTestPassed && referenceTestPassed ? 0 : 1;
 }
 Console.WriteLine(missing == 0 ? "All detected names are recorded in the inventories." : $"Missing {missing} detected names.");
 if (missing != 0 || !reportMatches || !evidenceValid) return 1;
@@ -230,7 +242,8 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
         var signatures = headerSignatures.GetValueOrDefault(relative);
         var entries = signatures?.OrderBy(pair => pair.Key.Name, StringComparer.Ordinal)
             .ThenBy(pair => pair.Key.Signature, StringComparer.Ordinal)
-            .Select(pair => new DeclarationEntry(pair.Key.Name, pair.Key.Signature, [.. pair.Value])).ToArray() ?? [];
+            .Select(pair => new DeclarationEntry(pair.Key.Name, pair.Key.Signature, [.. pair.Value],
+                inventoryReferences.GetValueOrDefault((relative, pair.Key.Name)) ?? [])).ToArray() ?? [];
         var scope = path switch
         {
             _ when checkedNames.ContainsKey(path) => "name-checked",
@@ -241,13 +254,43 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
             .Except(entries.Select(entry => entry.Name), StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return new HeaderEntry(path, scope, scoped[path], entries, unresolvedNames);
     }).ToArray();
-    var manifest = new DeclarationManifest(2, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventories", "selected-behavioral-tests", headers, evidence!);
+    var manifest = new DeclarationManifest(3, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventory-families", "selected-behavioral-tests", headers, evidence!);
     var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
     Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
     File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
     Console.WriteLine($"Wrote {signatureCount} signatures to {Path.GetRelativePath(root, manifestPath)}.");
 }
 return 0;
+
+static IEnumerable<(string Name, InventoryReference Reference)> FindInventoryReferences(string path, string section, int firstLine, IEnumerable<string> names)
+{
+    string[] lines = section.Split('\n');
+    for (var index = 0; index < lines.Length; index++)
+    {
+        var line = lines[index];
+        var row = Regex.Match(line, @"^\|\s*([^|]+?)\s*\|\s*(Available|Partial|Gap|Internal)\b.*\|\s*$",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        var members = row.Success ? row.Groups[1].Value : line;
+        var reference = new InventoryReference(path, firstLine + index, row.Success ? row.Groups[2].Value : null);
+        foreach (var name in names)
+            if (members.Contains($"`{name}`", StringComparison.Ordinal))
+                yield return (name, reference);
+    }
+}
+
+static bool TestInventoryReferences()
+{
+    const string file = "docs/fixture.md";
+    const string section = "\n| `Get`, `Set` | Partial through `GetValue`. |\n`GetValue` is described here.\n| `Release` | Internal. |";
+    var references = FindInventoryReferences(file, section, 4, ["Get", "Set", "GetValue", "Release"]).ToArray();
+    return references.SequenceEqual(new (string, InventoryReference)[]
+    {
+        ("Get", new(file, 5, "Partial")),
+        ("Set", new(file, 5, "Partial")),
+        ("GetValue", new(file, 6, null)),
+        ("Release", new(file, 7, "Internal"))
+    });
+}
 
 static TestEvidenceCatalog? ReadEvidence(string path)
 {
@@ -357,7 +400,8 @@ static bool TestSignatureExtraction()
         signatures.TryGetValue(("Width", "int Width(StringView label = \"semi; colon ( )  {\") const"), out var inline) && inline.SequenceEqual([6]);
 }
 
-sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines);
+sealed record InventoryReference(string Path, int Line, string? FamilyStatus);
+sealed record DeclarationEntry(string Name, string Signature, int[] SourceLines, List<InventoryReference> InventoryReferences);
 sealed record HeaderEntry(string Path, string Scope, List<string> InventoryPages, DeclarationEntry[] Declarations, string[] UnresolvedNames);
 sealed record DeclarationManifest(int SchemaVersion, string PinnedVersion, string MappingEvidence, string ImplementationEvidence,
     string TestEvidence, HeaderEntry[] Headers, TestEvidenceCatalog BehavioralTestEvidence)
