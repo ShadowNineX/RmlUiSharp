@@ -81,9 +81,9 @@ Custom decorator, filter and font-effect registration supports local properties 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. `TryParseDeclaration`, `Get`, `Remove` and `CopyFrom` also accept the registered `RmlPropertyId`. |
 | `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Available by name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Native values remain session-owned and reads return snapshots. |
-| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available by shorthand name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Named copies preserve unresolved expressions without reparsing. |
+| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available by shorthand name or `RmlShorthandId` through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Copies preserve unresolved expressions without reparsing. |
 | `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Available through `IsEmpty`, `PropertyCount`, and `Snapshot`. Snapshots include all three categories and do not expose mutable native maps. |
 | `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Available through `Import`, `Merge`, `Clear`, and `SetSource`. Preserve pinned specificity comparison and equal-specificity replacement, with validation for offsets that would overflow. |
 

@@ -57,6 +57,51 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
+    public void RegisteredIdsAddressOrdinaryAndUnresolvedShorthandEntries()
+    {
+        using var ui = RmlUi.Create();
+        using var source = ui.CreatePropertyDictionary();
+        using var copy = ui.CreatePropertyDictionary();
+        var custom = ui.RegisterStyleProperty("dictionary-id-length", "1px", "length");
+        Assert.True(source.TryParseDeclaration(custom, "20px"));
+        Assert.True(source.TryParseDeclaration(RmlPropertyId.Width, "24px"));
+        Assert.True(source.TryParseDeclaration(RmlShorthandId.Margin, "4px"));
+        Assert.Null(source.Get(RmlShorthandId.Margin));
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), source.Get(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.True(source.TryParseDeclaration(RmlShorthandId.Padding, "var(--gap)"));
+        Assert.False(source.TryParseDeclaration(RmlPropertyId.Width, "wrong"));
+        Assert.Equal(new RmlNumericValue(24, RmlUnit.Px), source.Get(RmlPropertyId.Width)?.NumericValue);
+        Assert.True(copy.CopyFrom(source, custom));
+        Assert.True(copy.CopyFrom(source, RmlShorthandId.Padding));
+        Assert.Equal(new RmlNumericValue(20, RmlUnit.Px), copy.Get(custom)?.NumericValue);
+        Assert.Equal("var(--gap)", copy.Get(RmlShorthandId.Padding)?.Value);
+        Assert.True(copy.Remove(custom));
+        Assert.True(copy.Remove(RmlShorthandId.Padding));
+        Assert.Null(copy.Get(custom));
+        Assert.Null(copy.Get(RmlShorthandId.Padding));
+        Assert.False(copy.CopyFrom(source, RmlShorthandId.Margin));
+        Assert.False(copy.Remove(RmlShorthandId.Margin));
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), source.Get(RmlPropertyId.MarginLeft)?.NumericValue);
+
+        Assert.False(copy.TryParseDeclaration(RmlPropertyId.Invalid, "1px"));
+        Assert.False(copy.TryParseDeclaration(RmlShorthandId.Invalid, "1px"));
+        Assert.Null(copy.Get(RmlPropertyId.Invalid));
+        Assert.Null(copy.Get(RmlShorthandId.Invalid));
+        Assert.False(copy.Remove(RmlPropertyId.Invalid));
+        Assert.False(copy.Remove(RmlShorthandId.Invalid));
+        Assert.False(copy.CopyFrom(source, RmlPropertyId.Invalid));
+        Assert.False(copy.CopyFrom(source, RmlShorthandId.Invalid));
+        source.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => copy.CopyFrom(source, RmlPropertyId.Invalid));
+        Assert.Throws<ObjectDisposedException>(() => copy.CopyFrom(source, RmlShorthandId.Invalid));
+        copy.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => copy.Get(RmlPropertyId.Invalid));
+        Assert.Throws<ObjectDisposedException>(() => copy.Get(RmlShorthandId.Invalid));
+        Assert.Throws<ObjectDisposedException>(() => copy.TryParseDeclaration(RmlPropertyId.Width, "4px"));
+        Assert.Throws<ObjectDisposedException>(() => copy.TryParseDeclaration(RmlShorthandId.Margin, "4px"));
+    }
+
+    [Fact]
     public void FormatsOrdinaryPropertiesInNativeIdOrder()
     {
         using var ui = RmlUi.Create();

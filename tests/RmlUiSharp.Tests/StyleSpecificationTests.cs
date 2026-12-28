@@ -154,6 +154,30 @@ public sealed class StyleSpecificationTests
     }
 
     [Fact]
+    public void InlineStyleIdsSupportNativeLonghandsShorthandsAndCustomProperties()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("style-ids", 200, 200);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        var box = document["box"];
+        var custom = ui.RegisterStyleProperty("typed-id-width", "1px", "length");
+        Assert.Same(box, box.SetStyle(RmlPropertyId.Width, "30px"));
+        Assert.Same(box, box.SetStyle(RmlShorthandId.Margin, "4px"));
+        Assert.Same(box, box.SetStyle(custom, "12px"));
+        context.Update();
+        Assert.Equal(new RmlNumericValue(30, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(12, RmlUnit.Px), box.GetLocalStyleProperty(custom)?.NumericValue);
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.SetStyle(RmlPropertyId.Invalid, "1px"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => box.SetStyle(RmlShorthandId.Invalid, "1px"));
+        Assert.Throws<RmlException>(() => box.SetStyle(RmlPropertyId.Width, "invalid"));
+        Assert.Equal(new RmlNumericValue(30, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => box.SetStyle(RmlPropertyId.Width, "1px"));
+        Assert.Throws<ObjectDisposedException>(() => box.SetStyle(RmlShorthandId.Margin, "1px"));
+    }
+
+    [Fact]
     public void DefinitionFlagsMatchTheRegisteredPropertySets()
     {
         using var ui = RmlUi.Create();
