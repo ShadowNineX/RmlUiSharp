@@ -67,6 +67,9 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Mutable property specifications and remaining native style operations. Verify property IDs, custom values and shorthand expansion against upstream semantics.
 - [x] Native XML event parsing, persistent CDATA tags and custom tag handlers. Native text measurement and line layout, projected bounds, rectangular clipping and typed color-stop and box-shadow variants.
 - [x] Native manual formatting and anchored positioning and owned managed memory streams.
+- [x] Managed access to native data variable addresses, including current array indices, scalar definitions and writable leaves. See [data binding](data-binding.md) for conversion and lifetime behavior.
+- [x] Element style inspection and owned copies of inline declarations, stylesheet decorator instancing, and manager-owned callback textures. See [styles](styles.md) and the [graphics inventory](graphics-inventory.md).
+- [x] Registered native child handlers and owned XML parser snapshots, with explicit tag handlers taking precedence. See the [extension inventory](extension-inventory.md).
 - [x] Native document header processing, guarded template cycles, and RML entity handling, splitting, ASCII case operations, decimal zero trimming and UTF-8 offsets and seeking.
 - [x] [Math and pixel-grid helpers](value-inventory.md#mathh), including distinct midpoint rules and native random functions.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

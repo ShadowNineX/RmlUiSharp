@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "bce98d2948af28cd998af08a0fdb289f4c540a2b",
+    "sourceRevision": "650595aa928fd81f700bdd2e828e6729b7e0d8f8",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v27-qualified.log",
-    "result": "The Windows x64 suite passed 1,884 managed tests without skips, 15 Rust tests and four clean package consumers. A separate Native AOT run passed on both target frameworks.",
-    "platformQualification": "Revision 05176c6 passed native and managed tests plus clean consumer packaging on Windows x64, Linux x64 and arm64, and macOS x64 and arm64 in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390. On Linux x64 under WSL revision 559afa1 passed 1,752 managed tests with 74 skips, 15 Rust tests and four clean consumers."
+    "log": "artifacts/verify-swarm-v30.log",
+    "result": "Windows x64 passed 1,914 managed tests without skips and 15 Rust tests. After correcting the clean consumer expectations for numeric variants and initial Lua stack depth, all four clean consumers and both Native AOT targets passed against the same 16-package feed.",
+    "platformQualification": "On Linux x64 under WSL this revision passed 1,840 managed tests with 74 skips, 15 Rust tests, and four clean consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. Revision 05176c6 passed native and managed tests plus clean consumer packaging on all five hosted RIDs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52379465390."
   },
   "entries": [
     {
@@ -1149,6 +1149,153 @@
       "testFile": "tests/RmlUiSharp.Tests/DecoratorResourceTests.cs",
       "testMethod": "FactoryManagerMatchesItsContextAndSharesTheNativeFileCache",
       "scope": "A texture source resolved in a decorator factory and through its context reports the same cached dimensions and loads once per renderer."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementStyle* GetStyle() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleViewTests.cs",
+      "testMethod": "SpecifiedAndResolvedDeclarationsAreDistinctAndInlineCopiesAreIndependent",
+      "scope": "The element's live style view separates specified and locally resolved declarations, includes inherited values, and copies inline variables and pending shorthands into an independent dictionary."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementStyle* GetStyle() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleViewTests.cs",
+      "testMethod": "RelativeLengthsUseNativeLayoutAndDirtyStateFollowsUpdates",
+      "scope": "The native element style provides current and parent font-relative resolution, containing-block percentages, and dirty property state around a layout update."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)",
+        "virtual StringList ReflectMemberNames()",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "ReadsNativeShapesAndUpdatesWritableVariables",
+      "scope": "A bound struct exposes its member names and scalar definitions. A writable member changes the managed backing object and RML after update. A read-only member rejects a write."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "int Size() const",
+        "RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "ResolvesArrayPositionsAgainAfterCollectionChanges",
+      "scope": "Array size and the synthetic size member track collection changes. A previously obtained path resolves against the current collection and reports absence when its index is out of range."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "RejectsNonFiniteNumbersWithoutDirtyingTheRoot",
+      "scope": "Nonfinite numeric writes and overflowing numeric strings fail without changing the existing value or marking the root dirty."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "void DirtyVariable(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "ReadsNativeShapesAndUpdatesWritableVariables",
+      "scope": "A successful write marks the root struct dirty and updates its RML binding on the next context update."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarTests.cs",
+      "testMethod": "RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions",
+      "scope": "A registered scalar definition outlives the registering model within its context, rejects a duplicate registration, converts values to native variants, and applies only accepted writes."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarTests.cs",
+      "testMethod": "RegistrationsAreIsolatedByContextAndReadOnlyDecodersAreExplicit",
+      "scope": "Two contexts register the same managed scalar type using different native representations. The read-only definition renders its value and rejects attempts to bind a setter."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "CallbackTexture MakeCallbackTexture(CallbackTextureFunction callback)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "CopiedPixelsUploadLazilyRetryAndReleaseOnce",
+      "scope": "Callback texture creation defers generation until dimensions are requested, retries a failed upload, and caches the successful result until renderer release."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "bool GenerateTexture(Span<const byte> source, Vector2i dimensions) const",
+        "void Release()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "CopiedPixelsUploadLazilyRetryAndReleaseOnce",
+      "scope": "The texture uses an owned copy of pixel data for the first upload and subsequent attempts. Repeated disposal releases the final uploaded handle exactly once."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "void SetTextureHandle(TextureHandle handle, Vector2i dimensions) const",
+        "void Release()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "FactoryReceivesSelectedBackendAndRecoversFromCallbackFailure",
+      "scope": "The selected backend receives the factory call. A rejected handle is released and a later successful handle transfer is cached and released on disposal."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "Vector2i GetDimensions() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "CopiedPixelsUploadLazilyRetryAndReleaseOnce",
+      "scope": "Dimensions initially report zero after a failed generation, then reflect the live texture before and after renderer resource release."
+    },
+    {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "const DecoratorPtrList& InstanceDecorators(RenderManager& render_manager, const DecoratorDeclarationList& declaration_list, const PropertySource* decorator_source) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorInstancingTests.cs",
+      "testMethod": "NamedDecoratorsWarmTheNativeCacheWithoutPainting",
+      "scope": "A named decorator resolves its configured properties and is cached without generating geometry. Subsequent element rendering reuses the same instance and generates geometry."
+    },
+    {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "const DecoratorPtrList& InstanceDecorators(RenderManager& render_manager, const DecoratorDeclarationList& declaration_list, const PropertySource* decorator_source) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorInstancingTests.cs",
+      "testMethod": "EmptyAndUnresolvedListsReturnZeroAndUnrelatedPropertiesAreRejected",
+      "scope": "Empty or unresolved decorator declarations produce zero instances. An unrelated property or disposed declaration is rejected by the managed boundary."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "bool PushHandler(const String& tag)",
+        "void PushDefaultHandler()",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "ChildHandlerInheritsUntilTheNativeParserRestoresTheParentFrame",
+      "scope": "A named child handler processes unregistered descendants. An explicitly registered node handler takes precedence and uses default child handling. End and data callbacks preserve the matched handler and the current frame tag."
     }
   ]
 }
