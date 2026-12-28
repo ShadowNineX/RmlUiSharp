@@ -1,3 +1,4 @@
+using System.Numerics;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -24,17 +25,18 @@ public sealed partial class RmlDataModel
 
     /// <summary>Registers a custom scalar type in this model's native context.</summary>
     /// <typeparam name="T">The managed scalar type.</typeparam>
-    /// <typeparam name="TValue">The RmlUi representation, either a string, Boolean, or integer.</typeparam>
+    /// <typeparam name="TValue">The native representation. Use string, bool, int, uint, long, ulong, float, double,
+    /// <see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</typeparam>
     /// <param name="encode">Encodes a value on the UI thread.</param>
     /// <param name="decode">Decodes assignments on the UI thread, or null for a read-only type.</param>
     /// <returns>This data model.</returns>
-    /// <remarks>All models in the context share the registration until context disposal. Callbacks must avoid re-entering RmlUi.</remarks>
+    /// <remarks>All models in the context share the registration until context disposal. Callbacks must avoid re-entering RmlUi.
+    /// Numeric assignments reject overflow and nonfinite values. Vector and color assignments require the same native type.</remarks>
     public RmlDataModel RegisterScalar<T, TValue>(Func<T, TValue> encode, RmlTryDecodeScalar<T, TValue>? decode = null)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(encode);
-        int kind = typeof(TValue) == typeof(string) ? 's' : typeof(TValue) == typeof(bool) ? 'B' :
-            typeof(TValue) == typeof(int) ? 'i' : throw new NotSupportedException($"Unsupported scalar representation {typeof(TValue)}.");
+        int kind = ScalarRepresentation(typeof(TValue));
         var ui = _context.Ui;
         var token = ui.NextFunctionToken();
         var definition = new RegisteredScalar<T>(token, value => (object?)encode(value) ?? throw new InvalidOperationException("The scalar encoder returned null."),
@@ -49,6 +51,24 @@ public sealed partial class RmlDataModel
         try { ui.Check(Native.ModelRegisterScalar(_id, token, kind, Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback)); }
         catch { _context.ScalarDefinitions.Remove(typeof(T)); throw; }
         return this;
+    }
+
+    private static int ScalarRepresentation(Type type)
+    {
+        if (type == typeof(string)) return 's';
+        if (type == typeof(bool)) return 'B';
+        if (type == typeof(int)) return 'i';
+        if (type == typeof(uint)) return 'u';
+        if (type == typeof(long)) return 'I';
+        if (type == typeof(ulong)) return 'U';
+        if (type == typeof(float)) return 'f';
+        if (type == typeof(double)) return 'd';
+        if (type == typeof(Vector2)) return '2';
+        if (type == typeof(Vector3)) return '3';
+        if (type == typeof(Vector4)) return '4';
+        if (type == typeof(RmlColor)) return 'h';
+        if (type == typeof(RmlColorF)) return 'g';
+        throw new NotSupportedException($"Unsupported scalar representation {type}.");
     }
 
     /// <summary>Binds a variable through a registered native scalar definition.</summary>

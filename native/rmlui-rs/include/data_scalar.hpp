@@ -6,7 +6,11 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <locale>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <type_traits>
 
 namespace sharp {
 
@@ -22,27 +26,32 @@ public:
 
     RegisteredScalarDefinition(int kind, Read read, Write write)
         : VariableDefinition(Rml::DataVariableType::Scalar), kind(kind), read(read), write(write) {
-        if ((kind != Rml::Variant::INT && kind != Rml::Variant::BOOL && kind != Rml::Variant::STRING) || !read || !write)
+        if (!is_supported(kind) || !read || !write)
             throw std::invalid_argument("Invalid registered scalar representation or callbacks.");
     }
 
     static Rml::FamilyId allocate_family() { return static_cast<Rml::FamilyId>(GetNewId()); }
 
     bool Get(void* ptr, Rml::Variant& result) override {
-        return read(static_cast<const RegisteredScalarSlot*>(ptr)->token, &result, VariantData::assign) && int(result.GetType()) == kind;
+        Rml::Variant value;
+        if (!read(static_cast<const RegisteredScalarSlot*>(ptr)->token, &value, VariantData::assign) ||
+            int(value.GetType()) != kind || !is_finite(value)) return false;
+        result = std::move(value);
+        return true;
     }
 
     bool Set(void* ptr, const Rml::Variant& input) override {
         const auto& slot = *static_cast<const RegisteredScalarSlot*>(ptr);
-        if (!slot.writable) return false;
+        if (!slot.writable || !is_finite(input)) return false;
         Rml::Variant normalized;
+        using V = Rml::Variant;
         switch (kind) {
-        case Rml::Variant::INT: {
-            int value = 0;
-            if (!convert_int(input, value)) return false;
-            normalized = value;
-            break;
-        }
+        case V::INT: if (!convert_number<int>(input, normalized)) return false; break;
+        case V::UINT: if (!convert_number<unsigned>(input, normalized)) return false; break;
+        case V::INT64: if (!convert_number<int64_t>(input, normalized)) return false; break;
+        case V::UINT64: if (!convert_number<uint64_t>(input, normalized)) return false; break;
+        case V::FLOAT: if (!convert_number<float>(input, normalized)) return false; break;
+        case V::DOUBLE: if (!convert_number<double>(input, normalized)) return false; break;
         case Rml::Variant::BOOL: {
             bool value = false;
             if (!input.GetInto(value)) return false;
@@ -55,30 +64,121 @@ public:
             normalized = std::move(value);
             break;
         }
-        default: return false;
+        default:
+            if (int(input.GetType()) != kind) return false;
+            normalized = input;
+            break;
         }
         const auto transfer = VariantData::from(normalized, nullptr);
         return write(slot.token, &transfer) != 0;
     }
 
 private:
-    static bool convert_int(const Rml::Variant& input, int& value) {
+    static bool is_supported(int type) {
         using V = Rml::Variant;
-        if (input.GetType() == V::STRING) {
-            // RmlUi's String -> int conversion uses scanf, which does not check overflow.
-            const auto& text = input.GetReference<Rml::String>();
+        switch (type) {
+        case V::BOOL: case V::STRING:
+        case V::INT: case V::UINT: case V::INT64: case V::UINT64:
+        case V::FLOAT: case V::DOUBLE:
+        case V::VECTOR2: case V::VECTOR3: case V::VECTOR4: case V::COLOURB: case V::COLOURF:
+            return true;
+        default: return false;
+        }
+    }
+
+    static bool is_finite(const Rml::Variant& value) {
+        using V = Rml::Variant;
+        switch (value.GetType()) {
+        case V::FLOAT: return std::isfinite(value.GetReference<float>());
+        case V::DOUBLE: return std::isfinite(value.GetReference<double>());
+        case V::VECTOR2: {
+            const auto& vector = value.GetReference<Rml::Vector2f>();
+            return std::isfinite(vector.x) && std::isfinite(vector.y);
+        }
+        case V::VECTOR3: {
+            const auto& vector = value.GetReference<Rml::Vector3f>();
+            return std::isfinite(vector.x) && std::isfinite(vector.y) && std::isfinite(vector.z);
+        }
+        case V::VECTOR4: {
+            const auto& vector = value.GetReference<Rml::Vector4f>();
+            return std::isfinite(vector.x) && std::isfinite(vector.y) && std::isfinite(vector.z) && std::isfinite(vector.w);
+        }
+        case V::COLOURF: {
+            const auto& color = value.GetReference<Rml::Colourf>();
+            return std::isfinite(color.red) && std::isfinite(color.green) &&
+                std::isfinite(color.blue) && std::isfinite(color.alpha);
+        }
+        default: return true;
+        }
+    }
+
+    template <class T, class Source>
+    static bool convert_numeric_value(Source source, T& result) {
+        using Limits = std::numeric_limits<T>;
+        if constexpr (std::is_floating_point_v<T>) {
+            const double number = double(source);
+            if (!std::isfinite(number) || std::abs(number) > double((Limits::max)())) return false;
+        } else if constexpr (std::is_floating_point_v<Source>) {
+            // Powers of two give an exact exclusive upper bound even for 64-bit targets.
+            const double number = double(source);
+            const double upper = std::ldexp(1.0, Limits::digits);
+            const double lower = std::is_signed_v<T> ? -upper : 0;
+            if (!std::isfinite(number) || number < lower || number >= upper || std::trunc(number) != number)
+                return false;
+        } else if constexpr (std::is_signed_v<Source> && std::is_signed_v<T>) {
+            if (int64_t(source) < int64_t((Limits::min)()) || int64_t(source) > int64_t((Limits::max)())) return false;
+        } else {
+            if constexpr (std::is_signed_v<Source>) {
+                if (source < 0) return false;
+            }
+            if (uint64_t(source) > uint64_t((Limits::max)())) return false;
+        }
+        result = static_cast<T>(source);
+        return true;
+    }
+
+    template <class T>
+    static bool parse_number(const Rml::String& text, T& result) {
+        if constexpr (std::is_integral_v<T>) {
+            // RmlUi's string-to-integer conversions use scanf, which does not check overflow.
             const auto end = text.data() + text.size();
-            auto result = std::from_chars(text.data(), end, value);
-            return result.ec == std::errc{} && result.ptr == end;
+            const auto parsed = std::from_chars(text.data(), end, result);
+            return parsed.ec == std::errc{} && parsed.ptr == end;
+        } else {
+            // Use a locale on this stream only. Floating from_chars is absent on some supported toolchains.
+            std::istringstream stream(std::string(text.data(), text.size()));
+            stream.imbue(std::locale::classic());
+            stream >> std::noskipws >> result;
+            return !stream.fail() && stream.eof() && std::isfinite(result);
         }
+    }
+
+    template <class T>
+    static bool convert_number(const Rml::Variant& input, Rml::Variant& output) {
+        using V = Rml::Variant;
+        T result = 0;
+        const auto store = [&](auto source) {
+            if (!convert_numeric_value(source, result)) return false;
+            output = result;
+            return true;
+        };
         switch (input.GetType()) {
-        case V::BOOL: case V::BYTE: case V::CHAR: case V::INT: case V::INT64:
-        case V::UINT: case V::UINT64: case V::FLOAT: case V::DOUBLE: {
-            double number = 0;
-            if (!input.GetInto(number) || !std::isfinite(number) || std::trunc(number) != number ||
-                number < (std::numeric_limits<int>::min)() || number > (std::numeric_limits<int>::max)()) return false;
-            return input.GetInto(value);
+        case V::BOOL: return store(int(input.GetReference<bool>()));
+        case V::BYTE: return store(unsigned(input.GetReference<Rml::byte>()));
+        case V::CHAR: {
+            const auto byte = static_cast<unsigned char>(input.GetReference<char>());
+            return store(byte <= 127 ? int(byte) : int(byte) - 256);
         }
+        case V::INT: return store(input.GetReference<int>());
+        case V::UINT: return store(input.GetReference<unsigned>());
+        case V::INT64: return store(input.GetReference<int64_t>());
+        case V::UINT64: return store(input.GetReference<uint64_t>());
+        case V::FLOAT: return store(input.GetReference<float>());
+        case V::DOUBLE: return store(input.GetReference<double>());
+        case V::STRING:
+            if (!parse_number(input.GetReference<Rml::String>(), result)) return false;
+            output = result;
+            return true;
         default: return false;
         }
     }

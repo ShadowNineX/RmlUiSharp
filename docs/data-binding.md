@@ -315,7 +315,11 @@ model.BindScalar("quantity", () => stock, value => stock = value);
 readonly record struct Quantity(int Value);
 ```
 
-RmlUi owns the registered scalar definition. A native assignment first converts the variant to the selected representation, then invokes the decoder. Integer conversion rejects fractions and out-of-range values. A string supplied to an integer binding must contain a complete signed decimal integer. Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
+RmlUi owns the registered scalar definition. Supported representations are strings, Booleans, signed and unsigned 32-bit and 64-bit integers, single and double precision numbers, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF`.
+
+A native assignment converts the variant to the registered representation before invoking the decoder. Integer assignments reject fractions and overflow. Integer text must be a complete base-ten integer with a minus sign permitted for signed types. Floating text allows an invariant decimal point, sign and exponent. Floating assignments reject nonfinite values, overflow and trailing characters. Vector and color assignments require the same native type and finite floating components. Invalid values never reach the decoder.
+
+Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
 
 Register the same type separately in each context that uses it. Custom scalar definitions currently apply through `BindScalar`. Attributed properties and fluent nested members keep their existing type rules.
 
