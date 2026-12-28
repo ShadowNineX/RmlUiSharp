@@ -73,7 +73,7 @@ public sealed class TransformAuthoringTests
     [InlineData("perspective(100px)", -.01f)]
     public void RcssTransformPerspectiveEmitsFiniteProjection(string transform, float coefficient)
     {
-        var matrix = RenderPerspective((_, _, box) => box.SetStyle("transform", transform));
+        var matrix = RenderPerspective((_, _, box) => box.SetStyle("transform", transform), out _);
         AssertPerspectiveMatrix(matrix, coefficient);
     }
 
@@ -87,7 +87,7 @@ public sealed class TransformAuthoringTests
             using var property = new RmlTransformBuilder()
                 .Add(RmlTransformPrimitiveKind.Perspective, new RmlNumericValue(depth, unit)).Build(ui);
             box.SetStyle(property);
-        });
+        }, out _);
         AssertPerspectiveMatrix(matrix, coefficient);
     }
 
@@ -97,11 +97,46 @@ public sealed class TransformAuthoringTests
     [InlineData("100px", "0px 0px", -.01f)]
     public void RcssPerspectivePropertyChecksDepthAndOrigin(string depth, string origin, float coefficient)
     {
-        var matrix = RenderPerspective((_, parent, _) => parent.SetStyle("perspective", depth).SetStyle("perspective-origin", origin));
+        var matrix = RenderPerspective((_, parent, _) => parent.SetStyle("perspective", depth).SetStyle("perspective-origin", origin), out _);
         AssertPerspectiveMatrix(matrix, coefficient);
     }
 
-    private static Matrix4x4 RenderPerspective(Action<RmlUi, RmlElement, RmlElement> configure)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OverflowingPerspectiveCompositionKeepsParentTranslation(bool typed)
+    {
+        var matrix = RenderPerspective((ui, parent, box) =>
+        {
+            parent.SetStyle("transform", "translate(7px,11px)");
+            box.SetStyle("transform-origin", "40px 30px");
+            if (typed)
+            {
+                using var property = new RmlTransformBuilder()
+                    .Add(RmlTransformPrimitiveKind.Perspective, new RmlNumericValue(1e-37f, RmlUnit.Px)).Build(ui);
+                box.SetStyle(property);
+            }
+            else box.SetStyle("transform", "perspective(1e-37px)");
+        }, out var pixels);
+
+        Assert.Equal(Matrix4x4.CreateTranslation(7, 11, 0), matrix);
+        Assert.Contains(new Vector2(7, 11), pixels);
+        Assert.Contains(new Vector2(57, 31), pixels);
+        Assert.All(pixels, pixel => Assert.True(float.IsFinite(pixel.X) && float.IsFinite(pixel.Y)));
+    }
+
+    [Fact]
+    public void OverflowingScaleCompositionWithoutParentRendersAtOriginalCoordinates()
+    {
+        var matrix = RenderPerspective((_, _, box) => box.SetStyle("transform", "scale(1e20) scale(1e20)"), out var pixels);
+
+        Assert.Equal(Matrix4x4.Identity, matrix);
+        Assert.Contains(Vector2.Zero, pixels);
+        Assert.Contains(new Vector2(50, 20), pixels);
+        Assert.All(pixels, pixel => Assert.True(float.IsFinite(pixel.X) && float.IsFinite(pixel.Y)));
+    }
+
+    private static Matrix4x4 RenderPerspective(Action<RmlUi, RmlElement, RmlElement> configure, out IReadOnlyList<Vector2> pixels)
     {
         var renderer = new TransformRecorder();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
@@ -115,6 +150,7 @@ public sealed class TransformAuthoringTests
             """).Show();
         configure(ui, document["parent"], document["box"]);
         context.Update().Render();
+        pixels = renderer.DrawPixels;
         return Assert.Single(renderer.DrawTransforms);
     }
 
@@ -159,14 +195,20 @@ public sealed class TransformAuthoringTests
     {
         private Matrix4x4 _current = Matrix4x4.Identity;
         public List<Matrix4x4> DrawTransforms { get; } = [];
+        public List<Vector2> DrawPixels { get; } = [];
         public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Transform;
 
         public void SetTransform(Matrix4x4 transform) => _current = transform;
 
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
         {
-            if (!vertices.IsEmpty && vertices[0].Color == new RmlColor(255, 0, 0, 255))
-                DrawTransforms.Add(_current);
+            if (vertices.IsEmpty || vertices[0].Color != new RmlColor(255, 0, 0, 255)) return;
+            DrawTransforms.Add(_current);
+            foreach (var vertex in vertices)
+            {
+                var projected = Vector4.Transform(new Vector4(vertex.Position + translation, 0, 1), _current);
+                DrawPixels.Add(new Vector2(projected.X, projected.Y) / projected.W);
+            }
         }
     }
 }

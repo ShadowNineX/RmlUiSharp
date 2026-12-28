@@ -33,6 +33,57 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 		}]=])
     string(REPLACE "${element_before}" "${element_guarded}" element "${element}")
     string(REPLACE "\t\t\thave_perspective = true;\n" "" element "${element}")
+    set(composition_before [=[		Element* stacking_parent = parent ? parent->ClosestStackingContextContainer() : nullptr;
+		if (stacking_parent && stacking_parent->transform_state)
+		{
+			// Apply the parent's local perspective and transform.
+			// @performance: If we have no local transform and no parent perspective, we can effectively just point to the parent transform instead of
+			// copying it.
+			const TransformState& parent_state = *stacking_parent->transform_state;
+
+			if (auto parent_perspective = parent_state.GetLocalPerspective())
+			{
+				transform = *parent_perspective * transform;
+				have_transform = true;
+			}
+
+			if (auto parent_transform = parent_state.GetTransform())
+			{
+				transform = *parent_transform * transform;
+				have_transform = true;
+			}
+		}
+]=])
+    set(composition_guarded [=[		Element* stacking_parent = parent ? parent->ClosestStackingContextContainer() : nullptr;
+		const TransformState* parent_state = stacking_parent ? stacking_parent->transform_state.get() : nullptr;
+		const auto* parent_perspective = parent_state ? parent_state->GetLocalPerspective() : nullptr;
+		const auto* parent_transform = parent_state ? parent_state->GetTransform() : nullptr;
+		const auto apply_parent = [&](Matrix4f& matrix) {
+			if (parent_perspective)
+				matrix = *parent_perspective * matrix;
+			if (parent_transform)
+				matrix = *parent_transform * matrix;
+		};
+		const auto is_finite_transform = [](const Matrix4f& matrix) {
+			return std::all_of(matrix.data(), matrix.data() + 16, [](float value) { return std::isfinite(value); });
+		};
+
+		apply_parent(transform);
+		have_transform = have_transform || parent_perspective || parent_transform;
+		if (have_transform && !is_finite_transform(transform))
+		{
+			// Drop the invalid local composition and keep the inherited projection if possible.
+			transform = Matrix4f::Identity();
+			apply_parent(transform);
+			have_transform = (parent_perspective || parent_transform) && is_finite_transform(transform);
+			if (!have_transform && parent_transform && is_finite_transform(*parent_transform))
+			{
+				transform = *parent_transform;
+				have_transform = true;
+			}
+		}
+]=])
+    string(REPLACE "${composition_before}" "${composition_guarded}" element "${element}")
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}"
-        "451a679c4ce2ca7551fdccba8bd959a0eeabfcbb43e83192e0614b9cd8dcd028")
+        "f6bca63c9cef557acee9c42c8b439585e2ea1acb1d41b62fa89a9678ddf03fea")
 endfunction()

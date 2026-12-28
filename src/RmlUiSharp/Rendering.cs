@@ -9,7 +9,32 @@ namespace RmlUiSharp;
 /// <param name="Blue">Blue channel.</param>
 /// <param name="Alpha">Alpha channel.</param>
 [StructLayout(LayoutKind.Sequential)]
-public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alpha = 255);
+public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alpha = 255)
+{
+    /// <summary>Multiplies straight RGB channels by alpha for use in rendering vertices.</summary>
+    /// <returns>A premultiplied color with each product truncated to a byte.</returns>
+    public RmlColor ToPremultiplied() => new(
+        (byte)(Red * Alpha / 255), (byte)(Green * Alpha / 255), (byte)(Blue * Alpha / 255), Alpha);
+
+    /// <summary>Applies opacity to straight alpha before premultiplying the RGB channels.</summary>
+    /// <param name="opacity">A finite factor from zero through one.</param>
+    /// <returns>A premultiplied color calculated using the unrounded effective alpha.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The opacity is outside the permitted range or is NaN.</exception>
+    public RmlColor ToPremultiplied(float opacity)
+    {
+        if (!(opacity >= 0 && opacity <= 1))
+            throw new ArgumentOutOfRangeException(nameof(opacity));
+
+        var alpha = Alpha * opacity;
+        var scale = alpha / 255f;
+        return new((byte)(Red * scale), (byte)(Green * scale), (byte)(Blue * scale), (byte)alpha);
+    }
+
+    /// <summary>Converts premultiplied RGB channels back to straight color using integer division.</summary>
+    /// <returns>Transparent black for zero alpha. Earlier byte truncation can lose color precision.</returns>
+    public RmlColor ToNonPremultiplied() => Alpha == 0 ? default : new(
+        (byte)(Red * 255 / Alpha), (byte)(Green * 255 / Alpha), (byte)(Blue * 255 / Alpha), Alpha);
+}
 
 /// <summary>Floating-point RGBA color used in RmlUi variants.</summary>
 /// <param name="Red">Red channel.</param>

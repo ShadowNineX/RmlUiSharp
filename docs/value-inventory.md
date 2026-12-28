@@ -6,7 +6,14 @@ This inventory compares the pinned public headers and inline definitions with th
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Colour.h) · [managed values](../src/RmlUiSharp/Rendering.cs).
 
-`RmlColor` and `RmlColorF` provide four byte or floating-point channels. Native `Colour` is a template with arithmetic, pointer conversions and distinct straight/premultiplied types. The managed records do not encode that distinction in their type. `RmlVertex.Color` uses premultiplied channels, while attribute values and filter shadow colors use straight channels as documented. Gap: `ToPremultiplied` (including its opacity overload) and `ToNonPremultiplied` are not public conversion methods on `RmlColor`.
+`RmlColor` and `RmlColorF` provide four byte or floating-point channels. Native `Colour` is a template with arithmetic, pointer conversions and distinct straight/premultiplied types. The managed records do not encode that distinction in their type. `RmlVertex.Color` uses premultiplied channels, while attribute values and filter shadow colors use straight channels as documented.
+
+| Byte conversion | Coverage |
+| --- | --- |
+| `ToPremultiplied` | Available through both `RmlColor` overloads. Opacity must be finite and in [0, 1]. Effective alpha retains its fractional part until each channel is truncated. |
+| `ToNonPremultiplied` | Available through `RmlColor`. Zero alpha returns transparent black. Integer division can lose precision. |
+
+[Conversion tests](../tests/RmlUiSharp.Tests/ColorConversionTests.cs) exercise both directions and fractional opacity.
 
 ## Colour.inl
 
@@ -133,3 +140,5 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 `RmlTransformBuilder` accepts authored primitive kinds and typed operands, including CSS-order 2D and 3D matrix entries. `RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. Authored snapshots can be copied into a builder. `IRmlRenderer.SetTransform` receives the resolved `Matrix4x4` for rendering. Animation-only decomposed matrices are read-only snapshots, and the raw native union, templated constructors, and internal `Matrix4f` constructor remain outside the managed authoring API.
 
 Transform authoring rejects zero perspective depths and pixel depths whose reciprocal cannot fit in a float. When RmlUi resolves a `perspective()` depth from RCSS or relative authored units, a non-finite depth, zero depth, or unrepresentable reciprocal produces an identity primitive. The separate RCSS `perspective` property skips projection when its resolved perspective coefficients cannot be represented.
+
+If the final transform overflows while combining primitives, applying the transform origin, or composing with an ancestor, RmlUi drops the local transform and retries with the inherited projection. If the inherited perspective also overflows when composed, RmlUi keeps a finite parent transform on its own when available.
