@@ -84,6 +84,8 @@ bool accepted = document["button"].DispatchEvent("selection",
 
 Use `SubscribeWithElements` on a context or element when a deferred handler needs the actual target or current element, including elements without an ID. The callback receives the event snapshot and an `RmlEventElements` value. Each endpoint exposes either a document `Element` or the read-only `ContextRoot`. The current DOM determines whether an endpoint is available when the callback starts. Earlier deferred handlers can attach or remove an element, or unload its document. A returned element follows its document's lifetime rules.
 
+Use `DispatchEvent(type, parameters, interruptible, bubbles)` to choose whether this call can be stopped and whether it reaches ancestor bubble listeners. Capture listeners and native default actions still apply. The registered options remain in effect for other dispatches.
+
 `TargetId` identifies the original target. `CurrentTargetId` identifies the element whose listener received the event. The snapshot includes `Phase`, `Id`, propagation flags, unprojected mouse coordinates and a read-only parameter dictionary. For simple string events, use `DispatchEvent("selection", "Pilot")` and read `e.Value` without a dictionary lookup.
 
 When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach deferred handlers whose subscriptions remain active.

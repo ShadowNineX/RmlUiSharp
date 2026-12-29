@@ -51,7 +51,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int> DisableMask;
     public delegate* unmanaged[Cdecl]<nint, long, long> CaptureLayerTexture;
     public delegate* unmanaged[Cdecl]<nint, int> CaptureMask;
-    public delegate* unmanaged[Cdecl]<nint, long, long, long, long, long, byte*, nuint, int> DrawManagerGeometry;
+    public delegate* unmanaged[Cdecl]<nint, long, long, long, long, long, byte*, nuint, float, float, int> DrawManagerGeometry;
     public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int, int, int, int, int> BeginBackdrop;
     public delegate* unmanaged[Cdecl]<nint, int> DrawBackdrop;
     public delegate* unmanaged[Cdecl]<nint, long, long, int, float, float, int> SetGeometryMask;

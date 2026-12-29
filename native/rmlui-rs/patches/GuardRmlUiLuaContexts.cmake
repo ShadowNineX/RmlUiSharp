@@ -57,6 +57,24 @@ void ExtraInit<Context>(lua_State* L, int metatable_index)
     sharp_write_guarded_rmlui_source("${output}/Document.cpp" "${binding}"
         "43f5806fc250e219affc8c86c04226754bf63cf6d1cafbd8120f8b5d573ec369")
 
+    sharp_read_pinned_rmlui_source("${source}/LuaEventListener.cpp"
+        "4ec7773a518732344af0fdc02ea88d6ca78ecae3bb8a9b2ab908776fa5e3c550" binding)
+    # Both the string and function constructors cache a document that may later change.
+    string(REPLACE [=[	if (element)
+		owner_document = element->GetOwnerDocument();
+	else
+		owner_document = nullptr;
+]=] [=[]=] binding "${binding}")
+    string(REPLACE [=[	// not sure if this is the right place to do this, but if the element we are attached to isn't a document, then
+	// the 'owner_document' variable will be nullptr, because element->ower_document hasn't been set on the construction. We should
+	// correct that
+	if (!owner_document && attached)
+		owner_document = attached->GetOwnerDocument();]=] [=[	// The listener can survive removal and reinsertion of the element's subtree.
+	auto* current_document = attached ? attached->GetOwnerDocument() : nullptr;]=] binding "${binding}")
+    string(REPLACE [=[	LuaType<Document>::push(L, owner_document, false);]=] [=[	LuaType<Document>::push(L, current_document, false);]=] binding "${binding}")
+    sharp_write_guarded_rmlui_source("${output}/LuaEventListener.cpp" "${binding}"
+        "2de6e2b0dcd5a4796d94809eed7894527c86b74c57b6f89f8262fb814659dba4")
+
     sharp_read_pinned_rmlui_source("${source}/LuaPlugin.cpp"
         "639c38eb6d04494524e6bc0d6d275a20913443aa27fae630f8d6e7ba65e4d8f4" binding)
     string(REPLACE [=[#include "LuaPlugin.h"]=] [=[#include "LuaPlugin.h"

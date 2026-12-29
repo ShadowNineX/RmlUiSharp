@@ -25,6 +25,8 @@ if (!ui.TryParseVariant("1.25px, -2", out Vector2 parsedVector) || parsedVector 
     throw new InvalidOperationException("The packaged variant converter did not parse a vector.");
 if (!ui.TryParseVariant("18446744073709551615px", out ulong parsedInteger) || parsedInteger != ulong.MaxValue)
     throw new InvalidOperationException("The packaged variant converter lost an unsigned 64-bit integer.");
+if (!ui.TryParseVariant("#80ff00cc", out RmlColor parsedColor) || parsedColor != new RmlColor(128, 255, 0, 204))
+    throw new InvalidOperationException("The packaged byte-color converter did not preserve the RCSS channels.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
@@ -189,10 +191,16 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
         throw new InvalidOperationException("The packaged child snapshot did not identify a DOM child.");
     ui.RegisterEventType("smoke-resolve-elements", true, true);
     RmlEventElements endpoints = default;
-    using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (_, elements) => endpoints = elements, capture: true);
-    if (!probe.DispatchEvent("smoke-resolve-elements") || endpoints.Target.Element?.ElementId != "probe" ||
+    var interruptible = true;
+    using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (e, elements) =>
+    {
+        interruptible = e.IsInterruptible;
+        endpoints = elements;
+    }, capture: true);
+    if (!probe.DispatchEvent("smoke-resolve-elements", new Dictionary<string, object?>(), interruptible: false, bubbles: false) ||
+        interruptible || endpoints.Target.Element?.ElementId != "probe" ||
         !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
-        throw new InvalidOperationException("The packaged event listener did not resolve its endpoints.");
+        throw new InvalidOperationException("The packaged event listener did not preserve dispatch options and endpoints.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
     var textNode = customDocument.CreateTextNode("Before");
@@ -482,7 +490,8 @@ static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
         ?? throw new InvalidOperationException("The packaged renderer did not compile the smoke shader."))
     {
         using var mask = effectsManager.MakeGeometry(new(
-            [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))], [0, 1, 2]));
+            [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))],
+            [0, 1, 2], "?smoke-compiled-texture"));
         session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader, mask));
         using var effectsDocument = effectsContext.LoadDocumentFromMemory("""
             <rml><body style="margin:0">
@@ -702,11 +711,8 @@ sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry m
 {
     public void OnRender(RmlElementRenderContext context)
     {
-        ReadOnlySpan<RmlVertex> vertices =
-            [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))];
-        ReadOnlySpan<int> indices = [0, 1, 2];
         context.SetClipMasks([new(mask, RmlClipMaskOperation.Set)]);
-        context.DrawWithShader(shader, vertices, indices, "?smoke-compiled-texture");
+        context.DrawAt(mask, new(2.4f, -1.4f), shader);
     }
 }
 
@@ -773,7 +779,7 @@ sealed class SmokeRenderer : IRmlCompiledClipMaskRenderer, IRmlCompiledShaderRen
     {
         RequireGeometry(geometry);
         if (!CompiledShaderActive || shader != CompiledShaderHandle || texture != CompiledTextureHandle ||
-            translation != new Vector2(6, 7) || !double.IsFinite(elapsedTime) || !ClipMaskEnabled)
+            translation != new Vector2(8, 6) || !double.IsFinite(elapsedTime) || !ClipMaskEnabled)
             throw new InvalidOperationException("The packaged renderer received invalid compiled shader draw arguments.");
         CompiledShaderDraws++;
     }

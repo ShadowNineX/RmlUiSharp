@@ -400,6 +400,14 @@ mod ffi {
             kind: &str,
             source: usize,
         ) -> Result<bool>;
+        fn dispatch_parameters_with_flags(
+            self: Pin<&mut Engine>,
+            id: i64,
+            kind: &str,
+            source: usize,
+            interruptible: bool,
+            bubbles: bool,
+        ) -> Result<bool>;
         fn project_event(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2531,6 +2539,15 @@ export!(scroll_into_view(id: i64, vertical: i32, horizontal: i32, behavior: i32,
 export!(scroll_to(id: i64, x: f32, y: f32, behavior: i32));
 export!(unfocus_document(name: str, id: i64));
 export!(dispatch_parameters(id: i64, kind: str, source: usize));
+export!(
+    dispatch_parameters_with_flags(
+        id: i64,
+        kind: str,
+        source: usize,
+        interruptible: bool,
+        bubbles: bool,
+    )
+);
 export!(
     project_event(
         id: i64,

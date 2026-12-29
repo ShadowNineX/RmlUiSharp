@@ -73,6 +73,38 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaEventListenersResolveTheCurrentDocumentAfterSubtreeDetachment()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("lua-owner", 200, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body id="menu"><div id="wrapper"><button id="target"/></div></body></rml>
+            """);
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-owner'].documents[1]
+            local target = assert(doc:GetElementById('target'))
+            function_owners, string_owners = '', ''
+            function current_owner(element, document)
+                assert(element.id == 'target' and document == element.owner_document)
+                return document and document.id or '-'
+            end
+            target:AddEventListener('selection', function(_, element, document)
+                function_owners = function_owners .. current_owner(element, document)
+            end)
+            target:AddEventListener('selection', 'string_owners = string_owners .. current_owner(element, document)')
+            """);
+
+        var target = document["target"];
+        Assert.True(target.DispatchEvent("selection"));
+        var detached = document.Root.RemoveChild(document["wrapper"]);
+        Assert.True(target.DispatchEvent("selection"));
+        document.Root.AppendChild(detached);
+        Assert.True(target.DispatchEvent("selection"));
+        ui.ExecuteLua("assert(function_owners == 'menu-menu' and string_owners == 'menu-menu')");
+    }
+
+    [Fact]
     public void LuaContextWrappersAndSavedDocumentIteratorsRejectAClosedContext()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

@@ -89,6 +89,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Optional compiled geometry handles for clip-mask and shader draws, with borrowed-mesh fallback.
 - [x] Manager-owned geometry for scoped clip masks, with draw-state restoration and handle reuse across frames.
 - [x] Ordered retained clip-mask lists with per-mask transforms and validation before the active mask changes.
+- [x] Retained draws at content-relative offsets with the same geometry across ordinary, shader, and callback-texture draws.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
 - [x] Owned child snapshots with native ordering and DOM membership, including native widget children.
@@ -106,6 +107,9 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Custom font ellipsis shaping with whole UTF-8 scalars, native suffix choice, and abbreviated geometry reuse.
 - [x] Owned native form submission values that can be inspected before dispatch.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
+- [x] Per-dispatch event flags that preserve registered settings and native default actions.
+- [x] Byte-color variants use the pinned RCSS converter. Floating-point colors retain their separate native component syntax.
+- [x] Lua listeners resolve the owner's document on every dispatch, including retained elements between detach and reattach.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.

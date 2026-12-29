@@ -4206,6 +4206,101 @@
       "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskListTests.cs",
       "testMethod": "FailingSecondIntersectionRestoresParentAndDiscardsLayerBeforeRetry",
       "scope": "An exception on the second transformed intersection reaches the caller unchanged. The binding restores the previous clip mask, scissor and transform, discards the failed layer without compositing, and reuses the compiled handles on retry."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementDocument* GetOwnerDocument() const",
+        "bool DispatchEvent(const String& type, const Dictionary& parameters)",
+        "ElementPtr RemoveChild(Element* element)",
+        "Element* AppendChild(ElementPtr element, bool dom_element = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaEventListenersResolveTheCurrentDocumentAfterSubtreeDetachment",
+      "scope": "The bundled Lua listener adapter resolves the native owner at dispatch time for both function and string listeners. The owner argument matches the element getter before removal, becomes nil while the subtree is detached, and returns to the original document after reinsertion."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReusesOneRetainedMeshAtRoundedOffsetsWithTextureAndShaderOverrides",
+      "scope": "One retained mesh renders at multiple explicit element-relative offsets and at the default origin using native rounding. A callback texture and shader override retain the same mesh cache and drawing transform. The binding rejects non-finite offsets and foreign geometry before texture upload or drawing."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool DispatchEvent(const String& type, const Dictionary& parameters)",
+        "bool DispatchEvent(const String& type, const Dictionary& parameters, bool interruptible, bool bubbles = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventDispatchOverrideTests.cs",
+      "testMethod": "PropagationOverridesApplyToOneDispatchWhileCaptureStillRuns",
+      "scope": "The native dispatch overload applies interruptibility and bubbling flags to one dispatch while preserving capture and target delivery. A following ordinary dispatch uses the registered event defaults again and can be interrupted."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "EventId GetId() const",
+        "const Dictionary& GetParameters() const",
+        "EventPhase GetPhase() const",
+        "bool IsInterruptible() const",
+        "void StopImmediatePropagation()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventDispatchOverrideTests.cs",
+      "testMethod": "PropagationOverridesApplyToOneDispatchWhileCaptureStillRuns",
+      "scope": "Managed snapshots preserve the native event ID, typed payload, interruptibility and propagation phase. StopImmediatePropagation stops ordinary dispatch in capture and cannot interrupt the per-call non-interruptible dispatch."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool DispatchEvent(const String& type, const Dictionary& parameters)",
+        "bool DispatchEvent(const String& type, const Dictionary& parameters, bool interruptible, bool bubbles = true)",
+        "virtual void ProcessDefaultAction(Event& event)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventDispatchOverrideTests.cs",
+      "testMethod": "OverriddenClickKeepsTheNativeCheckboxDefaultAction",
+      "scope": "An interrupted ordinary click leaves the native checkbox unchanged. Dispatching a non-interruptible, non-bubbling click runs the checkbox default action, checks the box and reports a change event with the checked parameter."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReusesOneRetainedMeshAtRoundedOffsetsWithTextureAndShaderOverrides",
+      "scope": "The renderer compiles the retained mesh once and receives the rounded offsets and selected textures for ordinary and shaded draws. Geometry disposal releases the retained compiled handle."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const Colourb& src, String& dest)",
+        "RMLUICORE_API static bool Convert(const String& src, Colourb& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "ByteColorConversionUsesTheNativeRcssConverter",
+      "scope": "The native byte converter parses named, hexadecimal and functional RCSS colors, including the guarded channel limits and native alpha conventions. Native formatting and parsing round-trip the resulting byte channels."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const String& src, Colourb& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax",
+      "scope": "The native byte converter rejects malformed or unsupported syntax, invalid case or whitespace and NaN channels. The binding returns the default byte color on failure."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',', bool ignore_repeated_delimiters = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax",
+      "scope": "The floating-color binding uses the native comma splitter with checked numeric fields. A four-component numeric list parses, while a hexadecimal byte color does not supply enough floating components."
     }
   ]
 }

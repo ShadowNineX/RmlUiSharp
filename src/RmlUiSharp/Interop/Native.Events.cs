@@ -23,6 +23,10 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_unfocus_document", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long UnfocusDocument(string name, long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_dispatch_parameters_with_flags", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long DispatchParametersWithFlags(long id, string kind, nuint source,
+        [MarshalAs(UnmanagedType.U1)] bool interruptible, [MarshalAs(UnmanagedType.U1)] bool bubbles);
+
     [LibraryImport(Library, EntryPoint = "rml_dispatch_parameters", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DispatchParameters(long id, string kind, nuint source);
 }

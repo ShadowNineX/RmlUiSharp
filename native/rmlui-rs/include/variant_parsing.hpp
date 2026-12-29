@@ -67,7 +67,7 @@ inline bool parse_variant_text(const Rml::String& text, Rml::Variant& result) {
         if (fields.size() < Components) return false;
         for (size_t i = 0; i < Components; ++i)
             if (!parse_variant_number(fields[i], value[i])) return false;
-    } else if constexpr (std::is_same_v<T, bool>) {
+    } else if constexpr (std::is_same_v<T, bool> || std::is_same_v<T, Rml::Colourb>) {
         if (!Rml::TypeConverter<Rml::String, T>::Convert(text, value)) return false;
     } else if constexpr (std::is_integral_v<T>) {
         if (!parse_variant_integer(text, value)) return false;
@@ -93,6 +93,7 @@ inline bool parse_variant_text(const Rml::String& text, int kind, Rml::Variant& 
     case V::VECTOR3: return parse_variant_text<Rml::Vector3f, 3>(text, result);
     case V::VECTOR4: return parse_variant_text<Rml::Vector4f, 4>(text, result);
     case V::COLOURF: return parse_variant_text<Rml::Colourf, 4>(text, result);
+    case V::COLOURB: return parse_variant_text<Rml::Colourb>(text, result);
     default: throw std::invalid_argument("Unsupported variant parsing destination.");
     }
 }

@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace RmlUiSharp;
 
 // The file source is pinned while native synchronously resolves and draws the mesh.
@@ -6,6 +8,15 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     /// <summary>Draws manager-owned geometry, resolving its optional file texture relative to this document.</summary>
     /// <param name="geometry">Live geometry from this element's native render manager.</param>
     public void Draw(RmlGeometry geometry) => DrawManagerGeometry(geometry, null, null);
+
+    /// <summary>Draws manager-owned geometry at an offset within the current drawing state.</summary>
+    /// <param name="geometry">Live geometry from this element's native render manager.</param>
+    /// <param name="offset">Translation relative to the element's content box. The combined translation rounds to whole pixels.</param>
+    /// <param name="shader">Optional compiled shader from the same render manager.</param>
+    /// <param name="texture">Optional callback texture from the same render manager. It takes precedence over the mesh's file source.</param>
+    /// <returns>False if the callback texture is unavailable and nothing was drawn.</returns>
+    public bool DrawAt(RmlGeometry geometry, Vector2 offset, RmlCompiledShader? shader = null, RmlCallbackTexture? texture = null) =>
+        DrawManagerGeometry(geometry, texture, shader, offset);
 
     /// <summary>Draws manager-owned geometry with an explicit callback texture.</summary>
     /// <param name="texture">A live callback texture from the same native render manager.</param>
@@ -38,10 +49,12 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         return DrawManagerGeometry(geometry, texture, shader);
     }
 
-    private bool DrawManagerGeometry(RmlGeometry geometry, RmlCallbackTexture? texture, RmlCompiledShader? shader)
+    private bool DrawManagerGeometry(RmlGeometry geometry, RmlCallbackTexture? texture, RmlCompiledShader? shader,
+        Vector2 offset = default)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(geometry);
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
         var (manager, mesh) = geometry.GetDrawingIdentity(_owner);
         var (textureManager, textureId) = texture?.GetDrawingIdentity(_owner) ?? default;
         long shaderId = shader?.GetDrawHandle(_owner) ?? 0;
@@ -49,7 +62,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         fixed (byte* path = source)
         {
             int status = _operations->DrawManagerGeometry(_writer, manager, mesh, shaderId, textureManager, textureId,
-                path, (nuint)source.Length);
+                path, (nuint)source.Length, offset.X, offset.Y);
             if (status < 0) throw new RmlException("RmlUi rejected the geometry, texture or shader for this render manager.");
             return status != 0;
         }

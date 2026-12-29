@@ -2199,11 +2199,19 @@ public:
     }
     void blur(int64_t id) { node(id).Blur(); }
     void click(int64_t id) { node(id).Click(); }
-    bool dispatch_parameters(int64_t id, rust::Str type, size_t source) {
+    Rml::Dictionary read_event_parameters(size_t source) {
         Rml::Dictionary parameters;
         if (!cb.read_dictionary(source, &parameters, VariantData::insert))
             throw std::runtime_error("Could not read event parameters.");
+        return parameters;
+    }
+    bool dispatch_parameters(int64_t id, rust::Str type, size_t source) {
+        const auto parameters = read_event_parameters(source);
         return node(id).DispatchEvent(str(type), parameters);
+    }
+    bool dispatch_parameters_with_flags(int64_t id, rust::Str type, size_t source, bool interruptible, bool bubbles) {
+        const auto parameters = read_event_parameters(source);
+        return node(id).DispatchEvent(str(type), parameters, interruptible, bubbles);
     }
     void project_event(int64_t id, int64_t current, rust::Str type, int phase, size_t source, size_t destination, size_t visitor) {
         Rml::Dictionary parameters;
@@ -2292,7 +2300,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 30)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 31)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -583,9 +583,12 @@ struct ElementMeshWriter {
     }
 
     static int draw_manager_geometry(ElementMeshWriter* writer, int64_t manager_id, int64_t geometry_id, int64_t shader_id,
-                                     int64_t texture_manager_id, int64_t texture_id, const char* source, size_t length) noexcept {
+                                     int64_t texture_manager_id, int64_t texture_id, const char* source, size_t length,
+                                     float x, float y) noexcept {
         try {
             if (!writer || !writer->manager || (length && !source) || (length && texture_id)) return -1;
+            const auto translation = writer->element.GetAbsoluteOffset(Rml::BoxArea::Content) + Rml::Vector2f(x, y);
+            if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return -1;
             auto& manager = *writer->manager;
             const auto* geometry = writer->resources.find_geometry(manager, manager_id, geometry_id);
             if (!geometry) return -1;
@@ -609,7 +612,7 @@ struct ElementMeshWriter {
                 const auto dimensions = texture.GetDimensions();
                 if (dimensions.x <= 0 || dimensions.y <= 0) return texture_id ? 0 : -1;
             }
-            geometry->Render(writer->element.GetAbsoluteOffset(Rml::BoxArea::Content), texture, *shader);
+            geometry->Render(translation, texture, *shader);
             return 1;
         } catch (...) { return -1; }
     }

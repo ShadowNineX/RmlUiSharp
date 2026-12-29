@@ -117,6 +117,41 @@ public sealed class VariantParsingTests
         Assert.Equal(default(RmlColorF), color);
     }
 
+    [Theory]
+    [InlineData("ReD", 255, 0, 0, 255)]
+    [InlineData("#1234", 17, 34, 51, 68)]
+    [InlineData("#12345678", 18, 52, 86, 120)]
+    [InlineData("rgba(10,20,30,128)", 10, 20, 30, 128)]
+    [InlineData("rgba(10,20,30,50%)", 10, 20, 30, 127)]
+    [InlineData("rgba(10,20,30,0.5)", 10, 20, 30, 0)]
+    [InlineData("rgb(2147483648, -2147483649, 50%)", 255, 0, 127, 255)]
+    [InlineData("hsl(0,100%,50%)", 255, 0, 0, 255)]
+    [InlineData("oklab(0 0 0 / 1e1000)", 0, 0, 0, 255)]
+    public void ByteColorConversionUsesTheNativeRcssConverter(string text, int red, int green, int blue, int alpha)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseVariant(text, out RmlColor color));
+        Assert.Equal(new RmlColor((byte)red, (byte)green, (byte)blue, (byte)alpha), color);
+        Assert.True(ui.TryParseVariant(ui.FormatVariant(color), out RmlColor roundTrip));
+        Assert.Equal(color, roundTrip);
+    }
+
+    [Fact]
+    public void ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax()
+    {
+        using var ui = RmlUi.Create();
+        foreach (var text in new[] { "", " red ", "RGB(255,0,0)", "#xyz", "255,0,0,255", "rgb(255,0,nan%)" })
+        {
+            Assert.False(ui.TryParseVariant(text, out RmlColor invalid));
+            Assert.Equal(default(RmlColor), invalid);
+        }
+
+        Assert.False(ui.TryParseVariant("#ff0000", out RmlColorF invalidFloat));
+        Assert.Equal(default(RmlColorF), invalidFloat);
+        Assert.True(ui.TryParseVariant("1,0,0,1", out RmlColorF floatColor));
+        Assert.Equal(new RmlColorF(1, 0, 0, 1), floatColor);
+    }
+
     [Fact]
     public void RangeFailuresDoNotExposePartialValuesOrAffectSubsequentCalls()
     {
@@ -141,7 +176,7 @@ public sealed class VariantParsingTests
     {
         using var ui = RmlUi.Create();
         Assert.Throws<NotSupportedException>(() => ui.TryParseVariant<sbyte>("1", out _));
-        Assert.Throws<NotSupportedException>(() => ui.TryParseVariant<RmlColor>("#fff", out _));
+        Assert.Throws<ArgumentException>(() => ui.TryParseVariant<RmlColor>("#fff\0", out _));
         Assert.Throws<ArgumentNullException>(() => ui.TryParseVariant<bool>(null!, out _));
         Assert.Throws<ArgumentException>(() => ui.TryParseVariant<double>("1\0x", out _));
         Assert.Throws<EncoderFallbackException>(() => ui.TryParseVariant<double>("\ud800", out _));

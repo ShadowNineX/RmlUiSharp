@@ -114,6 +114,70 @@ public sealed class ManagerGeometryTests
         Assert.Single(renderer.ReleasedGeometry);
     }
 
+    [Fact]
+    public void ReusesOneRetainedMeshAtRoundedOffsetsWithTextureAndShaderOverrides()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("geometry-offsets", 120, 80);
+        using var other = ui.CreateContext("geometry-foreign-offsets", 120, 80, new Recorder());
+        var manager = context.GetRenderManager();
+        var mesh = new RmlElementGeometry(Triangle, [0, 1, 2], "tile.tga");
+        using var geometry = manager.MakeGeometry(mesh);
+        using var foreign = other.GetRenderManager().MakeGeometry(mesh);
+        using var shader = Assert.IsType<RmlCompiledShader>(manager.CompileShader("test"));
+        int uploads = 0;
+        using var texture = manager.MakeCallbackTexture(_ =>
+        {
+            uploads++;
+            return new(88, 4, 4);
+        });
+        var transform = Matrix4x4.CreateScale(2);
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw =>
+        {
+            draw.SetTransform(transform);
+            try
+            {
+                draw.DrawAt(geometry, new Vector2(float.NaN, 0), shader, texture);
+                throw new InvalidOperationException("The nonfinite draw offset was accepted.");
+            }
+            catch (ArgumentOutOfRangeException error) { Assert.Equal("offset", error.ParamName); }
+            try
+            {
+                draw.DrawAt(foreign, Vector2.One, shader, texture);
+                throw new InvalidOperationException("The foreign geometry was accepted.");
+            }
+            catch (RmlException) { }
+            Assert.Equal(0, uploads);
+            Assert.Equal(0, renderer.Compiles);
+
+            Assert.True(draw.DrawAt(geometry, new Vector2(4.4f, -2.4f)));
+            Assert.True(draw.DrawAt(geometry, new Vector2(1.25f, -3.25f), texture: texture));
+            Assert.True(draw.DrawAt(geometry, new Vector2(0.4f, 1.4f), shader));
+            Assert.True(draw.DrawAt(geometry, new Vector2(-2.6f, 4.6f), shader, texture));
+            draw.Draw(geometry);
+            Assert.Equal(transform, draw.State.Transform);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+            <manager-mesh style="position:absolute;left:6px;top:7px;width:20px;height:20px"/>
+            </body></rml>
+            """, "view.rml").Show();
+
+        context.Update().Render();
+
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(1, uploads);
+        Assert.Single(renderer.Loads);
+        Assert.Equal(new nuint[] { 51, 51, 51 }, renderer.Meshes);
+        Assert.Equal(new[] { new Vector2(10, 5), new Vector2(7, 4), new Vector2(6, 7) }, renderer.Translations);
+        Assert.Equal(new nuint[] { 71, 88, 71 }, renderer.Textures);
+        Assert.Equal(new[] { ((nuint)99, (nuint)71), ((nuint)99, (nuint)88) }, renderer.ShaderDraws);
+        Assert.Equal(new[] { new Vector2(6, 8), new Vector2(3, 12) }, renderer.ShaderTranslations);
+        geometry.Dispose();
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+    }
+
     private const string Markup = """
         <rml><head/><body><manager-mesh style="display:block;width:20px;height:20px"/></body></rml>
         """;
@@ -150,6 +214,8 @@ public sealed class ManagerGeometryTests
         public List<string> Loads { get; } = [];
         public List<nuint> Meshes { get; } = [];
         public List<nuint> Textures { get; } = [];
+        public List<Vector2> Translations { get; } = [];
+        public List<Vector2> ShaderTranslations { get; } = [];
         public List<nuint> ReleasedGeometry { get; } = [];
         public List<(nuint Shader, nuint Texture)> ShaderDraws { get; } = [];
 
@@ -168,11 +234,16 @@ public sealed class ManagerGeometryTests
         {
             Meshes.Add(geometry);
             Textures.Add(texture);
+            Translations.Add(translation);
         }
         public void ReleaseGeometry(nuint geometry) => ReleasedGeometry.Add(geometry);
         public nuint CompileShaderWithParameters(string name, RmlShaderParameters projected, IReadOnlyDictionary<string, object?> parameters) => 99;
         public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation,
-            nuint texture, double elapsedTime) => ShaderDraws.Add((shader, texture));
+            nuint texture, double elapsedTime)
+        {
+            ShaderDraws.Add((shader, texture));
+            ShaderTranslations.Add(translation);
+        }
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
     }
 }

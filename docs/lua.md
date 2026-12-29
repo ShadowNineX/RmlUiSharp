@@ -108,6 +108,8 @@ Call `ui.GetLuaGlobalLength("inventory")` to read a global's Lua length. The glo
 
 Lua context wrappers and their `documents` collections borrow the native context. After the context closes, its old wrappers, collections, and saved iterators reject operations that need a live context. Look up a fresh wrapper through `rmlui.contexts` if a context with the same name is created again.
 
+Element listeners receive the element's current owner document at each dispatch. If you retain a subtree with `RemoveChild`, a listener on an ordinary element in that subtree receives `nil` for `document` while detached. After `AppendChild` the next event receives the owner document again.
+
 Document, element, and event userdata are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
 
 ## Host-owned state

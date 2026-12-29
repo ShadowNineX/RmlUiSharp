@@ -91,7 +91,7 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 `RmlUi.FormatVariant(value)` uses the native `Convert` rules behind `ToString` on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` handles attribute conversion and fallback.
 
-[`RmlUi.TryParseVariant<T>`](../src/RmlUiSharp/RmlUi.Variants.cs) uses native `FromString` conversion rules with checked numeric ranges for bool, byte, int, uint, long, ulong, float, double, Vector2/3/4 and RmlColorF. It returns false with a default result on conversion or range failure. Embedded NUL and malformed UTF-16 throw. RmlColor remains unsupported because the byte-color parser casts unbounded numeric input to integer channels. The native char type represented by sbyte has no string parser.
+[`RmlUi.TryParseVariant<T>`](../src/RmlUiSharp/RmlUi.Variants.cs) uses native `FromString` conversion rules with checked numeric ranges for bool, byte, int, uint, long, ulong, float, double, Vector2/3/4 and RmlColorF. For RmlColor, it calls the native string-to-byte-color specialization, which shares RmlUi's RCSS parser. For example, `rgba(10,20,30,128)` and `#0a141e80` both produce straight-alpha RGBA8. RmlColorF uses comma-separated floating-point components. Failed conversions return false with a default result. Embedded NUL and malformed UTF-16 throw. The native char type represented by sbyte has no string parser.
 
 ## TypeConverter.inl
 

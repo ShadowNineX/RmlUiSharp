@@ -6,14 +6,15 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlUi
 {
-    /// <summary>Parses text with RmlUi's Boolean and numeric conversion rules and checked numeric ranges.</summary>
-    /// <typeparam name="T">bool, byte, int, uint, long, ulong, float, double, Vector2, Vector3, Vector4 or RmlColorF.</typeparam>
+    /// <summary>Parses text with RmlUi's Boolean, numeric and byte-color conversion rules.</summary>
+    /// <typeparam name="T">bool, byte, int, uint, long, ulong, float, double, Vector2, Vector3, Vector4, RmlColorF or RmlColor.</typeparam>
     /// <param name="text">Text to convert on the session thread.</param>
     /// <param name="value">The converted value on success, otherwise the default value of T.</param>
-    /// <returns>False for invalid Boolean text, a missing integer prefix, too few components, an out-of-range value or a nonfinite value.</returns>
+    /// <returns>Whether RmlUi accepted the text and the result fits the requested type.</returns>
     /// <remarks>Integer conversion reads a signed decimal prefix after optional whitespace. Negative nonzero values
     /// fail for unsigned types. Floating-point conversion accepts a numeric prefix and returns zero for nonnumeric text.
-    /// Vectors and floating-point colors consume only the required comma-separated fields.</remarks>
+    /// Vectors and <see cref="RmlColorF"/> consume the required comma-separated fields with checked numeric ranges.
+    /// <see cref="RmlColor"/> uses RmlUi's RCSS color syntax and produces straight-alpha RGBA8.</remarks>
     /// <exception cref="ArgumentNullException">Text is null.</exception>
     /// <exception cref="ArgumentException">Text contains NUL or malformed UTF-16.</exception>
     /// <exception cref="NotSupportedException">The destination type is unsupported.</exception>
@@ -33,6 +34,7 @@ public sealed partial class RmlUi
             typeof(T) == typeof(Vector3) ? '3' :
             typeof(T) == typeof(Vector4) ? '4' :
             typeof(T) == typeof(RmlColorF) ? 'g' :
+            typeof(T) == typeof(RmlColor) ? 'h' :
             throw new NotSupportedException($"Unsupported variant parsing destination {typeof(T)}.");
         var transfer = new AttributeTransfer();
         using var handle = new GCHandle<AttributeTransfer>(transfer);
