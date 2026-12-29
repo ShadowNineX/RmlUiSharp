@@ -33,7 +33,7 @@ The native invalid decorator-data handle constant and protected decorator textur
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `HasUniqueTexture`, `GetGlyphMetrics`, `GenerateGlyphTexture` | Available through `IRmlCustomFontEffect` selection of shared or unique textures, native glyph metrics, read-only bitmap view and bounded writable RGBA8 glyph rows. Replacement font engines can inspect `RmlFontEffect.HasUniqueTexture` and invoke native glyph effects through `RmlMeshWriter`. |
+| `HasUniqueTexture`, `GetGlyphMetrics`, `GenerateGlyphTexture` | Available through `IRmlCustomFontEffect` selection of shared or unique textures, native glyph metrics, read-only bitmap view and bounded writable RGBA8 glyph rows. Replacement font engines can inspect `RmlFontEffect.HasUniqueTexture` and invoke native glyph effects through `RmlMeshWriter` with packed glyph buffers or strided atlas rectangles. |
 | `GetColour`, `GetLayer`, `GetFingerprint` | Partial through the `Color`, `Layer`, and `Fingerprint` values in `RmlFontEffect` summaries passed to `IRmlFontEngine.PrepareEffects`; custom effects also configure their color and layer at creation. |
 | `SetColour`, `SetLayer`, `SetFingerprint` | Partial: custom managed effects set color and layer at construction; the native RCSS parser calculates the fingerprint. Direct mutation of a cached native effect is not exposed. |
 

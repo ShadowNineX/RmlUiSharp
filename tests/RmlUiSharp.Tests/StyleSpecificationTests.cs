@@ -91,6 +91,54 @@ public sealed class StyleSpecificationTests
     }
 
     [Fact]
+    public void DefinitionFormattingPreservesKeywordTextWhenTheNativeFlagIsFalse()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Width, "auto", out var automatic));
+        using var keyword = Assert.IsType<RmlParsedProperty>(automatic);
+        Assert.Equal(RmlUnit.Keyword, keyword.Value.Unit);
+        Assert.Equal(("auto", false), keyword.GetDefinitionValue());
+
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Width, "48px", out var width));
+        using var length = Assert.IsType<RmlParsedProperty>(width);
+        Assert.Equal(("48px", true), length.GetDefinitionValue());
+        Assert.False(ui.TryParseProperty(RmlPropertyId.Width, "invalid-length", out _));
+        Assert.Equal(("auto", false), keyword.GetDefinitionValue());
+    }
+
+    [Fact]
+    public void RetainedDefinitionFormattingUsesTheOriginalParserWithoutReparsing()
+    {
+        using var ui = RmlUi.Create();
+        int calls = 0;
+        ui.RegisterStyleParser("status-parser", (text, parameters) =>
+        {
+            calls++;
+            return RmlParserValue.FromKeyword(parameters.TryGetValue(text, out var value) ? value : 42);
+        });
+        var id = ui.RegisterStyleProperty("status-label", "ready", "status-parser", "ready=7");
+        using var dictionary = ui.CreatePropertyDictionary();
+        Assert.True(dictionary.TryParseDeclaration(id, "ready"));
+        Assert.True(dictionary.TryGetParsedProperty(id, out var retained));
+        using var property = Assert.IsType<RmlParsedProperty>(retained);
+        dictionary.Dispose();
+        Assert.Equal(id, property.Id);
+        Assert.Equal("status-label", property.Value.Name);
+        Assert.True(ui.TryParseProperty(id, "unmapped", out var other));
+        using var unmapped = Assert.IsType<RmlParsedProperty>(other);
+        var before = calls;
+        var result = property.GetDefinitionValue();
+        Assert.Equal(("ready", false), result);
+        Assert.Equal(("42", false), unmapped.GetDefinitionValue());
+        Assert.Equal(before, calls);
+        property.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => property.GetDefinitionValue());
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => unmapped.GetDefinitionValue());
+        Assert.Equal("ready", result.Text);
+    }
+
+    [Fact]
     public void ParsedPropertiesApplyByIdAndSurviveAsSnapshotsAfterDisposal()
     {
         using var ui = RmlUi.Create();

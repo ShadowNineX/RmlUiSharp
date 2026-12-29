@@ -3611,6 +3611,159 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "LuaMouseoutCanDestroyHoveredNestedDescendantDuringDetach",
       "scope": "Synchronous Lua mouseout callbacks can destroy the hovered leaf while an outer wrapper is detaching. The pinned overlay clears the native pointers before delivery so both hover queries and the next mouse move remain valid."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "bool ParseValue(Property& property, const String& value) const",
+        "bool GetValue(String& value, const Property& property) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "DefinitionFormattingPreservesKeywordTextWhenTheNativeFlagIsFalse",
+      "scope": "Width accepts auto and 48px and rejects an invalid length. GetValue returns auto with false and 48px with true. Repeated formatting retains the original keyword."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyId GetId() const",
+        "bool GetValue(String& value, const Property& property) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "RetainedDefinitionFormattingUsesTheOriginalParserWithoutReparsing",
+      "scope": "The retained dictionary entry keeps its registered ID and its name resolved from the native definition ID. Formatting preserves mapped and unmapped keyword text without calling the managed parser again. Disposal invalidates the handles while the copied output remains readable."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskOperation operation, Geometry* geometry, Vector2f translation)",
+        "Geometry MakeGeometry(Mesh&& mesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
+      "testMethod": "ReusesManagerGeometryForMasksAndOrdinaryDrawsAcrossFrames",
+      "scope": "A sibling context can keep using retained geometry for inside and outside clipping after the creating context retires. The mask receives the rounded element-relative offset. Disposal is rejected inside the draw callback and succeeds outside it."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
+      "testMethod": "ReusesManagerGeometryForMasksAndOrdinaryDrawsAcrossFrames",
+      "scope": "Mask and ordinary callbacks reuse one compiled handle across frames. The scope restores the mask before the retained handle releases."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "void GetInnerRML(String& content) const override",
+        "void SetInnerRML(const String& rml) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "InlineSvgEditsPreserveChildXmlAndSkipExternalSourcesWithoutFileAccess",
+      "scope": "Inline child XML retains its UTF-8 content and can change rendered pixels from red to green. A nonempty source returns blank XML and ignores a direct write. The typed operations skip external sources without opening files. Clearing the source restores the earlier inline XML."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "void GetInnerRML(String& content) const override",
+        "void SetInnerRML(const String& rml) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "InlineSvgRejectsLuaClosedDocumentsBeforeTheNextContextUpdate",
+      "scope": "A nested SVG accepts inline XML while attached. Once Lua closes the document, both typed helpers reject it before the next context update and the pending native element retains its original child XML."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio) override",
+        "void EnsureSourceLoaded()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources",
+      "scope": "Eager loading resolves the SVG source once through the managed file interface before layout. Repeating the operation keeps the current source, and querying intrinsic dimensions returns 13 by 9 pixels."
+    },
+    {
+      "header": "Lottie/ElementLottie.h",
+      "signatures": [
+        "bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio) override",
+        "void EnsureSourceLoaded()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources",
+      "scope": "Eager loading resolves the Lottie source once through the managed file interface before layout. Repeating the operation keeps the current source, and querying intrinsic dimensions returns 16 by 16 pixels."
+    },
+    {
+      "header": "Core/FontEffect.h",
+      "signatures": [
+        "virtual void GenerateGlyphTexture(byte* destination_data, Vector2i destination_dimensions, int destination_stride, const FontGlyph& glyph) const",
+        "virtual bool GetGlyphMetrics(Vector2i& origin, Vector2i& dimensions, const FontGlyph& glyph) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
+      "testMethod": "NativeShadowAndOutlineUseDistinctListsEvenWithOneManagedHandle",
+      "scope": "Native glyph metrics distinguish a shared-texture shadow from a unique-texture outline. The outline rasterizes through packed and padded destination strides, writes the expected pixels and preserves padding and boundary sentinels."
+    },
+    {
+      "header": "Core/FontEffect.h",
+      "signatures": [
+        "virtual void GenerateGlyphTexture(byte* destination_data, Vector2i destination_dimensions, int destination_stride, const FontGlyph& glyph) const",
+        "virtual bool GetGlyphMetrics(Vector2i& origin, Vector2i& dimensions, const FontGlyph& glyph) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
+      "testMethod": "RegisteredGlyphEffectRollsBackAfterNestedCallbackFailureAndRetries",
+      "scope": "The managed font effect receives native glyph metrics and the raster target through packed and padded paths. A nested generation exception prevents texture upload or drawing. A later render produces the expected glyph bounds, pixels and texture sizes."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskOperation operation, Geometry* geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
+      "testMethod": "RejectsForeignGeometryAndRestoresTheMaskAfterCallbackFailure",
+      "scope": "The binding rejects geometry from a different render manager before any renderer compilation. A local retained mask reaches the renderer and is restored after the callback throws. A later render can apply the same mask."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
+      "testMethod": "RejectsForeignGeometryAndRestoresTheMaskAfterCallbackFailure",
+      "scope": "After a local retained mask callback throws, the renderer returns to disabled mask state and the geometry remains live. The next frame reuses the already compiled handle and restores mask state afterward."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetChild(int index) const",
+        "const String& GetId() const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const",
+        "const String& GetTagName() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementChildSnapshotTests.cs",
+      "testMethod": "SnapshotsDomAndRetainedChildrenInNativeOrderWithoutBorrowingThem",
+      "scope": "The managed snapshot copies native tag and ID in child order and distinguishes the DOM child from a retained overlay and native scrollbar. Bounds checking respects the selected child set. A prior snapshot remains readable after child removal and document closure."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "void SetInnerRML(const String& rml) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "InlineSvgAccessChecksNativeTypeAttachmentAndLifetime",
+      "scope": "The binding permits the native inline write once an SVG element is attached. It rejects a non-SVG or detached element and rejects access after document disposal. The managed setter rejects an embedded NUL."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskOperation operation, Geometry* geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
+      "testMethod": "ReplaysTheSameRetainedMaskWithIdentityTransformAfterScissorAndLayerRestores",
+      "scope": "Scissor expansion and unwinding nested layers replay a single compiled mask handle with identity transform. The ordinary draw transform survives, and callback exit restores the inherited clip and layer state."
     }
   ]
 }

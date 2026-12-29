@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp;
 
-// Native operations synchronously copy the pinned mask geometry and optional transform.
+// Native operations copy mask spans and transforms synchronously. Retained masks borrow manager-owned geometry.
 public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
 {
     /// <summary>Replaces the current scissor rectangle, or disables scissoring when passed null.</summary>
@@ -44,6 +44,22 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         fixed (int* i = indices)
             CheckDrawingChange(_operations->ApplyMask(_writer, (int)operation, v, (nuint)vertices.Length,
                 i, (nuint)indices.Length, offset.X, offset.Y, transform.HasValue ? &matrix : null), initialFailure);
+    }
+
+    /// <summary>Replaces the current clip mask using geometry owned by this element's render manager.</summary>
+    /// <param name="geometry">Live geometry from the same native render manager.</param>
+    /// <param name="offset">Translation relative to the element's content box. The combined translation rounds to whole pixels.</param>
+    /// <param name="inverse">Whether to keep pixels outside the geometry.</param>
+    /// <remarks>The geometry can retain its compiled renderer handle between draws. The enclosing layer or callback
+    /// restores its inherited mask on exit. Dispose the geometry outside the callback after its final use.</remarks>
+    public void SetClipMask(RmlGeometry geometry, Vector2 offset = default, bool inverse = false)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(geometry);
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
+        var (manager, mesh) = geometry.GetDrawingIdentity(_owner);
+        uint initialFailure = _owner.CallbackFailureVersion;
+        CheckDrawingChange(_operations->SetGeometryMask(_writer, manager, mesh, inverse ? 1 : 0, offset.X, offset.Y), initialFailure);
     }
 
     /// <summary>Disables the current native clip mask until drawing state is restored or a new mask is applied.</summary>

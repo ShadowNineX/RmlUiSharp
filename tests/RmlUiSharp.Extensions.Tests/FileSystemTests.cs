@@ -17,6 +17,91 @@ public sealed class FileSystemTests
         """;
 
     [Fact]
+    public void InlineSvgEditsPreserveChildXmlAndSkipExternalSourcesWithoutFileAccess()
+    {
+        const string red = """<rect id="飛行機" width="12" height="8" fill="#ff0000"/>""";
+        const string green = """<rect width="12" height="8" fill="#00ff00"/>""";
+        using var files = new Files(_ => null, _ => (true, Encoding.UTF8.GetBytes(Svg)));
+        var renderer = new TextureRecorder();
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithFileSystem(files).WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("inline-svg", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><svg id="icon" xmlns="http://www.w3.org/2000/svg" width="12" height="8"/></body></rml>
+            """, "views/icon.rml").Show();
+        var icon = document["icon"];
+        Assert.True(icon.TryGetInlineSvg(out var empty));
+        Assert.Equal(string.Empty, empty);
+        Assert.True(icon.TrySetInlineSvg(red));
+        Assert.True(icon.TryGetInlineSvg(out var original));
+        Assert.Equal(red, original);
+        context.Update().Render();
+        Assert.Contains((byte)255, renderer.DrawnRedChannels);
+
+        icon.SetAttribute("src", "external.svg");
+        Assert.False(icon.TryGetInlineSvg(out var external));
+        Assert.Null(external);
+        Assert.False(icon.TrySetInlineSvg(green));
+        Assert.Equal("external.svg", icon.GetAttribute("src"));
+        Assert.Equal(string.Empty, icon.InnerRml);
+        icon.SetInnerRml(green);
+        Assert.Empty(files.Loaded);
+        Assert.Empty(files.Opened);
+
+        icon.SetAttribute("src", "");
+        Assert.True(icon.TryGetInlineSvg(out var restored));
+        Assert.Equal(red, restored);
+        Assert.True(icon.TrySetInlineSvg(green));
+        Assert.Equal(green, icon.InnerRml);
+        Assert.Equal("12", icon.GetAttribute("width"));
+        context.Update().Render();
+        Assert.Contains((byte)255, renderer.DrawnGreenChannels);
+        Assert.Equal(red, original);
+    }
+
+    [Fact]
+    public void InlineSvgRejectsLuaClosedDocumentsBeforeTheNextContextUpdate()
+    {
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithLua().Build();
+        using var context = ui.CreateContext("svg-close", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div><svg id="icon" width="12" height="8"/></div></body></rml>
+            """);
+        var icon = document["icon"];
+        const string original = """<rect width="12" height="8"/>""";
+        Assert.True(icon.TrySetInlineSvg(original));
+        Assert.True(icon.TryGetInlineSvg(out _));
+
+        ui.ExecuteLua("rmlui.contexts['svg-close'].documents[1]:Close()");
+        Assert.Equal(0, context.DocumentCount);
+        Assert.False(icon.TryGetInlineSvg(out var markup));
+        Assert.Null(markup);
+        Assert.False(icon.TrySetInlineSvg("<g/>"));
+        Assert.Equal(original, icon.InnerRml);
+    }
+
+    [Fact]
+    public void InlineSvgAccessChecksNativeTypeAttachmentAndLifetime()
+    {
+        const string child = """<circle r="2"/>""";
+        using var ui = RmlUi.CreateBuilder().WithSvg().Build();
+        using var context = ui.CreateContext("inline-guards", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='other'>Keep</div></body></rml>");
+        var other = document["other"];
+        Assert.False(other.TryGetInlineSvg(out _));
+        Assert.False(other.TrySetInlineSvg(child));
+        Assert.Equal("Keep", other.TextContent);
+        var icon = document.CreateElement("svg");
+        Assert.False(icon.TryGetInlineSvg(out _));
+        Assert.False(icon.TrySetInlineSvg(child));
+        document.Root.AppendChild(icon);
+        Assert.True(icon.TrySetInlineSvg(child));
+        Assert.Throws<ArgumentException>(() => icon.TrySetInlineSvg("bad\0xml"));
+        document.Close();
+        Assert.Throws<ObjectDisposedException>(() => icon.TryGetInlineSvg(out _));
+        Assert.Throws<ObjectDisposedException>(() => icon.TrySetInlineSvg(child));
+    }
+
+    [Fact]
     public void EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources()
     {
         using var files = new Files(_ => throw new InvalidOperationException("Unexpected stream open."), path => path switch
@@ -71,6 +156,8 @@ public sealed class FileSystemTests
         using var context = ui.CreateContext("extension-disabled", 100, 100);
         using var document = context.LoadDocumentFromMemory("<rml><body><svg id='svg'/><lottie id='lottie'/></body></rml>");
         Assert.Contains("not enabled", Assert.Throws<InvalidOperationException>(() => document["svg"].EnsureSvgSourceLoaded()).Message);
+        Assert.False(document["svg"].TryGetInlineSvg(out _));
+        Assert.False(document["svg"].TrySetInlineSvg("<g/>"));
         Assert.Contains("not enabled", Assert.Throws<InvalidOperationException>(() => document["lottie"].EnsureLottieSourceLoaded()).Message);
     }
 

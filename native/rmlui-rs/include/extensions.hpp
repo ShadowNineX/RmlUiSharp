@@ -3,6 +3,7 @@
 #include <RmlUi/Core/Core.h>
 
 #if defined(rmlui_svg_entry)
+#include <RmlUi/Core/Context.h>
 #include <RmlUi/SVG/ElementSVG.h>
 #include <SVG/SVGPlugin.h>
 namespace extension = Rml::SVG;
@@ -77,6 +78,28 @@ int ensure_source_loaded(Rml::Element* element) noexcept {
 // Core resolves the lifetime-checked element and calls this operation synchronously.
 extern "C" SHARP_EXPORT uintptr_t RMLUI_ENSURE_SOURCE_OPERATION() noexcept {
     return reinterpret_cast<uintptr_t>(&ensure_source_loaded);
+}
+#endif
+
+#if defined(rmlui_svg_entry)
+namespace {
+int is_inline_svg(Rml::Element* element) noexcept {
+    try {
+        auto* svg = rmlui_dynamic_cast<Rml::ElementSVG*>(element);
+        // A Lua-closed document retains its context until the next update, after detachment.
+        auto* context = svg ? svg->GetContext() : nullptr;
+        auto* root = context ? context->GetRootElement() : nullptr;
+        if (!root || !root->Contains(svg)) return 0;
+        // Match ElementSVG::GetInnerRML and SetInnerRML without resolving an external file.
+        return svg->GetAttribute<Rml::String>("src", "").empty();
+    } catch (...) {
+        return -1;
+    }
+}
+} // namespace
+
+extern "C" SHARP_EXPORT uintptr_t rmlui_svg_is_inline_operation() noexcept {
+    return reinterpret_cast<uintptr_t>(&is_inline_svg);
 }
 #endif
 

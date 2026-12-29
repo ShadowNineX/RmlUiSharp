@@ -47,6 +47,13 @@ public sealed partial class RmlElement
     public int AttributeCount => checked((int)Ui.Check(Native.AttributeCount(Id)));
     /// <summary>Gets the number of children, optionally including internal non-DOM children.</summary>
     public int GetChildCount(bool includeNonDom = false) => checked((int)Ui.Check(Native.AllChildCount(Id, includeNonDom)));
+
+    /// <summary>Gets a read-only snapshot of a direct child in native order, or null if out of range.</summary>
+    /// <param name="index">Zero-based child index.</param>
+    /// <param name="includeNonDom">Include non-DOM children such as native scrollbar widgets after the DOM children.</param>
+    public RmlElementChildSnapshot? GetChildSnapshot(int index, bool includeNonDom = false) =>
+        Callbacks.ReadChildSnapshot(Ui, Id, index, includeNonDom);
+
     /// <summary>Gets whether this is a replaced element.</summary>
     public bool IsReplaced => Ui.Check(Native.IsReplaced(Id)) != 0;
 

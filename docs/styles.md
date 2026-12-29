@@ -89,6 +89,8 @@ if (ui.TryParseProperty(RmlPropertyId.Width, "48px", out var parsed))
 }
 ```
 
+`parsed.GetDefinitionValue()` asks the original property definition to format a live parsed value and returns `(Text, Converted)`. RmlUi 6.3 reports `false` for keywords even when it supplies the name. For example, a width of `auto` returns `("auto", false)` while `48px` returns `("48px", true)`. The method preserves this flag independently of parse success. Use `parsed.Value.Text` when you only need the cached text. Both strings remain readable after disposal.
+
 `GetLocalStyleProperty` also accepts an ID. Parsed values work with `Animate` and `AddAnimationKey`. An explicit animation start must use the same property ID as the target. An element or animation keeps its own copy, so you can dispose the parsed value immediately after applying it. Parsing an invalid ID or value returns false and no parsed property.
 
 

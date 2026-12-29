@@ -44,6 +44,10 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_attribute_count")]
     internal static partial long AttributeCount(long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_element_child_snapshot")]
+    internal static partial long ElementChildSnapshot(long id, int index, [MarshalAs(UnmanagedType.U1)] bool includeNonDom,
+        nuint destination, nuint visitor);
+
     [LibraryImport(Library, EntryPoint = "rml_all_child_count")]
     internal static partial long AllChildCount(long id, [MarshalAs(UnmanagedType.U1)] bool includeNonDom);
 

@@ -72,6 +72,7 @@ struct ElementMeshWriter {
     };
     // Both mask lists and saved layer states borrow addresses from this deque.
     std::deque<OwnedMask> masks;
+    bool used_retained_mask = false;
 
     ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
         : element(element), manager(manager), resources(resources), cache(cache) {
@@ -119,8 +120,8 @@ struct ElementMeshWriter {
     void finish_drawing_state() {
         try { restore_state(); }
         catch (...) {
-            if (!masks.empty()) {
-                // Clear any borrowed geometry pointers before destroying owned masks.
+            if (used_retained_mask || !masks.empty()) {
+                // Clear borrowed pointers before destroying temporary masks or returning to their owners.
                 // RmlUi clears its list before it notifies the backend.
                 try { manager->DisableClipMask(); }
                 catch (...) {}
@@ -179,6 +180,25 @@ struct ElementMeshWriter {
             clips.push_back({op, &mask.geometry, translation.Round(), mask.transform ? &*mask.transform : nullptr});
             writer->state_dirty = true;
             manager.SetClipMask(std::move(clips));
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int set_geometry_mask(ElementMeshWriter* writer, int64_t manager_id, int64_t geometry_id,
+                                 int inverse, float x, float y) noexcept {
+        if (!writer || !writer->manager) return 0;
+        try {
+            auto& manager = *writer->manager;
+            auto* geometry = writer->resources.find_geometry(manager, manager_id, geometry_id);
+            if (!geometry) return 0;
+            const auto translation = writer->element.GetAbsoluteOffset(Rml::BoxArea::Content) + Rml::Vector2f(x, y);
+            if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
+
+            // The session guard prevents disposal and manager retirement while drawing borrows the mesh.
+            writer->used_retained_mask = true;
+            writer->state_dirty = true;
+            const auto operation = inverse ? Rml::ClipMaskOperation::SetInverse : Rml::ClipMaskOperation::Set;
+            manager.SetClipMask(operation, geometry, translation.Round());
             return 1;
         } catch (...) { return 0; }
     }
@@ -569,6 +589,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::draw_manager_geometry) draw_manager_geometry;
     decltype(&ElementMeshWriter::begin_backdrop) begin_backdrop;
     decltype(&ElementMeshWriter::draw_backdrop) draw_backdrop;
+    decltype(&ElementMeshWriter::set_geometry_mask) set_geometry_mask;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -678,7 +699,8 @@ protected:
             ElementMeshWriter::draw_shader, ElementMeshWriter::draw_callback_texture,
             ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
-            ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop};
+            ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
+            ElementMeshWriter::set_geometry_mask};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

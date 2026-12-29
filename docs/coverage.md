@@ -61,6 +61,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Managed native filter instancers, native length resolution, overflow extension and renderer-owned compiled handles, including typed named filter parameters for opt-in managed renderers.
 - [x] Managed native font effect registration, shared and unique glyph textures, metrics and bounded atlas rows; verified FreeType and Skia outline pixels.
 - [x] Replacement font engines can evaluate native glyph effects and supply generated glyph atlases with per-render-manager caching and resource release. Regression tests cover multiline geometry and retry after callback failure.
+- [x] Native glyph effects can write directly into a strided atlas rectangle. Tests cover padding preservation and cleanup after an effect callback fails.
 - [x] [Font measurement without a document](fonts.md#measure-a-run), with copied metrics, explicit shaping hints, previous-scalar kerning, and tests for FreeType and custom engines.
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
@@ -86,8 +87,12 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] [Late data-model bindings](data-binding.md#bind-variables-after-loading-a-document) and [checked variant parsing](value-inventory.md#typeconverterh) for Boolean, floating-point, vector, and floating-point color values.
 - [x] Native data-model name and variable-kind snapshots, checked integral variant parsing, and native numeric unit formatting.
 - [x] Optional compiled geometry handles for clip-mask and shader draws, with borrowed-mesh fallback.
+- [x] Manager-owned geometry for scoped clip masks, with draw-state restoration and handle reuse across frames.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
+- [x] Owned child snapshots with native ordering and DOM membership, including native widget children.
+- [x] Inline SVG operations that check source mode and live attachment before reading or writing XML.
+- [x] Native property-definition formatting with separate text and conversion status.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

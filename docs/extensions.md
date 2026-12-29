@@ -22,7 +22,7 @@ using var document = context.LoadDocumentFromMemory("""
     <rml>
       <head><title>HUD</title></head>
       <body>
-        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
+        <svg id="icon" xmlns="http://www.w3.org/2000/svg" width="32" height="32">
           <rect x="0" y="0" width="32" height="32" fill="#ff0000"/>
         </svg>
         <lottie src="spinner.json" style="display:block;width:32px;height:32px"/>
@@ -35,6 +35,18 @@ context.Update().Render();
 Provide `assets/spinner.json` or resolve it through the file interface. Both elements need a renderer supporting generated textures. Update and render the context while the animation is playing. Repeated builder calls register a plugin only once.
 
 After changing `src` on an attached element, call `EnsureSvgSourceLoaded()` or `EnsureLottieSourceLoaded()` to load the new source immediately. The corresponding plugin must be enabled for the session. External files use the session file interface, and missing or invalid content is reported through the native log.
+
+Use `TryGetInlineSvg` and `TrySetInlineSvg` to edit the XML inside an attached SVG. Both return false for a nonempty `src`, a detached element, another native type or a disabled SVG plugin. Checking the source never opens the file. An empty inline SVG reads successfully with an empty string. The setter keeps the outer attributes and reports whether the native setter ran. Check the native log for parsing errors.
+
+```csharp
+var icon = document["icon"];
+if (icon.TryGetInlineSvg(out var original))
+{
+    icon.TrySetInlineSvg("""<circle cx="16" cy="16" r="12" fill="#00ff00"/>""");
+    context.Update().Render();
+    icon.TrySetInlineSvg(original);
+}
+```
 
 **Lua executes code in your process.** Enable `WithLua()` only for documents and scripts you trust. The built-in Lua environment opens standard libraries and provides access to the host system. Referencing the package alone does not enable scripting. With the plugin enabled, inline event code such as `onclick="document.title = 'updated'"` executes during native event dispatch. This differs from a managed `Subscribe` callback delivered after dispatch.
 

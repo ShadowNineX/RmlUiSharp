@@ -4,6 +4,12 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlElement
 {
+    internal bool MatchesExtensionElement(string plugin, Func<nuint> operation)
+    {
+        var id = Id;
+        return Ui.HasPlugin(plugin) && Ui.Check(Native.RunExtensionElementOperation(id, operation())) == 1;
+    }
+
     internal RmlElement EnsureExtensionSourceLoaded(string plugin, Func<nuint> operation)
     {
         var id = Id;

@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**561 spellings** have at least one linked behavioral test. **716 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**573 spellings** have at least one linked behavioral test. **704 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -72,7 +72,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 6 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 4 / 7 |
 | `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 0 / 3 |
-| `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 1 / 9 |
+| `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 3 / 9 |
 | `Core/FontEffectInstancer.h` | 2 checked · [effect-inventory.md](effect-inventory.md) | 1 / 2 |
 | `Core/FontEngineInterface.h` | 10 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
 | `Core/FontGlyph.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
@@ -94,7 +94,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Profiling.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/PropertiesIteratorView.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/Property.h` | 3 checked · [style-inventory.md](style-inventory.md) | 1 / 3 |
-| `Core/PropertyDefinition.h` | 9 checked · [style-inventory.md](style-inventory.md) | 6 / 9 |
+| `Core/PropertyDefinition.h` | 9 checked · [style-inventory.md](style-inventory.md) | 9 / 9 |
 | `Core/PropertyDictionary.h` | 18 checked · [effect-inventory.md](effect-inventory.md) | 18 / 18 |
 | `Core/PropertyIdSet.h` | 8 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 9 |
 | `Core/PropertyParser.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
@@ -103,7 +103,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/RenderBox.h` | 9 checked · [style-inventory.md](style-inventory.md) | 0 / 9 |
 | `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 19 / 21 |
 | `Core/RenderInterfaceCompatibility.h` | 14 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 22 |
-| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 20 / 24 |
+| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 21 / 24 |
 | `Core/ScriptInterface.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 1 / 1 |
 | `Core/ScrollTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Span.h` | 5 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 5 |
@@ -181,7 +181,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 
 | Header | Inventory status | Linked / detected |
 | --- | --- | ---: |
-| `Lottie/ElementLottie.h` | 2 checked · [extension-inventory.md](extension-inventory.md) | 0 / 2 |
+| `Lottie/ElementLottie.h` | 2 checked · [extension-inventory.md](extension-inventory.md) | 2 / 2 |
 
 ## Lua
 
@@ -199,4 +199,4 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 
 | Header | Inventory status | Linked / detected |
 | --- | --- | ---: |
-| `SVG/ElementSVG.h` | 4 checked · [extension-inventory.md](extension-inventory.md) | 0 / 4 |
+| `SVG/ElementSVG.h` | 4 checked · [extension-inventory.md](extension-inventory.md) | 4 / 4 |

@@ -5,11 +5,13 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class ReplacementFontEffectTests
 {
-    [Fact]
-    public void NativeShadowAndOutlineUseDistinctListsEvenWithOneManagedHandle()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NativeShadowAndOutlineUseDistinctListsEvenWithOneManagedHandle(bool useAtlasStride)
     {
         var renderer = new AtlasRenderer();
-        var font = new GlyphEffectFont();
+        var font = new GlyphEffectFont(useAtlasStride);
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(font).Build();
         using var context = ui.CreateContext("font-native-effects", 300, 160);
         using var doc = context.LoadDocumentFromMemory("""
@@ -77,11 +79,13 @@ public sealed class ReplacementFontEffectTests
         Assert.Empty(font.Samples);
     }
 
-    [Fact]
-    public void RegisteredGlyphEffectRollsBackAfterNestedCallbackFailureAndRetries()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegisteredGlyphEffectRollsBackAfterNestedCallbackFailureAndRetries(bool useAtlasStride)
     {
         var renderer = new AtlasRenderer();
-        var font = new GlyphEffectFont();
+        var font = new GlyphEffectFont(useAtlasStride);
         var effect = new CheckedEffect();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(font).Build();
         ui.RegisterFontEffectInstancer("checked-effect", [new("size", "1px", "length")], _ => effect);
@@ -106,6 +110,27 @@ public sealed class ReplacementFontEffectTests
         Assert.Equal([0, 0, 0, 0], Pixel(font.Samples[^1].Pixels, 5, 2, 1));
         Assert.Equal([new RmlColor(0, 0, 255), new(255, 255, 255)], renderer.Draws.Select(draw => draw.Color));
         Assert.Equal([(5, 4), (3, 3)], renderer.Uploads.Select(upload => (upload.Width, upload.Height)));
+    }
+
+    [Theory]
+    [InlineData(0, "destinationStride")]
+    [InlineData(int.MaxValue, "destination")]
+    public void AtlasStrideAndExtentAreCheckedBeforeRasterization(int stride, string parameter)
+    {
+        var renderer = new AtlasRenderer();
+        var font = new GlyphEffectFont(useAtlasStride: true, strideOverride: stride);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(font).Build();
+        using var context = ui.CreateContext("font-atlas-stride", 300, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-size: 16px; font-effect: outline(1px #fff); }
+            </style></head><body><div>Glyph</div></body></rml>
+            """).Show();
+
+        context.Update();
+        Assert.Equal(parameter, Assert.ThrowsAny<ArgumentException>(() => context.Render()).ParamName);
+        Assert.Empty(renderer.Draws);
+        Assert.Empty(renderer.Uploads);
     }
 
     [Fact]
@@ -147,7 +172,7 @@ public sealed class ReplacementFontEffectTests
 
     private readonly record struct EffectSample(string Text, nuint ManagedId, RmlFontEffect Effect, RmlGlyphEffectPlacement Placement, byte[] Pixels);
 
-    private sealed class GlyphEffectFont : IRmlFontEngine
+    private sealed class GlyphEffectFont(bool useAtlasStride = false, int? strideOverride = null) : IRmlFontEngine
     {
         private readonly RmlGlyphAtlas _baseAtlas = new(3, 3, [
             0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -174,14 +199,27 @@ public sealed class ReplacementFontEffectTests
                 var atlas = _baseAtlas;
                 if (!placement.UsesBaseTexture)
                 {
-                    int count = placement.Bounds.Width * placement.Bounds.Height * 4;
+                    int rowBytes = placement.Bounds.Width * 4;
+                    int height = placement.Bounds.Height;
+                    int stride = useAtlasStride ? rowBytes + 8 : rowBytes;
+                    int count = (height - 1) * stride + rowBytes;
                     var storage = new byte[count + 2];
                     Array.Fill(storage, (byte)71);
-                    meshes.GenerateGlyphEffectTexture(i, glyph, placement, storage.AsSpan(1, count));
+                    if (useAtlasStride)
+                        meshes.GenerateGlyphEffectTexture(i, glyph, placement, storage.AsSpan(1), strideOverride ?? stride);
+                    else
+                        meshes.GenerateGlyphEffectTexture(i, glyph, placement, storage.AsSpan(1, count));
                     Assert.Equal((byte)71, storage[0]);
                     Assert.Equal((byte)71, storage[^1]);
-                    pixels = storage.AsSpan(1, count).ToArray();
-                    atlas = new(placement.Bounds.Width, placement.Bounds.Height, pixels);
+                    pixels = new byte[rowBytes * height];
+                    for (int row = 0; row < height; row++)
+                    {
+                        storage.AsSpan(1 + row * stride, rowBytes).CopyTo(pixels.AsSpan(row * rowBytes));
+                        if (row < height - 1)
+                            Assert.All(storage.AsSpan(1 + row * stride + rowBytes, stride - rowBytes).ToArray(),
+                                value => Assert.Equal((byte)71, value));
+                    }
+                    atlas = new(placement.Bounds.Width, height, pixels);
                 }
 
                 Samples.Add(new(run.Text, style.Effects, effect, placement, pixels));

@@ -454,6 +454,14 @@ mod ffi {
         fn focus_visible(self: Pin<&mut Engine>, id: i64, focus_visible: bool) -> Result<bool>;
         fn attribute_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn all_child_count(self: Pin<&mut Engine>, id: i64, include_non_dom: bool) -> Result<i64>;
+        fn element_child_snapshot(
+            self: Pin<&mut Engine>,
+            id: i64,
+            index: i32,
+            include_non_dom: bool,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<bool>;
         fn is_replaced(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn point_within(self: Pin<&mut Engine>, id: i64, x: f32, y: f32) -> Result<bool>;
         fn local_property(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<String>;
@@ -901,6 +909,11 @@ mod ffi {
             text: &str,
             destination: usize,
         ) -> Result<i64>;
+        fn property_definition_value(
+            self: Pin<&mut Engine>,
+            handle: i64,
+            converted: &mut i32,
+        ) -> Result<String>;
         fn release_property(self: Pin<&mut Engine>, handle: i64) -> Result<()>;
         fn set_parsed_property(self: Pin<&mut Engine>, id: i64, handle: i64) -> Result<()>;
         fn instance_element_decorators(
@@ -2515,6 +2528,15 @@ export!(element_visible(id: i64, include_ancestors: bool));
 export!(focus_visible(id: i64, focus_visible: bool));
 export!(attribute_count(id: i64));
 export!(all_child_count(id: i64, include_non_dom: bool));
+export!(
+    element_child_snapshot(
+        id: i64,
+        index: i32,
+        include_non_dom: bool,
+        destination: usize,
+        visitor: usize,
+    )
+);
 export!(is_replaced(id: i64));
 export!(point_within(id: i64, x: f32, y: f32));
 export!(local_property(id: i64, name: str));
@@ -2857,6 +2879,7 @@ export!(property_name(id: i32));
 export!(shorthand_name(id: i32));
 export!(create_transform_property(input: usize, count: usize, destination: usize));
 export!(parse_property(id: i32, text: str, destination: usize));
+export!(property_definition_value(handle: i64, converted: out_int));
 export!(release_property(handle: i64));
 export!(set_parsed_property(id: i64, handle: i64));
 export!(instance_element_decorators(id: i64, declaration: i64));

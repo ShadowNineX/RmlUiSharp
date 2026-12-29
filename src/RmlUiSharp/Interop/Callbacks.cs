@@ -9,7 +9,7 @@ using unsafe SubmitMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*
 using unsafe SubmitAtlas = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, ulong, byte*, nuint, int, int, int>;
 using unsafe SubmitFontTexture = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, ulong, int, int>;
 using unsafe EvaluateGlyph = delegate* unmanaged[Cdecl]<nint, nuint, RmlUiSharp.RmlMeshWriter.GlyphInput*,
-    RmlUiSharp.RmlMeshWriter.GlyphPlacement*, RmlUiSharp.RmlMeshWriter.GlyphPlacement*, byte*, nuint, int>;
+    RmlUiSharp.RmlMeshWriter.GlyphPlacement*, RmlUiSharp.RmlMeshWriter.GlyphPlacement*, int, byte*, nuint, int>;
 
 namespace RmlUiSharp.Interop;
 
@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 26;
+    private readonly ulong _abiVersion = 27;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;

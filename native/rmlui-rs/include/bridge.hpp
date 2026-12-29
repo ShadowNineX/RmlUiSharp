@@ -1006,6 +1006,15 @@ public:
     bool focus_visible(int64_t id, bool visible) { return node(id).Focus(visible); }
     int64_t attribute_count(int64_t id) { return node(id).GetNumAttributes(); }
     int64_t all_child_count(int64_t id, bool include_non_dom) { return node(id).GetNumChildren(include_non_dom); }
+    bool element_child_snapshot(int64_t id, int32_t index, bool include_non_dom, size_t destination, size_t visitor) {
+        auto& parent = node(id);
+        if (index < 0 || index >= parent.GetNumChildren(include_non_dom)) return false;
+        const auto* child = parent.GetChild(index);
+        const auto write = reinterpret_cast<int (*)(uintptr_t, const char*, const char*, int)>(visitor);
+        if (!write || !write(destination, child->GetTagName().c_str(), child->GetId().c_str(), index < parent.GetNumChildren()))
+            throw std::runtime_error("Could not return the child snapshot.");
+        return true;
+    }
     bool is_replaced(int64_t id) { return node(id).IsReplaced(); }
     bool point_within(int64_t id, float x, float y) { return node(id).IsPointWithinElement({x, y}); }
     rust::String local_property(int64_t id, rust::Str name) {
@@ -1408,6 +1417,13 @@ public:
     }
     int64_t parse_property(int id, rust::Str text, size_t destination) {
         return parsed_properties.parse(id, text, cb.write_style_property, destination);
+    }
+    rust::String property_definition_value(int64_t handle, int32_t& converted) {
+        const auto& property = parsed_properties.value(handle);
+        Rml::String text;
+        // RmlUi 6.3 writes keyword text even when GetValue reports false.
+        converted = property.definition->GetValue(text, property);
+        return text;
     }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
     void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
@@ -2234,7 +2250,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 26)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 27)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

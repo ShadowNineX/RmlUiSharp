@@ -67,6 +67,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_parse_property", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ParseProperty(int id, string text, nuint destination);
 
+    [LibraryImport(Library, EntryPoint = "rml_property_definition_value")]
+    internal static partial long PropertyDefinitionValue(long handle, out int converted);
+
     [LibraryImport(Library, EntryPoint = "rml_release_property")]
     internal static partial long ReleaseProperty(long handle);
 

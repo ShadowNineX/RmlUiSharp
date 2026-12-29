@@ -208,7 +208,7 @@ struct MeshWriter {
     }
 
     static int evaluate_glyph(MeshWriter* writer, size_t index, const EffectGlyphInput* input, const EffectGlyphPlacement* expected,
-                              EffectGlyphPlacement* result, uint8_t* destination, size_t length) noexcept {
+                              EffectGlyphPlacement* result, int stride, uint8_t* destination, size_t length) noexcept {
         try {
             const auto* effects = writer->font_effects;
             if (!effects || index >= effects->size() || !input || !(*effects)[index]) return -1;
@@ -226,11 +226,22 @@ struct MeshWriter {
                 return 1;
             }
 
-            const int stride = measured.width * 4;
-            if (measured.uses_base_texture || !measured.matches(*expected) ||
-                length != size_t(stride) * size_t(measured.height) || !destination) return -1;
-            std::memset(destination, 0, length);
-            effect.GenerateGlyphTexture(destination, {measured.width, measured.height}, stride, glyph);
+            const int row_bytes = measured.width * 4;
+            if (measured.uses_base_texture || !measured.matches(*expected) || stride < row_bytes || !destination) return -1;
+            const uint64_t required = uint64_t(measured.height - 1) * uint64_t(stride) + uint64_t(row_bytes);
+            // Upstream effects index destination pixels using signed ints.
+            if (required > uint64_t((std::numeric_limits<int>::max)()) || length != required) return -1;
+            const auto clear = [&] {
+                for (int row = 0; row < measured.height; ++row)
+                    std::memset(destination + size_t(row) * size_t(stride), 0, size_t(row_bytes));
+            };
+            clear();
+            try {
+                effect.GenerateGlyphTexture(destination, {measured.width, measured.height}, stride, glyph);
+            } catch (...) {
+                clear();
+                return -1;
+            }
             return 1;
         } catch (...) {
             return -1;

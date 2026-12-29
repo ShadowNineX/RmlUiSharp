@@ -54,6 +54,16 @@ public sealed class RmlParsedProperty : IDisposable
         }
     }
 
+    /// <summary>Formats this property through its native definition and returns both outputs of GetValue.</summary>
+    /// <returns>Owned text and the native conversion flag. RmlUi 6.3 returns false for keywords even
+    /// when the text contains a matching keyword name.</returns>
+    /// <exception cref="ObjectDisposedException">This property or its session has been disposed.</exception>
+    public (string Text, bool Converted) GetDefinitionValue()
+    {
+        var text = _owner.Read(Native.PropertyDefinitionValue(GetHandle(_owner), out var converted));
+        return (text, converted != 0);
+    }
+
     internal long GetHandle(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);

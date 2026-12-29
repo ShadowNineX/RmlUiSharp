@@ -61,7 +61,8 @@ var customStyle = ui.RegisterStyleProperty("smoke-length", "small", "smoke-parse
 if (!ui.TryParseProperty(customStyle, "large", out var customValue))
     throw new InvalidOperationException("The packaged RCSS parser failed.");
 using (customValue)
-    if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
+    if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px) ||
+        customValue.GetDefinitionValue() != ("16px", true))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
@@ -142,6 +143,8 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     var probe = customDocument["probe"];
     if (context.RootElement.Query("#probe")?.ElementId != "probe")
         throw new InvalidOperationException("The packaged context root did not find a document descendant.");
+    if (customDocument.Root.GetChildSnapshot(0) is not { ElementId: "probe", IsDomChild: true })
+        throw new InvalidOperationException("The packaged child snapshot did not identify a DOM child.");
     ui.RegisterEventType("smoke-resolve-elements", true, true);
     RmlEventElements endpoints = default;
     using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (_, elements) => endpoints = elements, capture: true);
@@ -401,7 +404,7 @@ File.WriteAllText("smoke-animation.json", """
       "a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}
     """);
 const string extensions = """
-    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000" /></svg><button id="button" onclick="document.title = 'after'"></button>
+    <svg id="smoke-svg" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000" /></svg><button id="button" onclick="document.title = 'after'"></button>
     <lottie src="smoke-animation.json" style="display:block;width:16px;height:16px"></lottie>
     """;
 #else
@@ -414,6 +417,9 @@ var previousDraws = renderer.Draws;
 context.Update().Render();
 if (renderer.Draws <= previousDraws) throw new InvalidOperationException("The package produced no draw calls for the final document.");
 #if SMOKE_EXTENSIONS
+var smokeSvg = document["smoke-svg"];
+if (!smokeSvg.TryGetInlineSvg(out var svgMarkup) || !svgMarkup.Contains("<rect", StringComparison.Ordinal) || !smokeSvg.TrySetInlineSvg(svgMarkup))
+    throw new InvalidOperationException("The packaged SVG module could not access inline child XML.");
 document["button"].Click();
 if (document.Title != "after") throw new InvalidOperationException("Lua event did not execute.");
 if (renderer.GeneratedTextures < 2) throw new InvalidOperationException("SVG and Lottie did not both produce textures.");
@@ -427,10 +433,13 @@ Console.WriteLine($"Package smoke passed: RmlUi {ui.Version}, {renderer.Draws} d
 static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
 {
     using var effectsContext = session.CreateContext("compiled-effects-smoke", 32, 32);
-    using (var effectShader = effectsContext.GetRenderManager().CompileShader("smoke-compiled-shader")
+    var effectsManager = effectsContext.GetRenderManager();
+    using (var effectShader = effectsManager.CompileShader("smoke-compiled-shader")
         ?? throw new InvalidOperationException("The packaged renderer did not compile the smoke shader."))
     {
-        session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader));
+        using var mask = effectsManager.MakeGeometry(new(
+            [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))], [0, 1, 2]));
+        session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader, mask));
         using var effectsDocument = effectsContext.LoadDocumentFromMemory("""
             <rml><body style="margin:0">
             <smoke-compiled-effects style="position:absolute;left:6px;top:7px;width:16px;height:16px;clip:none"/>
@@ -440,11 +449,11 @@ static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
         var priorShaderDraws = effectsRenderer.CompiledShaderDraws;
         effectsContext.Update().Render();
         if (effectsRenderer.CompiledMaskDraws <= priorMaskDraws || effectsRenderer.CompiledShaderDraws <= priorShaderDraws ||
-            effectsRenderer.LiveGeometries != 0 || effectsRenderer.ClipMaskEnabled)
-            throw new InvalidOperationException("The packaged compiled effects did not draw and release their geometry or restore the mask.");
+            effectsRenderer.LiveGeometries != 1 || effectsRenderer.ClipMaskEnabled)
+            throw new InvalidOperationException("The packaged compiled effects did not draw with one retained mask or restore the clip state.");
     }
-    if (effectsRenderer.CompiledShaderActive)
-        throw new InvalidOperationException("The packaged compiled effects did not release their shader.");
+    if (effectsRenderer.CompiledShaderActive || effectsRenderer.LiveGeometries != 0)
+        throw new InvalidOperationException("The packaged compiled effects did not release their shader and retained geometry.");
 }
 
 #if SMOKE_EXTENSIONS
@@ -645,14 +654,14 @@ sealed class LuaSmokeCounter
 }
 #endif
 
-sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader) : IRmlCustomElement
+sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry mask) : IRmlCustomElement
 {
     public void OnRender(RmlElementRenderContext context)
     {
         ReadOnlySpan<RmlVertex> vertices =
             [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))];
         ReadOnlySpan<int> indices = [0, 1, 2];
-        context.ApplyClipMask(RmlClipMaskOperation.Set, vertices, indices);
+        context.SetClipMask(mask);
         context.DrawWithShader(shader, vertices, indices, "?smoke-compiled-texture");
     }
 }

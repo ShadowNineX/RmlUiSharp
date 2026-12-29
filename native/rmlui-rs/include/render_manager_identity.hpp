@@ -261,7 +261,7 @@ public:
         }
     }
 
-    const Rml::Geometry* find_geometry(Rml::RenderManager& manager, int64_t manager_id, int64_t geometry_id) const {
+    Rml::Geometry* find_geometry(Rml::RenderManager& manager, int64_t manager_id, int64_t geometry_id) {
         const auto entry = managers.find(&manager);
         if (entry == managers.end() || entry->second.id != manager_id) return nullptr;
         const auto found = entry->second.geometries.find(geometry_id);
