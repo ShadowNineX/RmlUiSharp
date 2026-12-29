@@ -3,6 +3,55 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class DocumentTabNavigationTests
 {
+    [Theory]
+    [InlineData(RmlKey.Down, RmlKey.Up)]
+    [InlineData(RmlKey.Right, RmlKey.Left)]
+    public void TreeOrderArrowsCrossScrollContainersAndStopAtDocumentEdges(RmlKey forward, RmlKey backward)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("tree-navigation", 320, 240);
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              .stop { display:block; width:30px; height:12px; tab-index:auto; nav:tree-order; }
+              #viewport { display:block; width:100px; height:40px; overflow:auto; }
+              #gap { display:block; height:80px; }
+            </style></head><body>
+              <div id="first" class="stop"/>
+              <div id="viewport">
+                <div id="upper" class="stop"/>
+                <div id="gap"/>
+                <div id="lower" class="stop"/>
+              </div>
+              <div id="last" class="stop"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+        var viewport = document["viewport"];
+        Assert.True(viewport.Layout.ScrollSize.Y > viewport.Layout.Client.Height);
+        document["first"].Focus();
+
+        void Press(RmlKey key, string expected, RmlModifiers modifiers = default)
+        {
+            context.KeyDown(key, modifiers);
+            context.KeyUp(key, modifiers);
+            Assert.Equal(expected, context.FocusElement?.ElementId);
+        }
+
+        Press(backward, "first");
+        Press(forward, "upper");
+        Assert.Equal(0f, viewport.ScrollTop);
+        Press(forward, "lower");
+        Assert.True(viewport.ScrollTop > 0);
+        Press(forward, "last");
+        Press(forward, "last");
+        Press(backward, "lower");
+        Press(backward, "upper");
+        Press(backward, "first");
+        Press(RmlKey.Tab, "last", RmlModifiers.Shift);
+        Press(RmlKey.Tab, "first");
+    }
+
     [Fact]
     public void FindsTabStopsFromTheDocumentRootWithoutMovingFocus()
     {

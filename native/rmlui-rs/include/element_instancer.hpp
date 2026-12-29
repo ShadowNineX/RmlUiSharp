@@ -31,6 +31,17 @@ struct ElementRenderStateData {
 };
 static_assert(offsetof(ElementRenderStateData, top_layer) == 96);
 
+struct ElementClipMaskData {
+    int operation, has_transform;
+    float offset_x, offset_y;
+    float transform[16];
+    const Rml::Vertex* vertices;
+    size_t vertex_count;
+    const int* indices;
+    size_t index_count;
+};
+static_assert(offsetof(ElementClipMaskData, vertices) == 80);
+
 struct ElementMeshWriter {
     static int64_t capture_layer_texture(ElementMeshWriter* writer, int64_t manager_id) noexcept {
         try {
@@ -500,6 +511,23 @@ struct ElementMeshWriter {
         } catch (...) { return 0; }
     }
 
+    static int read_active_clip_mask(const ElementMeshWriter* writer, size_t index, ElementClipMaskData* result) noexcept {
+        if (!writer || !writer->manager || !result) return -1;
+        const auto& masks = writer->manager->GetState().clip_mask_list;
+        if (index >= masks.size()) return 0;
+        const auto& mask = masks[index];
+        if (!mask.geometry || !*mask.geometry) return -1;
+        const auto& mesh = mask.geometry->GetMesh();
+        *result = {int(mask.operation), mask.transform != nullptr, mask.absolute_offset.x, mask.absolute_offset.y, {},
+            mesh.vertices.data(), mesh.vertices.size(), mesh.indices.data(), mesh.indices.size()};
+        if (mask.transform) {
+            const auto column_major = Rml::ColumnMajorMatrix4f(*mask.transform);
+            std::memcpy(result->transform, column_major.data(), sizeof(result->transform));
+        }
+        // The managed caller copies the mesh spans before making any other draw operation.
+        return 1;
+    }
+
     static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
         if (!writer || !writer->manager || !result) return 0;
         const auto size = writer->manager->GetViewport();
@@ -725,6 +753,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::filter_current_layer) filter_current_layer;
     decltype(&ElementMeshWriter::begin_state_scope) begin_state_scope;
     decltype(&ElementMeshWriter::end_state_scope) end_state_scope;
+    decltype(&ElementMeshWriter::read_active_clip_mask) read_active_clip_mask;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -750,6 +779,7 @@ struct ElementChildData { const char* tag; const char* id; int32_t depth; };
 class ManagedElement final : public Rml::Element {
     const ElementCallbacks& cb;
     const int64_t token;
+    const Rml::String& instancer_name;
     const bool has_script_object;
     mutable unsigned char script_marker = 0;
     std::unordered_set<ManagedElement*>& instances;
@@ -770,9 +800,12 @@ class ManagedElement final : public Rml::Element {
 
 public:
     ManagedElement(const Rml::String& tag, const ElementCallbacks& cb, int64_t token,
-        bool has_script_object, std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
-        : Rml::Element(tag), cb(cb), token(token), has_script_object(has_script_object), instances(instances),
-          resources(resources) { instances.insert(this); }
+        const Rml::String& instancer_name, bool has_script_object,
+        std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
+        : Rml::Element(tag), cb(cb), token(token), instancer_name(instancer_name), has_script_object(has_script_object),
+          instances(instances), resources(resources) { instances.insert(this); }
+
+    const Rml::String& get_instancer_name() const { return instancer_name; }
     ~ManagedElement() override {
         clear_geometry();
         instances.erase(this);
@@ -836,7 +869,8 @@ protected:
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
             ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
             ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
-            ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope};
+            ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope,
+            ElementMeshWriter::read_active_clip_mask};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {
@@ -880,14 +914,15 @@ protected:
 };
 
 class ManagedElementInstancer final : public Rml::ElementInstancer {
+    const Rml::String name;
     const int64_t factory;
     const ElementCallbacks cb;
     std::unordered_set<ManagedElement*> instances;
     RenderManagerIdentity& resources;
 
 public:
-    ManagedElementInstancer(int64_t factory, ElementCallbacks cb, RenderManagerIdentity& resources)
-        : factory(factory), cb(cb), resources(resources) {
+    ManagedElementInstancer(const Rml::String& name, int64_t factory, ElementCallbacks cb, RenderManagerIdentity& resources)
+        : name(name), factory(factory), cb(cb), resources(resources) {
         if (factory <= 0 || (!cb.create && !cb.create_with_script) || !cb.release || !cb.notify ||
             !cb.intrinsic || !cb.default_action || !cb.render)
             throw std::invalid_argument("Invalid managed element instancer callbacks.");
@@ -905,7 +940,7 @@ public:
         if (instance <= 0) return nullptr;
 
         try {
-            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, has_script_object != 0, instances, resources));
+            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, name, has_script_object != 0, instances, resources));
         } catch (...) {
             cb.release(instance);
             throw;

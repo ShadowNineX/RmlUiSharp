@@ -103,6 +103,22 @@ public sealed partial class RmlDocument : IDisposable
     /// <returns>A detached root that can be inserted or explicitly released.</returns>
     public RmlElement CreateTextNode(string text) => FinishDetached(Native.CreateTextNode(Root.Id, RmlUi.Text(text)));
 
+    /// <summary>Copies an element and its DOM descendants into a detached tree owned by this document.</summary>
+    /// <param name="source">An attached or detached element from a live document in this UI session.</param>
+    /// <returns>A new root that can be inserted into this document or explicitly released.</returns>
+    /// <remarks>
+    /// Copies raw text, supported attributes, active classes and inline style of plain elements, text nodes and registered
+    /// managed elements. Managed factories run again. Subscriptions, focus and animation progress stay with the source.
+    /// Import supports up to 256 levels. Native compound elements such as tabsets and form controls, sources inside them,
+    /// document roots, non-DOM sources, inline event handlers, attached data models, structural data binding declarations
+    /// and native pointer values are unsupported.
+    /// </remarks>
+    public RmlElement ImportElement(RmlElement source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return FinishDetached(Native.ImportElement(Root.Id, source.Id));
+    }
+
     /// <summary>Shows the document.</summary>
     /// <param name="modal">Whether the document should be modal.</param>
     /// <returns>This document.</returns>

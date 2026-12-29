@@ -134,6 +134,37 @@ public sealed class InputAndDomTests
     }
 
     [Fact]
+    public void EscapedSelectorsMatchLiteralPunctuationInRulesAndDomQueries()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("selector-escapes", 200, 120);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              .badge\,primary, #other { width:37px; }
+            </style></head><body>
+              <div id="card#1" class="badge,primary hover:state dot.value w-[37px]" data-label="a]b"/>
+              <div id="other"/>
+              <div id="decoy" class="badge dot value"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var card = Assert.IsType<RmlElement>(document.Query(@"#card\#1"));
+        Assert.Equal("card#1", card.ElementId);
+        Assert.True(card.Matches(@".hover\:state"));
+        Assert.True(card.Matches(@"[class~=w-\[37px\]]"));
+        Assert.Equal("card#1", document.Query(@"[data-label='a\]b']")?.ElementId);
+        Assert.Equal(["card#1"], document.QueryAll(@".dot\.value").Select(element => element.ElementId));
+        Assert.Equal(["card#1", "other"], document.QueryAll(@".badge\,primary, #other").Select(element => element.ElementId));
+
+        var width = Assert.IsType<RmlStyleProperty>(card.GetLocalStyleProperty(RmlPropertyId.Width));
+        Assert.Equal(new RmlNumericValue(37, RmlUnit.Px), width.NumericValue);
+        Assert.Equal(".badge,primary", width.Source?.RuleName);
+        Assert.Equal("#other", document["other"].GetLocalStyleProperty(RmlPropertyId.Width)?.Source?.RuleName);
+        Assert.Null(document["decoy"].GetLocalStyleProperty(RmlPropertyId.Width));
+    }
+
+    [Fact]
     public void ElementsSupportUnicodeMutationQueriesNavigationAndStyleRemoval()
     {
         using var ui = RmlUi.Create();

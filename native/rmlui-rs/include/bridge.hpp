@@ -19,6 +19,7 @@
 #include <RmlUi/Core/ElementScroll.h>
 #include "effects.hpp"
 #include "element_instancer.hpp"
+#include "dom_import.hpp"
 #include "inline_event_instancer.hpp"
 #include "event_projection.hpp"
 #include "native_object_instancers.hpp"
@@ -114,6 +115,7 @@ class Engine {
     ElementTree tree;
     ParsedProperties parsed_properties;
     PropertyDictionaries property_dictionaries;
+    Rml::PropertyIdSet registered_global_properties;
     std::unordered_map<Rml::String, std::unique_ptr<Rml::PropertySpecification>> local_specs;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
@@ -171,6 +173,13 @@ class Engine {
         id = next_id++;
         nodes.emplace(id, value->GetObserverPtr());
         return id;
+    }
+
+    int64_t existing_element_handle(Rml::Element* element) const {
+        const auto id = ids.find(element);
+        if (id == ids.end()) return 0;
+        const auto node = nodes.find(id->second);
+        return node != nodes.end() && node->second.get() == element ? id->second : 0;
     }
 
     static constexpr int64_t context_root_handle = -1;
@@ -336,7 +345,7 @@ public:
         tree.clear();
         render_manager_identities.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
-        // Document unload notifications reuse the handles assigned earlier in the session.
+        // Lifecycle notifications reuse the handles assigned earlier in the session.
         nodes.clear();
         ids.clear();
         Rml::SharpDataBindingApplication::Clear();
@@ -402,7 +411,7 @@ public:
             reinterpret_cast<decltype(ElementCallbacks::intrinsic)>(intrinsic),
             reinterpret_cast<decltype(ElementCallbacks::default_action)>(default_action),
             reinterpret_cast<decltype(ElementCallbacks::render)>(render)};
-        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(token, callbacks, render_manager_identities));
+        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(name, token, callbacks, render_manager_identities));
         if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
         try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
         catch (...) { element_instancers.erase(entry.first); throw; }
@@ -467,10 +476,11 @@ public:
         try { Rml::Factory::RegisterFontEffectInstancer(key, entry.first->second.get()); }
         catch (...) { font_effect_instancers.erase(entry.first); throw; }
     }
-    void register_plugin(int64_t token, int events) {
+    void register_plugin(int64_t token, int events, bool track_element_identity) {
         if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)
             throw std::invalid_argument("Invalid plugin registration.");
-        auto entry = managed_plugins.emplace(token, std::make_unique<ManagedPlugin>(*this, token, events, cb.plugin_event));
+        auto entry = managed_plugins.emplace(token,
+            std::make_unique<ManagedPlugin>(*this, token, events, track_element_identity, cb.plugin_event));
         if (!entry.second) throw std::invalid_argument("Plugin already registered.");
         try {
             Rml::RegisterPlugin(entry.first->second.get());
@@ -1151,17 +1161,7 @@ public:
         local_property_for_edit(spec, id).SetRelativeTarget(Rml::RelativeTarget(relative));
     }
     void add_local_property_parser(rust::Str spec, int32_t id, rust::Str parser, rust::Str parameters) {
-        auto& definition = local_property_for_edit(spec, id);
-        // AddParser appends before trying an unparsed default. Keep the edit free
-        // of parser callbacks and avoid partial changes if default parsing fails.
-        if (definition.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
-            throw std::invalid_argument("Cannot append a parser to a property with an unparsed default.");
-        const auto name = str(parser);
-        if (!Specification::GetParser(name))
-            throw std::invalid_argument("Unknown property parser: " + name);
-        const auto arguments = str(parameters);
-        validate_style_parser_parameters(arguments);
-        definition.AddParser(name, arguments);
+        append_style_parser(local_property_for_edit(spec, id), str(parser), str(parameters));
     }
     bool has_effect_specification(int kind, rust::Str effect) {
         return effect_specification(kind, str(effect)) != nullptr;
@@ -1421,8 +1421,19 @@ public:
             throw std::invalid_argument("Invalid relative target.");
         if (Specification::GetPropertyName(Rml::PropertyId(int(Rml::PropertyId::MaxNumIds) - 1)) != "invalid")
             throw std::runtime_error("No custom property identifiers remain.");
-        return register_property_parser_chain(key, str(value), reinterpret_cast<const StyleParserDescriptor*>(parsers), count,
-            inherited, layout, Rml::RelativeTarget(relative));
+        const auto id = register_property_parser_chain(key, str(value), reinterpret_cast<const StyleParserDescriptor*>(parsers),
+            count, inherited, layout, Rml::RelativeTarget(relative));
+        registered_global_properties.Insert(Rml::PropertyId(id));
+        return id;
+    }
+    void add_style_property_parser(int32_t id, rust::Str parser, rust::Str parameters) {
+        const auto* definition = property_definition(id);
+        if (!definition || id < int(Rml::PropertyId::FirstCustomId) ||
+            !registered_global_properties.Contains(Rml::PropertyId(id)))
+            throw std::invalid_argument("Expected a custom style property registered through this session.");
+
+        // Registration returns a mutable definition owned by this session's native registry.
+        append_style_parser(*const_cast<Rml::PropertyDefinition*>(definition), str(parser), str(parameters));
     }
     int64_t register_style_shorthand(rust::Str name, rust::Str properties, int32_t type) {
         const auto key = str(name);
@@ -2052,6 +2063,18 @@ public:
         tree.hold(clone_id, std::move(clone), doc);
         return clone_id;
     }
+    int64_t import_element(int64_t destination_id, int64_t source_id) {
+        auto destination_ref = document(destination_id).GetObserverPtr();
+        auto& source = node(source_id);
+        tree.owner(source);
+        // Keep source elements out of the instancing phase, which can run host callbacks.
+        auto nodes = snapshot_dom_import(source);
+        auto copy = instance_dom_import(nodes);
+        if (!destination_ref) throw std::runtime_error("The destination document no longer exists.");
+        auto id = remember(copy.get());
+        tree.hold(id, std::move(copy), static_cast<Rml::ElementDocument&>(*destination_ref.get()));
+        return id;
+    }
     // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
     // Their owners keep raw pointers even when a widget is temporarily hidden.
     void require_editable_subtree(Rml::Element& element) {
@@ -2358,6 +2381,13 @@ inline void ManagedPlugin::document(Event event, Rml::ElementDocument* doc) {
         doc->GetTitle().c_str(), handle);
 }
 
+inline void ManagedPlugin::element(Event event, Rml::Element* value) {
+    // At destruction the existing observer is still live. Leave unseen elements untracked.
+    const auto handle = event == ElementCreate && track_element_identity
+        ? engine.remember(value) : engine.existing_element_handle(value);
+    notify(event, value->GetTagName().c_str(), value->GetId().c_str(), nullptr, handle);
+}
+
 inline void Listener::ProcessEvent(Rml::Event& e) {
     int64_t target = 0;
     int64_t current = 0;
@@ -2373,7 +2403,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 36)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 37)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

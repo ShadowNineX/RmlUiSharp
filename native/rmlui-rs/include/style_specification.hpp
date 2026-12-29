@@ -273,6 +273,16 @@ inline void validate_style_parser_parameters(const Rml::String& parameters) {
     }
 }
 
+inline void append_style_parser(Rml::PropertyDefinition& definition, const Rml::String& name, const Rml::String& parameters) {
+    // AddParser inserts before parsing an unparsed default. Keep mutation free of parser callbacks.
+    if (definition.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
+        throw std::invalid_argument("Cannot append a parser to a property with an unparsed default.");
+    if (!Specification::GetParser(name))
+        throw std::invalid_argument("Unknown property parser: " + name);
+    validate_style_parser_parameters(parameters);
+    definition.AddParser(name, parameters);
+}
+
 class StyleParserChain {
     struct Binding {
         Rml::String name;

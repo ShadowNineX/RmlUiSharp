@@ -323,6 +323,7 @@ mod ffi {
         fn create_element(self: Pin<&mut Engine>, doc: i64, tag: &str) -> Result<i64>;
         fn create_text_node(self: Pin<&mut Engine>, doc: i64, text: &str) -> Result<i64>;
         fn clone_element(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn import_element(self: Pin<&mut Engine>, destination: i64, source: i64) -> Result<i64>;
         fn append_child(self: Pin<&mut Engine>, parent: i64, child: i64, dom: bool) -> Result<i64>;
         fn insert_before(
             self: Pin<&mut Engine>,
@@ -992,6 +993,12 @@ mod ffi {
             layout: bool,
             relative: i32,
         ) -> Result<i64>;
+        fn add_style_property_parser(
+            self: Pin<&mut Engine>,
+            id: i32,
+            parser: &str,
+            parameters: &str,
+        ) -> Result<()>;
         fn register_style_shorthand(
             self: Pin<&mut Engine>,
             name: &str,
@@ -1049,7 +1056,12 @@ mod ffi {
             local: bool,
             destination: usize,
         ) -> Result<()>;
-        fn register_plugin(self: Pin<&mut Engine>, token: i64, events: i32) -> Result<()>;
+        fn register_plugin(
+            self: Pin<&mut Engine>,
+            token: i64,
+            events: i32,
+            track_element_identity: bool,
+        ) -> Result<()>;
         fn unregister_plugin(self: Pin<&mut Engine>, token: i64) -> Result<()>;
         fn load_style_sheet(self: Pin<&mut Engine>, path: &str) -> Result<i64>;
         fn load_style_sheet_stream(
@@ -2722,6 +2734,7 @@ export!(dispatch_event(id: i64, kind: str, value: str, present: bool));
 export!(create_element(doc: i64, tag: str));
 export!(create_text_node(doc: i64, text: str));
 export!(clone_element(id: i64));
+export!(import_element(destination: i64, source: i64));
 export!(append_child(parent: i64, child: i64, dom: bool));
 export!(insert_before(parent: i64, child: i64, adjacent: i64));
 export!(replace_child(parent: i64, inserted: i64, replaced: i64));
@@ -3172,6 +3185,7 @@ export!(
         relative: i32,
     )
 );
+export!(add_style_property_parser(id: i32, parser: str, parameters: str));
 export!(register_style_shorthand(name: str, properties: str, type_: i32));
 export!(property_id(name: str));
 export!(shorthand_id(name: str));
@@ -3195,7 +3209,7 @@ export!(set_parsed_property(id: i64, handle: i64));
 export!(instance_element_decorators(id: i64, declaration: i64));
 export!(remove_property_by_id(id: i64, property: i32));
 export!(style_property_by_id(id: i64, property: i32, local: bool, destination: usize));
-export!(register_plugin(token: i64, events: i32));
+export!(register_plugin(token: i64, events: i32, track_element_identity: bool));
 export!(unregister_plugin(token: i64));
 export!(load_style_sheet(path: str));
 export!(load_style_sheet_stream(handle: usize, source: str, line: i32));
@@ -3597,7 +3611,7 @@ mod tests {
 
     #[test]
     fn plugin_registration_requires_an_active_session() {
-        assert_eq!(unsafe { register_plugin(1, 15) }, -1);
+        assert_eq!(unsafe { register_plugin(1, 15, 0) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
         assert_eq!(unsafe { unregister_plugin(1) }, -1);
     }

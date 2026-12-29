@@ -204,6 +204,15 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     if (customDocument.Title != "Packaged header" || customDocument.SourceUrl != "package-smoke.rml")
         throw new InvalidOperationException("The packaged document did not process its header.");
     var probe = customDocument["probe"];
+    using (var importingDocument = context.LoadDocumentFromMemory("<rml><body/></rml>"))
+    {
+        var sourceText = customDocument.CreateTextNode("Package <&> 🦊");
+        var importedText = importingDocument.ImportElement(sourceText);
+        if (importedText.GetTextNodeText() != "Package <&> 🦊")
+            throw new InvalidOperationException("The packaged DOM importer did not preserve the source text.");
+        importedText.ReleaseDetached();
+        sourceText.ReleaseDetached();
+    }
     using var transition = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
         [new(RmlPropertyId.Opacity, 1, -0.5f, new RmlTween())]);
     probe.SetStyle(transition);
@@ -767,6 +776,9 @@ sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry m
     public void OnRender(RmlElementRenderContext context)
     {
         context.SetClipMasks([new(mask, RmlClipMaskOperation.Set)]);
+        var clips = context.GetActiveClipMasks();
+        if (clips.Count != 1 || clips[0].Mesh.Indices.Length != 3)
+            throw new InvalidOperationException("The packaged clip snapshot did not include its retained mask geometry.");
         context.DrawWithFileTexture(texture, mask, new(2.4f, -1.4f), shader);
     }
 }

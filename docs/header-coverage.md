@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**619 spellings** have at least one linked behavioral test. **658 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**625 spellings** have at least one linked behavioral test. **652 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -58,7 +58,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 5 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 61 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 62 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 11 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
@@ -69,7 +69,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
 | `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
-| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 6 / 31 |
+| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 7 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 4 / 7 |
 | `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 0 / 3 |
 | `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 3 / 9 |
@@ -77,7 +77,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/FontEngineInterface.h` | 10 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
 | `Core/FontGlyph.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/FontMetrics.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 3 |
+| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 3 / 3 |
 | `Core/Header.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/ID.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Input.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
@@ -90,7 +90,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/NumericValue.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/ObserverPtr.h` | 3 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/Platform.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
-| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 3 / 12 |
+| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 6 / 12 |
 | `Core/Profiling.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/PropertiesIteratorView.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/Property.h` | 3 checked · [style-inventory.md](style-inventory.md) | 1 / 3 |

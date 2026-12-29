@@ -22,18 +22,20 @@ class ManagedPlugin final : public Rml::Plugin {
     Engine& engine;
     const int64_t token;
     const int events;
+    const bool track_element_identity;
     const PluginEvent callback;
 
     void notify(Event event, const char* first = nullptr, const char* second = nullptr,
-                const char* third = nullptr, int64_t document_handle = 0) const {
-        callback(token, event, first, second, third, document_handle);
+                const char* third = nullptr, int64_t element_handle = 0) const {
+        callback(token, event, first, second, third, element_handle);
     }
 
     void document(Event event, Rml::ElementDocument* doc);
+    void element(Event event, Rml::Element* element);
 
 public:
-    ManagedPlugin(Engine& engine, int64_t token, int events, PluginEvent callback)
-        : engine(engine), token(token), events(events), callback(callback) {}
+    ManagedPlugin(Engine& engine, int64_t token, int events, bool track_element_identity, PluginEvent callback)
+        : engine(engine), token(token), events(events), track_element_identity(track_element_identity), callback(callback) {}
     int GetEventClasses() override { return events; }
     void OnInitialise() override { notify(Initialize); }
     void OnShutdown() override { notify(Shutdown); }
@@ -44,12 +46,8 @@ public:
     }
     void OnDocumentLoad(Rml::ElementDocument* doc) override { document(DocumentLoad, doc); }
     void OnDocumentUnload(Rml::ElementDocument* doc) override { document(DocumentUnload, doc); }
-    void OnElementCreate(Rml::Element* element) override {
-        notify(ElementCreate, element->GetTagName().c_str(), element->GetId().c_str());
-    }
-    void OnElementDestroy(Rml::Element* element) override {
-        notify(ElementDestroy, element->GetTagName().c_str(), element->GetId().c_str());
-    }
+    void OnElementCreate(Rml::Element* value) override { element(ElementCreate, value); }
+    void OnElementDestroy(Rml::Element* value) override { element(ElementDestroy, value); }
     void OnDataModelCreate(Rml::Context* context, const Rml::String& name) override {
         notify(DataModelCreate, context->GetName().c_str(), name.c_str());
     }

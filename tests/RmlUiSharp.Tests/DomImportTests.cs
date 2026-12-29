@@ -1,0 +1,181 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class DomImportTests
+{
+    private sealed class Behavior : IRmlCustomElement
+    {
+        public int Releases { get; private set; }
+        public void OnRelease() => Releases++;
+    }
+
+    [Fact]
+    public void ImportRetainsExactDomDataAcrossContextAndSourceDisposal()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("import-source", 100, 100);
+        using var second = ui.CreateContext("import-destination", 100, 100);
+        using var source = first.LoadDocumentFromMemory("<rml><body><div id='source'><span style='height: 20px' class='initial'/></div></body></rml>");
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>");
+        var original = source["source"];
+        var originalChild = original.GetChild(0)!;
+        originalChild.SetAttribute("level", 42).SetClass("initial", false).SetClass("active")
+            .RemoveStyle("height").SetStyle("width", "17px").SetStyle("--dim", "29px")
+            .SetStyle("margin", "var(--dim)");
+        const string literal = "  \t<&>{value}\n  ";
+        originalChild.AppendChild(source.CreateTextNode(literal));
+        original.AppendChild(source.CreateElement("span").SetText("hidden"), dom: false);
+        var clicks = 0;
+        using var subscription = original.Subscribe("click", _ => clicks++);
+
+        var imported = destination.ImportElement(original);
+        var child = imported.GetChild(0)!;
+        Assert.True(imported.IsDetached);
+        Assert.Equal(1, imported.ChildCount);
+        Assert.Equal(42, child.GetAttribute("level", 0));
+        Assert.False(child.HasClass("initial"));
+        Assert.True(child.HasClass("active"));
+        Assert.Equal("initial", child.GetAttribute("class"));
+        Assert.Equal("height: 20px", child.GetAttribute("style"));
+        Assert.Equal(literal, child.TextContent);
+        Assert.Throws<RmlException>(() => source.Root.AppendChild(imported));
+        source.Close();
+
+        destination.Root.AppendChild(imported);
+        second.Update();
+        Assert.False(imported.IsDetached);
+        Assert.Equal("17px", child.GetStyle("width"));
+        Assert.Equal("29px", child.GetStyle("margin-top"));
+        Assert.NotEqual("20px", child.GetStyle("height"));
+        imported.Click();
+        second.Update();
+        Assert.Equal(0, clicks);
+    }
+
+    [Fact]
+    public void ImportUsesOriginalManagedFactoryAndReleasesARejectedPartialClone()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-factory", 100, 100);
+        using var source = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var created = new List<(RmlElementInstantiation Args, Behavior Behavior)>();
+        bool rejectLast = false;
+        ui.RegisterElementInstancer("import-behavior", args =>
+        {
+            if (rejectLast && args.Attributes.TryGetValue("id", out var id) && Equals(id, "last")) return null;
+            var behavior = new Behavior();
+            created.Add((args, behavior));
+            return behavior;
+        });
+        var root = source.Root.InstanceElement("import-behavior", "alias-root");
+        root.SetAttribute("id", "first").SetAttribute("level", 72);
+        root.AppendChild(source.Root.InstanceElement("import-behavior", "alias-child").SetAttribute("id", "last"));
+
+        var copy = destination.ImportElement(root);
+        Assert.Equal("alias-root", copy.TagName);
+        Assert.Equal("alias-child", copy.GetChild(0)!.TagName);
+        Assert.Null(created[2].Args.ParentTag);
+        Assert.Equal("alias-root", created[3].Args.ParentTag);
+        Assert.Equal("first", created[3].Args.ParentId);
+        Assert.Equal(72, created[2].Args.Attributes["level"]);
+        copy.ReleaseDetached();
+        Assert.Equal(1, created[2].Behavior.Releases);
+        Assert.Equal(1, created[3].Behavior.Releases);
+        Assert.Equal(0, created[0].Behavior.Releases);
+
+        rejectLast = true;
+        Assert.Throws<RmlException>(() => destination.ImportElement(root));
+        Assert.Equal(1, created[4].Behavior.Releases);
+        Assert.True(root.IsDetached);
+        Assert.Equal(1, root.ChildCount);
+    }
+
+    [Fact]
+    public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
+    {
+        using var ui = RmlUi.Create();
+        var factoryCalls = 0;
+        ui.RegisterElementInstancer("import-wrapper", _ =>
+        {
+            factoryCalls++;
+            return new Behavior();
+        });
+        using var context = ui.CreateContext("import-controls", 100, 100);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body>
+              <import-wrapper id="tab-wrapper"><tabset id="tabs"/></import-wrapper>
+              <import-wrapper id="input-wrapper"><input id="button" type="submit" value="Launch"/></import-wrapper>
+            </body></rml>
+            """);
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var tabs = source["tabs"].SetTab(0, "Flight").SetTabPanel(0, "Panel");
+        var generatedContainer = Assert.IsType<RmlElement>(tabs.GetChild(0));
+        Assert.Equal("tabs", generatedContainer.TagName);
+        var button = source["button"];
+        var generatedLabel = Assert.IsType<RmlElement>(button.GetChild(0));
+        Assert.Equal("Launch", generatedLabel.TextContent);
+
+        Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(source["tab-wrapper"])).Message);
+        Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(generatedContainer)).Message);
+        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
+        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
+        Assert.Equal(2, factoryCalls);
+        Assert.Equal("Flight", generatedContainer.TextContent);
+        Assert.Equal("Launch", button.TextContent);
+        Assert.Equal(0, destination.Root.ChildCount);
+    }
+
+    [Fact]
+    public void ImportPreservesOrdinaryWildcardAliasesAndRejectsNativeSpecializedAliases()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-aliases", 100, 100);
+        using var source = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var ordinaryInput = source.Root.InstanceElement("*", "input").SetAttribute("type", "submit")
+            .SetAttribute("value", "Ordinary");
+        var nativeImage = source.Root.InstanceElement("img", "avatar");
+        var copy = destination.ImportElement(ordinaryInput);
+        Assert.Equal("input", copy.TagName);
+        Assert.Equal("Ordinary", copy.GetAttribute("value"));
+        Assert.Equal(0, copy.ChildCount);
+        Assert.Throws<RmlException>(() => destination.ImportElement(nativeImage));
+        copy.ReleaseDetached();
+    }
+
+    [Fact]
+    public void ImportChecksAncestorEdgesAboveNestedDocuments()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-nested-document", 100, 100);
+        using var source = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+
+        var ordinary = source.Root.Append("div").Append("body").Append("span").SetText("Ordinary");
+        var nonDom = source.Root.AppendChild(source.CreateElement("div"), dom: false);
+        var hidden = nonDom.Append("body").Append("span").SetText("Hidden");
+        var tabset = source.Root.Append("tabset");
+        var underControl = tabset.Append("body").Append("span").SetText("Control");
+
+        var imported = destination.ImportElement(ordinary);
+        Assert.Equal("Ordinary", imported.TextContent);
+        Assert.Contains("non-DOM", Assert.Throws<RmlException>(() => destination.ImportElement(hidden)).Message);
+        Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(underControl)).Message);
+        imported.ReleaseDetached();
+    }
+
+    [Fact]
+    public void ImportRejectsDocumentRootsInlineHandlersAndDirectNonDomSources()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-boundaries", 100, 100);
+        using var source = context.LoadDocumentFromMemory("<rml><body><span id='scripted' onclick='custom()'/></body></rml>");
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var nonDom = source.Root.AppendChild(source.CreateElement("span"), dom: false);
+        Assert.Throws<RmlException>(() => destination.ImportElement(source.Root));
+        Assert.Throws<RmlException>(() => destination.ImportElement(source["scripted"]));
+        Assert.Throws<RmlException>(() => destination.ImportElement(nonDom));
+        Assert.Equal(0, destination.Root.ChildCount);
+    }
+}

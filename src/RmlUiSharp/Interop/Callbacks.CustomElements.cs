@@ -31,6 +31,23 @@ internal readonly struct RetainedMaskData(long manager, long geometry, RmlClipMa
     public readonly Matrix4x4 Transform = transform.GetValueOrDefault();
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ElementClipMaskData // sonda-ignore: cs/unsafe-code
+{
+    public RmlClipMaskOperation Operation;
+    public int HasTransform;
+    public Vector2 Offset;
+    public Matrix4x4 Transform;
+    public RmlVertex* Vertices;
+    public nuint VertexCount;
+    public int* Indices;
+    public nuint IndexCount;
+
+    public readonly RmlElementClipMaskSnapshot Snapshot() => new(Operation, Offset, HasTransform != 0 ? Transform : null,
+        new(new ReadOnlySpan<RmlVertex>(Vertices, checked((int)VertexCount)).ToArray(),
+            new ReadOnlySpan<int>(Indices, checked((int)IndexCount)).ToArray()));
+}
+
 // Borrowed native function table. Only held by the render callback's ref struct.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
@@ -59,6 +76,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, long*, nuint, int> FilterCurrentLayer;
     public delegate* unmanaged[Cdecl]<nint, int> BeginStateScope;
     public delegate* unmanaged[Cdecl]<nint, int> EndStateScope;
+    public delegate* unmanaged[Cdecl]<nint, nuint, ElementClipMaskData*, int> ReadActiveClipMask;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

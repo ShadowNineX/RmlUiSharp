@@ -96,6 +96,21 @@ public sealed partial class RmlUi
         }
     }
 
+    /// <summary>Appends a fallback parser to a custom RCSS longhand registered through this session.</summary>
+    /// <param name="id">A custom longhand ID returned by this session's registration methods.</param>
+    /// <param name="parser">Registered native or managed parser name.</param>
+    /// <param name="parameters">Parser-specific comma-separated arguments.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>The existing parser order and parsed default are preserved. Concrete declarations in loaded documents
+    /// retain their values. Future parses, including variable substitutions when RmlUi resolves them, use the extended chain.</remarks>
+    /// <exception cref="RmlException">The property, parser or parameters are invalid, or the default is unparsed.</exception>
+    public RmlUi AddStylePropertyParser(RmlPropertyId id, string parser, string parameters = "")
+    {
+        Guard();
+        Check(Native.AddStylePropertyParser((int)id, Utf8Text(Name(parser)), Utf8Text(parameters)));
+        return this;
+    }
+
     /// <summary>Registers a custom RCSS shorthand over existing property or shorthand names.</summary>
     /// <param name="name">Unique lower-case RCSS identifier.</param>
     /// <param name="properties">Ordered members. Recursive modes accept existing shorthand names; append

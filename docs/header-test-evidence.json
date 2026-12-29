@@ -5021,6 +5021,143 @@
       "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
       "testMethod": "NativeClassComparisonGuardsBothElementLifetimes",
       "scope": "Exact class comparison accepts a live detached element. The bridge rejects a released native element and the managed guards reject a null exemplar or a reference whose document has closed."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetFocusElement()",
+        "bool ProcessKeyDown(Input::KeyIdentifier key_identifier, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentTabNavigationTests.cs",
+      "testMethod": "TreeOrderArrowsCrossScrollContainersAndStopAtDocumentEdges",
+      "scope": "Both arrow pairs traverse the focusable children of a real scroll container, scrolling the offscreen child into view. Arrows stop at each boundary, while Shift+Tab and Tab wrap across the root."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "Element* FindNextTabElement(Element* current_element, bool forward, bool wrap_around = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentTabNavigationTests.cs",
+      "testMethod": "TreeOrderArrowsCrossScrollContainersAndStopAtDocumentEdges",
+      "scope": "Native tree-order navigation invokes the same document search with wrap_around disabled. The key events test traversal across a scroll container and both root boundaries."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* QuerySelector(const String& selector)",
+        "void QuerySelectorAll(ElementList& elements, const String& selector)",
+        "bool Matches(const String& selector)",
+        "const Property* GetLocalProperty(PropertyId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "EscapedSelectorsMatchLiteralPunctuationInRulesAndDomQueries",
+      "scope": "Escaped punctuation in an ID, classes, an attribute and a selector list matches literal text. The escaped comma stays inside a single class and the stylesheet assigns separate unescaped source rule names to each match."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "const RenderState& GetState() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "ActiveClipMaskSnapshotCopiesInheritedAndCustomMasksWithoutRendererCalls",
+      "scope": "Active mask operations are copied in renderer order, preserving inherited and custom mask transforms and offsets without changing state or issuing mask renders."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "const Mesh& GetMesh() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "ActiveClipMaskSnapshotCopiesInheritedAndCustomMasksWithoutRendererCalls",
+      "scope": "Clip vertices and indices are copied into owned meshes that survive a mask change and native UI disposal."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ElementPtr InstanceElement(Element* parent, const String& instancer, const String& tag, const XMLAttributes& attributes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportUsesOriginalManagedFactoryAndReleasesARejectedPartialClone",
+      "scope": "Each copied node uses native factory creation with the original managed instancer and its copied parent. A rejecting descendant releases the partial tree."
+    },
+    {
+      "header": "Core/ElementText.h",
+      "signatures": [
+        "const String& GetText() const",
+        "void SetText(const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRetainsExactDomDataAcrossContextAndSourceDisposal",
+      "scope": "Imported DOM preserves raw text containing markup-sensitive characters and remains usable after the source document and context close."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const ElementAttributes& GetAttributes() const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const",
+        "Element* GetChild(int index) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRetainsExactDomDataAcrossContextAndSourceDisposal",
+      "scope": "The importer copies supported typed attributes and authored DOM descendants, limiting traversal to the native DOM child count."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetParentNode() const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportChecksAncestorEdgesAboveNestedDocuments",
+      "scope": "The importer validates ancestor edges through nested body elements, allowing an ordinary DOM source and rejecting non-DOM and specialized control ancestry."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "AppendedGlobalParserPreservesConcreteStylesAndHandlesLaterParses",
+      "scope": "Extending a session-registered custom property preserves earlier concrete declarations and applies the fallback to later declarations and variable reparses."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped",
+      "scope": "The fallback can be appended only to a custom definition registered through the current bridge session. Built-in and unregistered targets are rejected."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnElementCreate(Element* element)",
+        "virtual void OnElementDestroy(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginElementIdentityTests.cs",
+      "testMethod": "IdentityMatchesDetachedElementsAndSurvivesMetadataChangesAndDestruction",
+      "scope": "An opted-in plugin matches detached elements with identical metadata through rename, synchronous destruction and replacement. The callback preserves the engine reentry guard."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnElementDestroy(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginElementIdentityTests.cs",
+      "testMethod": "LatePluginUsesKnownHandlesAndReportsAnUnobservedElementDuringShutdown",
+      "scope": "A late subscriber matches the previously acquired element during shutdown, receives unavailable identity for an untracked sibling, and rejects an element from another session."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual int GetEventClasses()",
+        "virtual void OnElementCreate(Element* element)",
+        "virtual void OnElementDestroy(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginElementIdentityTests.cs",
+      "testMethod": "LegacyAndPassivePluginsObserveElementsWithoutTrackingUnseenSiblings",
+      "scope": "Legacy callbacks run while an opt-out observer sees no fresh identities at creation. A later DOM lookup allows matching a known destroyed element. The unobserved sibling remains unavailable, and the opt-in property is read once per Element registration."
     }
   ]
 }

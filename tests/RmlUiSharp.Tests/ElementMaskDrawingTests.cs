@@ -208,6 +208,65 @@ public sealed class ElementMaskDrawingTests
         Assert.Null(renderer.Scissor);
     }
 
+    [Fact]
+    public void ActiveClipMaskSnapshotCopiesInheritedAndCustomMasksWithoutRendererCalls()
+    {
+        var renderer = new Recorder();
+        IReadOnlyList<RmlElementClipMaskSnapshot> snapshots = [];
+        var maskTransform = Matrix4x4.CreateTranslation(3, 5, 0);
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            ui.RegisterElementInstancer("mask-draw", _ => new Behavior(draw =>
+            {
+                Assert.True(draw.State.HasClipMask);
+                var inherited = Assert.Single(draw.GetActiveClipMasks());
+                Assert.Equal(RmlClipMaskOperation.Set, inherited.Operation);
+                Assert.Null(inherited.Transform);
+                Assert.False(inherited.Mesh.IsEmpty);
+                draw.ApplyClipMask(RmlClipMaskOperation.Intersect, Triangle, [0, 1, 2], new(2.4f, 1.4f), maskTransform);
+
+                var state = draw.State;
+                var maskCalls = renderer.Masks.Count;
+                var stateCalls = renderer.StateCalls;
+                snapshots = draw.GetActiveClipMasks();
+                Assert.Equal(state, draw.State);
+                Assert.Equal(maskCalls, renderer.Masks.Count);
+                Assert.Equal(stateCalls, renderer.StateCalls);
+                Assert.Equal(0, renderer.LayerPushes);
+                Assert.Collection(snapshots,
+                    clip =>
+                    {
+                        Assert.Equal(inherited.Operation, clip.Operation);
+                        Assert.Equal(inherited.Translation, clip.Translation);
+                        Assert.Equal(inherited.Transform, clip.Transform);
+                        Assert.Equal(inherited.Mesh.Vertices.ToArray(), clip.Mesh.Vertices.ToArray());
+                        Assert.Equal(inherited.Mesh.Indices.ToArray(), clip.Mesh.Indices.ToArray());
+                    },
+                    clip =>
+                    {
+                        Assert.Equal(RmlClipMaskOperation.Intersect, clip.Operation);
+                        Assert.Equal(new Vector2(2, 1), clip.Translation);
+                        Assert.Equal<Matrix4x4?>(maskTransform, clip.Transform);
+                    });
+                draw.DisableClipMask();
+                Assert.Empty(draw.GetActiveClipMasks());
+            }));
+            using var context = ui.CreateContext("canvas", 40, 30);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                body {margin:0;}
+                #clip {display:block;width:12px;height:12px;border-radius:4px;overflow:hidden;}
+                mask-draw {display:block;width:24px;height:12px;}
+                </style></head><body><div id="clip"><mask-draw/></div></body></rml>
+                """).Show();
+            context.Update().Render();
+        }
+
+        Assert.Equal(2, snapshots.Count);
+        Assert.Equal(Triangle, snapshots[1].Mesh.Vertices.ToArray());
+        Assert.Equal([0, 1, 2], snapshots[1].Mesh.Indices.ToArray());
+    }
+
     private const string Markup = """
         <rml><body style="margin:0"><mask-draw style="display:block;width:20px;height:20px;clip:none"/></body></rml>
         """;
@@ -228,14 +287,30 @@ public sealed class ElementMaskDrawingTests
         public bool LayerActive { get; private set; }
         public int Composites { get; private set; }
         public int LayerPushes { get; private set; }
+        public int StateCalls { get; private set; }
         public bool FailOnMask { get; set; }
         public InvalidOperationException ExpectedFailure { get; } = new("The mask upload failed.");
         public List<(RmlClipMaskOperation Operation, RmlVertex[] Vertices, int[] Indices,
             Vector2 Translation, Matrix4x4 Transform)> Masks { get; } = [];
 
-        public void SetScissor(RmlClip? region) => Scissor = region;
-        public void SetTransform(Matrix4x4 transform) => _transform = transform;
-        public void EnableClipMask(bool enable) => MaskEnabled = enable;
+        public void SetScissor(RmlClip? region)
+        {
+            StateCalls++;
+            Scissor = region;
+        }
+
+        public void SetTransform(Matrix4x4 transform)
+        {
+            StateCalls++;
+            _transform = transform;
+        }
+
+        public void EnableClipMask(bool enable)
+        {
+            StateCalls++;
+            MaskEnabled = enable;
+        }
+
         public nuint PushLayer()
         {
             LayerActive = true;

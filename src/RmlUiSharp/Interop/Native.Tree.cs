@@ -13,6 +13,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_clone_element")]
     internal static partial long CloneElement(long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_import_element")]
+    internal static partial long ImportElement(long destination, long source);
+
     [LibraryImport(Library, EntryPoint = "rml_append_child")]
     internal static partial long AppendChild(long parent, long child, [MarshalAs(UnmanagedType.U1)] bool dom);
 

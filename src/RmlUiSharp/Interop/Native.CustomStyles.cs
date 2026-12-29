@@ -27,6 +27,9 @@ internal static partial class Native
     internal static partial long RegisterStylePropertyWithParsers(string name, string value, nuint parsers, nuint count,
         [MarshalAs(UnmanagedType.U1)] bool inherited, [MarshalAs(UnmanagedType.U1)] bool layout, RmlRelativeTarget relative);
 
+    [LibraryImport(Library, EntryPoint = "rml_add_style_property_parser", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long AddStylePropertyParser(int id, string parser, string parameters);
+
     [LibraryImport(Library, EntryPoint = "rml_register_style_shorthand", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterStyleShorthand(string name, string properties, RmlShorthandType type);
 

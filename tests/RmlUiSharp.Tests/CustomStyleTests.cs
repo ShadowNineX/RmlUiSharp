@@ -54,6 +54,71 @@ public sealed class CustomStyleTests
     }
 
     [Fact]
+    public void AppendedGlobalParserPreservesConcreteStylesAndHandlesLaterParses()
+    {
+        const string markup = """
+            <rml><head><style>
+            #fixed { preview-extent: 5px; }
+            #late { preview-extent: preset; }
+            #variable { --extent: 3px; preview-extent: var(--extent); }
+            </style></head>
+            <body><div id="fixed"/><div id="late"/><div id="variable"/></body></rml>
+            """;
+        using var ui = RmlUi.Create();
+        int calls = 0;
+        ui.RegisterStyleParser("preview-length", (value, parameters) =>
+        {
+            calls++;
+            return parameters.TryGetValue(value, out var length) ? RmlParserValue.FromNumber(length, RmlUnit.Px) : null;
+        });
+        var id = ui.RegisterStyleProperty("preview-extent", "2px", "length");
+        var defaultValue = ui.GetPropertyDefinition(id)?.DefaultValue;
+        using var context = ui.CreateContext("append-parser", 100, 100);
+        using var original = context.LoadDocumentFromMemory(markup).Show();
+        context.Update();
+        Assert.Null(original["late"].GetLocalStyleProperty(id));
+        Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), original["variable"].GetStyleProperty(id)?.NumericValue);
+
+        Assert.Same(ui, ui.AddStylePropertyParser(id, "preview-length", "preset=11,5px=90"));
+        context.Update();
+        Assert.Equal(0, calls);
+        Assert.Equal(defaultValue, ui.GetPropertyDefinition(id)?.DefaultValue);
+        Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), original["fixed"].GetStyleProperty(id)?.NumericValue);
+        Assert.Null(original["late"].GetLocalStyleProperty(id));
+
+        using var later = context.LoadDocumentFromMemory(markup).Show();
+        original["variable"].SetStyle("--extent", "preset");
+        context.Update();
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), later["late"].GetStyleProperty(id)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), original["variable"].GetStyleProperty(id)?.NumericValue);
+        Assert.Equal(1, later["late"].GetStyleProperty(id)?.ParserIndex);
+        Assert.Equal(0, later["fixed"].GetStyleProperty(id)?.ParserIndex);
+    }
+
+    [Fact]
+    public void GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped()
+    {
+        RmlPropertyId id;
+        using (var ui = RmlUi.Create())
+        {
+            id = ui.RegisterStylePropertyWithParsers("append-length", "2px", [new("length")]);
+            Assert.Throws<RmlException>(() => ui.AddStylePropertyParser(RmlPropertyId.Width, "keyword", "preset=1"));
+            Assert.Throws<RmlException>(() => ui.AddStylePropertyParser((RmlPropertyId)255, "keyword"));
+            Assert.Throws<RmlException>(() => ui.AddStylePropertyParser(id, "unknown-parser"));
+            Assert.Throws<RmlException>(() => ui.AddStylePropertyParser(id, "keyword", "preset=2147483647"));
+            Assert.False(ui.TryParsePropertyDeclaration(RmlPropertyId.Width, "preset", out _));
+            Assert.False(ui.TryParsePropertyDeclaration(id, "preset", out _));
+
+            ui.AddStylePropertyParser(id, "keyword", "preset=1");
+            Assert.True(ui.TryParsePropertyDeclaration(id, "preset", out var result));
+            Assert.Equal(1, Assert.Single(result).ParserIndex);
+        }
+
+        using var next = RmlUi.Create();
+        Assert.Throws<RmlException>(() => next.AddStylePropertyParser(id, "length"));
+    }
+
+    [Fact]
     public void RegistersLonghandsWithNativeParsersAndMetadata()
     {
         using var ui = RmlUi.Create();

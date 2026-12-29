@@ -42,7 +42,7 @@ public readonly record struct RmlPluginDocumentIdentity
     /// <param name="document">The document reference to compare. It may have already closed.</param>
     /// <returns>Whether both references identify the same document in the same RmlUi session.</returns>
     public bool Matches(RmlDocument? document) =>
-        IsAvailable && document is not null && ReferenceEquals(_session, document.Context.Ui.PluginDocumentSession)
+        IsAvailable && document is not null && ReferenceEquals(_session, document.Context.Ui.PluginIdentitySession)
         && document.Root.HasElementIdentity(document.Context, _handle);
 }
 
@@ -51,12 +51,35 @@ public readonly record struct RmlPluginDocumentIdentity
 /// <param name="Id">Current ID, or an empty string when no ID is assigned.</param>
 public readonly record struct RmlPluginElement(string TagName, string Id);
 
+/// <summary>Owned identity of an element observed by a plugin in one RmlUi session.</summary>
+/// <remarks>Compare identities across creation and destruction, or compare a previously obtained element without calling native code.</remarks>
+public readonly record struct RmlPluginElementIdentity
+{
+    private readonly object? _session;
+    private readonly long _handle;
+
+    internal RmlPluginElementIdentity(object session, long handle) => (_session, _handle) = (session, handle);
+
+    /// <summary>Gets whether this value identifies an element. A destruction-only notification may lack an identity.</summary>
+    public bool IsAvailable => _handle > 0;
+
+    /// <summary>Checks whether a previously obtained element represents the observed native element.</summary>
+    /// <param name="element">The element reference to compare. Its native element may have been destroyed.</param>
+    /// <returns>Whether both references identify the same element in the same RmlUi session.</returns>
+    public bool Matches(RmlElement? element) =>
+        IsAvailable && element is not null && ReferenceEquals(_session, element.OwnerContext.Ui.PluginIdentitySession)
+        && element.HasElementIdentity(element.OwnerContext, _handle);
+}
+
 /// <summary>Observes the native RmlUi plugin lifecycle on the session's owning thread.</summary>
 /// <remarks>Callbacks are synchronous. Keep snapshots for later use and avoid re-entering the session.</remarks>
 public interface IRmlPlugin
 {
     /// <summary>Gets the event groups to subscribe to. Read once during registration.</summary>
     RmlPluginEvents Events => RmlPluginEvents.All;
+    /// <summary>Gets whether native element creation should assign an identity for this plugin.</summary>
+    /// <remarks>Defaults to false. Read once during registration for Element subscribers. Existing identities may still be delivered.</remarks>
+    bool TrackElementIdentity => false;
     /// <summary>Called when registered in an initialized RmlUi session, regardless of event groups.</summary>
     void OnInitialize() { }
     /// <summary>Called on explicit removal or on session shutdown for Basic subscribers.</summary>
@@ -83,6 +106,14 @@ public interface IRmlPlugin
     void OnElementCreate(RmlPluginElement element) { }
     /// <summary>Called while the native element is being destroyed.</summary>
     void OnElementDestroy(RmlPluginElement element) { }
+    /// <summary>Called as the native factory creates an element, with an identity if tracked.</summary>
+    /// <param name="element">The copied element metadata.</param>
+    /// <param name="identity">The assigned or existing identity, or an unavailable value if the element is untracked.</param>
+    void OnElementCreate(RmlPluginElement element, RmlPluginElementIdentity identity) => OnElementCreate(element);
+    /// <summary>Called while the native element is being destroyed, with its identity if previously tracked.</summary>
+    /// <param name="element">The copied element metadata.</param>
+    /// <param name="identity">The existing identity, or an unavailable value if the element was untracked.</param>
+    void OnElementDestroy(RmlPluginElement element, RmlPluginElementIdentity identity) => OnElementDestroy(element);
     /// <summary>Called after a data model is created, including models created by native extensions.</summary>
     void OnDataModelCreate(string contextName, string name) { }
     /// <summary>Called before a data model is removed from its context.</summary>
@@ -93,7 +124,7 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<long, IRmlPlugin> _managedPlugins = [];
     private long _nextPlugin;
-    internal object PluginDocumentSession { get; } = new();
+    internal object PluginIdentitySession { get; } = new();
 
     /// <summary>Registers a plugin with the running native engine.</summary>
     /// <param name="plugin">A plugin instance that is currently unregistered.</param>
@@ -104,15 +135,20 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(plugin);
         if (FindPlugin(plugin) != 0) throw new InvalidOperationException("This plugin instance is already registered.");
         RmlPluginEvents groups;
-        using (EnterCallback()) groups = plugin.Events;
-        if ((groups & ~RmlPluginEvents.All) != 0)
-            throw new ArgumentOutOfRangeException(nameof(plugin), "The plugin requested an unknown event group.");
+        bool trackElementIdentity;
+        using (EnterCallback())
+        {
+            groups = plugin.Events;
+            if ((groups & ~RmlPluginEvents.All) != 0)
+                throw new ArgumentOutOfRangeException(nameof(plugin), "The plugin requested an unknown event group.");
+            trackElementIdentity = (groups & RmlPluginEvents.Element) != 0 && plugin.TrackElementIdentity;
+        }
 
         var token = checked(++_nextPlugin);
         _managedPlugins.Add(token, plugin);
         try
         {
-            Check(Native.RegisterPlugin(token, (int)groups));
+            Check(Native.RegisterPlugin(token, (int)groups, trackElementIdentity));
             return new PluginRegistration(this, token);
         }
         catch
