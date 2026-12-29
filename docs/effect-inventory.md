@@ -97,10 +97,10 @@ Independent specifications accept explicit numeric IDs using overloads with the 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. `TryGetParsedProperty` returns an independent native copy of a concrete longhand for reuse in styles or animations. `TryParseDeclaration`, `Get`, `Remove` and `CopyFrom` also accept the registered `RmlPropertyId`. Local dictionaries support single-entry `Get`, `Remove` and `CopyFrom` by name. |
-| `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Both dictionary types support custom properties by case-sensitive name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Reads return owned snapshots. |
-| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Both dictionary types support pending shorthands by name. Global dictionaries also accept `RmlShorthandId`. Copying or removing a named pending shorthand operates on its expression. Its longhand placeholders are separate entries. |
+| `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Available in both dictionary types by case-sensitive name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Reads return owned snapshots. |
+| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available in both dictionary types by name. Global dictionaries also accept `RmlShorthandId`. Copying or removing a named pending shorthand operates on its expression. Its longhand placeholders are separate entries. |
 | `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Available through `IsEmpty`, `PropertyCount`, and `Snapshot`. Snapshots include all three categories and do not expose mutable native maps. |
-| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Both dictionary types support `Import`, `Merge`, and `Clear`. Local composition requires the same native specification, including when two effect names share one specification. Equal incoming specificity wins, and an overflowing merge offset leaves the target unchanged. Use `SetSource` to apply source metadata to all entries. |
+| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Available through `Import`, `Merge`, `Clear`, and `SetSource` in both dictionary types. Local composition requires the same native specification, including when two effect names share it. Equal incoming specificity wins, and an overflowing merge offset leaves the target unchanged. |
 
 ## Spritesheet.h
 

@@ -84,7 +84,7 @@ Use `SubscribeWithElements` on a context or element when a deferred handler need
 
 `TargetId` identifies the original target. `CurrentTargetId` identifies the element whose listener received the event. The snapshot includes `Phase`, `Id`, propagation flags, unprojected mouse coordinates and a read-only parameter dictionary. For simple string events, use `DispatchEvent("selection", "Pilot")` and read `e.Value` without a dictionary lookup.
 
-When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach their deferred handlers.
+When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach deferred handlers whose subscriptions remain active.
 
 Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double` and `System.Numerics.Vector2`, `Vector3` and `Vector4`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. A snapshot stays valid after the document is closed.
 
