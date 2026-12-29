@@ -91,7 +91,8 @@ public sealed class CustomFilterTests
         {
             var radius = values["radius"].NumericValue;
             Assert.Equal(unit, radius.Unit);
-            return filter = new RelativeFilter(radius);
+            filter = new RelativeFilter(radius);
+            return filter;
         });
         using var context = ui.CreateContext("relative-filter", 80, 80);
         using var document = context.LoadDocumentFromMemory($$"""
@@ -102,7 +103,7 @@ public sealed class CustomFilterTests
         context.Update().Render();
 
         Assert.Equal<float?>(expectedOverflow, Assert.IsType<RelativeFilter>(filter).Overflow);
-        Assert.Contains(renderer.Compiles, p => p.Name == "blur" && p.Parameters.Sigma == expectedSigma);
+        Assert.Contains(renderer.Compiles, p => p.Name == "blur" && MathF.Abs(p.Parameters.Sigma - expectedSigma) < 0.00001f);
         Assert.NotEmpty(renderer.Composites);
     }
 
