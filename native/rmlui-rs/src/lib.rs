@@ -401,6 +401,15 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> Result<bool>;
+        fn read_named_data_variable(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            model_name: &str,
+            root: &str,
+            transfer: usize,
+            read: usize,
+            write: usize,
+        ) -> Result<bool>;
         fn model_access_variable(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2798,6 +2807,16 @@ export!(
         model_name: str,
         destination: usize,
         visitor: usize,
+    )
+);
+export!(
+    read_named_data_variable(
+        context_name: str,
+        model_name: str,
+        root: str,
+        transfer: usize,
+        read: usize,
+        write: usize,
     )
 );
 export!(

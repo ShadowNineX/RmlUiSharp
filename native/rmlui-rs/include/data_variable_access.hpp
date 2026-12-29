@@ -14,17 +14,18 @@ inline void write_data_variable_kinds(const Rml::DataModelConstructor& construct
     }
 }
 
-inline int64_t access_data_variable(DataModel& model, const Rml::String& root, int32_t operation,
+inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor, Rml::DataModelHandle* writable,
+                                    const Rml::String& root, int32_t operation,
                                     size_t transfer, size_t read, size_t write) {
     using Append = int (*)(void*, const VariantData*) noexcept;
     using Read = int (*)(size_t, void*, Append);
     using Write = int (*)(size_t, const VariantData*);
 
-    const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(model.constructor);
+    if (operation < 0 || operation > 3 || (operation == 3 && !writable) || !read || !write)
+        throw std::invalid_argument("Invalid data variable access operation.");
+    const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
     const auto found = variables.find(root);
     if (found == variables.end()) return 0;
-    if (operation < 0 || operation > 3 || !read || !write)
-        throw std::invalid_argument("Invalid data variable access operation.");
 
     Rml::VariantList arguments;
     if (!reinterpret_cast<Read>(read)(transfer, &arguments, [](void* destination, const VariantData* wire) noexcept {
@@ -84,7 +85,7 @@ inline int64_t access_data_variable(DataModel& model, const Rml::String& root, i
     }
     case 3:
         if (variable.Type() != Kind::Scalar || !variable.Set(arguments.back())) return 0;
-        model.handle.DirtyVariable(root);
+        writable->DirtyVariable(root);
         return 1;
     }
     throw std::invalid_argument("Invalid data variable operation.");

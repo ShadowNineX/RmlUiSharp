@@ -990,8 +990,8 @@
         "bool SetProperty(PropertyId id, const Property& property)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
-      "testMethod": "BatchApplyRejectsNonOrdinaryEntriesBeforeMutatingTheElement",
-      "scope": "Managed batch validation prevents partially applying dictionaries containing a custom property, an unresolved shorthand, or a remaining shorthand placeholder. A valid ordinary dictionary reaches the native setter."
+      "testMethod": "BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle",
+      "scope": "The batch keeps existing inline declarations when a shorthand placeholder has no supporting expression. Removing the orphaned placeholders allows both the ordinary and custom properties to apply."
     },
     {
       "header": "Core/Element.h",
@@ -4857,6 +4857,26 @@
       "scope": "An unload capture checks unavailable handles after native shutdown starts while retaining the copied event ID."
     },
     {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "EndpointTagAndFocusPseudoClassReflectEachDispatch",
+      "scope": "Capture reads the target and current tags, checks the current pseudo-class, and controls propagation from the target's changing focus pseudo-class. A live element query remains unavailable."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const String& GetTagName() const",
+        "bool IsPseudoClassSet(const String& pseudo_class) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "EndpointTagAndFocusPseudoClassReflectEachDispatch",
+      "scope": "Checks the captured button and div tag names and verifies that the target focus pseudo-class is sampled separately for each delivery."
+    },
+    {
       "header": "Core/DataVariable.h",
       "signatures": [
         "int Size() const",
@@ -5444,6 +5464,65 @@
       "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
       "testMethod": "CustomFontVersionRefreshesFallbackTextureOnTheSameFace",
       "scope": "A custom fallback face loads from memory with the fallback flag. Cached non-BMP text uses the original texture until a version change on the same face produces fallback geometry and texture, reused on the following frame."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement",
+      "scope": "A context-bound read-only address resolves exact native model names on demand, including extension and replacement models, and rejects access after the original context is disposed."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "DataVariableType Type() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "NamedReadOnlyAddressResolvesManagedCollectionNotifications",
+      "scope": "Named read-only addresses continue to resolve typed array indices after managed collection notifications."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool SetProperty(PropertyId id, const Property& property)",
+        "bool SetProperty(const String& name, const String& value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "BatchApplyResolvesPendingShorthandsAndInvalidatesInheritedVariableUsers",
+      "scope": "Applying a batch follows native inline assignment and invalidation. Layout reflects substituted longhands, pending shorthand placeholders, and inherited custom variable changes."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void SetCustomProperty(String name, Property property)",
+        "void SetVarShorthand(ShorthandId id, Property property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "BatchApplyResolvesPendingShorthandsAndInvalidatesInheritedVariableUsers",
+      "scope": "Custom and pending shorthand entries retain source and specificity when copied to native inline style. Subsequent mutation of the source dictionary does not change the applied values."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle",
+      "scope": "An incoming placeholder left after removal of its supporting shorthand is rejected using the native underlying-property IDs without changing the live inline declarations or dirty state."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual FontEffectsHandle PrepareFontEffects(FontFaceHandle handle, const FontEffectList& font_effects)",
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
+      "testMethod": "FailedPreparationRetriesOnlyThatTextAndAcceptsAnIntentionalZero",
+      "scope": "A callback failure preserves the original exception, defers the failed text and allows previously prepared sibling text on the same face to render. Retrying accepts an intentional zero or a nonzero managed handle without repeating successful preparation."
     }
   ]
 }

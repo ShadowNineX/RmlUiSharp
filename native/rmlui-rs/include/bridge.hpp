@@ -863,7 +863,16 @@ public:
     }
     int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
                                   size_t transfer, size_t read, size_t write) {
-        return access_data_variable(model(id), str(root), operation, transfer, read, write);
+        auto& current = model(id);
+        return access_data_variable(current.constructor, &current.handle, str(root), operation, transfer, read, write);
+    }
+    bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
+                                  size_t transfer, size_t read, size_t write) {
+        const auto data_models = context(context_name).GetDataModels();
+        const auto found = data_models.find(str(model_name));
+        if (found == data_models.end()) return false;
+        constexpr int32_t get = 2;
+        return access_data_variable(found->second, nullptr, str(root), get, transfer, read, write) != 0;
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
@@ -1645,19 +1654,7 @@ public:
         return parsed_properties.retain(std::move(copy), cb.write_style_property, destination);
     }
     void element_apply_property_dictionary(int64_t id, int64_t dictionary) {
-        auto& element = node(id);
-        // The public native Element API can copy ordinary properties, but cannot copy
-        // raw custom variables or pending shorthand entries. Reject these before mutation.
-        const auto properties = property_dictionaries.global_at(dictionary);
-        if (!properties.GetCustomProperties().empty() || !properties.GetVarShorthands().empty())
-            throw std::invalid_argument("Style dictionary contains custom properties or unresolved shorthands.");
-        for (const auto& [key, value] : properties.GetProperties()) {
-            if (!property_definition(int(key)) || value.unit == Rml::Unit::SHORTHAND_PLACEHOLDER)
-                throw std::invalid_argument("Style dictionary contains an invalid property or unresolved shorthand placeholder.");
-        }
-        for (const auto& [key, value] : properties.GetProperties()) {
-            if (!element.SetProperty(key, value)) throw std::runtime_error("RmlUi rejected the parsed property.");
-        }
+        apply_inline_style_dictionary(node(id), property_dictionaries.global_at(dictionary));
     }
 
     void property_dictionary_read(int64_t id, rust::Str name, size_t destination) {
@@ -2417,7 +2414,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 40)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 41)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

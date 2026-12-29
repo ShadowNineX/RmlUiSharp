@@ -1,0 +1,69 @@
+using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>A read-only address for a live variable in a model named within an RmlUi context.</summary>
+/// <remarks>Each read resolves the current model by name. Replacing a model can change the value at this address.
+/// A disposed context invalidates all its addresses. Access belongs to the context's session thread.</remarks>
+public sealed class RmlReadOnlyDataVariable
+{
+    private readonly RmlContext _context;
+    private readonly string _modelName;
+    private readonly string _root;
+    private readonly object?[] _path;
+
+    internal RmlReadOnlyDataVariable(RmlContext context, string modelName, string root, object?[] path) =>
+        (_context, _modelName, _root, _path) = (context, modelName, root, path);
+
+    /// <summary>Returns a new address for a named child of a native structure or the size member of a native array.</summary>
+    /// <param name="name">The exact native member name.</param>
+    public RmlReadOnlyDataVariable Member(string name) =>
+        new(_context, _modelName, _root, [.. _path, RmlUi.Utf8Text(RmlUi.Name(name), nameof(name))]);
+
+    /// <summary>Returns a new address for a zero-based index of a native array.</summary>
+    /// <param name="index">The zero-based index.</param>
+    public RmlReadOnlyDataVariable At(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return new(_context, _modelName, _root, [.. _path, index]);
+    }
+
+    /// <summary>Reads the current scalar value as an owned managed variant.</summary>
+    /// <param name="value">The value returned by the native definition. A successful read may return null.</param>
+    /// <returns>False if the model or address is absent, or the native definition rejects the read.</returns>
+    /// <remarks>Lua table proxy definitions can yield an empty native variant. Their children are unavailable
+    /// through this address because Lua reports those definitions as scalar.</remarks>
+    public bool TryGetValue(out object? value)
+    {
+        var transfer = new TransformTransfer(_path);
+        bool read = _context.ReadDataModelVariable(_modelName, _root, transfer);
+        value = transfer.Result;
+        return read;
+    }
+}
+
+public sealed partial class RmlContext
+{
+    /// <summary>Creates a read-only address for the variable of a named data model, including models created by extensions.</summary>
+    /// <param name="modelName">The exact native model name, which can be empty for models created by an extension.</param>
+    /// <param name="name">The exact native root variable name.</param>
+    /// <returns>An address that resolves on each read and can refer to a model registered later.</returns>
+    public RmlReadOnlyDataVariable GetDataModelVariable(string modelName, string name)
+    {
+        Guard();
+        return new(this, RmlUi.Utf8Text(modelName), RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)), []);
+    }
+
+    internal bool ReadDataModelVariable(string modelName, string root, TransformTransfer transfer)
+    {
+        Guard();
+        if (_dataModels.TryGetValue(modelName, out var model))
+            return model.AccessVariable(root, RmlDataVariable.Operation.Get, transfer) != 0;
+
+        using var handle = new GCHandle<TransformTransfer>(transfer);
+        return Ui.Check(Native.ReadNamedDataVariable(Name, modelName, root,
+            (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
+            Callbacks.WriteTransformResultCallback)) != 0;
+    }
+}

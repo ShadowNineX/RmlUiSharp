@@ -240,10 +240,11 @@ public sealed partial class RmlUi
 
 public sealed partial class RmlElement
 {
-    /// <summary>Applies the ordinary declarations in a native property dictionary as inline styles without reparsing.</summary>
-    /// <remarks>Existing inline declarations that are not in the dictionary remain unchanged.
-    /// Custom properties and unresolved variable shorthands are rejected before applying any entries.
-    /// Apply these by name using <see cref="SetStyle(string, string)"/> instead. Ordinary variable longhands are supported.</remarks>
+    /// <summary>Applies the declarations in a native property dictionary as inline styles without reparsing at assignment.</summary>
+    /// <remarks>Applies longhands, case-sensitive custom properties and pending variable shorthands. A pending shorthand
+    /// placeholder needs a corresponding shorthand expression in the same dictionary. Existing declarations without an
+    /// incoming entry remain in the inline style. Incoming entries replace matching inline entries regardless of specificity,
+    /// preserving their native metadata. RmlUi resolves variables and pending shorthands during style computation.</remarks>
     public RmlElement SetStyles(RmlPropertyDictionary dictionary)
     {
         ArgumentNullException.ThrowIfNull(dictionary);

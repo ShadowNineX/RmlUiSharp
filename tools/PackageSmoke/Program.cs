@@ -398,6 +398,9 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     var width = tree.Variable("measurements").At(0).Member("width");
     if (!width.TrySetValue(12d) || measurements[0] != (12d, 20d))
         throw new InvalidOperationException("The packaged value structure collection did not replace its row.");
+    var listedWidth = context.GetDataModelVariable("workspace", "measurements").At(0).Member("width");
+    if (!listedWidth.TryGetValue(out var currentWidth) || currentWidth is not 12d)
+        throw new InvalidOperationException("The packaged context did not read its named model address.");
 
     static bool DecodeScale(double value, out double result)
     {

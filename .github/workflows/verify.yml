@@ -111,6 +111,29 @@ jobs:
           cargo fmt --manifest-path native/rmlui-rs/Cargo.toml --check
       - name: Test native bridge
         run: cargo test --release --locked --manifest-path native/rmlui-rs/Cargo.toml
+      - name: Test native SDL GPU pixels on Metal
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          target_dir="${CARGO_TARGET_DIR:-native/rmlui-rs/target}"
+          caches=(
+            "$target_dir"/release/build/rmlui-rs-*/out/core/CMakeCache.txt
+            "$target_dir"/release/build/rmlui-rs/*/out/core/CMakeCache.txt
+          )
+          if [[ "${#caches[@]}" -ne 1 ]]; then
+            echo "::error::Expected one native CMake build from the Cargo test step, found ${#caches[@]}."
+            exit 1
+          fi
+          native_build="${caches[0]%/CMakeCache.txt}"
+          cmake --build "$native_build" --config Release --target rmlui_sdlgpu_tests --parallel 2
+          status=0
+          "$native_build/lib/rmlui_sdlgpu_tests" --metal-if-available || status=$?
+          case "$status" in
+            0) echo "SDL GPU Metal pixel checks passed." >> "$GITHUB_STEP_SUMMARY" ;;
+            77) echo "SDL GPU Metal pixel checks skipped. See the run log for the unavailable host resource." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$status" ;;
+          esac
       - name: Check the documented RmlUi 6.3 API inventory
         if: matrix.rid == 'linux-x64'
         run: |

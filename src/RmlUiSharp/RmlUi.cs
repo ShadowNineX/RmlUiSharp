@@ -483,7 +483,7 @@ public sealed partial class RmlUi : IDisposable
 
     private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
         Action<RmlEvent, long, long>? DeferredWithElements = null,
-        Func<RmlEvent, long, long, RmlEventPropagation>? InterceptWithEndpoints = null);
+        Func<RmlEvent, EventEndpointSnapshot, EventEndpointSnapshot, RmlEventPropagation>? InterceptWithEndpoints = null);
 
     internal IDisposable ListenWithElements(long id, RmlContext context, string type,
         Action<RmlEvent, RmlEventElements> handler, bool capture)
@@ -538,7 +538,7 @@ public sealed partial class RmlUi : IDisposable
 
     internal void Detach(ulong token) => _handlers.Remove(token);
 
-    internal RmlEventPropagation Receive(ulong token, RmlEvent e, long target, long current)
+    internal RmlEventPropagation Receive(ulong token, RmlEvent e, EventEndpointSnapshot target, EventEndpointSnapshot current)
     {
         if (_handlers.TryGetValue(token, out var handler))
         {
@@ -547,7 +547,7 @@ public sealed partial class RmlUi : IDisposable
             if (handler.Intercept is { } intercept)
                 return CheckPropagation(intercept(e));
         }
-        _events.Enqueue((token, e, target, current));
+        _events.Enqueue((token, e, target.Handle, current.Handle));
         return RmlEventPropagation.Continue;
     }
 

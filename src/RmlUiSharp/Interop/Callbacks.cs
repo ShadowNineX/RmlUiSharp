@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 40;
+    private readonly ulong _abiVersion = 41;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -39,7 +39,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private delegate* unmanaged[Cdecl]<int, void> _fontLifecycle = &FontLifecycle;
     private delegate* unmanaged[Cdecl]<byte*, byte*, nuint, int, byte*, int, int, int, int> _loadFont = &LoadFont;
     private delegate* unmanaged[Cdecl]<byte*, int, int, int, nuint> _resolve = &Resolve;
-    private delegate* unmanaged[Cdecl]<nuint, RmlFontEffect*, nuint, nuint> _effects = &Effects;
+    private delegate* unmanaged[Cdecl]<nuint, RmlFontEffect*, nuint, nuint*, int> _effects = &Effects;
     private delegate* unmanaged[Cdecl]<nuint, FontMetrics*, void> _metrics = &Metrics;
     private delegate* unmanaged[Cdecl]<TextRun*, uint, int> _measure = &Measure;
     private delegate* unmanaged[Cdecl]<TextRun*, nuint, float, float, RmlColor*, float, nint, SubmitMesh, SubmitAtlas, SubmitFontTexture,
@@ -391,6 +391,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public int Id, Phase, Interruptible, Propagating, Immediate;
         public float X, Y;
         public long TargetHandle, CurrentHandle;
+        public byte* TargetTag, CurrentTag;
+        public int TargetFocus, CurrentFocus;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -604,7 +606,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 Host.Detach(token);
                 return 0;
             }
-            return (int)Host.Receive(token, Snapshot(data), data->TargetHandle, data->CurrentHandle);
+            return (int)Host.Receive(token, Snapshot(data),
+                data->TargetHandle == 0 ? default : new(data->TargetHandle, Utf8(data->TargetTag), data->TargetFocus != 0),
+                data->CurrentHandle == 0 ? default : new(data->CurrentHandle, Utf8(data->CurrentTag), data->CurrentFocus != 0));
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
@@ -757,12 +761,13 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static nuint Effects(nuint face, RmlFontEffect* effects, nuint count)
+    private static int Effects(nuint face, RmlFontEffect* effects, nuint count, nuint* handle)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            return Fonts.PrepareEffects(face, new(effects, checked((int)count)));
+            *handle = Fonts.PrepareEffects(face, new(effects, checked((int)count)));
+            return 1;
         }
         catch (Exception ex)
         {

@@ -30,6 +30,8 @@ public sealed class EventEndpointTests
             Assert.Empty(endpoints.Target.ElementId);
             Assert.True(endpoints.CurrentTarget.IsContextRoot);
             Assert.Equal("capture", endpoints.CurrentTarget.ElementId);
+            Assert.Equal("#root", endpoints.CurrentTarget.TagName);
+            Assert.Equal("button", endpoints.Target.TagName);
             Assert.False(endpoints.CurrentTarget.Matches(parent));
             Assert.False(endpoints.Target.Matches(otherElement));
             Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
@@ -76,6 +78,8 @@ public sealed class EventEndpointTests
         {
             observed = true;
             Assert.True(endpoints.Target.Matches(detached));
+            Assert.Equal("button", endpoints.Target.TagName);
+            Assert.Equal(endpoints.Target.TagName, endpoints.CurrentTarget.TagName);
             Assert.True(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
             return RmlEventPropagation.Continue;
         });
@@ -99,6 +103,10 @@ public sealed class EventEndpointTests
             Assert.Equal("menu", e.TargetId);
             Assert.False(endpoints.Target.IsAvailable);
             Assert.False(endpoints.CurrentTarget.IsAvailable);
+            Assert.Empty(endpoints.Target.TagName);
+            Assert.Empty(endpoints.CurrentTarget.TagName);
+            Assert.False(endpoints.Target.HasFocusPseudoClass);
+            Assert.False(endpoints.CurrentTarget.HasFocusPseudoClass);
             Assert.False(endpoints.CurrentTarget.IsContextRoot);
             Assert.False(endpoints.Target.Matches(root));
             Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
@@ -107,6 +115,34 @@ public sealed class EventEndpointTests
 
         ui.Dispose();
         Assert.True(observed);
+    }
+
+    [Fact]
+    public void EndpointTagAndFocusPseudoClassReflectEachDispatch()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("metadata", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div><button/></div></body></rml>");
+        var parent = document.Query("div")!;
+        var button = document.Query("button")!;
+        var observed = new List<bool>();
+        using var listener = parent.InterceptWithEndpoints("selection", (_, endpoints) =>
+        {
+            Assert.Equal("button", endpoints.Target.TagName);
+            Assert.Equal("div", endpoints.CurrentTarget.TagName);
+            Assert.False(endpoints.CurrentTarget.HasFocusPseudoClass);
+            Assert.Throws<InvalidOperationException>(() => button.HasPseudoClass("focus"));
+            observed.Add(endpoints.Target.HasFocusPseudoClass);
+            return endpoints.Target.HasFocusPseudoClass ? RmlEventPropagation.StopImmediate : RmlEventPropagation.Continue;
+        }, capture: true);
+
+        button.SetPseudoClass("focus");
+        Assert.True(button.HasPseudoClass("focus"));
+        Assert.False(button.DispatchEvent("selection"));
+        button.SetPseudoClass("focus", false);
+        Assert.True(button.DispatchEvent("selection"));
+        Assert.Equal([true, false], observed);
     }
 
     [Fact]

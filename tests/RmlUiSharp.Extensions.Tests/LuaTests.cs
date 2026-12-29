@@ -714,6 +714,61 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement()
+    {
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build();
+        using var context = ui.CreateContext("native-model-read", 200, 80);
+        using var unrelated = ui.CreateContext("native-model-other", 200, 80);
+        var title = context.GetDataModelVariable("Lua", "title");
+        Assert.False(title.TryGetValue(out _));
+
+        ui.ExecuteLua("""
+            local first = rmlui.contexts['native-model-read']
+            local other = rmlui.contexts['native-model-other']
+            named_model = assert(first:OpenDataModel('Lua', {
+                title = 'Ready', table_value = setmetatable({}, { __index = function() error('unexpected lookup') end })
+            }))
+            assert(other:OpenDataModel('Lua', {title = 'Elsewhere'}))
+            assert(first:OpenDataModel('', {title = 'Empty name'}))
+            """);
+
+        Assert.Null(context.GetDataModel("Lua"));
+        Assert.True(title.TryGetValue(out var ready));
+        Assert.Equal("Ready", ready);
+        Assert.True(context.GetDataModelVariable("", "title").TryGetValue(out var emptyName));
+        Assert.Equal("Empty name", emptyName);
+        Assert.True(unrelated.GetDataModelVariable("Lua", "title").TryGetValue(out var elsewhere));
+        Assert.Equal("Elsewhere", elsewhere);
+        Assert.False(context.GetDataModelVariable("lua", "title").TryGetValue(out _));
+        Assert.False(context.GetDataModelVariable("Lua", "Title").TryGetValue(out _));
+        Assert.False(context.GetDataModelVariable("Lua", "table_value").Member("missing").TryGetValue(out _));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.GetDataModelVariable("\uD800", "title"));
+
+        ui.ExecuteLua("named_model.title = 'Updated'");
+        Assert.True(title.TryGetValue(out var updated));
+        Assert.Equal("Updated", updated);
+        ui.ExecuteLua("rmlui.contexts['native-model-read']:CloseDataModel('Lua')");
+        Assert.False(title.TryGetValue(out _));
+
+        using var managed = context.CreateDataModel("Lua").Bind("title", "Replacement");
+        Assert.True(title.TryGetValue(out var replacement));
+        Assert.Equal("Replacement", replacement);
+        var owning = managed.Variable("title");
+        managed.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => owning.TryGetValue(out _));
+        Assert.False(title.TryGetValue(out _));
+        Assert.DoesNotContain(log.Messages, message => message.Contains("could not be found", StringComparison.Ordinal));
+
+        context.Dispose();
+        using var newContext = ui.CreateContext("native-model-read", 200, 80);
+        using var newModel = newContext.CreateDataModel("Lua").Bind("title", "New context");
+        Assert.Throws<ObjectDisposedException>(() => title.TryGetValue(out _));
+        Assert.True(newContext.GetDataModelVariable("Lua", "title").TryGetValue(out var newValue));
+        Assert.Equal("New context", newValue);
+    }
+
+    [Fact]
     public void NativeModelNameSnapshotsRejectInvalidUtf8WithoutPoisoningTheContext()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

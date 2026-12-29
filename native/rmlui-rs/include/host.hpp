@@ -11,6 +11,7 @@
 #include <RmlUi/Core/Dictionary.h>
 #include "event.hpp"
 #include "filter_parameters.hpp"
+#include "font_effects_retry.hpp"
 #include "shader_parameters.hpp"
 #include "styles.hpp"
 #include <algorithm>
@@ -298,7 +299,7 @@ struct Callbacks {
     void (*font_lifecycle)(int);
     int (*load_font)(const char*, const uint8_t*, size_t, int, const char*, int, int, int);
     uintptr_t (*resolve)(const char*, int, int, int);
-    uintptr_t (*effects)(uintptr_t, const Effect*, size_t);
+    int (*effects)(uintptr_t, const Effect*, size_t, uintptr_t*);
     void (*metrics)(uintptr_t, Metrics*);
     int (*measure)(const TextRun*, uint32_t);
     int (*generate)(const TextRun*, uintptr_t, float, float, const Rml::ColourbPremultiplied*, float,
@@ -529,7 +530,8 @@ public:
         result.reserve(effects.size());
         for (const auto& effect : effects)
             result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer()), effect->HasUniqueTexture()});
-        const auto managed_handle = cb.effects(face, result.data(), result.size());
+        uintptr_t managed_handle = 0;
+        if (!cb.effects(face, result.data(), result.size(), &managed_handle)) return font_effects_retry;
         if (!managed_handle) return 0;
 
         // A managed engine can use the same handle for several lists. Native text geometry must distinguish the lists.
@@ -538,7 +540,7 @@ public:
             const auto& config = prepared_effects.at(native_handle);
             if (config.managed_handle == managed_handle && config.effects == effects) return native_handle;
         }
-        if (next_effect_configuration == (std::numeric_limits<uintptr_t>::max)())
+        if (next_effect_configuration == font_effects_retry - 1)
             throw std::overflow_error("Too many prepared font effect configurations.");
         const auto native_handle = ++next_effect_configuration;
         const auto created = prepared_effects.emplace(native_handle, PreparedEffects{face, managed_handle, effects, std::move(result)}).first;

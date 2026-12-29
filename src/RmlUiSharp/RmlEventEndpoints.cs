@@ -6,46 +6,56 @@ namespace RmlUiSharp;
 /// <returns>The propagation decision to apply after the callback returns.</returns>
 public delegate RmlEventPropagation RmlEventEndpointHandler(RmlEvent eventData, scoped RmlEventEndpoints endpoints);
 
-/// <summary>Read-only identity and ID of one native event endpoint during a synchronous handler.</summary>
+internal readonly record struct EventEndpointSnapshot(long Handle, string? TagName, bool HasFocusPseudoClass);
+
+/// <summary>Read-only identity and metadata of one native event endpoint during a synchronous handler.</summary>
 public readonly ref struct RmlEventEndpoint
 {
     private readonly RmlContext? _context;
-    private readonly long _handle;
+    private readonly EventEndpointSnapshot _snapshot;
     private readonly string? _elementId;
 
-    internal RmlEventEndpoint(RmlContext context, long handle, string elementId)
+    internal RmlEventEndpoint(RmlContext context, EventEndpointSnapshot snapshot, string elementId)
     {
         _context = context;
-        _handle = handle;
-        _elementId = handle == 0 ? null : elementId;
+        _snapshot = snapshot;
+        _elementId = snapshot.Handle == 0 ? null : elementId;
     }
 
     /// <summary>Gets whether native dispatch supplied an endpoint.</summary>
-    public bool IsAvailable => _handle != 0;
+    public bool IsAvailable => _snapshot.Handle != 0;
 
     /// <summary>Gets whether the endpoint is the synthetic context root.</summary>
-    public bool IsContextRoot => _handle == RmlContext.ContextRootHandle;
+    public bool IsContextRoot => _snapshot.Handle == RmlContext.ContextRootHandle;
 
     /// <summary>Gets the endpoint's event-time ID, or an empty string when unnamed or unavailable.</summary>
     public string ElementId => _elementId ?? string.Empty;
+
+    /// <summary>Gets the endpoint's native tag at listener entry, or an empty string when unavailable.</summary>
+    public string TagName => _snapshot.TagName ?? string.Empty;
+
+    /// <summary>Gets whether the endpoint had the focus pseudo-class at listener entry. False when unavailable.</summary>
+    /// <remarks>This reads the captured <c>:focus</c> state. During focus or blur, the native default
+    /// action may still change that state after the listener returns.</remarks>
+    public bool HasFocusPseudoClass => _snapshot.HasFocusPseudoClass;
 
     /// <summary>Checks whether a previously obtained element reference identifies this endpoint.</summary>
     /// <param name="element">The previously obtained document or detached element reference to compare.</param>
     /// <returns>Whether both refer to the same native element in this context.</returns>
     public bool Matches(RmlElement? element) =>
-        _handle > 0 && element is not null && element.HasElementIdentity(_context, _handle);
+        _snapshot.Handle > 0 && element is not null && element.HasElementIdentity(_context, _snapshot.Handle);
 
     /// <summary>Compares this endpoint with another endpoint from the callback.</summary>
     /// <param name="other">The other endpoint to compare.</param>
     /// <returns>Whether both identify the same available element or context root.</returns>
     public bool IsSameElement(scoped RmlEventEndpoint other) =>
-        _handle != 0 && _handle == other._handle && ReferenceEquals(_context, other._context);
+        IsAvailable && _snapshot.Handle == other._snapshot.Handle && ReferenceEquals(_context, other._context);
 }
 
 /// <summary>The target and current element at a synchronous listener's dispatch level.</summary>
 public readonly ref struct RmlEventEndpoints
 {
-    internal RmlEventEndpoints(RmlContext context, RmlEvent eventData, long target, long current)
+    internal RmlEventEndpoints(RmlContext context, RmlEvent eventData, EventEndpointSnapshot target, EventEndpointSnapshot current)
     {
         Target = new(context, target, eventData.TargetId);
         CurrentTarget = new(context, current, eventData.CurrentTargetId);

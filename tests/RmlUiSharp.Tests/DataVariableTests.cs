@@ -166,6 +166,24 @@ public sealed class DataVariableTests
         Assert.Throws<ArgumentOutOfRangeException>(() => array.At(-1));
     }
 
+    [Fact]
+    public void NamedReadOnlyAddressResolvesManagedCollectionNotifications()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("named-read-only-array", 100, 50);
+        var items = new ObservableCollection<string> { "first", "second" };
+        using var model = context.CreateDataModel("model").Bind("items", items);
+        var address = context.GetDataModelVariable("model", "items").At(1);
+
+        Assert.True(address.TryGetValue(out var second));
+        Assert.Equal("second", second);
+        items.RemoveAt(0);
+        Assert.False(address.TryGetValue(out _));
+        items.Add("replacement");
+        Assert.True(address.TryGetValue(out var replacement));
+        Assert.Equal("replacement", replacement);
+    }
+
     private sealed class Player
     {
         public string Name { get; set; } = "";

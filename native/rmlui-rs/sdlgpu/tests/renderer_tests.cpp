@@ -49,6 +49,11 @@ void Require(bool condition, const char* message) {
     std::exit(EXIT_FAILURE);
 }
 
+int SkipMetal(const char* operation) {
+    std::fprintf(stderr, "SKIP: SDL GPU Metal %s unavailable: %s\n", operation, SDL_GetError());
+    return 77;
+}
+
 SDL_GPUCommandBuffer* ClearHost(SDL_GPUDevice* device, SDL_GPUTexture* target) {
     auto* command = SDL_AcquireGPUCommandBuffer(device);
     Require(command, "Acquire command buffer");
@@ -659,12 +664,46 @@ void TestTextureCaptureRecovery(SDL_GPUDevice* device, SDL_GPUTexture* target, S
 }
 
 int main(int argc, char** argv) {
-    Require(SDL_Init(SDL_INIT_VIDEO), "Initialize SDL video");
+    const char* driver = argc > 1 ? argv[1] : nullptr;
+    const bool metal_probe = driver && SDL_strcmp(driver, "--metal-if-available") == 0;
+    SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
+    if (metal_probe) {
+        driver = "metal";
+        formats = SDL_GPU_SHADERFORMAT_MSL;
+        bool metal_built = false;
+        for (int i = 0; i < SDL_GetNumGPUDrivers(); i++)
+            metal_built |= SDL_strcmp(SDL_GetGPUDriver(i), driver) == 0;
+        Require(metal_built, "Bundled SDL is missing its Metal backend");
+        Require(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "cocoa", SDL_HINT_OVERRIDE), "Select SDL Cocoa video");
+        Require(SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, driver, SDL_HINT_OVERRIDE), "Select SDL GPU Metal");
+    }
+
+    const bool video = SDL_Init(SDL_INIT_VIDEO);
+    if (!video && metal_probe) return SkipMetal("Cocoa video");
+    Require(video, "Initialize SDL video");
     auto* window = SDL_CreateWindow("RmlUi SDL GPU renderer tests", Size, Size, SDL_WINDOW_HIDDEN);
+    if (!window && metal_probe) {
+        const int result = SkipMetal("window");
+        SDL_Quit();
+        return result;
+    }
     Require(window, "Create SDL window");
-    auto* device = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL,
-        true, argc > 1 ? argv[1] : nullptr);
+    auto* device = SDL_CreateGPUDevice(formats, !metal_probe, driver);
+    if (!device && metal_probe) {
+        const char* error = SDL_GetError();
+        if (SDL_strcmp(error, "Failed to create Metal device") == 0 ||
+            SDL_strcmp(error, "Device does not meet the hardware requirements for SDL_GPU Metal") == 0) {
+            const int result = SkipMetal("device");
+            SDL_DestroyWindow(window);
+            SDL_Quit();
+            return result;
+        }
+    }
     Require(device, "Create SDL GPU device");
+    if (metal_probe) {
+        Require(SDL_strcmp(SDL_GetGPUDeviceDriver(device), driver) == 0, "Verify the SDL GPU device uses Metal");
+        Require((SDL_GetGPUShaderFormats(device) & SDL_GPU_SHADERFORMAT_MSL) != 0, "Verify Metal source shader support");
+    }
     Require(SDL_ClaimWindowForGPUDevice(device, window), "Claim SDL GPU window");
 
     SDL_GPUTextureCreateInfo texture_info{};

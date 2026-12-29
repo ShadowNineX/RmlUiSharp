@@ -1,7 +1,10 @@
 #include "element_style_view.hpp"
 #include "ElementStyle.h"
 #include <RmlUi/Core/PropertyDefinition.h>
+#include <RmlUi/Core/StyleSheetSpecification.h>
 #include <stdexcept>
+#include <type_traits>
+#include <utility>
 
 namespace sharp {
 
@@ -23,6 +26,40 @@ const Rml::Property* resolved_local_property(Rml::Element& element, Rml::Propert
 
 const Rml::PropertyDictionary& inline_style_dictionary(Rml::Element& element) {
     return element.GetStyle()->GetLocalStyleProperties();
+}
+
+void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDictionary& properties) {
+    if (properties.Empty()) return;
+
+    Rml::PropertyIdSet supported_placeholders;
+    for (const auto& [id, value] : properties.GetVarShorthands()) {
+        if (!Rml::StyleSheetSpecification::GetShorthand(id) || value.unit != Rml::Unit::VAR_EXPRESSION ||
+            value.value.GetType() != Rml::Variant::STRING)
+            throw std::invalid_argument("Style dictionary contains an invalid pending shorthand.");
+        supported_placeholders |= Rml::StyleSheetSpecification::GetShorthandUnderlyingProperties(id);
+    }
+
+    auto& style = *element.GetStyle();
+    // The pinned setters only mutate the inline dictionary and its corresponding dirty sets.
+    // Stage both together so a failed copy or validation cannot change the live element.
+    auto staged = style;
+    for (const auto& [id, value] : properties.GetProperties()) {
+        if (value.unit == Rml::Unit::SHORTHAND_PLACEHOLDER && !supported_placeholders.Contains(id))
+            throw std::invalid_argument("Style dictionary contains an orphaned shorthand placeholder.");
+        if (!staged.SetProperty(id, value))
+            throw std::invalid_argument("Style dictionary contains an unregistered inline property.");
+    }
+    for (const auto& [name, value] : properties.GetCustomProperties()) {
+        if (name.compare(0, 2, "--") != 0 || (value.unit != Rml::Unit::STRING && value.unit != Rml::Unit::VAR_EXPRESSION) ||
+            value.value.GetType() != Rml::Variant::STRING)
+            throw std::invalid_argument("Style dictionary contains an invalid custom property.");
+        staged.SetCustomProperty(name, value);
+    }
+    for (const auto& [id, value] : properties.GetVarShorthands())
+        staged.SetVarShorthand(id, value);
+
+    static_assert(std::is_nothrow_move_assignable_v<Rml::ElementStyle>);
+    style = std::move(staged);
 }
 
 void restore_imported_inline_style(Rml::Element& element, const Rml::PropertyDictionary& properties,

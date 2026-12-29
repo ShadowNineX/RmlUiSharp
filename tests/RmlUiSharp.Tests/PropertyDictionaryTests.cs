@@ -201,31 +201,89 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
-    public void BatchApplyRejectsNonOrdinaryEntriesBeforeMutatingTheElement()
+    public void BatchApplyResolvesPendingShorthandsAndInvalidatesInheritedVariableUsers()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("dictionary-inline", 200, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#box {display:block; width:75px; margin:6px;}</style></head>
+            <body><div id="box" style="height:19px; --gap:99px; --Size:21px">
+                <div id="child" style="display:block; width:var(--Size); height:8px"></div>
+            </div></body></rml>
+            """).Show();
+        var box = document["box"];
+        var child = document["child"];
+        var style = box.GetStyle();
+        context.Update();
+        Assert.Equal(21f, child.Bounds.Width);
+
+        using var parsed = ui.CreatePropertyDictionary();
+        Assert.True(parsed.TryParseDeclaration("--Gap", "4px 8px"));
+        Assert.True(parsed.TryParseDeclaration("--Size", "36px"));
+        Assert.True(parsed.TryParseDeclaration(RmlShorthandId.Margin, "var(--Gap)"));
+        Assert.True(parsed.TryParseDeclaration(RmlPropertyId.MarginRight, "11px"));
+        Assert.True(parsed.TryParseDeclaration(RmlPropertyId.Width, "50px"));
+        var source = new RmlPropertySource("styles/batch.rcss", 9, ".batch");
+        parsed.SetSource(source);
+        using var incoming = ui.CreatePropertyDictionary();
+        incoming.Merge(parsed, 40);
+        var gap = incoming.Get("--Gap")!;
+        var margin = incoming.Get(RmlShorthandId.Margin)!;
+
+        Assert.Same(box, box.SetStyles(incoming));
+        Assert.True(style.HasDirtyProperties);
+        incoming.Clear();
+        context.Update();
+        Assert.Equal(50f, box.Bounds.Width);
+        Assert.Equal(19f, box.Bounds.Height);
+        Assert.Equal(36f, child.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(8, RmlUnit.Px), box.GetStyleProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetStyleProperty(RmlPropertyId.MarginRight)?.NumericValue);
+        Assert.Equal("99px", style.GetSpecifiedCustomProperty("--gap")?.Value);
+        using var applied = style.CopyInlineDeclarations();
+        Assert.Equal(source, applied.Get("--Gap")?.Source);
+        Assert.Equal(gap.Specificity, applied.Get("--Gap")?.Specificity);
+        Assert.Equal(source, applied.Get(RmlShorthandId.Margin)?.Source);
+        Assert.Equal(margin.Specificity, applied.Get(RmlShorthandId.Margin)?.Specificity);
+        Assert.Equal(RmlUnit.ShorthandPlaceholder, applied.Get(RmlPropertyId.MarginLeft)?.Unit);
+
+        Assert.True(incoming.TryParseDeclaration("--Gap", "5px"));
+        Assert.True(incoming.TryParseDeclaration("--Size", "43px"));
+        box.SetStyles(incoming);
+        context.Update();
+        Assert.Equal(43f, child.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), box.GetStyleProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetStyleProperty(RmlPropertyId.MarginRight)?.NumericValue);
+        Assert.Equal(incoming.Get("--Gap")?.Specificity, style.GetSpecifiedCustomProperty("--Gap")?.Specificity);
+    }
+
+    [Fact]
+    public void BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle()
     {
         using var ui = RmlUi.Create();
         using var context = ui.CreateContext("dictionary-reject", 200, 100);
-        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='width:11px'/></body></rml>").Show();
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='width:11px; --Gap:1px'/></body></rml>").Show();
         var box = document["box"];
+        var style = box.GetStyle();
+        context.Update();
         using var dictionary = ui.CreatePropertyDictionary();
         Assert.Throws<ArgumentNullException>(() => box.SetStyles(null!));
         Assert.Same(box, box.SetStyles(dictionary));
         Assert.True(dictionary.TryParseDeclaration(RmlPropertyId.Width, "32px"));
-        Assert.True(dictionary.TryParseDeclaration("--gap", "4px"));
-        Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
-        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
-        Assert.True(dictionary.Remove("--gap"));
-        Assert.True(dictionary.TryParseDeclaration(RmlShorthandId.Margin, "var(--gap)"));
+        Assert.True(dictionary.TryParseDeclaration("--Gap", "4px"));
+        Assert.True(dictionary.TryParseDeclaration(RmlShorthandId.Margin, "var(--Gap)"));
         Assert.False(dictionary.TryGetParsedProperty(RmlPropertyId.MarginLeft, out _));
-        Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
-        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
         Assert.True(dictionary.Remove(RmlShorthandId.Margin));
-        // Removing the shorthand entry does not remove its dependent placeholders.
+
         Assert.Throws<RmlException>(() => box.SetStyles(dictionary));
+        Assert.False(style.HasDirtyProperties);
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal("1px", style.GetSpecifiedCustomProperty("--Gap")?.Value);
         foreach (var id in ui.GetShorthandUnderlyingProperties(RmlShorthandId.Margin))
             Assert.True(dictionary.Remove(id));
         box.SetStyles(dictionary);
         Assert.Equal(new RmlNumericValue(32, RmlUnit.Px), box.GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal("4px", style.GetSpecifiedCustomProperty("--Gap")?.Value);
         document.Dispose();
         Assert.Throws<ObjectDisposedException>(() => box.SetStyles(dictionary));
     }

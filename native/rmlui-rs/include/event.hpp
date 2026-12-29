@@ -130,6 +130,9 @@ struct EventData {
     int id, phase, interruptible, propagating, immediate;
     float x, y;
     int64_t target_handle, current_handle;
+    const char* target_tag;
+    const char* current_tag;
+    int target_focus, current_focus;
 };
 
 inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments) {
@@ -144,11 +147,18 @@ inline int visit_event(Rml::Event& e, Callback callback, int64_t target_handle =
     const auto value = e.GetParameter<Rml::String>("value", "");
     const auto parameters = named_values(e.GetParameters());
     auto pos = e.GetUnprojectedMouseScreenPos();
+    const auto* target = e.GetTargetElement();
     const auto* current = e.GetCurrentElement();
-    EventData data{e.GetType().c_str(), e.GetTargetElement()->GetId().c_str(), current ? current->GetId().c_str() : "",
+    // Only listeners with available endpoint identities may inspect endpoint state.
+    // Read the local pseudo-class, which can differ from context focus during focus/blur.
+    EventData data{e.GetType().c_str(), target->GetId().c_str(), current ? current->GetId().c_str() : "",
                    value.c_str(), parameters.data(), parameters.size(), int(e.GetId()), int(e.GetPhase()),
                    e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y,
-                   target_handle, current_handle};
+                   target_handle, current_handle,
+                   target_handle ? target->GetTagName().c_str() : nullptr,
+                   current_handle && current ? current->GetTagName().c_str() : nullptr,
+                   target_handle && target->IsPseudoClassSet("focus"),
+                   current_handle && current && current->IsPseudoClassSet("focus")};
     return callback(&data);
 }
 } // namespace sharp

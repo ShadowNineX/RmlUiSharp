@@ -82,6 +82,42 @@ public sealed class ReplacementFontEffectTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void FailedPreparationRetriesOnlyThatTextAndAcceptsAnIntentionalZero(bool decline)
+    {
+        var renderer = new AtlasRenderer();
+        var font = new GlyphEffectFont { TrackPreparation = true, FailPreparation = true, DeclineEffects = decline };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(font).Build();
+        using var context = ui.CreateContext("font-prepare-retry", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-size: 16px; }
+            #retry { white-space: pre; font-effect: outline(1px #f00); }
+            </style></head><body><div id="retry"/><div>Sibling</div></body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Equal(("Sibling", (nuint)51, 0), Assert.Single(font.Runs));
+        renderer.Draws.Clear();
+
+        doc["retry"].SetInnerRml("Retry\nAgain");
+        Assert.Same(font.PreparationError, Assert.Throws<InvalidOperationException>(() => context.Update()));
+        Assert.Equal(1, font.RetryPrepareCalls);
+        Assert.Same(font.PreparationError, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Equal(2, font.RetryPrepareCalls);
+        Assert.Single(renderer.Draws);
+        Assert.All(font.Runs, run => Assert.Equal(("Sibling", (nuint)51, 0), run));
+
+        font.FailPreparation = false;
+        context.Render().Render();
+        Assert.Equal(3, font.RetryPrepareCalls);
+        var handle = decline ? 0 : nuint.MaxValue;
+        var effectCount = decline ? 0 : 1;
+        Assert.Equal([("Retry\n", handle, effectCount), ("Again", handle, effectCount)],
+            font.Runs.Where(run => run.Text != "Sibling"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void RegisteredGlyphEffectRollsBackAfterNestedCallbackFailureAndRetries(bool useAtlasStride)
     {
         var renderer = new AtlasRenderer();
@@ -182,9 +218,22 @@ public sealed class ReplacementFontEffectTests
 
         public List<EffectSample> Samples { get; } = [];
         public List<(string Text, nuint ManagedId, int EffectCount)> Runs { get; } = [];
+        public readonly InvalidOperationException PreparationError = new("effect preparation failed");
+        public bool TrackPreparation { get; init; }
+        public bool FailPreparation { get; set; }
+        public bool DeclineEffects { get; init; }
+        public int RetryPrepareCalls { get; private set; }
         public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) => family == "demo" ? 4u : 0u;
         public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
-        public nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects) => 51;
+        public nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects)
+        {
+            if (!TrackPreparation || effects.IsEmpty || effects[0].Color != new RmlColor(255, 0, 0))
+                return 51;
+            RetryPrepareCalls++;
+            if (FailPreparation)
+                throw PreparationError;
+            return DeclineEffects ? 0 : nuint.MaxValue;
+        }
         public int MeasureText(in RmlTextRun run, int previousCharacter) => run.Text.Length * 8;
 
         public int GenerateText(in RmlTextRun run, in RmlTextStyle style, RmlMeshWriter meshes)
