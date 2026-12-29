@@ -58,15 +58,15 @@ using (customValue)
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 using (var late = context.CreateDataModel("late", allowMissingVariables: true))
-using (var document = context.LoadDocumentFromMemory(
+using (var lateDocument = context.LoadDocumentFromMemory(
     "<rml><body data-model='late'><p id='caption'>{{caption}}</p></body></rml>").Show())
 {
     context.Update();
-    if (document["caption"].TextContent.Length != 0)
+    if (lateDocument["caption"].TextContent.Length != 0)
         throw new InvalidOperationException("The packaged data model did not allow an initially missing variable.");
     late.Bind("caption", "Ready").DirtyVariable("caption");
     context.Update();
-    if (document["caption"].TextContent != "Ready")
+    if (lateDocument["caption"].TextContent != "Ready")
         throw new InvalidOperationException("The packaged data model did not update a late-bound variable.");
 }
 using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(backend =>
