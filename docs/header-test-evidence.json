@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "084a0edb801f0495cf021123be289a9e3b54c46d",
+    "sourceRevision": "f35a69453195e96c5a1918417176f753094bf232",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v56.log",
-    "result": "ABI 38 passed 3,014 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers exercise value-structure member binding. Core XML summaries were inspected for both TFMs. Sonda passed with 96.3% changed-line coverage.",
-    "platformQualification": "ABI 38 passed 2,940 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. Published ABI 36 hosted qualification was pending at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282."
+    "log": "artifacts/verify-swarm-v57.log",
+    "result": "ABI 39 passed 3,086 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. The Lua suite passed for six interpreters on both frameworks. The Lua-disabled Rust build passed all 16 tests. Core and Lua package XML summaries were inspected for both TFMs. Sonda passed with 96.8% changed-line coverage.",
+    "platformQualification": "ABI 39 passed 3,012 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. At https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282, ABI 36 passed hosted Windows x64, Linux x64 and arm64, and macOS arm64. macOS x64 and the combined packages were pending."
   },
   "entries": [
     {
