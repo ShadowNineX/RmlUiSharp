@@ -153,9 +153,9 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Unit.h) · [RmlUnit](../src/RmlUiSharp/RmlStyleProperty.cs).
 
-**Partial**
+**Available**
 
-`RmlUnit` represents the native individual unit/type values and `RmlNumericValue` carries numeric units. Native combined `Units` masks, bitwise helpers and `Any` are not exposed as a public managed flags API; `RmlNumericValue` validation accepts individual numeric units and unknown, not combined masks. Opaque style units can appear in property snapshots without exposing their underlying native objects.
+`RmlUnit` exposes the native individual unit bits and combined `Units` masks as a flags enum. C# `|` and `&` combine and intersect masks. `Any` tests whether a mask has a set bit. Authoring still requires a single numeric unit when supplying a value. Opaque style units can appear in property snapshots without exposing their underlying objects.
 
 ## TransformPrimitive.h
 

@@ -2,7 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp;
 
-/// <summary>A single RmlUi property unit or value type. Combined unit masks are not valid values.</summary>
+/// <summary>Individual RmlUi property units and masks for groups of units.</summary>
+[Flags]
 public enum RmlUnit : int
 {
     /// <summary>No recognized unit.</summary>
@@ -66,7 +67,30 @@ public enum RmlUnit : int
     /// <summary>A custom-property expression resolved during style computation.</summary>
     VarExpression = 1 << 28,
     /// <summary>A placeholder for a shorthand resolved during style computation.</summary>
-    ShorthandPlaceholder = 1 << 29
+    ShorthandPlaceholder = 1 << 29,
+    /// <summary>Physical lengths in inches, centimeters, millimeters, points, or picas.</summary>
+    PhysicalLength = Inch | Cm | Mm | Pt | Pc,
+    /// <summary>Physical, pixel, viewport, or font-relative lengths.</summary>
+    Length = Px | Dp | Vw | Vh | Em | Rem | PhysicalLength,
+    /// <summary>Lengths and percentages.</summary>
+    LengthOrPercent = Length | Percent,
+    /// <summary>Unitless numbers and percentages.</summary>
+    NumberOrPercent = Number | Percent,
+    /// <summary>Unitless numbers, lengths, and percentages.</summary>
+    NumberOrLengthOrPercent = Number | LengthOrPercent,
+    /// <summary>Density-independent pixels and physical lengths.</summary>
+    DensityScalableLength = Dp | PhysicalLength,
+    /// <summary>Angles in degrees or radians.</summary>
+    Angle = Deg | Rad,
+    /// <summary>All RCSS numeric units, including dots per pixel.</summary>
+    Numeric = NumberOrLengthOrPercent | Angle | X
+}
+
+/// <summary>Tests the result of combining or intersecting RmlUi unit masks.</summary>
+public static class RmlUnitExtensions
+{
+    /// <summary>Returns whether the mask contains at least one set bit.</summary>
+    public static bool Any(this RmlUnit units) => units != RmlUnit.Unknown;
 }
 
 /// <summary>RmlUi's computed positioning mode.</summary>
