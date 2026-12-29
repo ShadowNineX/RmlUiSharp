@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "523d0d73fc48cb8bac1c70a4be7745921b491ac7",
+    "sourceRevision": "084a0edb801f0495cf021123be289a9e3b54c46d",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v55.log",
-    "result": "ABI 37 passed 3,002 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers exercise cross-document raw text import and active clip-mask snapshots. Sonda passed with 98.6% changed-line coverage.",
-    "platformQualification": "ABI 37 passed 2,928 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. Published ABI 36 hosted qualification was queued at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282."
+    "log": "artifacts/verify-swarm-v56.log",
+    "result": "ABI 38 passed 3,014 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers exercise value-structure member binding. Core XML summaries were inspected for both TFMs. Sonda passed with 96.3% changed-line coverage.",
+    "platformQualification": "ABI 38 passed 2,940 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. Published ABI 36 hosted qualification was pending at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282."
   },
   "entries": [
     {
