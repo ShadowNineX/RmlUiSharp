@@ -6,6 +6,40 @@ namespace RmlUiSharp.Tests;
 public sealed class DataVariableTests
 {
     [Fact]
+    public void RootKindSnapshotsReadNativeShapesWithoutEvaluatingBindings()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-variable-kinds", 200, 150);
+        using var model = context.CreateDataModel("model", allowMissingVariables: true);
+        Assert.Empty(model.GetVariableKinds());
+
+        var items = new ObservableCollection<string>();
+        var source = new Player { Name = "Amy", Score = 2 };
+        model.Bind("first", "ready")
+            .Bind("items", items)
+            .BindStructure("player", source, schema => schema.Member("name", value => value.Name))
+            .BindFunc<string>("computed", () => throw new InvalidOperationException("The getter was evaluated."))
+            .BindEventCallback("submit", _ => throw new InvalidOperationException("The event was evaluated."));
+
+        var kinds = model.GetVariableKinds();
+        Assert.Equal(4, kinds.Count);
+        Assert.Equal(RmlDataVariableKind.Scalar, kinds["first"]);
+        Assert.Equal(RmlDataVariableKind.Array, kinds["items"]);
+        Assert.Equal(RmlDataVariableKind.Struct, kinds["player"]);
+        Assert.Equal(RmlDataVariableKind.Scalar, kinds["computed"]);
+        Assert.DoesNotContain("submit", kinds.Keys);
+        Assert.DoesNotContain("name", kinds.Keys);
+
+        model.Bind("later", false);
+        Assert.Equal(RmlDataVariableKind.Scalar, model.GetVariableKinds()["later"]);
+        Assert.DoesNotContain("later", kinds.Keys);
+
+        model.Dispose();
+        Assert.Equal(RmlDataVariableKind.Array, kinds["items"]);
+        Assert.Throws<ObjectDisposedException>(() => model.GetVariableKinds());
+    }
+
+    [Fact]
     public void ReadsNativeShapesAndUpdatesWritableVariables()
     {
         using var ui = RmlUi.Create();

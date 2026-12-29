@@ -33,10 +33,11 @@ public sealed partial class RmlUi
     }
 
     /// <summary>Returns a registered context by name or null when none exists.</summary>
+    /// <exception cref="System.Text.EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlContext? GetContext(string name)
     {
         Guard();
-        return Check(Native.ContextExists(Name(name))) != 0 ? TrackContext(name) : null;
+        return Check(Native.ContextExists(Utf8Text(Name(name), nameof(name)))) != 0 ? TrackContext(name) : null;
     }
 
     /// <summary>Gets a context in native enumeration order. The order can change as contexts are added or removed.</summary>

@@ -26,6 +26,7 @@ struct Value {
 };
 
 enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal, BindHost };
+enum class GlobalRead : uint8_t { Variant, Index, Scalar };
 struct Request {
     Action action;
     const char* code = nullptr;
@@ -35,6 +36,7 @@ struct Request {
     int result_count = 0;
     int reference = 0;
     Rml::Variant* variant = nullptr;
+    GlobalRead global_read = GlobalRead::Variant;
     int index = 0;
     int64_t* global_length = nullptr;
     void* destination = nullptr;
@@ -217,7 +219,10 @@ inline int access_global(lua_State* state, Request& request) {
         return 0;
     }
     Value snapshot;
-    if (!request.variant) {
+    if (request.global_read == GlobalRead::Scalar) {
+        if (!read_value(state, -1, snapshot))
+            return luaL_error(state, "Expected a scalar Lua global.");
+    } else if (request.global_read == GlobalRead::Index) {
         if (lua_type(state, -1) != LUA_TNUMBER)
             return luaL_error(state, "Expected a numeric Lua index.");
         const double number = lua_tonumber(state, -1);
@@ -408,14 +413,15 @@ extern "C" SHARP_EXPORT int rmlui_lua_set_global(const char* name, const sharp_l
     } catch (...) { return 0; }
 }
 
-extern "C" SHARP_EXPORT int rmlui_lua_get_global(const char* name, uint8_t index, void* destination,
+extern "C" SHARP_EXPORT int rmlui_lua_get_global(const char* name, uint8_t mode, void* destination,
     int (*write)(void*, int, const sharp_lua::Value*)) noexcept {
     try {
-        if (!name || !*name || !write) return 0;
+        if (!name || !*name || !write || mode > static_cast<uint8_t>(sharp_lua::GlobalRead::Scalar)) return 0;
         Rml::Variant variant;
         sharp_lua::Request request{sharp_lua::Action::GetGlobal};
         request.name = name;
-        request.variant = index ? nullptr : &variant;
+        request.global_read = static_cast<sharp_lua::GlobalRead>(mode);
+        request.variant = &variant;
         request.destination = destination;
         request.write = write;
         return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);

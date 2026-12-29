@@ -282,7 +282,19 @@ public static partial class LuaExtensions
         public object? GetLuaGlobalVariant(string name)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), false, out var value), name);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Variant, out var value), name);
+            return value;
+        }
+
+        /// <summary>Copies a named Lua global using the same scalar conversions as a compiled chunk result.</summary>
+        /// <param name="name">The exact global name. Lookup bypasses global table metamethods.</param>
+        /// <returns>Null for a missing global or nil, a Boolean, a UTF-8 string including embedded NULs,
+        /// a <see cref="long"/> for a Lua integer on Lua 5.3 or later, or a <see cref="double"/> for other numbers.</returns>
+        /// <exception cref="RmlException">The value is a table, function, userdata, thread or other unsupported type.</exception>
+        public object? GetLuaGlobalScalar(string name)
+        {
+            EnsureLua(ui);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Scalar, out var value), name);
             return value;
         }
 
@@ -307,7 +319,7 @@ public static partial class LuaExtensions
         public int GetLuaGlobalIndex(string name)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), true, out var value), name);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Index, out var value), name);
             return (int)value!;
         }
 
@@ -412,8 +424,10 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_set_global", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int SetGlobal(string name, in LuaWireValue value);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_get_global", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int GetGlobal(string name, byte readIndex, nint destination,
+    private static partial int GetGlobal(string name, GlobalRead mode, nint destination,
         delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
+
+    internal enum GlobalRead : byte { Variant, Index, Scalar }
 
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF }
 
@@ -563,13 +577,14 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         return SetGlobal(name, in wire);
     }
 
-    internal static int ReadGlobal(string name, bool readIndex, out object? value)
+    internal static int ReadGlobal(string name, GlobalRead mode, out object? value)
     {
         var result = new object?[1];
         using var destination = new GCHandle<object?[]>(result);
-        int status = GetGlobal(name, readIndex ? (byte)1 : (byte)0, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);
+        int status = GetGlobal(name, mode, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);
         value = result[0];
-        return status;
+        // Earlier native modules interpreted every nonzero mode as a zero-based index.
+        return mode == GlobalRead.Scalar && value is int ? 0 : status;
     }
 
     internal static int InvokeChunk(int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)

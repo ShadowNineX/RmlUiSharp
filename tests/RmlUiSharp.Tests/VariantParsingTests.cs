@@ -26,6 +26,60 @@ public sealed class VariantParsingTests
     }
 
     [Fact]
+    public void IntegerConversionsReadDecimalPrefixesAndRetainTheFullWidth()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseVariant(" \t+0255px", out byte channel));
+        Assert.Equal(byte.MaxValue, channel);
+        Assert.True(ui.TryParseVariant("-2147483648.9", out int signed));
+        Assert.Equal(int.MinValue, signed);
+        Assert.True(ui.TryParseVariant("0x10", out signed));
+        Assert.Equal(0, signed);
+        Assert.True(ui.TryParseVariant("2147483647e9", out signed));
+        Assert.Equal(int.MaxValue, signed);
+        Assert.True(ui.TryParseVariant("4294967295 trailing", out uint unsigned));
+        Assert.Equal(uint.MaxValue, unsigned);
+        Assert.True(ui.TryParseVariant("\r\n-000tail", out unsigned));
+        Assert.Equal(0U, unsigned);
+        Assert.True(ui.TryParseVariant("-9223372036854775808", out long minimum));
+        Assert.Equal(long.MinValue, minimum);
+        Assert.True(ui.TryParseVariant("+9223372036854775807", out long maximum));
+        Assert.Equal(long.MaxValue, maximum);
+        Assert.True(ui.TryParseVariant("18446744073709551615!", out ulong wide));
+        Assert.Equal(ulong.MaxValue, wide);
+    }
+
+    [Fact]
+    public void IntegerConversionsRejectMissingDigitsOverflowAndNegativeUnsignedValues()
+    {
+        using var ui = RmlUi.Create();
+        void Reject<T>(string text) where T : struct
+        {
+            Assert.False(ui.TryParseVariant(text, out T value));
+            Assert.Equal(default(T), value);
+        }
+
+        foreach (var text in new[] { "", " \t", "+", " - 1", "x12", ".5", "++1" })
+        {
+            Reject<int>(text);
+            Reject<ulong>(text);
+        }
+        Reject<byte>("256px");
+        Reject<byte>("-1");
+        Reject<int>("-2147483649");
+        Reject<int>("2147483648");
+        Reject<uint>(" \t-1");
+        Reject<uint>("4294967296");
+        Reject<long>("-9223372036854775809");
+        Reject<long>("9223372036854775808");
+        Reject<ulong>("-18446744073709551615");
+        Reject<ulong>("18446744073709551616");
+        Reject<ulong>(new string('9', 4096));
+        Assert.True(ui.TryParseVariant("42", out int next));
+        Assert.Equal(42, next);
+    }
+
+    [Fact]
     public void FloatingConversionKeepsNativePrefixAndMissingNumberSemantics()
     {
         using var ui = RmlUi.Create();
@@ -86,7 +140,7 @@ public sealed class VariantParsingTests
     public void UnsupportedTypesAndInvalidTextFailBeforeNativeConversion()
     {
         using var ui = RmlUi.Create();
-        Assert.Throws<NotSupportedException>(() => ui.TryParseVariant<int>("1", out _));
+        Assert.Throws<NotSupportedException>(() => ui.TryParseVariant<sbyte>("1", out _));
         Assert.Throws<NotSupportedException>(() => ui.TryParseVariant<RmlColor>("#fff", out _));
         Assert.Throws<ArgumentNullException>(() => ui.TryParseVariant<bool>(null!, out _));
         Assert.Throws<ArgumentException>(() => ui.TryParseVariant<double>("1\0x", out _));

@@ -21,6 +21,12 @@ internal static partial class Native
         int iterations, [MarshalAs(UnmanagedType.U1)] bool alternate, float delay, string start,
         [MarshalAs(UnmanagedType.U1)] bool hasStart, [MarshalAs(UnmanagedType.U1)] bool key);
 
+    [LibraryImport(Library, EntryPoint = "rml_format_unit", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long FormatUnit(RmlUnit unit, string fallback);
+
+    [LibraryImport(Library, EntryPoint = "rml_format_numeric_value")]
+    internal static partial long FormatNumericValue(float number, RmlUnit unit);
+
     [LibraryImport(Library, EntryPoint = "rml_format_variant")]
     internal static partial long FormatVariant(nuint transfer);
 

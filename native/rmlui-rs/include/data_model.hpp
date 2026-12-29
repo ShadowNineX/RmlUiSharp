@@ -115,6 +115,7 @@ public:
 };
 
 struct DataModel {
+    Rml::Context* native_context;
     std::string context_name;
     std::string model_name;
     Rml::DataModelConstructor constructor;
@@ -127,8 +128,9 @@ struct DataModel {
     std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::VariableDefinition>> pending_tree;
 
-    DataModel(std::string context, std::string name, Rml::DataModelConstructor model)
-        : context_name(std::move(context)), model_name(std::move(name)), constructor(model), handle(model.GetModelHandle()) {}
+    DataModel(Rml::Context& owner, std::string context, std::string name, Rml::DataModelConstructor model)
+        : native_context(&owner), context_name(std::move(context)), model_name(std::move(name)),
+          constructor(model), handle(model.GetModelHandle()) {}
 
     bool contains(const std::string& name) const { return values.count(name) || arrays.count(name) || trees.count(name) || registered_scalars.count(name); }
 

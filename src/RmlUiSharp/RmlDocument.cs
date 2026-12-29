@@ -145,6 +145,12 @@ public sealed partial class RmlDocument : IDisposable
         return this;
     }
 
+    /// <summary>Finds a tab stop from the document root without moving focus.</summary>
+    /// <param name="forward">Search from the start when true, or from the end when false.</param>
+    /// <returns>The first tab stop found in the chosen direction, or null if none exists.</returns>
+    /// <remarks>Update the document or context before searching after changes that affect tab stops.</remarks>
+    public RmlElement? FindNextTabElement(bool forward = true) => FindNextTabElement(Root, forward, wrapAround: false);
+
     /// <summary>Finds the next or previous tabbable element within this document.</summary>
     public RmlElement? FindNextTabElement(RmlElement current, bool forward = true, bool wrapAround = true)
     {

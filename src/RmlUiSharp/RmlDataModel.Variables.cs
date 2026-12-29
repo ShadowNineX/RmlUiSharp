@@ -82,6 +82,14 @@ public sealed class RmlDataVariable
 
 public sealed partial class RmlDataModel
 {
+    /// <summary>Returns a read-only snapshot of bound root variable names and their native kinds.</summary>
+    /// <remarks>The snapshot does not evaluate variable getters. Event callbacks are separate from variables.</remarks>
+    public IReadOnlyDictionary<string, RmlDataVariableKind> GetVariableKinds()
+    {
+        Guard();
+        return Callbacks.DataVariableKindsSnapshot(_context.Ui, _id);
+    }
+
     /// <summary>Creates an address for a model variable. Resolve its current shape or value through the returned view.</summary>
     /// <param name="name">The root variable name as registered in this model.</param>
     public RmlDataVariable Variable(string name)

@@ -66,7 +66,20 @@ public sealed partial class RmlContext
         }
     }
 
-    internal void ForgetModel(RmlDataModel model) => _dataModels.Remove(model.Name);
+    internal void ForgetModel(RmlDataModel model)
+    {
+        if (_dataModels.TryGetValue(model.Name, out var current) && ReferenceEquals(model, current))
+            _dataModels.Remove(model.Name);
+    }
+
+    internal RmlDataModel? MarkNativeDataModelDestroyed(long id, string name)
+    {
+        if (!_dataModels.TryGetValue(name, out var model) || !model.MarkNativeDestroyed(id))
+            return null;
+
+        _dataModels.Remove(name);
+        return model;
+    }
 
     internal void DetachProperties()
     {
@@ -81,6 +94,28 @@ public sealed partial class RmlContext
 public sealed partial class RmlUi
 {
     private long _nextPropertyId;
+    private readonly Queue<RmlDataModel> _destroyedDataModels = [];
+
+    internal void InvalidateDataModel(long id, string contextName, string modelName)
+    {
+        if (_contexts.TryGetValue(contextName, out var context) &&
+            context.MarkNativeDataModelDestroyed(id, modelName) is { } model)
+            _destroyedDataModels.Enqueue(model);
+    }
+
+    private void DetachDestroyedDataModels()
+    {
+        if (_destroyedDataModels.Count == 0) return;
+
+        // Unsubscribing managed properties can run application code. Wait until native removal returns.
+        using var scope = EnterCallback();
+        while (_destroyedDataModels.TryDequeue(out var model))
+        {
+            try { model.DetachProperties(); }
+            catch (Exception error) { Capture(error); }
+        }
+    }
+
     internal Dictionary<long, RmlProperty> Properties { get; } = [];
 
     internal long RegisterProperty(RmlProperty property)

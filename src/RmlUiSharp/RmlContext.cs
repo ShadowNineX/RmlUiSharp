@@ -20,6 +20,7 @@ public sealed partial class RmlContext : IDisposable
 
     /// <summary>Creates a named data model owned by this context.</summary>
     /// <remarks>Bind variables before loading documents that reference the model.</remarks>
+    /// <exception cref="EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlDataModel CreateDataModel(string name) => CreateDataModel(name, allowMissingVariables: false);
 
     /// <summary>Creates a named data model owned by this context.</summary>
@@ -30,10 +31,11 @@ public sealed partial class RmlContext : IDisposable
     /// enabled, unresolved view reads use native defaults without missing-variable warnings.
     /// Bind the variable and call <see cref="RmlDataModel.DirtyVariable"/> before updating the context.
     /// </remarks>
+    /// <exception cref="EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlDataModel CreateDataModel(string name, bool allowMissingVariables)
     {
         Guard();
-        name = RmlUi.Name(name);
+        name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         var id = allowMissingVariables ? Native.ModelCreateAllowMissing(Name, name) : Native.ModelCreate(Name, name);
         try
         {
@@ -63,6 +65,15 @@ public sealed partial class RmlContext : IDisposable
     {
         Guard();
         return new Dictionary<string, RmlDataModel>(_dataModels, StringComparer.Ordinal);
+    }
+
+    /// <summary>Returns a read-only snapshot of data model names in this context, sorted using ordinal comparison.</summary>
+    /// <remarks>Includes all models registered in the native context, including models created by extensions such as Lua.</remarks>
+    /// <exception cref="DecoderFallbackException">A model name contains invalid UTF-8.</exception>
+    public IReadOnlyList<string> GetDataModelNames()
+    {
+        Guard();
+        return Callbacks.DataModelNamesSnapshot(Ui, Name);
     }
 
     /// <summary>Removes a C#-created model by name, returning whether it existed.</summary>

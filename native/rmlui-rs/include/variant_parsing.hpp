@@ -2,6 +2,7 @@
 
 #include <RmlUi/Core/StringUtilities.h>
 #include <RmlUi/Core/Variant.h>
+#include <cctype>
 #include <cerrno>
 #include <cmath>
 #include <cstdlib>
@@ -10,6 +11,33 @@
 #include <type_traits>
 
 namespace sharp {
+
+// RmlUi's %d, %u and %hhu conversions accept a decimal prefix. Use the same
+// native locale and check the wide result before narrowing instead of risking
+// an unrepresentable scanf assignment. Keep the 64-bit path entirely integral.
+template<class T>
+inline bool parse_variant_integer(const Rml::String& text, T& result) {
+    const char* start = text.c_str();
+    char* end = nullptr;
+    const int saved_errno = errno;
+    errno = 0;
+    std::conditional_t<std::is_signed_v<T>, long long, unsigned long long> value;
+    if constexpr (std::is_signed_v<T>) value = std::strtoll(start, &end, 10);
+    else value = std::strtoull(start, &end, 10);
+    const bool overflow = errno == ERANGE;
+    errno = saved_errno;
+    if (start == end || overflow || value > (std::numeric_limits<T>::max)()) return false;
+    if constexpr (std::is_signed_v<T>) {
+        if (value < (std::numeric_limits<T>::min)()) return false;
+    } else {
+        // strtoull negates modulo its width. Reject negative magnitudes even
+        // when that would wrap to a small positive value. Negative zero fits.
+        while (std::isspace(static_cast<unsigned char>(*start))) ++start;
+        if (*start == '-' && value != 0) return false;
+    }
+    result = static_cast<T>(value);
+    return true;
+}
 
 // Match the numeric prefix that RmlUi 6.3 reads with atof and retain the range
 // information. The native conversion accepts junk as zero and ignores suffixes.
@@ -41,6 +69,8 @@ inline bool parse_variant_text(const Rml::String& text, Rml::Variant& result) {
             if (!parse_variant_number(fields[i], value[i])) return false;
     } else if constexpr (std::is_same_v<T, bool>) {
         if (!Rml::TypeConverter<Rml::String, T>::Convert(text, value)) return false;
+    } else if constexpr (std::is_integral_v<T>) {
+        if (!parse_variant_integer(text, value)) return false;
     } else {
         if (!parse_variant_number(text, value)) return false;
     }
@@ -52,6 +82,11 @@ inline bool parse_variant_text(const Rml::String& text, int kind, Rml::Variant& 
     using V = Rml::Variant;
     switch (kind) {
     case V::BOOL: return parse_variant_text<bool>(text, result);
+    case V::BYTE: return parse_variant_text<Rml::byte>(text, result);
+    case V::INT: return parse_variant_text<int>(text, result);
+    case V::UINT: return parse_variant_text<unsigned>(text, result);
+    case V::INT64: return parse_variant_text<int64_t>(text, result);
+    case V::UINT64: return parse_variant_text<uint64_t>(text, result);
     case V::FLOAT: return parse_variant_text<float>(text, result);
     case V::DOUBLE: return parse_variant_text<double>(text, result);
     case V::VECTOR2: return parse_variant_text<Rml::Vector2f, 2>(text, result);

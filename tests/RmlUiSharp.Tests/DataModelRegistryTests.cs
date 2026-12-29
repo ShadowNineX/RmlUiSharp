@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -55,6 +56,38 @@ public sealed class DataModelRegistryTests
         Assert.Throws<ObjectDisposedException>(() => context.GetDataModels());
         Assert.Throws<ObjectDisposedException>(() => context.GetDataModel("scalar"));
         Assert.Throws<ObjectDisposedException>(() => context.RemoveDataModel("scalar"));
+    }
+
+    [Fact]
+    public void NativeNameSnapshotsAreSortedAndIndependentOfModelLifetime()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-model-names", 320, 240);
+        Assert.Empty(context.GetDataModelNames());
+
+        using var second = context.CreateDataModel("zulu");
+        using var first = context.CreateDataModel("Alpha");
+        var names = context.GetDataModelNames();
+        Assert.Equal(new[] { "Alpha", "zulu" }, names);
+
+        second.Dispose();
+        Assert.Equal("Alpha", Assert.Single(context.GetDataModelNames()));
+        context.Dispose();
+        Assert.True(first.IsDisposed);
+        Assert.Equal(new[] { "Alpha", "zulu" }, names);
+        Assert.Throws<ObjectDisposedException>(() => context.GetDataModelNames());
+    }
+
+    [Fact]
+    public void MalformedUtf16CannotAliasAValidNativeName()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-model-names", 320, 240);
+        Assert.Throws<EncoderFallbackException>(() => context.CreateDataModel("\uD800"));
+        Assert.Empty(context.GetDataModelNames());
+        using var valid = context.CreateDataModel("\uFFFD");
+        Assert.Same(valid, context.GetDataModel("\uFFFD"));
+        Assert.Equal("\uFFFD", Assert.Single(context.GetDataModelNames()));
     }
 
     [Fact]

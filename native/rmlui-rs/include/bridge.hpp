@@ -37,6 +37,7 @@
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/Log.h>
+#include <RmlUi/Core/Property.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <array>
@@ -85,11 +86,11 @@ class Engine {
         Rml::RenderManager* manager = nullptr;
 
         Backend(const Callbacks& cb, int id) {
-            int compile_geometry = 0;
-            if (!cb.create_renderer(id, &interface_ptr, &compile_geometry))
+            int geometry_capabilities = 0;
+            if (!cb.create_renderer(id, &interface_ptr, &geometry_capabilities))
                 throw std::runtime_error("Could not initialize the host renderer.");
             if (!interface_ptr) {
-                managed = std::make_unique<Renderer>(cb, id, compile_geometry != 0);
+                managed = std::make_unique<Renderer>(cb, id, geometry_capabilities);
                 interface_ptr = managed.get();
             }
         }
@@ -127,6 +128,18 @@ class Engine {
     int64_t next_id = 1;
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
+
+    class DataModelLifetime final : public Rml::Plugin {
+        Engine& engine;
+    public:
+        explicit DataModelLifetime(Engine& owner) : engine(owner) {}
+        int GetEventClasses() override { return EVT_DATA_MODEL; }
+        void OnDataModelDestroy(Rml::Context* context, const Rml::String& name) override {
+            engine.invalidate_data_model(context, name);
+        }
+    };
+    DataModelLifetime data_model_lifetime{*this};
+    bool has_retired_models = false;
     std::unique_ptr<DataBindingRegistry, decltype(&destroy_data_binding_registry)> data_binding_registry{
         nullptr, destroy_data_binding_registry};
     std::unordered_map<std::string, std::unordered_map<int64_t, RegisteredScalarDefinition*>> scalar_definitions;
@@ -157,7 +170,68 @@ class Engine {
         return id;
     }
 
+    static constexpr int64_t context_root_handle = -1;
+
+    int64_t remember_context_target(Rml::Context& ctx, Rml::Element* element, bool include_root) {
+        if (!element)
+            return 0;
+        if (!include_root)
+            return element->GetOwnerDocument() ? remember(element) : 0;
+        if (element == ctx.GetRootElement())
+            return context_root_handle;
+        return attached_event_document(ctx, *element) ? remember(element) : 0;
+    }
+
+    int64_t context_target_impl(rust::Str name, bool focus, bool include_root) {
+        auto& ctx = context(name);
+        auto* element = focus ? ctx.GetFocusElement() : ctx.GetHoverElement();
+        return remember_context_target(ctx, element, include_root);
+    }
+
+    int64_t hit_test_impl(rust::Str name, float x, float y, int64_t ignore_id, int64_t root_id, bool include_root) {
+        auto& ctx = context(name);
+        auto resolve = [&](int64_t id) -> Rml::Element* {
+            if (!id) return nullptr;
+            auto& element = node(id);
+            const bool attached = include_root ? attached_event_document(ctx, element) != nullptr
+                                               : element.GetContext() == &ctx && element.GetOwnerDocument();
+            if (!attached)
+                throw std::runtime_error("The element is not attached to this context.");
+            return &element;
+        };
+        auto* ignore = resolve(ignore_id);
+        auto* root = resolve(root_id);
+        for (auto* current = root; current; current = current->GetParentNode())
+            if (current == ignore) return 0;
+        return remember_context_target(ctx, ctx.GetElementAtPoint({x, y}, ignore, root), include_root);
+    }
+
+    void invalidate_data_model(Rml::Context* context, const Rml::String& name) {
+        for (auto& entry : models) {
+            auto& current = *entry.second;
+            if (current.native_context != context || current.model_name != name) continue;
+
+            // RmlUi notifies before deleting the model. Keep binding storage until a later call.
+            current.native_context = nullptr;
+            has_retired_models = true;
+            if (cb.plugin_event)
+                cb.plugin_event(entry.first, managed_data_model_invalidated_event,
+                    current.context_name.c_str(), current.model_name.c_str(), nullptr);
+            return;
+        }
+    }
+
+    void collect_retired_models() {
+        if (!has_retired_models) return;
+        for (auto it = models.begin(); it != models.end();) {
+            if (!it->second->native_context) it = models.erase(it);
+            else ++it;
+        }
+        has_retired_models = false;
+    }
+
     void collect() {
+        collect_retired_models();
         tree.collect();
         for (auto it = ids.begin(); it != ids.end();) {
             if (nodes.at(it->second)) {
@@ -220,7 +294,7 @@ class Engine {
 
     DataModel& model(int64_t id) {
         auto it = models.find(id);
-        if (it == models.end()) throw std::runtime_error("The data model no longer exists.");
+        if (it == models.end() || !it->second->native_context) throw std::runtime_error("The data model no longer exists.");
         return *it->second;
     }
 
@@ -236,6 +310,12 @@ public:
         inputs.install();
         if (!Rml::Initialise())
             throw std::runtime_error("RmlUi failed to initialize.");
+        try {
+            Rml::RegisterPlugin(&data_model_lifetime);
+        } catch (...) {
+            Rml::Shutdown();
+            throw;
+        }
     }
 
     Rml::Element& element_for_controls(int64_t id) { return node(id); }
@@ -413,25 +493,16 @@ public:
         return remember(context(name).GetRootElement());
     }
     int64_t context_element(rust::Str name, bool focus) {
-        auto& ctx = context(name);
-        auto* element = focus ? ctx.GetFocusElement() : ctx.GetHoverElement();
-        return element && element->GetOwnerDocument() ? remember(element) : 0;
+        return context_target_impl(name, focus, false);
     }
     int64_t element_at_point(rust::Str name, float x, float y, int64_t ignore_id, int64_t root_id) {
-        auto& ctx = context(name);
-        auto resolve = [&](int64_t id) -> Rml::Element* {
-            if (!id) return nullptr;
-            auto& element = node(id);
-            if (element.GetContext() != &ctx || !element.GetOwnerDocument())
-                throw std::runtime_error("The element is not attached to this context.");
-            return &element;
-        };
-        auto* ignore = resolve(ignore_id);
-        auto* root = resolve(root_id);
-        for (auto* current = root; current; current = current->GetParentNode())
-            if (current == ignore) return 0;
-        auto* result = ctx.GetElementAtPoint({x, y}, ignore, root);
-        return result && result->GetOwnerDocument() ? remember(result) : 0;
+        return hit_test_impl(name, x, y, ignore_id, root_id, false);
+    }
+    void context_target(rust::Str name, bool focus, int64_t& handle) {
+        handle = context_target_impl(name, focus, true);
+    }
+    void context_hit_test(rust::Str name, float x, float y, int64_t ignore_id, int64_t root_id, int64_t& handle) {
+        handle = hit_test_impl(name, x, y, ignore_id, root_id, true);
     }
     int64_t event_element_document(rust::Str name, int64_t id) {
         auto& ctx = context(name);
@@ -698,11 +769,12 @@ public:
         return create_data_model(context_name, name, true);
     }
     int64_t create_data_model(rust::Str context_name, rust::Str name, bool allow_missing_variables) {
+        collect_retired_models();
         auto& ctx = context(context_name);
         auto created = ctx.CreateDataModel(str(name), nullptr, allow_missing_variables);
         if (!created) throw std::runtime_error("Could not create data model: " + str(name));
         try {
-            auto item = std::make_unique<DataModel>(str(context_name), str(name), created);
+            auto item = std::make_unique<DataModel>(ctx, str(context_name), str(name), created);
             auto id = next_model_id++;
             models.emplace(id, std::move(item));
             return id;
@@ -711,10 +783,20 @@ public:
             throw;
         }
     }
+    void snapshot_data_model_names(rust::Str context_name, size_t destination, size_t visitor) {
+        using Visit = int (*)(size_t, const char*, size_t);
+        const auto visit = reinterpret_cast<Visit>(visitor);
+        const auto data_models = context(context_name).GetDataModels();
+        for (const auto& entry : data_models) {
+            const auto& name = entry.first;
+            if (!visit(destination, name.data(), name.size()))
+                throw std::runtime_error("Could not return data model names.");
+        }
+    }
     void model_remove(int64_t id) {
         auto& item = model(id);
-        auto* ctx = Rml::GetContext(item.context_name);
-        if (!ctx || !ctx->RemoveDataModel(item.model_name)) throw std::runtime_error("Could not remove data model.");
+        if (!item.native_context->RemoveDataModel(item.model_name))
+            throw std::runtime_error("Could not remove data model.");
         models.erase(id);
     }
     void model_bind(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
@@ -741,6 +823,15 @@ public:
     void model_bind_scalar(int64_t id, rust::Str name, int64_t definition, int64_t token, bool writable) {
         auto& current = model(id);
         current.bind_scalar(str(name), *scalar_definitions.at(current.context_name).at(definition), token, writable);
+    }
+    void snapshot_data_variable_kinds(int64_t id, size_t destination, size_t visitor) {
+        using Visit = int (*)(size_t, const char*, int32_t);
+        const auto visit = reinterpret_cast<Visit>(visitor);
+        const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(model(id).constructor);
+        for (const auto& entry : variables) {
+            if (!visit(destination, entry.first.c_str(), static_cast<int32_t>(entry.second.Type())))
+                throw std::runtime_error("Could not return data variable kinds.");
+        }
     }
     int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
                                   size_t transfer, size_t read, size_t write) {
@@ -1974,6 +2065,12 @@ public:
                           int iterations, bool alternate, float delay, rust::Str start, bool has_start, bool key) {
         return sharp::animate_property(node(id), property, target, seconds, incoming, outgoing, callback, iterations, alternate, delay, start, has_start, key);
     }
+    rust::String format_unit(int unit, rust::Str fallback) {
+        return Rml::ToString(Rml::Unit(unit), str(fallback));
+    }
+    rust::String format_numeric_value(float number, int unit) {
+        return Rml::Property(number, Rml::Unit(unit)).ToString();
+    }
     rust::String format_variant(size_t transfer) {
         Rml::Variant input;
         if (!cb.read_variant(transfer, &input, VariantData::assign))
@@ -2093,7 +2190,6 @@ private:
         return nullptr;
     }
     int64_t event_element_handle(Rml::Element* root, Rml::Element* element) {
-        constexpr int64_t context_root_handle = -1;
         if (element == root) return context_root_handle;
         return remember(element);
     }
@@ -2138,7 +2234,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 25)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 26)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

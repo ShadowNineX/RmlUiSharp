@@ -321,6 +321,8 @@ struct Callbacks {
         int (*compile)(int, const Rml::Vertex*, size_t, const int*, size_t, uintptr_t*);
         void (*render)(int, uintptr_t, float, float, uintptr_t);
         void (*release)(int, uintptr_t);
+        void (*render_clip)(int, int, uintptr_t, float, float);
+        void (*render_shader)(int, uintptr_t, uintptr_t, float, float, uintptr_t, double);
     } geometry;
 };
 
@@ -328,6 +330,9 @@ struct Callbacks {
 // RmlUi still records a zero stack entry, so discard that entry without popping
 // the enclosing managed renderer target.
 inline thread_local bool discard_empty_custom_layer = false;
+
+// Capability bits returned by the managed create_renderer callback.
+enum class GeometryCapability : int { Compile = 1, ClipMask = 2, Shader = 4 };
 
 class Renderer final : public Rml::RenderInterface {
     // RmlUi guarantees immutable storage until ReleaseGeometry.
@@ -338,17 +343,22 @@ class Renderer final : public Rml::RenderInterface {
     };
     const Callbacks& cb;
     const int id;
-    const bool compile_geometry;
+    const int geometry_capabilities;
     Rml::Rectanglei clip = Rml::Rectanglei::FromSize({0, 0});
     bool enabled = false;
 
+    bool supports(GeometryCapability capability) const { return (geometry_capabilities & int(capability)) != 0; }
+
 public:
-    Renderer(const Callbacks& cb, int id, bool compile_geometry) : cb(cb), id(id), compile_geometry(compile_geometry) {}
+    Renderer(const Callbacks& cb, int id, int geometry_capabilities)
+        : cb(cb), id(id), geometry_capabilities(geometry_capabilities) {}
 
     uintptr_t CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> i) override {
         auto geometry = std::make_unique<Geometry>(Geometry{v, i});
         // A callback error returns no native handle, so the render manager can retry compilation.
-        if (compile_geometry && !cb.geometry.compile(id, v.data(), v.size(), i.data(), i.size(), &geometry->handle)) return 0;
+        if (supports(GeometryCapability::Compile) &&
+            !cb.geometry.compile(id, v.data(), v.size(), i.data(), i.size(), &geometry->handle))
+            return 0;
         return reinterpret_cast<uintptr_t>(geometry.release());
     }
     void RenderGeometry(uintptr_t geometry, Rml::Vector2f offset, uintptr_t texture) override {
@@ -386,7 +396,11 @@ public:
     void EnableClipMask(bool enable) override { cb.render_effects.clip_enable(id, enable); }
     void RenderToClipMask(Rml::ClipMaskOperation operation, uintptr_t geometry, Rml::Vector2f translation) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.render_effects.clip_render(id, int(operation), g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(), translation.x, translation.y);
+        if (g.handle && supports(GeometryCapability::ClipMask))
+            cb.geometry.render_clip(id, int(operation), g.handle, translation.x, translation.y);
+        else
+            cb.render_effects.clip_render(id, int(operation), g.vertices.data(), g.vertices.size(),
+                                          g.indices.data(), g.indices.size(), translation.x, translation.y);
     }
     uintptr_t PushLayer() override { return cb.render_effects.push_layer(id); }
     void CompositeLayers(uintptr_t source, uintptr_t destination, Rml::BlendMode blend, Rml::Span<const Rml::CompiledFilterHandle> filters) override {
@@ -410,8 +424,12 @@ public:
     }
     void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        cb.render_effects.render_shader(id, shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),
-                                        translation.x, translation.y, texture, Rml::GetSystemInterface()->GetElapsedTime());
+        const auto elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
+        if (g.handle && supports(GeometryCapability::Shader))
+            cb.geometry.render_shader(id, shader, g.handle, translation.x, translation.y, texture, elapsed_time);
+        else
+            cb.render_effects.render_shader(id, shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),
+                                            translation.x, translation.y, texture, elapsed_time);
     }
     void ReleaseShader(uintptr_t shader) override { cb.render_effects.release_shader(id, shader); }
 };

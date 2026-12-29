@@ -43,7 +43,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Get`, `Set`, `Size`, `Child`, `Type` | Partial through `RmlDataModel.Variable(name)` and the returned `RmlDataVariable`. Each call resolves its named members and zero-based indices against the live native model. Reads and writes use managed variants. Successful scalar writes dirty the root. |
+| `Get`, `Set`, `Size`, `Child`, `Type` | Partial through `RmlDataModel.Variable(name)` and the returned `RmlDataVariable`. Each call resolves its named members and zero-based indices against the live native model. `GetVariableKinds()` snapshots root variable names and native types without evaluating their values. Reads and writes use managed variants. Successful scalar writes dirty the root. |
 | `ReflectMemberNames` | Available through `RmlDataVariable.GetDefinition().MemberNames` for bound structure addresses. |
 | `AddMember` | Partial through typed nested `RmlStructure<T>` schemas and generated attributed schemas. Changing an existing native definition remains open. |
 | `GetDefinition` | Partial through `RmlDataVariable.GetDefinition`, which uses the native accessor and copies the definition's kind and reflected members. The returned snapshot remains valid when the binding changes or the model is disposed. |

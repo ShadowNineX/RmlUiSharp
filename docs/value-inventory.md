@@ -68,6 +68,8 @@ The pinned inline definitions supply the factory and composition behavior above.
 
 Available as the sequential immutable `RmlNumericValue` record with `Number` and `Unit`. Native `NumericValue` is mutable and also supplies comparison operators. `RmlElement.ResolveLength` and `RmlElement.ResolveNumericValue` use native resolution with validated finite values and single numeric units. The binding does not expose mutable native value storage.
 
+[`RmlUi.FormatNumericValue`](../src/RmlUiSharp/RmlUi.NumericFormatting.cs) formats a finite number as an RmlUi property without a definition. It appends the native suffix to the formatted number. Number and Unknown leave the number unsuffixed. Other nonnumeric units and masks are invalid.
+
 ## Rectangle.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Rectangle.h) · [floating-point operations](../src/RmlUiSharp/RmlBounds.Rectangle.cs) · [integer operations](../src/RmlUiSharp/RmlClip.Rectangle.cs) · [behavior tests](../tests/RmlUiSharp.Tests/RectangleTests.cs).
@@ -89,13 +91,15 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 `RmlUi.FormatVariant(value)` uses the native `Convert` rules behind `ToString` on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` handles attribute conversion and fallback.
 
-[`RmlUi.TryParseVariant<T>`](../src/RmlUiSharp/RmlUi.Variants.cs) uses native `FromString` conversion rules for bool, float, double, Vector2/3/4 and RmlColorF. It returns false with a default result on conversion or range failure. Embedded NUL and malformed UTF-16 throw. Integer and byte parsing remain excluded because the pinned `sscanf` conversions do not check overflow. The byte-color parser also casts unbounded numeric input to integer channels.
+[`RmlUi.TryParseVariant<T>`](../src/RmlUiSharp/RmlUi.Variants.cs) uses native `FromString` conversion rules with checked numeric ranges for bool, byte, int, uint, long, ulong, float, double, Vector2/3/4 and RmlColorF. It returns false with a default result on conversion or range failure. Embedded NUL and malformed UTF-16 throw. RmlColor remains unsupported because the byte-color parser casts unbounded numeric input to integer channels. The native char type represented by sbyte has no string parser.
 
 ## TypeConverter.inl
 
 [Formatting tests](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs) cover native `Convert` rules for decimal integers, Boolean 1/0, single-byte characters, three-decimal floating-point rounding with trailing zeros removed, comma-separated vectors and floating-point colors, and lowercase hex byte colors. List formatting uses native `ToString` for component values, including conversion from premultiplied color and omission of absent units. Arbitrary source and destination pairs, pointers and opaque resources remain outside this API.
 
 [Parsing tests](../tests/RmlUiSharp.Tests/VariantParsingTests.cs) distinguish Boolean failure from a valid false value. Boolean input accepts 1, 0 and case-insensitive true or false without trimming. Floating-point conversion preserves RmlUi's numeric prefix and returns zero for nonnumeric text. Vectors and float colors use the same comma splitting and ignore extra fields. The bridge reads with `strtod` to distinguish overflow from finite underflow and to check magnitudes before converting to the requested precision.
+
+Integer conversion reads a decimal prefix with optional leading whitespace and sign. It ignores suffixes and requires at least one digit. The bridge uses `strtoll` or `strtoull` in the same native locale to check bounds before narrowing. It avoids unrepresentable `sscanf` assignments and rejects negative nonzero values for unsigned destinations, including byte. Negative zero is accepted.
 
 ## Variant.h
 
@@ -158,6 +162,8 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Unit.h) · [RmlUnit](../src/RmlUiSharp/RmlStyleProperty.cs).
 
 **Available**
+
+`RmlUi.FormatUnit(unit, fallback)` calls native `ToString` for the unit. It returns an empty suffix for Number even with a nonempty fallback. Unknown, masks and nonnumeric units return the fallback, which defaults to an empty string. [Formatting tests](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs) cover all sixteen numeric units.
 
 `RmlUnit` exposes the native individual unit bits and combined `Units` masks as a flags enum. C# `|` and `&` combine and intersect masks. `Any` tests whether a mask has a set bit. Authoring still requires a single numeric unit when supplying a value. Opaque style units can appear in property snapshots without exposing their underlying objects.
 

@@ -78,6 +78,14 @@ public sealed partial class RmlDataModel : IDisposable
     {
         Guard(); _context.Ui.Check(Native.ModelDirtyAll(_id)); return this;
     }
+    internal bool MarkNativeDestroyed(long id)
+    {
+        if (_id != id || _disposed) return false;
+
+        _disposed = true;
+        return true;
+    }
+
     /// <summary>Removes the model and detaches it from any documents that reference it.</summary>
     public void Dispose()
     {
@@ -86,7 +94,7 @@ public sealed partial class RmlDataModel : IDisposable
         {
             Guard();
             var status = Native.ModelRemove(_id);
-            if (status >= 0)
+            if (status >= 0 && !_disposed)
             {
                 _disposed = true;
                 _context.ForgetModel(this);

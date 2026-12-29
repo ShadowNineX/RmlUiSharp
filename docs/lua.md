@@ -74,7 +74,9 @@ ui.ExecuteLua("assert(active and selected == 1); selected = 2");
 int selectedIndex = ui.GetLuaGlobalIndex("selected"); // 1 in C#
 ```
 
-`SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs. It uses RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. `GetLuaGlobalVariant` copies an owned snapshot using the native reader. That reader represents every Lua number as a double, ends strings at the first NUL byte, and maps missing globals, nil, tables, functions and regular userdata to null. Native light userdata cannot cross the managed boundary. Use chunk results when you need an integer tag on Lua 5.3 or later or a string containing NUL.
+`SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs. It uses RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. `GetLuaGlobalVariant` copies an owned snapshot using the native reader. That reader represents every Lua number as a double, ends strings at the first NUL byte, and maps missing globals, nil, tables, functions and regular userdata to null. Native light userdata cannot cross the managed boundary.
+
+Use `ui.GetLuaGlobalScalar("caption")` for the same conversions as a chunk result. The copy preserves embedded NULs in UTF-8 strings and returns tagged integers as `long` on Lua 5.3 and later. Other numbers return as `double`. Nil and missing globals return null. Tables, functions, threads and userdata raise `RmlException`.
 
 `SetLuaGlobalVariant` also copies `System.Numerics.Vector2`, `RmlColor` and `RmlColorF` into Lua-owned `Vector2f`, `Colourb` and `Colourf` userdata, respectively. Colors retain the supplied RGBA channels. The native reader returns null for these values. To read individual components, return numbers from a chunk.
 

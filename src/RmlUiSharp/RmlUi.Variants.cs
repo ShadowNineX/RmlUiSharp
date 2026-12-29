@@ -6,12 +6,13 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlUi
 {
-    /// <summary>Parses text with RmlUi's Boolean or floating-point conversion rules and checked numeric ranges.</summary>
-    /// <typeparam name="T">bool, float, double, Vector2, Vector3, Vector4 or RmlColorF.</typeparam>
+    /// <summary>Parses text with RmlUi's Boolean and numeric conversion rules and checked numeric ranges.</summary>
+    /// <typeparam name="T">bool, byte, int, uint, long, ulong, float, double, Vector2, Vector3, Vector4 or RmlColorF.</typeparam>
     /// <param name="text">Text to convert on the session thread.</param>
     /// <param name="value">The converted value on success, otherwise the default value of T.</param>
-    /// <returns>False for invalid Boolean text, too few components, overflow, or a nonfinite value.</returns>
-    /// <remarks>Floating-point conversion accepts a numeric prefix and returns zero for nonnumeric text.
+    /// <returns>False for invalid Boolean text, a missing integer prefix, too few components, an out-of-range value or a nonfinite value.</returns>
+    /// <remarks>Integer conversion reads a signed decimal prefix after optional whitespace. Negative nonzero values
+    /// fail for unsigned types. Floating-point conversion accepts a numeric prefix and returns zero for nonnumeric text.
     /// Vectors and floating-point colors consume only the required comma-separated fields.</remarks>
     /// <exception cref="ArgumentNullException">Text is null.</exception>
     /// <exception cref="ArgumentException">Text contains NUL or malformed UTF-16.</exception>
@@ -21,6 +22,11 @@ public sealed partial class RmlUi
         Guard();
         Utf8Text(text);
         int kind = typeof(T) == typeof(bool) ? 'B' :
+            typeof(T) == typeof(byte) ? 'b' :
+            typeof(T) == typeof(int) ? 'i' :
+            typeof(T) == typeof(uint) ? 'u' :
+            typeof(T) == typeof(long) ? 'I' :
+            typeof(T) == typeof(ulong) ? 'U' :
             typeof(T) == typeof(float) ? 'f' :
             typeof(T) == typeof(double) ? 'd' :
             typeof(T) == typeof(Vector2) ? '2' :

@@ -5,6 +5,53 @@ namespace RmlUiSharp.Extensions.Tests;
 [Collection("RmlUi")]
 public sealed class LuaTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LuaMouseoutCanDestroyHoveredNestedDescendantDuringDetach(bool listenOnOuterWrapper)
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("nested-hover-lua", 120, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body id='outer' style='margin: 0; width: 120px; height: 100px'/></rml>").Show();
+        var wrapper = document.Root.Append("div").SetAttribute("id", "wrapper").SetAttribute(
+            "style", "position: absolute; left: 10px; top: 10px; width: 60px; height: 60px");
+        var nested = wrapper.Append("body").SetAttribute("id", "nested").SetAttribute(
+            "style", "position: absolute; left: 0; top: 0; width: 40px; height: 40px");
+        var target = nested.Append("div").SetAttribute("id", "leaf");
+        context.Update();
+        target.SetBox(new(new(20, 20))).SetOffset(new(12, 12), offsetParent: null);
+        context.MouseMove(22, 22);
+        Assert.Equal("leaf", context.HoverTarget.Element?.ElementId);
+
+        var listenerId = listenOnOuterWrapper ? "wrapper" : "nested";
+        ui.ExecuteLua($$"""
+            local doc = rmlui.contexts['nested-hover-lua'].documents[1]
+            local ancestor = assert(doc:GetElementById('{{listenerId}}'))
+            ancestor:AddEventListener('mouseout', function(_, element)
+                detach_mouseouts = (detach_mouseouts or 0) + 1
+                element.inner_rml = ''
+            end)
+            """);
+
+        var detached = document.Root.RemoveChild(wrapper);
+        try
+        {
+            ui.ExecuteLua("assert(detach_mouseouts == 1)");
+            Assert.Throws<RmlException>(() => target.ElementId);
+            Assert.Null(context.HoverElement);
+            Assert.Equal(default(RmlContextElement), context.HoverTarget);
+            context.MouseMove(2, 2);
+            Assert.Equal("outer", context.HoverTarget.Element?.ElementId);
+            context.MouseLeave();
+            Assert.Equal(default(RmlContextElement), context.HoverTarget);
+        }
+        finally
+        {
+            detached.ReleaseDetached();
+        }
+    }
+
     [Fact]
     public void PackagedLuaRegistersNativeElementCastsAndInheritedMembers()
     {
@@ -23,6 +70,99 @@ public sealed class LuaTests
             input.checked = false
             """);
         Assert.False(document["toggle"].HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void NativeModelNameSnapshotsIncludeLuaModelsInTheirOwningContext()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-models", 200, 80);
+        using var other = ui.CreateContext("other-models", 200, 80);
+        using var managed = context.CreateDataModel("managed");
+        const string luaName = "航路\nLua";
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-models']
+            assert(context:OpenDataModel('航路\nLua', { title = 'Ready' }))
+            """);
+
+        var snapshot = context.GetDataModelNames();
+        Assert.Equal(new[] { "managed", luaName }, snapshot);
+        Assert.Empty(other.GetDataModelNames());
+        Assert.Null(context.GetDataModel(luaName));
+        Assert.Same(managed, Assert.Single(context.GetDataModels()).Value);
+        Assert.False(context.RemoveDataModel(luaName));
+
+        ui.ExecuteLua("""rmlui.contexts['native-models']:CloseDataModel('航路\nLua')""");
+        Assert.Equal("managed", Assert.Single(context.GetDataModelNames()));
+        Assert.Equal(new[] { "managed", luaName }, snapshot);
+    }
+
+    [Fact]
+    public void NativeModelNameSnapshotsRejectInvalidUtf8WithoutPoisoningTheContext()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-encoding", 200, 80);
+        using var managed = context.CreateDataModel("\uFFFD");
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-encoding']
+            assert(context:OpenDataModel(string.char(254), { title = 'Ready' }))
+            assert(context:OpenDataModel(string.char(255), { title = 'Ready' }))
+            """);
+
+        Assert.Throws<System.Text.DecoderFallbackException>(() => context.GetDataModelNames());
+        Assert.Same(managed, context.GetDataModel("\uFFFD"));
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-encoding']
+            context:CloseDataModel(string.char(254))
+            context:CloseDataModel(string.char(255))
+            """);
+        Assert.Equal("\uFFFD", Assert.Single(context.GetDataModelNames()));
+    }
+
+    [Fact]
+    public void ClosingAManagedModelFromLuaInvalidatesItsWrapperAndPreservesAReplacement()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-lifetime", 200, 80);
+        using var other = ui.CreateContext("other-model-lifetime", 200, 80);
+        using var unrelated = other.CreateDataModel("shared").Bind("title", "other");
+        var source = new ObservedDataModel();
+        using var original = context.CreateDataModel("shared", source);
+        var originalVariable = original.Variable("title");
+        Assert.True(source.IsObserved);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-lifetime']
+            assert(context:OpenDataModel('shared', {}))
+            context:CloseDataModel('shared')
+            context:CloseDataModel('shared')
+            """);
+
+        Assert.True(original.IsDisposed);
+        Assert.False(source.IsObserved);
+        Assert.Null(context.GetDataModel("shared"));
+        Assert.Throws<ObjectDisposedException>(() => originalVariable.TryGetValue(out _));
+        Assert.Throws<ObjectDisposedException>(() => original.GetVariableKinds());
+        Assert.Same(unrelated, other.GetDataModel("shared"));
+
+        using var replacement = context.CreateDataModel("shared").Bind("title", "replacement");
+        original.Dispose();
+        Assert.Same(replacement, context.GetDataModel("shared"));
+        Assert.Equal("replacement", replacement.GetString("title"));
+
+        context.Dispose();
+        Assert.True(replacement.IsDisposed);
+        Assert.Equal("other", unrelated.GetString("title"));
+    }
+
+    private sealed class ObservedDataModel : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        [RmlBind] public string Title => "original";
+        public bool IsObserved => PropertyChanged is not null;
     }
 
     [Fact]
@@ -259,6 +399,48 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ScalarGlobalSnapshotsPreserveChunkTypesAndLeaveVariantReadsUnchanged()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.ExecuteLua("""
+            active = true
+            fraction = -2.25
+            binary = 'Café' .. string.char(0) .. '航空'
+            items = {}
+            fn = function() end
+            setmetatable(_G, { __index = function() error('raw lookup expected') end })
+            """);
+        ui.SetLuaGlobalVariant("offset", Vector2.One);
+        Assert.Null(ui.GetLuaGlobalScalar("missing"));
+        Assert.True(Assert.IsType<bool>(ui.GetLuaGlobalScalar("active")));
+        Assert.Equal(-2.25, Assert.IsType<double>(ui.GetLuaGlobalScalar("fraction")));
+        var text = Assert.IsType<string>(ui.GetLuaGlobalScalar("binary"));
+        Assert.Equal("Café", Assert.IsType<string>(ui.GetLuaGlobalVariant("binary")));
+        ui.ExecuteLua("binary = nil; collectgarbage('collect')");
+        Assert.Equal("Café\0航空", text);
+
+#if LUA51 || LUA52 || LUAJIT
+        ui.SetLuaGlobalVariant("whole", 17);
+        Assert.Equal(17d, Assert.IsType<double>(ui.GetLuaGlobalScalar("whole")));
+#else
+        const long wide = (1L << 53) + 1;
+        ui.SetLuaGlobalVariant("whole", wide);
+        Assert.Equal(wide, Assert.IsType<long>(ui.GetLuaGlobalScalar("whole")));
+#endif
+        Assert.IsType<double>(ui.GetLuaGlobalVariant("whole"));
+        foreach (var name in new[] { "items", "fn", "offset" })
+        {
+            Assert.Throws<RmlException>(() => ui.GetLuaGlobalScalar(name));
+            Assert.Null(ui.GetLuaGlobalVariant(name));
+        }
+        Assert.Throws<ArgumentException>(() => ui.GetLuaGlobalScalar("bad\0name"));
+        Assert.True(Assert.IsType<bool>(ui.GetLuaGlobalScalar("active")));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -366,6 +548,7 @@ public sealed class LuaTests
         using var ui = RmlUi.Create();
         Assert.Throws<InvalidOperationException>(() => ui.SetLuaGlobalVariant("value", true));
         Assert.Throws<InvalidOperationException>(() => ui.GetLuaGlobalVariant("value"));
+        Assert.Throws<InvalidOperationException>(() => ui.GetLuaGlobalScalar("value"));
         Assert.Throws<InvalidOperationException>(() => ui.SetLuaGlobalIndex("value", 0));
         Assert.Throws<InvalidOperationException>(() => ui.GetLuaGlobalIndex("value"));
     }

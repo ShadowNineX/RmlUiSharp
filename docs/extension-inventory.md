@@ -167,7 +167,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `PushVariant`, `GetVariant` | Partial through session `SetLuaGlobalVariant` and `GetLuaGlobalVariant`. Both copy scalars and restore the stack. The writer also pushes `Vector2`, `RmlColor` and `RmlColorF` as owned Lua userdata. The pinned reader maps these to null. Native pointers and raw stack positions remain private. |
+| `PushVariant`, `GetVariant` | Partial through session `SetLuaGlobalVariant` and `GetLuaGlobalVariant`. Both copy scalars and restore the stack. The writer also pushes `Vector2`, `RmlColor` and `RmlColorF` as owned Lua userdata. The pinned reader maps these to null. The separate managed helper `GetLuaGlobalScalar` applies chunk result rules, retaining embedded NULs and integer tags and rejecting userdata. Native pointers and raw stack positions remain private. |
 | `PushIndex`, `GetIndex` | Partial through session `SetLuaGlobalIndex` and `GetLuaGlobalIndex`. These methods apply the native one-based conversion to named globals with checked integer ranges. Raw stack positions remain private. |
 | `CastFromElementTo`, `AddTypeToElementAsTable` | Partial through the pinned Lua plugin's `Element.As` table for built-in types. Pass elements whose actual native type matches the requested cast. Custom native C++ template instantiations remain open. |
 | `lua_absindex`, `lua_len`, `luaL_len` | Partial through `GetLuaGlobalLength`. It evaluates one named global through the pinned 5.1 compatibility helpers or the selected newer interpreter and restores the stack on success or error. Raw stack operations remain private. |

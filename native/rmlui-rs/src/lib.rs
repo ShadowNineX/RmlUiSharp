@@ -348,6 +348,12 @@ mod ffi {
             writable: bool,
         ) -> Result<()>;
         fn model_dirty_variable(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
+        fn snapshot_data_variable_kinds(
+            self: Pin<&mut Engine>,
+            id: i64,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<()>;
         fn model_access_variable(
             self: Pin<&mut Engine>,
             id: i64,
@@ -519,6 +525,8 @@ mod ffi {
             has_start: bool,
             key: bool,
         ) -> Result<bool>;
+        fn format_unit(self: Pin<&mut Engine>, unit: i32, fallback: &str) -> Result<String>;
+        fn format_numeric_value(self: Pin<&mut Engine>, number: f32, unit: i32) -> Result<String>;
         fn format_variant(self: Pin<&mut Engine>, transfer: usize) -> Result<String>;
         fn parse_variant(
             self: Pin<&mut Engine>,
@@ -1261,6 +1269,12 @@ mod ffi {
             context_name: &str,
             name: &str,
         ) -> Result<i64>;
+        fn snapshot_data_model_names(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<()>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn model_bind(
             self: Pin<&mut Engine>,
@@ -1310,6 +1324,21 @@ mod ffi {
             ignore: i64,
             root: i64,
         ) -> Result<i64>;
+        fn context_target(
+            self: Pin<&mut Engine>,
+            name: &str,
+            focus: bool,
+            handle: &mut i64,
+        ) -> Result<()>;
+        fn context_hit_test(
+            self: Pin<&mut Engine>,
+            name: &str,
+            x: f32,
+            y: f32,
+            ignore: i64,
+            root: i64,
+            handle: &mut i64,
+        ) -> Result<()>;
         fn element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
         fn event_element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
         fn request_update(self: Pin<&mut Engine>, name: &str, delay: f64) -> Result<()>;
@@ -2232,6 +2261,7 @@ macro_rules! export {
     (@ty shorthand_ids) => { &mut [u8; 255] };
     (@ty sprite_info) => { &mut [f32; 5] };
     (@ty out_int) => { &mut i32 };
+    (@ty out_i64) => { &mut i64 };
     (@ty out_float) => { &mut f32 };
     (@ty out_usize) => { &mut usize };
     (@ty str) => { *const c_char };
@@ -2437,6 +2467,7 @@ export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable:
 export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write: usize));
 export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
+export!(snapshot_data_variable_kinds(id: i64, destination: usize, visitor: usize));
 export!(
     model_access_variable(
         id: i64,
@@ -2566,6 +2597,8 @@ unsafe extern "C" fn rml_animate_property(
         .into_code()
     })
 }
+export!(format_unit(unit: i32, fallback: str));
+export!(format_numeric_value(number: f32, unit: i32));
 export!(format_variant(transfer: usize));
 export!(parse_variant(text: str, kind: i32, transfer: usize));
 export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
@@ -2953,6 +2986,7 @@ export!(
 );
 export!(model_create(context_name: str, name: str));
 export!(model_create_allow_missing(context_name: str, name: str));
+export!(snapshot_data_model_names(context_name: str, destination: usize, visitor: usize));
 export!(model_remove(id: i64));
 export!(model_bind(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
 export!(model_set(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
@@ -2973,6 +3007,8 @@ export!(mouse_interacting(name: str));
 export!(context_root_element(name: str));
 export!(context_element(name: str, focus: bool));
 export!(element_at_point(name: str, x: f32, y: f32, ignore: i64, root: i64));
+export!(context_target(name: str, focus: bool, handle: out_i64));
+export!(context_hit_test(name: str, x: f32, y: f32, ignore: i64, root: i64, handle: out_i64));
 export!(element_document(name: str, id: i64));
 export!(event_element_document(name: str, id: i64));
 export!(request_update(name: str, delay: f64));
@@ -3184,6 +3220,7 @@ mod tests {
         let mut data = [1.0; 14];
         let mut offset = [2.0; 2];
         let mut handle = usize::MAX;
+        let mut endpoint = 7;
         let mut matches = std::ptr::null();
         assert_eq!(
             unsafe { rml_element_box(1, i32::MIN, &mut data, &mut offset) },
@@ -3207,9 +3244,18 @@ mod tests {
             unsafe { rml_query_all(1, c"div".as_ptr(), 1, &mut matches) },
             -1
         );
+        assert_eq!(
+            unsafe { context_target(c"hud".as_ptr(), true, &mut endpoint) },
+            -1
+        );
+        assert_eq!(
+            unsafe { context_hit_test(c"hud".as_ptr(), 5.0, 5.0, 0, 0, &mut endpoint) },
+            -1
+        );
         assert_eq!(data, [1.0; 14]);
         assert_eq!(offset, [2.0; 2]);
         assert_eq!(handle, usize::MAX);
+        assert_eq!(endpoint, 7);
         assert!(matches.is_null());
         assert!(last_output().contains("Initialize RmlUi"));
     }

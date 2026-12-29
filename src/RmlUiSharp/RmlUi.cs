@@ -251,12 +251,13 @@ public sealed partial class RmlUi : IDisposable
     /// <param name="renderer">Overrides the default renderer. Keep this backend and its graphics device alive until session disposal.</param>
     /// <param name="textInputHandler">Overrides the session's text input handler for this context.</param>
     /// <returns>The new context.</returns>
+    /// <exception cref="EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlContext CreateContext(string name, int width, int height, IRmlRenderBackend? renderer = null,
         IRmlTextInputHandler? textInputHandler = null)
     {
         Guard();
         RmlContext.ValidateSize(width, height);
-        Name(name);
+        Utf8Text(Name(name), nameof(name));
         var rendererId = renderer is null ? 0 : RegisterRenderer(renderer, name);
         var status = Native.Create(name, width, height, rendererId, textInputHandler is not null);
         try { Check(status); }
@@ -399,7 +400,7 @@ public sealed partial class RmlUi : IDisposable
 
     private static readonly UTF8Encoding StrictTextEncoding = new(false, true);
 
-    private static string Utf8Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
+    internal static string Utf8Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
     {
         _ = StrictTextEncoding.GetByteCount(Text(value, param));
         return value;
@@ -451,6 +452,7 @@ public sealed partial class RmlUi : IDisposable
 
     internal long Check(long result)
     {
+        if (_callbackDepth == 0) DetachDestroyedDataModels();
         TakeCallbackError()?.Throw();
         return result < 0 ? throw new RmlException(Native.ReadOutput()) : result;
     }

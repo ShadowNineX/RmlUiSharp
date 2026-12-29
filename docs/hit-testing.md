@@ -13,6 +13,10 @@ Pass `ignoreElement` to exclude an attached element and its descendants. Pass `s
 
 These APIs return null when no document element matches and also when RmlUi reports its synthetic context root. They return elements associated with their actual document, even when a context contains several documents. Like other element references, results become invalid when their element is removed or their document or context closes.
 
+Use `HoverTarget`, `FocusTarget` and `HitTest` when you need to distinguish the synthetic root from an empty result. Their `RmlContextElement` result contains either a document `Element` or the read-only `ContextRoot`. Both properties are null when RmlUi finds no target, such as a hit outside the viewport with no element at that point. `HitTest` can also search or exclude a nested body as part of its containing loaded document.
+
+Detaching a hovered nested body or a subtree that contains it clears native hover for the nested elements before invoking `mouseout` handlers. The callbacks run for surviving elements in the old hover chain. The next pointer move runs hit testing again.
+
 ## Context root
 
 Use `context.RootElement` to inspect the synthetic element's native tag, ID and viewport bounds. Its direct DOM children are the loaded documents in DOM order, including hidden documents. Use `GetChild` for direct document roots or `Query` and `QueryAll` to search across documents with native selectors.

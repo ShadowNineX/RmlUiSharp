@@ -7,6 +7,8 @@
 
 namespace sharp {
 using PluginEvent = void (*)(int64_t, int, const char*, const char*, const char*);
+// Internal event on the existing callback channel. The token is the bridge's model ID.
+inline constexpr int managed_data_model_invalidated_event = 11;
 
 // All strings are borrowed for one synchronous callback. In particular, never
 // retain an observer or walk the parent chain of an element being destroyed.

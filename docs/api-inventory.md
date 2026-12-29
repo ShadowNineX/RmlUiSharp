@@ -33,7 +33,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetName`, `SetDimensions`, `GetDimensions`, `SetDensityIndependentPixelRatio`, `GetDensityIndependentPixelRatio`, `Update`, `Render` | Available as `Name`, `Resize`, `Dimensions`, `SetScale`, `Scale`, `Update`, `Render`. Managed methods throw on errors. |
 | `CreateDocument`, `LoadDocument`, `LoadDocumentFromMemory`, `UnloadDocument`, `UnloadAllDocuments`, `GetDocument`, `GetNumDocuments` | Partial through document creation, path, stream and memory overloads, unload and lookup methods. Managed streams and tracked lifetimes differ from native pointers. |
 | `EnableMouseCursor`, `ActivateTheme`, `IsThemeActive` | Available as `EnableMouseCursor`, `SetTheme`, `IsThemeActive`. |
-| `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint` | Partial as `HoverElement`, `FocusElement`, `GetElementAtPoint`. Results are document elements or null. |
+| `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint` | Available through `HoverTarget`, `FocusTarget` and `HitTest`, including the read-only synthetic context root when RmlUi returns it. `HoverElement`, `FocusElement` and `GetElementAtPoint` expose document elements. |
 | `GetRootElement` | Available as `RootElement`, a context-owned read-only view of the native tag, ID, bounds and document tree. |
 | `PullDocumentToFront`, `PushDocumentToBack` | Partial through `RmlDocument.PullToFront` and `PushToBack`. |
 | `UnfocusDocument`, `AddEventListener`, `RemoveEventListener` | Available through `UnfocusDocument`, `Subscribe`, `Intercept` and subscription disposal on the context. |
@@ -42,7 +42,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
 | `GetRenderManager` | Available through `RmlContext.GetRenderManager`, which returns a context-checked manager identity and supports file texture lookup. |
 | `SetInstancer` | Partial. `RmlUi.RegisterContextInstancer` lets the pinned native factory associate its managed-backed instancer with newly created contexts. Existing contexts retain their original instancer. |
-| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. `CreateDataModel(name, allowMissingVariables: true)` enables late variable binding with the context's default type registry. The managed model registry does not include Lua-created models. Supplying a custom native type registry remains open. |
+| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. `CreateDataModel(name, allowMissingVariables: true)` enables late variable binding with the context's default type registry. `GetDataModelNames` enumerates the native registry's keys, including Lua-created models. Managed wrapper lookup and removal require C#-created models. Supplying a custom native type registry remains open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
 ## ElementDocument.h
@@ -55,7 +55,8 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `ProcessHeader` | Available as [`RmlDocument.ProcessHeader(RmlDocumentHeader)`](dom-and-events.md#document-headers) with ordered native templates, inline and linked RCSS, and scripting resources. Scripts use the active document scripting plugin. |
 | `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Available as same-named [document methods](stylesheets.md) using live views and owned container copies. |
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
-| `CreateElement`, `CreateTextNode`, `FindNextTabElement` | Partial through same-named methods. Elements use tracked detached ownership and document checks. |
+| `CreateElement`, `CreateTextNode` | Available through same-named methods. Elements use tracked detached ownership and document checks. |
+| `FindNextTabElement` | Available through the anchored overload with optional wraparound and the root-based directional overload for entering a document's tab sequence. |
 | `LoadInlineScript`, `LoadExternalScript` | Partial through same-named methods when a compatible scripting plugin is enabled. |
 
 ## Element.h

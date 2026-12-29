@@ -23,6 +23,10 @@ if (ui.FormatVariant(new Vector2(1.25f, -2)) != "1.25, -2")
     throw new InvalidOperationException("The packaged variant converter did not format a vector.");
 if (!ui.TryParseVariant("1.25px, -2", out Vector2 parsedVector) || parsedVector != new Vector2(1.25f, -2))
     throw new InvalidOperationException("The packaged variant converter did not parse a vector.");
+if (!ui.TryParseVariant("18446744073709551615px", out ulong parsedInteger) || parsedInteger != ulong.MaxValue)
+    throw new InvalidOperationException("The packaged variant converter lost an unsigned 64-bit integer.");
+if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
+    throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
     throw new InvalidOperationException("The packaged font engine unexpectedly resolved an unregistered face.");
 #if SMOKE_LUA
@@ -33,6 +37,9 @@ using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "p
 }
 var luaState = ui.GetLuaState();
 var stackDepth = luaState.StackDepth;
+ui.SetLuaGlobalVariant("caption", "A\0B");
+if (ui.GetLuaGlobalScalar("caption") is not "A\0B" || ui.GetLuaGlobalVariant("caption") is not "A")
+    throw new InvalidOperationException("The packaged Lua scalar and variant readers lost their distinct string conversions.");
 ui.SetLuaGlobalVariant("offset", new Vector2(1.5f, -2))
     .SetLuaGlobalVariant("tint", new RmlColor(255, 0, 128, 64))
     .SetLuaGlobalVariant("linear", new RmlColorF(0, 0.25f, 0.5f));
@@ -57,6 +64,10 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
+context.Update();
+if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
+    context.HitTest(new(-1, -1)) != default)
+    throw new InvalidOperationException("The packaged hit test did not distinguish the context root from no target.");
 using (var late = context.CreateDataModel("late", allowMissingVariables: true))
 using (var lateDocument = context.LoadDocumentFromMemory(
     "<rml><body data-model='late'><p id='caption'>{{caption}}</p></body></rml>").Show())
@@ -66,8 +77,10 @@ using (var lateDocument = context.LoadDocumentFromMemory(
         throw new InvalidOperationException("The packaged data model did not allow an initially missing variable.");
     late.Bind("caption", "Ready").DirtyVariable("caption");
     context.Update();
-    if (lateDocument["caption"].TextContent != "Ready")
-        throw new InvalidOperationException("The packaged data model did not update a late-bound variable.");
+    if (lateDocument["caption"].TextContent != "Ready" ||
+        context.GetDataModelNames() is not ["late"] ||
+        !late.GetVariableKinds().TryGetValue("caption", out var captionKind) || captionKind != RmlDataVariableKind.Scalar)
+        throw new InvalidOperationException("The packaged data model lost a late-bound variable or its registry entry.");
 }
 using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(backend =>
 {
@@ -408,7 +421,31 @@ if (renderer.GeneratedTextures < 2) throw new InvalidOperationException("SVG and
 ui.ReleaseCompiledGeometry(renderer);
 if (renderer.GeometryDraws == 0 || renderer.ReleasedGeometries == 0 || renderer.LiveGeometries != 0)
     throw new InvalidOperationException("The packaged compiled geometry callbacks did not draw and release their handles.");
+SmokeCompiledEffects(ui, renderer);
 Console.WriteLine($"Package smoke passed: RmlUi {ui.Version}, {renderer.Draws} draw calls.");
+
+static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
+{
+    using var effectsContext = session.CreateContext("compiled-effects-smoke", 32, 32);
+    using (var effectShader = effectsContext.GetRenderManager().CompileShader("smoke-compiled-shader")
+        ?? throw new InvalidOperationException("The packaged renderer did not compile the smoke shader."))
+    {
+        session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader));
+        using var effectsDocument = effectsContext.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+            <smoke-compiled-effects style="position:absolute;left:6px;top:7px;width:16px;height:16px;clip:none"/>
+            </body></rml>
+            """).Show();
+        var priorMaskDraws = effectsRenderer.CompiledMaskDraws;
+        var priorShaderDraws = effectsRenderer.CompiledShaderDraws;
+        effectsContext.Update().Render();
+        if (effectsRenderer.CompiledMaskDraws <= priorMaskDraws || effectsRenderer.CompiledShaderDraws <= priorShaderDraws ||
+            effectsRenderer.LiveGeometries != 0 || effectsRenderer.ClipMaskEnabled)
+            throw new InvalidOperationException("The packaged compiled effects did not draw and release their geometry or restore the mask.");
+    }
+    if (effectsRenderer.CompiledShaderActive)
+        throw new InvalidOperationException("The packaged compiled effects did not release their shader.");
+}
 
 #if SMOKE_EXTENSIONS
 static void SmokeRendererPackages()
@@ -608,7 +645,19 @@ sealed class LuaSmokeCounter
 }
 #endif
 
-sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
+sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader) : IRmlCustomElement
+{
+    public void OnRender(RmlElementRenderContext context)
+    {
+        ReadOnlySpan<RmlVertex> vertices =
+            [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))];
+        ReadOnlySpan<int> indices = [0, 1, 2];
+        context.ApplyClipMask(RmlClipMaskOperation.Set, vertices, indices);
+        context.DrawWithShader(shader, vertices, indices, "?smoke-compiled-texture");
+    }
+}
+
+sealed class SmokeRenderer : IRmlCompiledClipMaskRenderer, IRmlCompiledShaderRenderer
 {
     private readonly HashSet<nuint> _geometry = [];
     private nuint _nextGeometry;
@@ -616,6 +665,10 @@ sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
     public int GeometryDraws { get; private set; }
     public int ReleasedGeometries { get; private set; }
     public int LiveGeometries => _geometry.Count;
+    public int CompiledMaskDraws { get; private set; }
+    public int CompiledShaderDraws { get; private set; }
+    public bool ClipMaskEnabled { get; private set; }
+    public bool CompiledShaderActive { get; private set; }
 
     public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
     {
@@ -627,7 +680,7 @@ sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
 
     public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
     {
-        if (!_geometry.Contains(geometry)) throw new InvalidOperationException("The packaged renderer received an expired geometry handle.");
+        RequireGeometry(geometry);
         GeometryDraws++;
         Draws++;
     }
@@ -637,11 +690,57 @@ sealed class SmokeRenderer : IRmlCompiledGeometryRenderer
         if (!_geometry.Remove(geometry)) throw new InvalidOperationException("The packaged renderer released an unknown geometry handle.");
         ReleasedGeometries++;
     }
+
+    private void RequireGeometry(nuint geometry)
+    {
+        if (!_geometry.Contains(geometry)) throw new InvalidOperationException("The packaged renderer received an expired geometry handle.");
+    }
+
+    public void EnableClipMask(bool enable) => ClipMaskEnabled = enable;
+
+    public void RenderCompiledToClipMask(RmlClipMaskOperation operation, nuint geometry, Vector2 translation)
+    {
+        RequireGeometry(geometry);
+        if (!ClipMaskEnabled) throw new InvalidOperationException("The packaged renderer drew a disabled compiled mask.");
+        CompiledMaskDraws++;
+    }
+
+    private const int CompiledShaderHandle = 102;
+    private const int CompiledTextureHandle = 103;
+
+    public nuint CompileShader(string name, RmlShaderParameters parameters)
+    {
+        if (name != "smoke-compiled-shader") return 0;
+        if (CompiledShaderActive) throw new InvalidOperationException("The packaged renderer compiled a second smoke shader.");
+        CompiledShaderActive = true;
+        return CompiledShaderHandle;
+    }
+
+    public void RenderCompiledShader(nuint shader, nuint geometry, Vector2 translation, nuint texture, double elapsedTime)
+    {
+        RequireGeometry(geometry);
+        if (!CompiledShaderActive || shader != CompiledShaderHandle || texture != CompiledTextureHandle ||
+            translation != new Vector2(6, 7) || !double.IsFinite(elapsedTime) || !ClipMaskEnabled)
+            throw new InvalidOperationException("The packaged renderer received invalid compiled shader draw arguments.");
+        CompiledShaderDraws++;
+    }
+
+    public void ReleaseShader(nuint shader)
+    {
+        if (!CompiledShaderActive || shader != CompiledShaderHandle)
+            throw new InvalidOperationException("The packaged renderer released an unknown shader handle.");
+        CompiledShaderActive = false;
+    }
+
+    public RmlTexture LoadTexture(string source) => source == "?smoke-compiled-texture" ? new(CompiledTextureHandle, 1, 1) : default;
+
     public int GeneratedTextures { get; private set; }
     public int ReleasedTextures { get; private set; }
     public int ReleasedFilters { get; private set; }
     public int FilterComposites { get; private set; }
-    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters;
+    public RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
+        RmlRendererCapabilities.Transform | RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters |
+        RmlRendererCapabilities.ClipMask | RmlRendererCapabilities.Shaders;
     public nuint PushLayer() => 100;
     public nuint CompileFilter(string name, RmlFilterParameters parameters) => name == "opacity" && MathF.Abs(parameters.Value - 0.5f) < 1e-6f ? 101u : 0u;
     public void CompositeLayers(nuint source, nuint destination, RmlBlendMode mode, ReadOnlySpan<nuint> filters)

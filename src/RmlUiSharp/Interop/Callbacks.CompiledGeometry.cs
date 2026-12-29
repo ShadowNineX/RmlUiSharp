@@ -6,12 +6,24 @@ namespace RmlUiSharp.Interop;
 // Borrowed native mesh spans are valid only while the synchronous callback runs.
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
+    // Matches the native GeometryCapability bits in host.hpp.
+    [Flags]
+    private enum GeometryCapabilities
+    {
+        None = 0,
+        Compile = 1,
+        ClipMask = 2,
+        Shader = 4
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct GeometryCallbacks
     {
         private delegate* unmanaged[Cdecl]<int, RmlVertex*, nuint, int*, nuint, nuint*, int> _compile = &CompileGeometry;
         private delegate* unmanaged[Cdecl]<int, nuint, float, float, nuint, void> _render = &RenderGeometry;
         private delegate* unmanaged[Cdecl]<int, nuint, void> _release = &ReleaseGeometry;
+        private delegate* unmanaged[Cdecl]<int, int, nuint, float, float, void> _renderClip = &RenderCompiledClipMask;
+        private delegate* unmanaged[Cdecl]<int, nuint, nuint, float, float, nuint, double, void> _renderShader = &RenderCompiledShader;
 
         public GeometryCallbacks() { }
     }
@@ -34,6 +46,31 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { ((IRmlCompiledGeometryRenderer)Host.RendererFor(rendererId)!).RenderGeometry(geometry, new(x, y), texture); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void RenderCompiledClipMask(int rendererId, int operation, nuint geometry, float x, float y)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            ((IRmlCompiledClipMaskRenderer)Host.RendererFor(rendererId)!)
+                .RenderCompiledToClipMask((RmlClipMaskOperation)operation, geometry, new(x, y));
+        }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void RenderCompiledShader(int rendererId, nuint shader, nuint geometry, float x, float y,
+        nuint texture, double elapsedTime)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            ((IRmlCompiledShaderRenderer)Host.RendererFor(rendererId)!)
+                .RenderCompiledShader(shader, geometry, new(x, y), texture, elapsedTime);
+        }
         catch (Exception ex) { Host.Capture(ex); }
     }
 

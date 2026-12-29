@@ -84,6 +84,74 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 		}
 ]=])
     string(REPLACE "${composition_before}" "${composition_guarded}" element "${element}")
+
+    set(detach_before [=[	// Assumes we are already detached from the hierarchy or we are detaching now.
+	RMLUI_ASSERT(!parent || !_parent);
+
+	parent = _parent;]=])
+    set(detach_guarded [=[	// Assumes we are already detached from the hierarchy or we are detaching now.
+	RMLUI_ASSERT(!parent || !_parent);
+
+	// A nested document owns itself without owning a context. Its descendants are
+	// skipped when SetOwnerDocument() clears the outer document.
+	Context* detached_context = nullptr;
+	Vector<ObserverPtr<Element>> detached_nested_elements;
+	Vector<ObserverPtr<Element>> detached_hovered_elements;
+	Dictionary detached_mouseout_parameters;
+	if (parent && !_parent)
+	{
+		for (Element* ancestor = this; ancestor && !detached_context; ancestor = ancestor->parent)
+			detached_context = ancestor->GetContext();
+
+		if (detached_context)
+		{
+			Vector<Element*> pending{this};
+			while (!pending.empty())
+			{
+				Element* element = pending.back();
+				pending.pop_back();
+				ElementDocument* document = element->GetOwnerDocument();
+				if (document && !document->GetContext())
+				{
+					detached_nested_elements.push_back(element->GetObserverPtr());
+
+					// Clear all nested hover pointers before any ancestor can dispatch mouseout.
+					auto it_hover = detached_context->hover_chain.find(element);
+					if (it_hover != detached_context->hover_chain.end())
+					{
+						detached_hovered_elements.push_back(element->GetObserverPtr());
+						detached_context->hover_chain.erase(it_hover);
+					}
+					if (detached_context->hover == element)
+						detached_context->hover = nullptr;
+				}
+				for (auto it = element->children.rbegin(); it != element->children.rend(); ++it)
+					pending.push_back(it->get());
+			}
+			if (!detached_hovered_elements.empty())
+				detached_context->GenerateMouseEventParameters(detached_mouseout_parameters);
+		}
+	}
+
+	parent = _parent;]=])
+    string(REPLACE "${detach_before}" "${detach_guarded}" element "${element}")
+    set(owner_before [=[	SetOwnerDocument(parent ? parent->GetOwnerDocument() : nullptr, false);]=])
+    set(owner_guarded [=[	// Finish native input cleanup before the first detach-induced mouseout callback.
+	for (const ObserverPtr<Element>& element : detached_nested_elements)
+	{
+		if (Element* live = element.get())
+			detached_context->OnElementDetach(live);
+	}
+
+	SetOwnerDocument(parent ? parent->GetOwnerDocument() : nullptr, false);
+
+	// Earlier mouseout handlers can destroy other nodes in the detached subtree.
+	for (const ObserverPtr<Element>& element : detached_hovered_elements)
+	{
+		if (Element* live = element.get())
+			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
+	}]=])
+    string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}"
-        "f6bca63c9cef557acee9c42c8b439585e2ea1acb1d41b62fa89a9678ddf03fea")
+        "11ee1281386367d0b5599bb6b7862f68fa7c97985e82299fed732b31792ab330")
 endfunction()

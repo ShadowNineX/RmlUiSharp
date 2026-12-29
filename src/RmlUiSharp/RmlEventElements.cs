@@ -23,7 +23,7 @@ public readonly record struct RmlEventElements(RmlContextElement Target, RmlCont
 
 public sealed partial class RmlContext
 {
-    private const long EventContextRootHandle = -1;
+    private const long ContextRootHandle = -1;
 
     /// <summary>Listens at the context root with live references to the event's target and current element.</summary>
     /// <remarks>The callback runs after native dispatch. Removed or unloaded endpoints may be unavailable.</remarks>
@@ -41,13 +41,13 @@ public sealed partial class RmlContext
     {
         if (IsDisposed) return default;
         Guard();
-        var resolvedTarget = ResolveEventElement(target);
-        return new(resolvedTarget, target == current ? resolvedTarget : ResolveEventElement(current));
+        var resolvedTarget = ResolveContextElementHandle(target);
+        return new(resolvedTarget, target == current ? resolvedTarget : ResolveContextElementHandle(current));
     }
 
-    private RmlContextElement ResolveEventElement(long handle)
+    private RmlContextElement ResolveContextElementHandle(long handle)
     {
-        if (handle == EventContextRootHandle) return new(null, RootElement);
+        if (handle == ContextRootHandle) return new(null, RootElement);
         if (handle == 0) return default;
         var document = Ui.Check(Native.EventElementDocument(Name, handle));
         return document == 0 ? default : new(new RmlElement(TrackDocument(document), handle), null);

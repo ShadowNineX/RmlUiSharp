@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 25;
+    private readonly ulong _abiVersion = 26;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -81,7 +81,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private enum PluginNotification
     {
         Initialize, Shutdown, ContextCreate, ContextDestroy, DocumentOpen, DocumentLoad,
-        DocumentUnload, ElementCreate, ElementDestroy, DataModelCreate, DataModelDestroy
+        DocumentUnload, ElementCreate, ElementDestroy, DataModelCreate, DataModelDestroy, ManagedDataModelInvalidated
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -91,6 +91,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = ui.EnterCallback();
         try
         {
+            if (notification == PluginNotification.ManagedDataModelInvalidated)
+            {
+                ui.InvalidateDataModel(token, Utf8(first), Utf8(second));
+                return;
+            }
+
             var plugin = ui.GetPlugin(token);
             switch (notification)
             {
@@ -313,13 +319,17 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int CreateRenderer(int rendererId, nint* result, int* compileGeometry)
+    private static int CreateRenderer(int rendererId, nint* result, int* geometryCapabilities)
     {
         using var scope = Host.EnterCallback();
         try
         {
             *result = Host.AttachRenderer(rendererId);
-            *compileGeometry = Host.RendererFor(rendererId) is IRmlCompiledGeometryRenderer ? 1 : 0;
+            var renderer = Host.RendererFor(rendererId);
+            var capabilities = renderer is IRmlCompiledGeometryRenderer ? GeometryCapabilities.Compile : GeometryCapabilities.None;
+            if (renderer is IRmlCompiledClipMaskRenderer) capabilities |= GeometryCapabilities.ClipMask;
+            if (renderer is IRmlCompiledShaderRenderer) capabilities |= GeometryCapabilities.Shader;
+            *geometryCapabilities = (int)capabilities;
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

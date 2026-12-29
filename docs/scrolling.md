@@ -29,4 +29,6 @@ For independent immediate offsets, use `element.ScrollLeft`, `element.ScrollTop`
 
 Use `context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant)` to prefer immediate context-driven scrolling, or `Smooth` to prefer animation. The optional speed factor defaults to 1 and must be finite and positive. `Auto` uses that context preference; an explicitly requested `Smooth` animation remains smooth. Keep calling `context.Update()` as the host clock advances for smooth scrolling to progress. RmlUi allows one smooth-scroll target at a time; when scrolling several ancestors into view, further ancestors move instantly.
 
+Use `document.FindNextTabElement()` to find the first tab stop from the document root. Pass `forward: false` to search from the other end. This lookup leaves focus where it is. Use the overload that takes an element to continue from a specific tab stop.
+
 `document.Unfocus()` removes the document from the context's focus history and restores focus to the previous document if there is one. `context.UnfocusDocument(document)` offers the same operation and rejects documents from another context. Neither operation closes or hides the document. Use `context.FocusElement` to inspect the resulting focused element.

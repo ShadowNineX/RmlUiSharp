@@ -34,7 +34,9 @@ public sealed partial class Player
 
 Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream, player, "menu.rml")` for a stream, or `context.LoadViewFromMemory(utf8, player)` for bytes. These call the same [document loaders](getting-started.md) as the fluent API. A view exposes `Document` and `ViewModel`. It owns the document, event subscriptions and RML data model. The C# object stays yours. Dispose the view before reusing the model name in the same context. To share one model across several documents, call `CreateDataModel` once and load each document independently.
 
-`context.GetDataModel(name)` finds a C#-created model, and `context.GetDataModels()` returns a snapshot keyed by name. `context.RemoveDataModel(name)` disposes the model and returns whether it existed. Dispose a view as well if its model was removed separately, so its document and event subscriptions are released. These registry methods only track models created through the C# context API. Lua and other native extensions can create models directly; those models are not returned or removed by these methods.
+`context.GetDataModel(name)` finds a C#-created model, and `context.GetDataModels()` returns a snapshot keyed by name. `context.RemoveDataModel(name)` disposes the model and returns whether it existed. Dispose a view as well if its model was removed separately, so its document and event subscriptions are released. If a native extension closes a C#-created model, its managed wrapper is invalidated and removed from the context registry. These wrapper and removal methods track models created through the C# context API. Use `context.GetDataModelNames()` for an ordinal-sorted snapshot of all names registered in the native context, including names created by Lua or other native extensions. If a native model name contains invalid UTF-8, the snapshot throws `DecoderFallbackException`.
+
+When Lua opens a model created in C#, release all Lua references to its model and table proxies, then call `Context:CloseDataModel` from Lua before disposing the context or reusing the name. The pinned Lua name table covers the whole session, so give models opened from Lua distinct names across contexts.
 
 ## Bind variables after loading a document
 
@@ -301,6 +303,8 @@ internal sealed class Row<T>
 
 The model must be defined in the assembly that selects it, so different consumers cannot register competing schemas for the same type. The generator substitutes the closed type arguments before checking the graph and emits ordinary typed accessors. Select a generic base class separately if its declared properties supply a nested schema inherited by another model. Unselected forms, private generic models inaccessible from an assembly-level initializer, and unsupported member types require explicit schemas.
 ## Inspect native variables
+
+Call `model.GetVariableKinds()` to discover the root variables bound to a model and whether each is a scalar, array, or structure. The read-only snapshot leaves values unevaluated and stays valid after the model is disposed. Event callbacks belong to a separate native registry.
 
 Use `model.Variable("players").At(0).Member("name")` to navigate a native binding. `GetDefinition()` reports the current shape and copies the member names of structures. `GetArraySize()` reads the current length of an array. A missing address has no definition.
 

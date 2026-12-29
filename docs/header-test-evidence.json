@@ -1209,6 +1209,15 @@
     {
       "header": "Core/DataVariable.h",
       "signatures": [
+        "DataVariableType Type() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "RootKindSnapshotsReadNativeShapesWithoutEvaluatingBindings",
+      "scope": "The native variable-kind snapshot distinguishes scalar, structure, array and function bindings without invoking value getters. It omits nested members and event callbacks, and earlier snapshots remain usable after addition and model disposal."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
         "bool Get(Variant& variant) const",
         "bool Set(const Variant& variant)"
       ],
@@ -2057,12 +2066,38 @@
       "signatures": [
         "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)",
         "DataModelConstructor GetDataModel(const String& name)",
-        "UnorderedMap<String, DataModelConstructor> GetDataModels() const",
         "bool RemoveDataModel(const String& name)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/DataModelRegistryTests.cs",
       "testMethod": "RegistryTracksAllModelsAndReturnsIndependentSnapshots",
       "scope": "Native model creation and removal back the managed context registry. For managed models, duplicate names are rejected, lookup preserves wrapper identity per context, and removal detaches observers while earlier registry snapshots retain their contents."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelRegistryTests.cs",
+      "testMethod": "NativeNameSnapshotsAreSortedAndIndependentOfModelLifetime",
+      "scope": "The context projects its native model registry to sorted names. A saved snapshot remains readable after model removal and context disposal."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NativeModelNameSnapshotsIncludeLuaModelsInTheirOwningContext",
+      "scope": "The native context name snapshot includes C# and Lua models, preserving UTF-8 and a newline in a Lua model name. A sibling context has no entries, Lua closure removes the live name, and the managed wrapper registry still owns only the C# model."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NativeModelNameSnapshotsRejectInvalidUtf8WithoutPoisoningTheContext",
+      "scope": "Distinct invalid Lua byte names cannot collapse onto a valid replacement-character name in a managed snapshot. The snapshot reports a decoding failure and recovers after Lua closes both invalid models."
     },
     {
       "header": "Core/Context.h",
@@ -2256,6 +2291,15 @@
       "testFile": "tests/RmlUiSharp.Tests/DocumentLoadingTests.cs",
       "testMethod": "DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity",
       "scope": "Showing a document applies modal flags. Front and back ordering change context document indices. Forward navigation follows tab order."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "Element* FindNextTabElement(Element* current_element, bool forward, bool wrap_around = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentTabNavigationTests.cs",
+      "testMethod": "FindsTabStopsFromTheDocumentRootWithoutMovingFocus",
+      "scope": "Directional searches from the root skip hidden controls and stay within the document, even while another document has focus. The test covers empty searches, updated layout, and disposed documents and results."
     },
     {
       "header": "Core/Context.h",
@@ -3370,6 +3414,203 @@
       "testFile": "tests/RmlUiSharp.Tests/EventElementTests.cs",
       "testMethod": "TearsDownContextsWithAnActiveUnloadListener",
       "scope": "Both native teardown paths reach UnloadAllDocuments through context destruction while a managed unload subscription is still registered. The binding guards event endpoint projection during teardown."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const Unit& src, String& dest)",
+        "inline String ToString(const T& value, String default_value = String())"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/NumericFormattingTests.cs",
+      "testMethod": "UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback",
+      "scope": "Native unit conversion covers all sixteen numeric units, including an empty numeric suffix. Unknown, keyword, mask and unrecognized values retain the caller's fallback."
+    },
+    {
+      "header": "Core/Property.h",
+      "signatures": [
+        "String ToString() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/NumericFormattingTests.cs",
+      "testMethod": "StandalonePropertyFormattingCombinesNativeRoundingAndUnitSuffixes",
+      "scope": "A temporary native property without a definition formats numeric precision and suffixes for unknown and unitless values, percentages, lengths, density ratios and angles."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, byte& dest)",
+        "static bool Convert(const String& src, int& dest)",
+        "static bool Convert(const String& src, unsigned int& dest)",
+        "static bool Convert(const String& src, long& dest)",
+        "static bool Convert(const String& src, unsigned long& dest)",
+        "static bool Convert(const String& src, long long& dest)",
+        "static bool Convert(const String& src, unsigned long long& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "IntegerConversionsReadDecimalPrefixesAndRetainTheFullWidth",
+      "scope": "Checked base-10 strtoll and strtoull preserve optional whitespace and signs, decimal prefixes before suffixes, negative zero and exact integer limits for byte, int, uint, long and ulong. The 64-bit cases correspond to native long or long long according to the platform typedefs."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, byte& dest)",
+        "static bool Convert(const String& src, int& dest)",
+        "static bool Convert(const String& src, unsigned int& dest)",
+        "static bool Convert(const String& src, long& dest)",
+        "static bool Convert(const String& src, unsigned long& dest)",
+        "static bool Convert(const String& src, long long& dest)",
+        "static bool Convert(const String& src, unsigned long long& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "IntegerConversionsRejectMissingDigitsOverflowAndNegativeUnsignedValues",
+      "scope": "Missing digits and out-of-range values produce false and a default result. The bridge avoids unrepresentable scanf assignments and rejects negative nonzero unsigned inputs, even when strtoull could return a positive wrapped value."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void EnableScissorRegion(bool enable) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)",
+        "virtual void SetScissorRegion(Rectanglei region) = 0",
+        "virtual void SetTransform(const Matrix4f* transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledClipMaskTests.cs",
+      "testMethod": "CompiledMasksReplayWithTheSameHandleOrBorrowedMeshWhenScissorExpands",
+      "scope": "The opt-in callback receives the original compiled handle at both scissor sizes with the translated inverse operation and mask transform. A zero managed handle selects the borrowed-span path. Only the nonzero handle is released after clip restoration."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledClipMaskTests.cs",
+      "testMethod": "CompiledMaskCallbackFailureReleasesTheHandleAndRestoresState",
+      "scope": "A thrown compiled mask callback reaches the render caller after the mask, scissor and transform are restored and the handle is released. The next frame compiles and releases geometry normally."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void ReleaseShader(CompiledShaderHandle shader)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderRendererTests.cs",
+      "testMethod": "ShaderDrawUsesOptInHandleOrMeshAndPreservesCurrentDrawArguments",
+      "scope": "The opt-in shader and ordinary draw reuse one compiled handle. A declined geometry or renderer without shader opt-in uses mesh spans for shader drawing. Both paths receive the same shader, texture and translation with the current draw-time clock. Invalidating compiled geometry releases its handle independently of shader disposal."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderRendererTests.cs",
+      "testMethod": "FailedCompiledShaderCallbackReleasesTemporaryGeometryWithoutRepeatingTheDraw",
+      "scope": "A thrown compiled shader callback reaches the render caller after transient geometry releases. Only the compiled draw reaches the renderer. The shader stays live for the next frame, which draws and releases a fresh mesh."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API GetVariant(lua_State* L, int index, Variant* variant)",
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ScalarGlobalSnapshotsPreserveChunkTypesAndLeaveVariantReadsUnchanged",
+      "scope": "An integer pushed by the native variant writer reads back as a double through the pinned reader. The pinned reader truncates Lua strings at embedded NULs and maps tables, functions and vector userdata to null. The separate managed scalar reader preserves UTF-8 strings and Lua integer tags, rejects non-scalars and restores the stack on failure."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetElementAtPoint(Vector2f point, const Element* ignore_element = nullptr, Element* element = nullptr) const",
+        "Element* GetFocusElement()",
+        "Element* GetHoverElement()",
+        "Element* GetRootElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTargetTests.cs",
+      "testMethod": "FocusHoverAndHitTestDistinguishTheRootFromNoTarget",
+      "scope": "Native focus, hover and hit testing can resolve the synthetic context root. The root-aware managed results expose that read-only view, distinguish no hit or hover, and preserve the document-only behavior of the established element accessors."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetElementAtPoint(Vector2f point, const Element* ignore_element = nullptr, Element* element = nullptr) const",
+        "Element* GetFocusElement()",
+        "Element* GetHoverElement()",
+        "Element* GetRootElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTargetTests.cs",
+      "testMethod": "DocumentTargetsAndSubtreeFiltersUseNativeHitTesting",
+      "scope": "Native focus and hover resolve the checked input element. Root-aware hit testing honors the search root and ignored subtree, supports a context-root fallback, and returns no target for an excluded search root. The binding rejects non-finite points and access after context disposal."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetElementAtPoint(Vector2f point, const Element* ignore_element = nullptr, Element* element = nullptr) const",
+        "Element* GetRootElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTargetTests.cs",
+      "testMethod": "NestedBodyTargetAndFiltersUseTheContainingLoadedDocument",
+      "scope": "The root-aware binding resolves a nested body hit through its containing loaded document and accepts that body as an ignore or search filter. Excluding the loaded document permits a context-root hit. Closing the document invalidates the resolved managed element."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "GlobalVectorWriteRequiresTheNativeFinalizerBeforeTakingOwnership",
+      "scope": "The binding checks the native Vector2f finalizer before allocating the owned vector. With a replaced metatable, the write fails, leaves the earlier global intact and restores the stack. Restoring the native metatable permits a later write and successful Lua collection."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementPtr RemoveChild(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/NestedHoverLifetimeTests.cs",
+      "testMethod": "DetachingNestedDocumentClearsHoveredElementAndDispatchesMouseout",
+      "scope": "Detaching a nested document directly or through its parent preserves access to the retained subtree. The bundled native detach guard notifies the owning context about the nested document and its descendants. The managed listener receives one mouseout snapshot for the original target."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetHoverElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/NestedHoverLifetimeTests.cs",
+      "testMethod": "DetachingNestedDocumentClearsHoveredElementAndDispatchesMouseout",
+      "scope": "Hover identifies the nested document or descendant before detachment and clears afterward. The document-only and root-aware managed views both report no hovered element. A later mouse leave produces no duplicate mouseout."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ClosingAManagedModelFromLuaInvalidatesItsWrapperAndPreservesAReplacement",
+      "scope": "Lua CloseDataModel removes the native model from its owning context. Repeated close leaves it absent, and a model of the same name in another context remains usable."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnDataModelDestroy(Context* context, const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ClosingAManagedModelFromLuaInvalidatesItsWrapperAndPreservesAReplacement",
+      "scope": "The binding uses the native destroy notification to invalidate the managed model and variable views and detach its property-change observer. Disposing the invalidated wrapper leaves a same-named replacement intact. Context teardown later invalidates the replacement while preserving the other context."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetHoverElement()",
+        "bool ProcessMouseMove(int x, int y, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaMouseoutCanDestroyHoveredNestedDescendantDuringDetach",
+      "scope": "Synchronous Lua mouseout callbacks can destroy the hovered leaf while an outer wrapper is detaching. The pinned overlay clears the native pointers before delivery so both hover queries and the next mouse move remain valid."
     }
   ]
 }

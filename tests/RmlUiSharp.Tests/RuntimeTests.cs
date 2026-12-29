@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -22,6 +23,17 @@ public sealed class RuntimeTests
         Assert.Null(ui.GetContext("hud"));
         Assert.Same(menu, ui.GetContext(0));
         Assert.NotSame(hud, ui.CreateContext("hud", 64, 64));
+    }
+
+    [Fact]
+    public void MalformedUtf16CannotAliasAValidNativeContextName()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("\uFFFD", 64, 64);
+        Assert.Throws<EncoderFallbackException>(() => ui.CreateContext("\uD800", 64, 64));
+        Assert.Throws<EncoderFallbackException>(() => ui.GetContext("\uD800"));
+        Assert.Same(context, ui.GetContext("\uFFFD"));
+        Assert.Equal(1, ui.ContextCount);
     }
 
     [Fact]
