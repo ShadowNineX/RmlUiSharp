@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "b06f994393d8433c8b20fa7453a99d78b3c8cffa",
+    "sourceRevision": "0a7c0aad4da37996f96e86a1edb42db6b0fb7e23",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v48.log",
-    "result": "ABI 30 passed 2,642 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Clean consumers exercise native form preview, retained mask lists and eager extension loading. Core, SVG and Lottie packages include the new XML summaries on both TFMs. Sonda passed with 97.0% changed-line coverage.",
-    "platformQualification": "ABI 30 passed 2,568 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 24 revision 1c041c5 passed all five hosted RID jobs, Sonda, and aggregate packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52423833355. ABI 30 has local Windows and Linux x64 qualification."
+    "log": "artifacts/verify-swarm-v49.log",
+    "result": "ABI 31 passed 2,680 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Clean consumers exercise retained draws at offsets, byte color parsing, and non-interruptible event dispatch. Core XML summaries were verified in the NuGet package on both TFMs. Sonda passed with 97.7% changed-line coverage.",
+    "platformQualification": "ABI 31 passed 2,606 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 24 revision 1c041c5 passed all five hosted RID jobs, Sonda, and aggregate packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52423833355. ABI 31 has local Windows and Linux x64 qualification."
   },
   "entries": [
     {
