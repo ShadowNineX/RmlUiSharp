@@ -5237,6 +5237,67 @@
       "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
       "testMethod": "FailedRegisteredMemberWriteDiscardsDeferredEventsFromThatDispatch",
       "scope": "A registered member replacement error reaches the caller unchanged. No pending click from the failed dispatch is delivered, and a later successful dispatch writes the value and reaches its listener."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline T* check(lua_State* L, int narg)",
+        "static inline int push(lua_State* L, T* obj, bool gc = false)",
+        "static inline int thunk(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaDocumentAndElementBorrowsExpireTogetherAcrossInheritedMethodsAndCasts",
+      "scope": "Live document and element views accept inherited methods, getters and casts. Saved access rejects an expired native element after document teardown and stays invalid when a replacement document uses the same markup."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline int push(lua_State* L, T* obj, bool gc = false)",
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaElementOwnersTransferOnceAndOwnedResultsAreReleasedBeforeTheHostStateCloses",
+      "scope": "Lua owning values and borrowed aliases have distinct lifetimes. Native transfers consume movable ownership once and shutdown retires remaining owners before the host Lua state closes."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const ElementAttributes& GetAttributes() const",
+        "const Property* GetLocalProperty(const String& name)",
+        "int GetNumChildren(bool include_non_dom_elements = false) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaElementProxiesReadLiveSnapshotValuesAndExpireWithTheDocument",
+      "scope": "Saved attribute and style iterators snapshot keys and read current values. DOM child and property access works while the owner lives and rejects the expired document after teardown."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "int GetNumOptions()",
+        "Element* GetOption(int index)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaElementProxiesReadLiveSnapshotValuesAndExpireWithTheDocument",
+      "scope": "The options proxy reads copied selection data while its owner is alive and rejects access after native release."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterElementInstancer(const String& name, ElementInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaTagInstancersStayRootedThroughCollectionReplacementAndExternalVmShutdown",
+      "scope": "Registered Lua instancers survive collection and case-insensitive replacement. An existing element survives replacement, registration during instancing is rejected, and closing an older host VM leaves the current session's registration usable."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline int thunk(lua_State* L)",
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaDefersUnrelatedOwnerCollectionUntilTheOutermostNativeElementCallReturns",
+      "scope": "Lua collection during nested element calls defers the release of collected element owners. The borrow expires when the outermost call returns, and an argument error leaves subsequent collection working."
     }
   ]
 }

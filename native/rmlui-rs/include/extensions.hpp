@@ -37,21 +37,36 @@ namespace extension = Rml::Lua;
 
 #if defined(rmlui_lua_entry)
 #include "lua_chunks.hpp"
+#include "lua_element_borrow_core.hpp"
 #endif
 
 // The managed builder calls this once, after native startup and before any
 // context exists. The plugin and bridge link to the same shared engine.
 extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
+#if defined(rmlui_lua_entry)
+    bool tracking = false;
+#endif
     try {
         if (!Rml::GetRenderInterface() || Rml::GetVersion() != "6.3")
             return 0;
+#if defined(rmlui_lua_entry)
+        tracking = sharp::enable_lua_element_borrows();
+        if (!tracking) return 0;
+#endif
         extension::Initialise();
 #if defined(rmlui_lua_entry)
+        if (!Rml::Lua::Interpreter::GetLuaState()) {
+            sharp::cancel_lua_element_borrows();
+            return 0;
+        }
         // RmlUi shuts plugins down in reverse registration order.
         Rml::RegisterPlugin(&sharp_lua::registry_plugin);
 #endif
         return 1;
     } catch (...) {
+#if defined(rmlui_lua_entry)
+        if (tracking) sharp::cancel_lua_element_borrows();
+#endif
         return 0;
     }
 }
@@ -142,19 +157,34 @@ extern "C" SHARP_EXPORT void rmlui_lua_close_state(lua_State* state) noexcept {
 }
 
 extern "C" SHARP_EXPORT int rmlui_initialize_lua_state(lua_State* state) noexcept {
+    bool tracking = false;
+    bool reserved = false;
     try {
         if (!state || !Rml::GetRenderInterface() || Rml::GetVersion() != "6.3")
             return 0;
         {
             const std::lock_guard lock(attached_lua_states_mutex);
             // Globals can keep userdata from this session until the state closes.
-            if (!attached_lua_states.insert(state).second)
+            if (attached_lua_states.count(state))
                 return lua_state_already_attached;
+            tracking = sharp::enable_lua_element_borrows();
+            if (!tracking) return 0;
+            attached_lua_states.insert(state);
+            reserved = true;
         }
         extension::Initialise(state);
-        Rml::RegisterPlugin(&sharp_lua::registry_plugin);
-        return 1;
-    } catch (...) { return 0; }
+        if (Rml::Lua::Interpreter::GetLuaState() == state) {
+            Rml::RegisterPlugin(&sharp_lua::registry_plugin);
+            return 1;
+        }
+    } catch (...) {}
+
+    if (tracking) sharp::cancel_lua_element_borrows();
+    if (reserved) {
+        const std::lock_guard lock(attached_lua_states_mutex);
+        attached_lua_states.erase(state);
+    }
+    return 0;
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_do_string(const char* code, const char* name) noexcept {

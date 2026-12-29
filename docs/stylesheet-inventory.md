@@ -33,7 +33,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 | --- | --- |
 | `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown, with no separate public factory lifecycle controls. |
 | `RegisterContextInstancer` | Partial through `RmlUi.RegisterContextInstancer`, which registers a managed creation and release policy for ordinary native contexts. |
-| `RegisterElementInstancer`, `GetElementInstancer` | Partial through `RmlUi.RegisterElementInstancer` and `HasElementInstancer`; native instancer pointers are not exposed and existing registrations cannot be replaced. |
+| `RegisterElementInstancer`, `GetElementInstancer` | Partial through `RmlUi.RegisterElementInstancer` and `HasElementInstancer`. The C# registration requires an unused tag. Lua `rmlui:RegisterTag` supports replacement and retains the original instancer for existing elements. The native instancer pointer remains private. |
 | `InstanceContext`, `InstanceDocumentStream` | Partial through context creation and document loading. A separate factory-owned document is not exposed. |
 | `InstanceElement`, `InstanceElementText`, `InstanceElementStream` | Available through [same-named methods](stylesheets.md#building-a-subtree) on the proposed parent. The managed element tracks the originating document and any detached ownership. |
 | `GetDecoratorInstancer`, `GetFilterInstancer`, `GetFontEffectInstancer` | Partial through `GetDecoratorSpecification`, `GetFilterSpecification` and `GetFontEffectSpecification`. These expose the registered instancer's property specification. |

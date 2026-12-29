@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**626 spellings** have at least one linked behavioral test. **651 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**633 spellings** have at least one linked behavioral test. **644 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -58,7 +58,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 5 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 62 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 63 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 11 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
@@ -69,7 +69,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
 | `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
-| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 7 / 31 |
+| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 8 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 4 / 7 |
 | `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 0 / 3 |
 | `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 3 / 9 |
@@ -165,7 +165,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Elements/ElementForm.h` | 1 checked · [control-inventory.md](control-inventory.md) | 1 / 1 |
 | `Core/Elements/ElementFormControl.h` | 7 checked · [control-inventory.md](control-inventory.md) | 4 / 7 |
 | `Core/Elements/ElementFormControlInput.h` | 7 checked · [control-inventory.md](control-inventory.md) | 2 / 7 |
-| `Core/Elements/ElementFormControlSelect.h` | 13 checked · [control-inventory.md](control-inventory.md) | 0 / 14 |
+| `Core/Elements/ElementFormControlSelect.h` | 13 checked · [control-inventory.md](control-inventory.md) | 2 / 14 |
 | `Core/Elements/ElementFormControlTextArea.h` | 15 checked · [control-inventory.md](control-inventory.md) | 2 / 15 |
 | `Core/Elements/ElementProgress.h` | 5 checked · [control-inventory.md](control-inventory.md) | 0 / 5 |
 | `Core/Elements/ElementTabSet.h` | 7 checked · [control-inventory.md](control-inventory.md) | 1 / 9 |
@@ -191,7 +191,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Lua/IncludeLua.h` | Manual · [extension-inventory.md](extension-inventory.md) | — |
 | `Lua/Interpreter.h` | 7 checked · [extension-inventory.md](extension-inventory.md) | 3 / 7 |
 | `Lua/Lua.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 2 |
-| `Lua/LuaType.h` | 11 checked · [extension-inventory.md](extension-inventory.md) | 1 / 11 |
+| `Lua/LuaType.h` | 11 checked · [extension-inventory.md](extension-inventory.md) | 4 / 11 |
 | `Lua/LuaType.inl` | Manual · [extension-inventory.md](extension-inventory.md) | — |
 | `Lua/Utilities.h` | 9 checked · [extension-inventory.md](extension-inventory.md) | 9 / 9 |
 

@@ -493,6 +493,9 @@ static bool EvaluateTableInNativeModel(lua_State* L, LuaDataModel* model, lua_CF
 			auto* L = model->L;
 			if (!model->context)
 				return;
+			// Capture endpoints before PushValue or luabind::invoke can run Lua finalizers.
+			if (!sharp::observe_lua_event(event))
+				return;
 			const NativeModelAccess access(*model);
 			PushValue(L, model, ref);]=] bindings "${bindings}")
 
@@ -665,5 +668,5 @@ bool OpenLuaDataModel(lua_State* L, Context* context, int name_index, int table_
 ]=] [=[]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "9ac30faf7a2f68e533780da70761be0f2ee159b35b70156d42b95d67b26f79a1")
+        "5fd368dbacae2f54e6a530409c7531cf5920ecdbd514e5a7536facc216e4382a")
 endfunction()

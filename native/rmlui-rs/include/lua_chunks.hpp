@@ -6,6 +6,8 @@
 #include <RmlUi/Lua/Utilities.h>
 #include "lua_data_model_session.hpp"
 #include "lua_context_tracking.hpp"
+#include "lua_element_owner_records.hpp"
+#include "lua_registered_tags.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -353,7 +355,9 @@ inline bool run(lua_State* state, Request& request) {
 class ChunkRegistryPlugin final : public Rml::Plugin {
     int GetEventClasses() override { return EVT_BASIC; }
     void OnInitialise() override {
-        set_data_model_interpreter(Rml::Lua::Interpreter::GetLuaState(), true);
+        auto* state = Rml::Lua::Interpreter::GetLuaState();
+        set_data_model_interpreter(state, true);
+        set_lua_tag_registry_active(state, true);
     }
     void OnContextCreate(Rml::Context* context) override {
         track_created_context(context);
@@ -366,6 +370,9 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
         // The native Lua plugin closes its owned VM after this callback returns.
         set_data_model_interpreter(state, false);
         clear_context_generations();
+        shutdown_element_owners(state);
+        shutdown_lua_tags(state);
+        set_lua_tag_registry_active(state, false);
         shutdown_host_objects();
         try {
             Request request{Action::Shutdown};

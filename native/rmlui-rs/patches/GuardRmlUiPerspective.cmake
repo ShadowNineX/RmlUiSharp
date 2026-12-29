@@ -152,6 +152,10 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
 	}]=])
     string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
-    sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}"
-        "11ee1281386367d0b5599bb6b7862f68fa7c97985e82299fed732b31792ab330")
+    set(element_checksum "11ee1281386367d0b5599bb6b7862f68fa7c97985e82299fed732b31792ab330")
+    if(SHARP_LUA)
+        sharp_guard_rmlui_lua_element(element)
+        set(element_checksum "db38abe8e51e9654471014bc2ad6620fc3d15cd7629c36611d1e7fea8a9cb46f")
+    endif()
+    sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}" "${element_checksum}")
 endfunction()

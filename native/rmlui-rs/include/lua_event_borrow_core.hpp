@@ -12,24 +12,30 @@ RMLUICORE_API Rml::Element* lua_event_endpoint(Rml::Event& event, bool current) 
 } // namespace sharp
 
 #ifdef SHARP_LUA_EVENT_BORROW_IMPLEMENTATION
-#include <RmlUi/Core/Element.h>
+#include "lua_element_borrow_core.hpp"
 #include <limits>
 #include <unordered_map>
 
 namespace sharp {
 namespace {
 
+struct LuaEventEndpoint {
+    Rml::Element* element;
+    uint64_t generation;
+};
+
 struct LuaEventObservation {
     uint64_t generation;
-    Rml::ObserverPtr<Rml::Element> target;
-    Rml::ObserverPtr<Rml::Element> current;
+    LuaEventEndpoint target;
+    LuaEventEndpoint current;
 };
 
 std::unordered_map<Rml::Event*, LuaEventObservation> lua_events;
 uint64_t next_lua_event_generation = 0;
 
-Rml::ObserverPtr<Rml::Element> observe_element(Rml::Element* element) {
-    return element ? element->GetObserverPtr() : nullptr;
+LuaEventEndpoint observe_element(Rml::Element* element) noexcept {
+    // The address can already be retired when a listener first requests the event.
+    return {element, observe_lua_element(element)};
 }
 
 void forget_lua_event(Rml::Event& event) noexcept {
@@ -66,7 +72,8 @@ Rml::Element* lua_event_endpoint(Rml::Event& event, bool current) noexcept {
     const auto found = lua_events.find(&event);
     if (found == lua_events.end())
         return nullptr;
-    return (current ? found->second.current : found->second.target).get();
+    const auto& endpoint = current ? found->second.current : found->second.target;
+    return resolve_lua_element(endpoint.element, endpoint.generation);
 }
 
 } // namespace sharp

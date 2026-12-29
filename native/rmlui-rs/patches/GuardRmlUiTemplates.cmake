@@ -138,6 +138,10 @@ function(sharp_guard_rmlui_templates source_core output_core)
     string(SUBSTRING "${document}" "${merge_start}" "${merge_length}" upstream_merge)
     string(REPLACE "${upstream_merge}" "${template_merge}" document "${document}")
 
-    sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}"
-        "50abaae0e3ed1f9b5f7d57367d50de0af5287f8a3f49d59ef5ab658db0e1358f")
+    set(document_checksum "50abaae0e3ed1f9b5f7d57367d50de0af5287f8a3f49d59ef5ab658db0e1358f")
+    if(SHARP_LUA)
+        sharp_guard_rmlui_lua_element_document(document)
+        set(document_checksum "cfa73f3d266dbf37e184292f4914f2e75b9886428199ee8de407739aeac08f17")
+    endif()
+    sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}" "${document_checksum}")
 endfunction()

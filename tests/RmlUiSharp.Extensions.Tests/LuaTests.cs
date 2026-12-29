@@ -6,6 +6,147 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void LuaTagInstancersStayRootedThroughCollectionReplacementAndExternalVmShutdown()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        using var context = ui.CreateContext("lua-tag-lifetime", 200, 80);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><div id='first'/><div id='second'/><div id='failure'/></body></rml>").Show();
+
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-tag-lifetime'].documents[1]
+            rmlui:RegisterTag('lifetime-tag', ElementInstancer.new(function()
+                local ok, err = pcall(function()
+                    rmlui:RegisterTag('nested-tag', ElementInstancer.new())
+                end)
+                assert(not ok and string.find(err, 'during Lua element instancing', 1, true))
+                return doc:CreateElement('span')
+            end))
+            collectgarbage('collect')
+            doc:GetElementById('first').inner_rml = '<lifetime-tag id="old"/>'
+
+            rmlui:RegisterTag('lifetime-failure', ElementInstancer.new(function() error('instancer failed') end))
+            doc:GetElementById('failure').inner_rml = '<lifetime-failure id="failed"/>'
+            assert(doc:GetElementById('failed') == nil)
+
+            local replacement = ElementInstancer.new()
+            replacement.InstanceElement = function() return doc:CreateElement('strong') end
+            rmlui:RegisterTag('LIFETIME-TAG', replacement)
+            saved_tag_instancer = replacement
+            saved_unregistered_instancer = ElementInstancer.new()
+            replacement = nil
+            collectgarbage('collect')
+            doc:GetElementById('second').inner_rml = '<lifetime-tag id="new"/>'
+            """);
+
+        Assert.Equal("span", document["old"].TagName);
+        Assert.Equal("strong", document["new"].TagName);
+        ui.Dispose();
+        Assert.False(state.IsClosed);
+
+        using var next = RmlUi.CreateBuilder().WithLua().Build();
+        using var nextContext = next.CreateContext("lua-tag-next", 200, 80);
+        using var nextDocument = nextContext.LoadDocumentFromMemory(
+            "<rml><body><div id='parent'/></body></rml>").Show();
+        next.ExecuteLua("""
+            local doc = rmlui.contexts['lua-tag-next'].documents[1]
+            rmlui:RegisterTag('lifetime-tag', ElementInstancer.new(function() return doc:CreateElement('em') end))
+            """);
+
+        state.Dispose();
+        Assert.True(state.IsClosed);
+        next.ExecuteLua("""
+            local doc = rmlui.contexts['lua-tag-next'].documents[1]
+            collectgarbage('collect')
+            doc:GetElementById('parent').inner_rml = '<lifetime-tag id="current"/>'
+            """);
+        Assert.Equal("em", nextDocument["current"].TagName);
+    }
+
+    [Fact]
+    public void LuaElementOwnersTransferOnceAndOwnedResultsAreReleasedBeforeTheHostStateCloses()
+    {
+        using var state = RmlLuaState.Create();
+        var plugin = new LuaElementOwnershipPlugin();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).WithPlugin(plugin).Build();
+        using var context = ui.CreateContext("lua-element-owners", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='parent'/></body></rml>");
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-element-owners'].documents[1]
+            local parent = doc:GetElementById('parent')
+            local first = doc:CreateElement('span')
+            local second = doc:CreateElement('strong')
+            local firstAlias = assert(parent:AppendChild(first))
+            assert(firstAlias.tag_name == 'span' and parent:AppendChild(first) == nil)
+            local secondAlias = assert(parent:InsertBefore(second, firstAlias))
+            assert(secondAlias.tag_name == 'strong' and parent:InsertBefore(second, firstAlias) == nil)
+            local children = parent:QuerySelectorAll('*')
+            assert(#children == 2 and children[1] == secondAlias and children[2] == firstAlias)
+
+            detached_owner = doc:CreateElement('owned-detached')
+            standalone_owner = Element.new('owned-standalone')
+            assert(standalone_owner.tag_name == 'owned-standalone')
+            collectgarbage('collect')
+            """);
+
+        Assert.DoesNotContain("owned-detached", plugin.Destroyed);
+        Assert.DoesNotContain("owned-standalone", plugin.Destroyed);
+        ui.Dispose();
+
+        Assert.Equal(1, plugin.Destroyed.Count(tag => tag == "owned-detached"));
+        Assert.Equal(1, plugin.Destroyed.Count(tag => tag == "owned-standalone"));
+        Assert.False(state.IsClosed);
+    }
+
+    [Fact]
+    public void LuaDefersUnrelatedOwnerCollectionUntilTheOutermostNativeElementCallReturns()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-element-call-owners", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><button id='outer'/><button id='inner'/></body></rml>").Show();
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-element-call-owners'].documents[1]
+            local outer = doc:GetElementById('outer')
+            local inner = doc:GetElementById('inner')
+            local owner = Element.new('temporary-owner')
+            local borrowed = assert(owner:AppendChild(doc:CreateElement('span')))
+            local completed = false
+
+            inner:AddEventListener('click', function()
+                owner = nil
+                collectgarbage('collect')
+                assert(borrowed.tag_name == 'span')
+            end)
+            outer:AddEventListener('click', function()
+                inner:Click()
+                assert(borrowed.tag_name == 'span')
+                completed = true
+            end)
+            outer:Click()
+            assert(completed)
+            local ok, err = pcall(function() return borrowed.tag_name end)
+            assert(not ok and string.find(err, 'RmlUi element has expired', 1, true))
+
+            local badCall = pcall(function() outer:SetAttribute({}, 'invalid') end)
+            assert(not badCall)
+            local immediate = Element.new('next-owner')
+            local nextBorrow = assert(immediate:AppendChild(doc:CreateElement('span')))
+            immediate = nil
+            collectgarbage('collect')
+            assert(not pcall(function() return nextBorrow.tag_name end))
+            """);
+    }
+
+    private sealed class LuaElementOwnershipPlugin : IRmlPlugin
+    {
+        public RmlPluginEvents Events => RmlPluginEvents.Element;
+        public List<string> Destroyed { get; } = [];
+
+        public void OnElementDestroy(RmlPluginElement element) => Destroyed.Add(element.TagName);
+    }
+
+    [Fact]
     public void LuaBorrowedEventAndParameterViewsExpireAfterNativeDispatch()
     {
         using var state = RmlLuaState.Create();
@@ -57,6 +198,53 @@ public sealed class LuaTests
 
         ui.Dispose();
         Assert.False(state.IsClosed);
+    }
+
+    [Fact]
+    public void LuaElementReadsPreserveConvertedValuesSelectionResultsAndDocumentKeys()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-receiver-reads", 320, 180);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body id="deck">
+                <input id="line" type="text" value="flight"/>
+                <textarea id="notes">flight</textarea>
+            </body></rml>
+            """).Show();
+        context.Update();
+        ui.RegisterEventType("receiver-check", interruptible: true, bubbles: true);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-receiver-reads']
+            local documents = context.documents
+            local next_document, owner = debug.getmetatable(documents).__pairs(documents)
+            local key, doc = next_document(owner)
+            assert(key == 'deck' and doc == documents[1])
+            doc.title = 42
+            assert(doc.title == '42')
+            local line = Element.As.ElementFormControlInput(doc:GetElementById('line'))
+            local notes = Element.As.ElementFormControlTextArea(doc:GetElementById('notes'))
+            line.name = 123
+            line:SetAttribute('data-code', 456)
+            assert(line.name == '123' and line:GetAttribute('data-code') == '456')
+            assert(line:GetAttribute('missing') == nil)
+            for _, control in ipairs({line, notes}) do
+                control:Focus()
+                control:SetSelection(2, 5)
+                local first, last, text = control:GetSelection()
+                assert(first == 2 and last == 5 and text == 'lig')
+            end
+            local observed
+            context:AddEventListener('receiver-check', function(_, element, document)
+                observed = element.id .. ':' .. document.title
+            end, line)
+            line:DispatchEvent('receiver-check', {})
+            collectgarbage('collect')
+            assert(observed == 'line:42' and line:GetAttribute('data-code') == '456')
+            """);
+        Assert.Equal("42", document.Title);
+        Assert.Equal(depth, state.StackDepth);
     }
 
     [Fact]
@@ -163,6 +351,145 @@ public sealed class LuaTests
         {
             detached.ReleaseDetached();
         }
+    }
+
+    [Fact]
+    public void LuaDocumentAndElementBorrowsExpireTogetherAcrossInheritedMethodsAndCasts()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-element-borrow", 200, 80);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        const string markup = """
+            <rml><head><title>Flight plan</title></head>
+            <body id="deck"><input id="toggle" type="checkbox" name="landing" checked="checked"/></body></rml>
+            """;
+        using (context.LoadDocumentFromMemory(markup).Show())
+        {
+            context.Update();
+            ui.ExecuteLua("""
+                local doc = rmlui.contexts['lua-element-borrow'].documents[1]
+                local find = doc.GetElementById
+                local element = assert(find(doc, 'toggle'))
+                local input = assert(Element.As.ElementFormControlInput(element))
+                local control = assert(Element.As.ElementFormControl(input))
+                local doc_alias = assert(Element.As.Document(input.owner_document))
+                local id = Element.__getters.id
+                local title = Document.__getters.title
+                local name = ElementFormControl.__getters.name
+                local get = input.GetAttribute
+                assert(doc == doc_alias and id(doc) == 'deck' and title(doc_alias) == 'Flight plan')
+                assert(id(input) == 'toggle' and name(control) == 'landing' and input.checked)
+                assert(get(input, 'id') == 'toggle' and find(doc_alias, 'toggle') == element)
+                assert(Element.As.Document(input) == nil and Element.As.ElementFormControlInput(doc) == nil)
+
+                function check_expired_elements()
+                    local fresh = rmlui.contexts['lua-element-borrow'].documents[1]
+                    local function expired(call)
+                        local ok, err = pcall(call)
+                        assert(not ok and string.find(err, 'RmlUi element has expired', 1, true))
+                    end
+                    assert(doc ~= fresh and doc == doc_alias)
+                    assert(element ~= find(fresh, 'toggle'))
+                    expired(function() return doc.title end)
+                    expired(function() return title(doc_alias) end)
+                    expired(function() return id(doc) end)
+                    expired(function() return find(doc, 'toggle') end)
+                    expired(function() return get(input, 'id') end)
+                    expired(function() return name(control) end)
+                    expired(function() input.checked = false end)
+                    expired(function() return Element.As.Document(doc) end)
+                    expired(function() return Element.As.ElementFormControlInput(element) end)
+                    expired(function() return tostring(element) end)
+                    assert(title(fresh) == 'Flight plan' and find(fresh, 'toggle').id == 'toggle')
+                end
+                """);
+            Assert.Equal(depth, state.StackDepth);
+        }
+
+        // Unloading queues a document. Update releases it before we repeat the same IDs.
+        context.Update();
+        using var replacement = context.LoadDocumentFromMemory(markup).Show();
+        context.Update();
+        ui.ExecuteLua("check_expired_elements(); check_expired_elements = nil; collectgarbage('collect')");
+        Assert.True(replacement["toggle"].HasAttribute("checked"));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void LuaElementProxiesReadLiveSnapshotValuesAndExpireWithTheDocument()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-element-proxies", 200, 80);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        using (context.LoadDocumentFromMemory("""
+            <rml><body>
+            <div id="panel" status="old" removed="yes" style="width: 10px; height: 5px;"><span id="child"/></div>
+            <select id="route"><option value="north">North</option></select>
+            </body></rml>
+            """).Show())
+        {
+            context.Update();
+            ui.ExecuteLua("""
+                local doc = rmlui.contexts['lua-element-proxies'].documents[1]
+                local panel = assert(doc:GetElementById('panel'))
+                local attrs, style, children = panel.attributes, panel.style, panel.child_nodes
+                local options = assert(Element.As.ElementFormControlSelect(doc:GetElementById('route'))).options
+                -- Lua 5.1 does not dispatch __pairs through the standard pairs function.
+                local function iterate(proxy) return debug.getmetatable(proxy).__pairs(proxy) end
+                local length = debug.getmetatable(children).__len
+                assert(length(children) == 1 and children[1].id == 'child')
+                assert(options[1].value == 'north' and options[1].element.tag_name == 'option')
+                assert(attrs.status == 'old' and style.width == '10px')
+
+                local attr_next, style_next = iterate(attrs), iterate(style)
+                panel:SetAttribute('status', 'updated')
+                panel:RemoveAttribute('removed')
+                panel:SetAttribute('added', 'later')
+                style.width = '23px'
+                style.height = nil
+                style.left = '4px'
+                collectgarbage('collect')
+                local function collect(iterator)
+                    local result = {}
+                    for key, value in iterator do
+                        assert(value ~= nil and result[key] == nil)
+                        result[key] = value
+                    end
+                    return result
+                end
+                local a, s = collect(attr_next), collect(style_next)
+                assert(a.status == 'updated' and a.removed == nil and a.added == nil and attrs.added == 'later')
+                assert(s.width == '23px' and s.height == nil and s.left == nil and style.left == '4px')
+
+                local next_attr, next_style = iterate(attrs), iterate(style)
+                local next_child, nodes, ci = iterate(children)
+                local next_option, choices, oi = iterate(options)
+                function check_expired_proxies()
+                    local function expired(call)
+                        local ok, err = pcall(call)
+                        assert(not ok and string.find(err, 'RmlUi element has expired', 1, true))
+                    end
+                    expired(function() return attrs.status end)
+                    expired(function() return style.width end)
+                    expired(function() style.width = '30px' end)
+                    expired(function() return length(children) end)
+                    expired(function() return children[1] end)
+                    expired(function() return options[1] end)
+                    expired(next_attr)
+                    expired(next_style)
+                    expired(function() return next_child(nodes, ci) end)
+                    expired(function() return next_option(choices, oi) end)
+                end
+                """);
+            Assert.Equal(depth, state.StackDepth);
+        }
+
+        // Document disposal queues unloading. Update releases the native proxy owners.
+        context.Update();
+        ui.ExecuteLua("check_expired_proxies(); check_expired_proxies = nil; collectgarbage('collect')");
+        Assert.Equal(depth, state.StackDepth);
     }
 
     [Fact]

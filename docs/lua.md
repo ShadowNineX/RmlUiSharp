@@ -118,6 +118,12 @@ Element listeners receive the element's current owner document at each dispatch.
 
 Event userdata and their parameter views are borrowed for the native dispatch. Lua errors report expired events, parameter lookups, and saved iterators after dispatch returns. A live event can be shared across listeners in the same dispatch, and its target and current element accessors return `nil` if the corresponding element has already been destroyed.
 
+Lua document, element and control userdata borrow the native element. Saved methods, getters and casts check that the element is still live. The `attributes`, `child_nodes`, `style` and select `options` proxies check their owner on each access. Attribute and style iterators snapshot property names and read values from the live element. A detached element stays usable while its native owner is retained. An element whose native owner has released it raises a Lua error on access.
+
+`Element.new` creates an owning Lua value. The element pointers returned by document factories transfer ownership exactly once when inserted. If a Lua callback runs garbage collection from inside a protected element call, collected native owners are released when the outermost call returns. Native objects still owned by Lua are released during session shutdown, including when a host-owned Lua state remains open.
+
+`rmlui:RegisterTag` keeps the supplied Lua `ElementInstancer` alive for the UI session. Replacing a registration changes subsequent instantiations and keeps the previous instancer alive for its existing elements. Shutdown restores the native factory registrations before releasing the Lua instancers.
+
 Document and element userdata, including element wrappers obtained from an event, are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
 
 ## Host-owned state
