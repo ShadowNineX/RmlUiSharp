@@ -28,7 +28,7 @@ Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and o
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Render` | Partial through immediate and retained `RmlElementRenderContext.Draw` overloads for custom elements, and renderer callbacks using borrowed vertices and indices. The custom-element overloads draw in content coordinates and support document-relative file textures. `DrawAt` reuses manager-owned geometry at a specified content-relative offset, with an optional shader and callback texture. |
+| `Render` | Partial through immediate and retained `RmlElementRenderContext.Draw` overloads for custom elements, and renderer callbacks using borrowed vertices and indices. The custom-element overloads draw in content coordinates and support document-relative file textures. `DrawAt` reuses manager-owned geometry at a specified content-relative offset, with an optional shader and callback texture. `DrawWithFileTexture` borrows an explicit same-manager file texture view and preserves its declaring source. |
 | `Release`, `GetMesh` | Partial through `RmlGeometry.Dispose` for deterministic release and `RmlGeometry.Mesh` for the immutable current mesh description. `ReplaceMesh` keeps the managed geometry identity, releases its previous renderer resource and compiles the replacement on its next draw. A release callback error can be reported after the replacement commits. The per-element cache releases undrawn meshes after the render callback. Native `ReleaseMode` choices and direct access to native mesh storage remain open. |
 
 ## Mesh.h

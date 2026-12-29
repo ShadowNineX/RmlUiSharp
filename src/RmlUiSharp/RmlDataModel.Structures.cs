@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Runtime.ExceptionServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -42,6 +43,26 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
+    /// <summary>Adds a member that uses the owning context's registered scalar definition.</summary>
+    /// <typeparam name="TValue">The managed type previously registered with <see cref="RmlDataModel.RegisterScalar{T,TValue}"/>.</typeparam>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the member from its containing object.</param>
+    /// <param name="set">Writes the member, or null for a read-only member.</param>
+    /// <remarks>A writable member requires a decoder. Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
+    public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        var definition = _tree.GetRegisteredScalar<TValue>();
+        if (set is not null && definition.Decode is null)
+            throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
+        Name(name);
+        var slot = new IndexedScalarSlot(
+            index => definition.Encode(get(_items[index])),
+            set is null ? null : (index, value) => definition.Decode!(value, result => set(_items[index], result)));
+        Definition.Children.Add((name, TreeDefinition.Scalar(definition.Token, slot)));
+        return this;
+    }
+
     /// <summary>Adds a nested non-null reference object as a named RML structure.</summary>
     public RmlStructure<T> Structure<TChild>(string name, Func<T, TChild> get, Action<RmlStructure<TChild>> configure)
         where TChild : class
@@ -74,6 +95,24 @@ public sealed class RmlStructure<T> where T : class
         var node = layout.CreateDefinition();
         node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write)));
         Definition.Children.Add((name, node));
+        _refresh.Add((items, refresh) => layout.Stage(items, refresh));
+        return this;
+    }
+
+    /// <summary>Adds a nested array whose items use a scalar definition registered in this context.</summary>
+    /// <typeparam name="TValue">The registered managed scalar type.</typeparam>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the collection from its containing object. Null collections appear empty.</param>
+    /// <returns>This structure schema.</returns>
+    /// <remarks>Item assignments require a decoder and a mutable list.</remarks>
+    public RmlStructure<T> CollectionOfScalars<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        var definition = _tree.GetRegisteredScalar<TValue>();
+        Name(name);
+        var layout = new TreeArrayLayout<T, TValue>(get);
+        _tree.OnDispose(layout.Clear);
+        Definition.Children.Add((name, layout.CreateDefinition(definition)));
         _refresh.Add((items, refresh) => layout.Stage(items, refresh));
         return this;
     }
@@ -184,10 +223,19 @@ public sealed partial class RmlDataModel
         {
             long Add(TreeDefinition node)
             {
-                var token = tree.Register(ui, node.Primary);
+                if (node.RegisteredScalar is { } scalar)
+                {
+                    var scalarToken = tree.Register(ui, scalar.Slot);
+                    ui.Check(Native.ModelTreeRegisteredScalar(_id, scalarToken, scalar.Definition,
+                        Callbacks.ReadIndexedScalarCallback, scalar.Slot.Set is null ? 0u : Callbacks.WriteIndexedScalarCallback));
+                    return scalarToken;
+                }
+
+                var primary = node.Primary!;
+                var token = tree.Register(ui, primary);
                 var secondary = node.Secondary is null ? 0 : tree.Register(ui, node.Secondary);
                 ui.Check(Native.ModelTreeNode(_id, token, node.Type, secondary,
-                    node.Primary.Kind, node.Primary.Setter is not null));
+                    primary.Kind, primary.Setter is not null));
                 foreach (var (name, child) in node.Children)
                     ui.Check(Native.ModelTreeAdd(_id, token, Add(child), name));
                 return token;
@@ -246,14 +294,31 @@ internal sealed partial class RmlProperty
     }
 }
 
-internal sealed record TreeDefinition(int Type, RmlProperty Primary, RmlProperty? Secondary)
+internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlProperty? Secondary)
 {
     internal List<(string Name, TreeDefinition Definition)> Children { get; } = [];
+    internal (long Definition, IndexedScalarSlot Slot)? RegisteredScalar { get; private init; }
     internal static TreeDefinition Structure() => new(0, new("", "", 0, null, null), null);
     internal static TreeDefinition Array(Func<int, int> count, Func<int, int> start) =>
         new(1, new("", "", 1, count, null), new("", "", 1, start, null));
     internal static TreeDefinition Scalar<T>(int kind, Func<int, T> get, Func<int, T, bool>? set) =>
         new(2, new("", "", kind, get, set), null);
+    internal static TreeDefinition Scalar(long definition, IndexedScalarSlot slot) =>
+        new(2, null, null) { RegisteredScalar = (definition, slot) };
+}
+
+internal sealed record IndexedScalarSlot(Func<int, object> Get, Func<int, object?, bool>? Set);
+
+public sealed partial class RmlUi
+{
+    internal Dictionary<long, IndexedScalarSlot> IndexedScalarSlots { get; } = [];
+
+    internal long RegisterIndexedScalar(IndexedScalarSlot slot)
+    {
+        var token = checked(++_nextPropertyId);
+        IndexedScalarSlots.Add(token, slot);
+        return token;
+    }
 }
 
 internal sealed class TreeRefresh
@@ -288,6 +353,7 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     private HashSet<INotifyPropertyChanged> _properties = new(ReferenceEqualityComparer.Instance);
     private HashSet<INotifyCollectionChanged> _collections = new(ReferenceEqualityComparer.Instance);
     private readonly List<long> _tokens = [];
+    private readonly List<long> _scalarTokens = [];
     private RmlUi? _ui;
     internal Action? Changed { get; set; }
     internal TreeDefinition Definition { get; private set; } = null!;
@@ -295,6 +361,14 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     internal void RequireConfiguring()
     {
         if (_configured) throw new InvalidOperationException("The data structure schema is already bound.");
+    }
+
+    internal RegisteredScalar<T> GetRegisteredScalar<T>()
+    {
+        RequireConfiguring();
+        if (_schemaContext?.ScalarDefinitions.GetValueOrDefault(typeof(T)) is RegisteredScalar<T> definition)
+            return definition;
+        throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this context.");
     }
 
     internal void Configure(TreeDefinition definition, Action<TreeRefresh> stage)
@@ -311,6 +385,14 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
         _ui = ui;
         var token = ui.RegisterProperty(property);
         _tokens.Add(token);
+        return token;
+    }
+
+    internal long Register(RmlUi ui, IndexedScalarSlot slot)
+    {
+        _ui = ui;
+        var token = ui.RegisterIndexedScalar(slot);
+        _scalarTokens.Add(token);
         return token;
     }
 
@@ -339,18 +421,36 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
 
     public void Dispose()
     {
-        foreach (var value in _properties) value.PropertyChanged -= PropertyChanged;
-        foreach (var value in _collections) value.CollectionChanged -= CollectionChanged;
-        _properties.Clear();
-        _collections.Clear();
+        var properties = _properties;
+        var collections = _collections;
+        _properties = new(ReferenceEqualityComparer.Instance);
+        _collections = new(ReferenceEqualityComparer.Instance);
         if (_ui is { } ui)
+        {
             foreach (var token in _tokens) ui.Properties.Remove(token);
+            foreach (var token in _scalarTokens) ui.IndexedScalarSlots.Remove(token);
+        }
         _tokens.Clear();
+        _scalarTokens.Clear();
         _ui = null;
         Changed = null;
         _stage = null;
+        Definition = null!;
         foreach (var clear in _clear) clear();
         _clear.Clear();
+
+        Exception? failure = null;
+        foreach (var value in properties)
+        {
+            try { value.PropertyChanged -= PropertyChanged; }
+            catch (Exception error) { failure ??= error; }
+        }
+        foreach (var value in collections)
+        {
+            try { value.CollectionChanged -= CollectionChanged; }
+            catch (Exception error) { failure ??= error; }
+        }
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 }
 
@@ -360,12 +460,29 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     private List<Entry> _entries = [];
     internal TreeDefinition CreateDefinition() => TreeDefinition.Array(index => _ranges[index].Count, index => _ranges[index].Start);
 
+    internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition)
+    {
+        var node = CreateDefinition();
+        var decode = definition.Decode;
+        bool WriteValue(int index, object? value)
+        {
+            var entry = _entries[index];
+            return entry.WritableList is { } list && decode!(value, result => list[entry.Index] = result);
+        }
+
+        var slot = new IndexedScalarSlot(index => definition.Encode(Read(index)), decode is null ? null : WriteValue);
+        node.Children.Add(("", TreeDefinition.Scalar(definition.Token, slot)));
+        return node;
+    }
+
     internal readonly record struct Entry(IReadOnlyList<TItem> Items, int Index)
     {
         internal TItem Value => Items[Index];
+        internal IList<TItem>? WritableList =>
+            Items is IList<TItem> list && (!list.IsReadOnly || list is TItem[]) ? list : null;
         internal bool Write(TItem value)
         {
-            if (Items is not IList<TItem> list || (list.IsReadOnly && list is not TItem[])) return false;
+            if (WritableList is not { } list) return false;
             list[Index] = value;
             return true;
         }

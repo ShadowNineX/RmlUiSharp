@@ -93,7 +93,7 @@ public sealed class RmlPropertySpecification
     /// <param name="name">Unique lower-case shorthand name in this specification.</param>
     /// <param name="properties">Ordered local longhands, or nested shorthands in recursive modes.
     /// Use the native <c>?</c> and <c>#</c> suffixes for optional and repeating members.</param>
-    /// <param name="type">Parsing mode. Use the built-in stylesheet specification for the flex shorthand.</param>
+    /// <param name="type">Parsing mode. Flex requires three distinct longhands that accept its native defaults.</param>
     /// <returns>This specification.</returns>
     public RmlPropertySpecification RegisterShorthand(string name, IReadOnlyList<string> properties, RmlShorthandType type)
     {
@@ -106,7 +106,7 @@ public sealed class RmlPropertySpecification
     /// <param name="name">Unique lower-case shorthand name in this specification.</param>
     /// <param name="properties">Ordered local longhands, or nested shorthands in recursive modes.
     /// Use the native <c>?</c> and <c>#</c> suffixes for optional and repeating members.</param>
-    /// <param name="type">Parsing mode. Use the built-in stylesheet specification for the flex shorthand.</param>
+    /// <param name="type">Parsing mode. Flex requires three distinct longhands that accept its native defaults.</param>
     /// <returns>This specification.</returns>
     public RmlPropertySpecification RegisterShorthand(byte id, string name, IReadOnlyList<string> properties, RmlShorthandType type)
     {

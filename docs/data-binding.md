@@ -348,7 +348,9 @@ A native assignment converts the variant to the registered representation before
 
 Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
 
-Register the same type separately in each context that uses it. Custom scalar definitions currently apply through `BindScalar`. Attributed properties and fluent nested members keep their existing type rules.
+Register the same type separately in each context that uses it. Use `BindScalar` for a root or `MemberScalar` to apply the registered definition to a member of an explicit structure schema. That member also works when the structure is nested or used as a list item. Supply a setter only when the registration provides a decoder.
+
+Use `BindScalars` for a root list and `CollectionOfScalars` for a list inside an explicit structure schema. Indexed reads preserve the registered representation. Writes require both a decoder and a writable list. Observable collection changes reach RML on the next context update. A null nested list appears empty. Attributed properties and ordinary `Member` and `Collection` declarations keep their existing type rules.
 
 ### Call transforms from C#
 

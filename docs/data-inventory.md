@@ -33,7 +33,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | --- | --- |
 | `Register` | Partial through `RmlDataModel.RegisterTransform`, which registers a managed transform for the context and restricts values to supported managed variants. |
 | `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native context registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
-| `RegisterDefinition` | Partial through `RegisterScalar<T, TValue>`, which registers a native definition for a managed scalar. Caller-created C++ definitions and arbitrary native family IDs remain open. |
+| `RegisterDefinition` | Partial through `RegisterScalar<T, TValue>`, which registers a native definition for a managed scalar. Root bindings use `BindScalar` or `BindScalars`. Explicit structure schemas use `MemberScalar` or `CollectionOfScalars`. Caller-created C++ definitions and arbitrary native family IDs remain open. |
 | `GetDefinition` | Partial through `RmlContext.GetRegisteredScalarDefinition<T>`, which describes the managed scalar registered for that CLR type, including its native variant representation and whether it can decode assignments. Lookup of arbitrary native C++ template types remains open. |
 | `GetTransformFuncRegister` | Partial through context-wide `RegisterTransform` and `TryInvokeTransform` on a model. These operations use the owning context's native registry. Direct access to the register object remains open. |
 

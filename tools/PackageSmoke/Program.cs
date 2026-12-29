@@ -34,6 +34,9 @@ if (!ui.TryParsePropertyDeclaration("animation", "Pulse 1s linear-out", out var 
     animationProperties.Count != 1 || animationProperties[0].Value is not IReadOnlyList<RmlComputedAnimation> animations ||
     animations.Count != 1 || animations[0].Name != "Pulse")
     throw new InvalidOperationException("The packaged style parser did not return an owned authored animation.");
+ui.RegisterStyleShorthand("smoke-flex", ["flex-grow", "flex-shrink", "flex-basis"], RmlShorthandType.Flex);
+if (!ui.TryParsePropertyDeclaration("smoke-flex", "2 3 4px", out var flexProperties) || flexProperties.Count != 3)
+    throw new InvalidOperationException("The packaged style parser did not expand the custom Flex shorthand.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
@@ -359,6 +362,9 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
         .BindScalar("scale", () => scale, value => scale = value);
     if (!tree.Variable("scale").TrySetValue("2.5") || Math.Abs(scale - 2.5) > 1e-10)
         throw new InvalidOperationException("The packaged scalar definition did not convert its native numeric value.");
+    tree.BindScalars<double>("scales", [scale]);
+    if (!tree.Variable("scales").At(0).TryGetValue(out var firstScale) || firstScale is not 2.5d)
+        throw new InvalidOperationException("The packaged collection did not reuse the registered scalar codec.");
 
     static bool DecodeScale(double value, out double result)
     {
@@ -517,7 +523,8 @@ static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
         using var mask = effectsManager.MakeGeometry(new(
             [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))],
             [0, 1, 2], "?smoke-compiled-texture"));
-        session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader, mask));
+        var texture = effectsManager.GetTexture(new("?smoke-compiled-texture"));
+        session.RegisterElementInstancer("smoke-compiled-effects", _ => new SmokeCompiledEffectsElement(effectShader, mask, texture));
         using var effectsDocument = effectsContext.LoadDocumentFromMemory("""
             <rml><body style="margin:0">
             <smoke-compiled-effects style="position:absolute;left:6px;top:7px;width:16px;height:16px;clip:none"/>
@@ -741,12 +748,12 @@ sealed class LuaSmokeCounter
 }
 #endif
 
-sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry mask) : IRmlCustomElement
+sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry mask, RmlTextureView texture) : IRmlCustomElement
 {
     public void OnRender(RmlElementRenderContext context)
     {
         context.SetClipMasks([new(mask, RmlClipMaskOperation.Set)]);
-        context.DrawAt(mask, new(2.4f, -1.4f), shader);
+        context.DrawWithFileTexture(texture, mask, new(2.4f, -1.4f), shader);
     }
 }
 

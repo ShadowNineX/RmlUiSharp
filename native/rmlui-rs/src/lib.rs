@@ -101,6 +101,12 @@ mod ffi {
             parts: usize,
             parameter: usize,
         ) -> Result<bool>;
+        fn report_assertion(
+            self: Pin<&mut Engine>,
+            message: &str,
+            file_name: &str,
+            line_number: i32,
+        ) -> Result<bool>;
         fn log_message(self: Pin<&mut Engine>, type_: i32, message: &str) -> Result<()>;
         fn log_parse_error(
             self: Pin<&mut Engine>,
@@ -516,6 +522,14 @@ mod ffi {
             secondary: i64,
             kind: i32,
             writable: bool,
+        ) -> Result<()>;
+        fn model_tree_registered_scalar(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            definition: i64,
+            read: usize,
+            write: usize,
         ) -> Result<()>;
         fn model_tree_add(
             self: Pin<&mut Engine>,
@@ -2366,6 +2380,7 @@ export!(documents_base_tag(name: str));
 export!(set_documents_base_tag(name: str, tag: str));
 export!(source_url(id: i64));
 export!(parse_resource_url(source: str, destination: usize, parts: usize, parameter: usize));
+export!(report_assertion(message: str, file_name: str, line_number: i32));
 export!(log_message(type_: i32, message: str));
 export!(log_parse_error(file_name: str, line_number: i32, message: str));
 export!(is_modal(id: i64));
@@ -2675,6 +2690,9 @@ export!(element_has_context(id: i64));
 export!(element_has_document(id: i64));
 export!(
     model_tree_node(id: i64, token: i64, type_: i32, secondary: i64, kind: i32, writable: bool)
+);
+export!(
+    model_tree_registered_scalar(id: i64, token: i64, definition: i64, read: usize, write: usize)
 );
 export!(model_tree_add(id: i64, parent: i64, child: i64, name: str));
 export!(model_tree_bind(id: i64, token: i64, definition: i64, name: str));

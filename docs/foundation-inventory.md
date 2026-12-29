@@ -36,7 +36,11 @@ Compile-time platform and compiler detection. Consumers select compatible native
 
 ## Debug.h
 
-`Assert` and the non-recursion guard belong to native diagnostics. There is no public C# assertion macro or assertion-hook replacement. Native log delivery is covered under `Log.h`. The bridge validates handles and state transitions before operations with native preconditions.
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Assert` | Available through `RmlUi.ReportAssertion(message, fileName, lineNumber)`. It returns true to continue or false when the logger requests a debugger break. The method itself never triggers a breakpoint. |
+
+The native reporter sends the literal message, a newline and `fileName:lineNumber` at Assert severity. It preserves negative line numbers and uses dynamic formatting beyond the ordinary log buffer. On desktop Windows the default logger opens a modal dialog. Supply an `IRmlSystemInterface.LogMessage` implementation that returns true or false to handle the decision directly. Returning null delegates to the native logger. The assertion macros and non-recursion guard remain native.
 
 ## Log.h
 

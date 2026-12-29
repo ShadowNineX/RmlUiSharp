@@ -609,6 +609,7 @@ public sealed partial class RmlUi : IDisposable
             finally
             {
                 Properties.Clear();
+                IndexedScalarSlots.Clear();
                 _contexts.Clear();
                 ReleaseServices();
             }

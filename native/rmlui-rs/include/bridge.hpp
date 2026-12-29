@@ -37,6 +37,7 @@
 #include "document_header.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
+#include <RmlUi/Core/Debug.h>
 #include <RmlUi/Core/Log.h>
 #include <RmlUi/Core/Property.h>
 #include <RmlUi/Core/StreamMemory.h>
@@ -856,6 +857,12 @@ public:
     void model_tree_node(int64_t id, int64_t token, int32_t type, int64_t secondary, int32_t kind, bool writable) {
         model(id).tree_node(cb, token, type, secondary, kind, writable);
     }
+    void model_tree_registered_scalar(int64_t id, int64_t token, int64_t definition, size_t read, size_t write) {
+        auto& current = model(id);
+        const auto* registered = scalar_definitions.at(current.context_name).at(definition);
+        current.store_tree_node(token, Rml::MakeUnique<TreeRegisteredScalar>(*registered, token,
+            reinterpret_cast<TreeRegisteredScalar::Read>(read), reinterpret_cast<TreeRegisteredScalar::Write>(write)));
+    }
     void model_tree_add(int64_t id, int64_t parent, int64_t child, rust::Str name) {
         model(id).tree_add(parent, child, str(name));
     }
@@ -1406,10 +1413,14 @@ public:
         return int64_t(id);
     }
     static void validate_shorthand(const Rml::PropertySpecification& spec, rust::Str properties, int32_t type) {
-        if (type < 0 || type >= int(Rml::ShorthandType::Flex))
+        if (type < 0 || type > int(Rml::ShorthandType::Flex))
             throw std::invalid_argument("Invalid custom shorthand type.");
         Rml::StringList items;
         Rml::StringUtilities::ExpandString(items, str(properties));
+        if (type == int(Rml::ShorthandType::Flex)) {
+            validate_flex_shorthand(spec, items);
+            return;
+        }
         if (items.empty() || (type == int(Rml::ShorthandType::Box) && items.size() != 4))
             throw std::invalid_argument("Invalid custom shorthand member count.");
         const bool recursive = type == int(Rml::ShorthandType::RecursiveRepeat) ||
@@ -1897,6 +1908,10 @@ public:
     bool parse_resource_url(rust::Str source, size_t destination, size_t parts, size_t parameter) {
         return transfer_resource_url(source, destination, parts, parameter);
     }
+    bool report_assertion(rust::Str message, rust::Str file_name, int32_t line_number) {
+        // The assertion macros act on this response. Only report the failure here.
+        return Rml::Assert(str(message).c_str(), str(file_name).c_str(), line_number);
+    }
     void log_message(int32_t type, rust::Str message) {
         if (type < 0 || type >= Rml::Log::LT_MAX)
             throw std::invalid_argument("Invalid RmlUi log severity.");
@@ -2317,7 +2332,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 33)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 34)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -52,6 +52,15 @@ public sealed partial class RmlRenderManager
         return new(this, source);
     }
 
+    internal long GetTextureDrawingIdentity(RmlUi ui)
+    {
+        // The render context has already checked the active callback and thread.
+        ObjectDisposedException.ThrowIf(_context.IsDisposed, this);
+        if (!ReferenceEquals(ui, _context.Ui))
+            throw new ArgumentException("The file texture belongs to another RmlUi session.");
+        return _id;
+    }
+
     internal (int Width, int Height) ResolveTexture(RmlTextureSource source, bool readDimensions)
     {
         _context.Guard();
@@ -94,8 +103,19 @@ public sealed class RmlTextureSource
 /// <remarks>The originating context and its session must remain open. Renderer textures can be released and loaded again while the view remains usable.</remarks>
 public sealed class RmlTextureView
 {
-    internal RmlTextureView(RmlRenderManager manager, RmlTextureSource source) =>
-        (Manager, Source) = (manager, source);
+    private readonly byte[] _sourceUtf8;
+    private readonly byte[] _definitionUtf8;
+
+    internal RmlTextureView(RmlRenderManager manager, RmlTextureSource source)
+    {
+        Manager = manager;
+        Source = source;
+        _sourceUtf8 = RmlElementGeometry.EncodeSource(source.Source);
+        _definitionUtf8 = RmlElementGeometry.EncodeSource(source.DefinitionSource);
+    }
+
+    internal ReadOnlySpan<byte> SourceUtf8 => _sourceUtf8;
+    internal ReadOnlySpan<byte> DefinitionUtf8 => _definitionUtf8;
 
     /// <summary>Gets the manager that owns the cached resource.</summary>
     public RmlRenderManager Manager { get; }

@@ -573,7 +573,8 @@ void PushValue(lua_State* L, struct LuaDataModel* model, int ref)]=] bindings "$
     string(REPLACE [=[	model->model_ref = luaL_ref(L, -2);]=] [=[	model->model_ref = StoreValueReference(L, model, -2);]=] bindings "${bindings}")
 
     string(REPLACE [=[#include "LuaDataModel.h"]=] [=[#include "LuaDataModel.h"
-#include "lua_data_model_session.hpp"]=] bindings "${bindings}")
+#include "lua_data_model_session.hpp"
+#include "lua_event_borrow.hpp"]=] bindings "${bindings}")
 
     string(REPLACE [=[static lua_State* RequireActiveDataModelInterpreter(lua_State* L)
 {
@@ -664,5 +665,5 @@ bool OpenLuaDataModel(lua_State* L, Context* context, int name_index, int table_
 ]=] [=[]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "c079b0e38051be1889c07d169db343344bfa6918cbddafd57fda04a12a23fc3b")
+        "9ac30faf7a2f68e533780da70761be0f2ee159b35b70156d42b95d67b26f79a1")
 endfunction()

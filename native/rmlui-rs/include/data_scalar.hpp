@@ -33,16 +33,30 @@ public:
     static Rml::FamilyId allocate_family() { return static_cast<Rml::FamilyId>(GetNewId()); }
 
     bool Get(void* ptr, Rml::Variant& result) override {
-        Rml::Variant value;
-        if (!read(static_cast<const RegisteredScalarSlot*>(ptr)->token, &value, VariantData::assign) ||
-            int(value.GetType()) != kind || !is_finite(value)) return false;
-        result = std::move(value);
-        return true;
+        const auto token = static_cast<const RegisteredScalarSlot*>(ptr)->token;
+        return read_value(result, [&](Rml::Variant& value) {
+            return read(token, &value, VariantData::assign) != 0;
+        });
     }
 
     bool Set(void* ptr, const Rml::Variant& input) override {
         const auto& slot = *static_cast<const RegisteredScalarSlot*>(ptr);
-        if (!slot.writable || !is_finite(input)) return false;
+        return slot.writable && write_value(input, [&](const VariantData* value) {
+            return write(slot.token, value) != 0;
+        });
+    }
+
+    template <class ReadValue>
+    bool read_value(Rml::Variant& result, ReadValue&& read_from) const {
+        Rml::Variant value;
+        if (!read_from(value) || int(value.GetType()) != kind || !is_finite(value)) return false;
+        result = std::move(value);
+        return true;
+    }
+
+    template <class WriteValue>
+    bool write_value(const Rml::Variant& input, WriteValue&& write_to) const {
+        if (!is_finite(input)) return false;
         Rml::Variant normalized;
         using V = Rml::Variant;
         switch (kind) {
@@ -70,7 +84,7 @@ public:
             break;
         }
         const auto transfer = VariantData::from(normalized, nullptr);
-        return write(slot.token, &transfer) != 0;
+        return write_to(&transfer);
     }
 
 private:

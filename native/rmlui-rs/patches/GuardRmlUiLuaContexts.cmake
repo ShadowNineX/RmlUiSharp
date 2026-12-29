@@ -95,6 +95,8 @@ void ExtraInit<Context>(lua_State* L, int metatable_index)
 
     sharp_read_pinned_rmlui_source("${source}/LuaEventListener.cpp"
         "4ec7773a518732344af0fdc02ea88d6ca78ecae3bb8a9b2ab908776fa5e3c550" binding)
+    string(REPLACE [=[#include "LuaEventListener.h"]=] [=[#include "LuaEventListener.h"
+#include "lua_event_borrow.hpp"]=] binding "${binding}")
     # Both the string and function constructors cache a document that may later change.
     string(REPLACE [=[	if (element)
 		owner_document = element->GetOwnerDocument();
@@ -109,14 +111,15 @@ void ExtraInit<Context>(lua_State* L, int metatable_index)
 	auto* current_document = attached ? attached->GetOwnerDocument() : nullptr;]=] binding "${binding}")
     string(REPLACE [=[	LuaType<Document>::push(L, owner_document, false);]=] [=[	LuaType<Document>::push(L, current_document, false);]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/LuaEventListener.cpp" "${binding}"
-        "2de6e2b0dcd5a4796d94809eed7894527c86b74c57b6f89f8262fb814659dba4")
+        "3c8abb9ea7f1338e941e51a882e8136cae3d9bbf39afcd77c52a58e180a79ae0")
 
     sharp_read_pinned_rmlui_source("${source}/LuaPlugin.cpp"
         "639c38eb6d04494524e6bc0d6d275a20913443aa27fae630f8d6e7ba65e4d8f4" binding)
     string(REPLACE [=[#include "LuaPlugin.h"]=] [=[#include "LuaPlugin.h"
-#include "lua_context_tracking.hpp"]=] binding "${binding}")
+#include "lua_context_tracking.hpp"
+#include "lua_event_borrow.hpp"]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/LuaPlugin.cpp" "${binding}"
-        "b7b7c067a2e019c582c5093befe3818b625e8f6446c89f5f292f4d3af2919273")
+        "0f82baababcefb7d5482a3437863a91a6376a9313b74dcffdfe1a8a481e909bb")
 
     sharp_read_pinned_rmlui_source("${source}/RmlUi.cpp"
         "06213ea8b4a2fcc6380809e18a3150af88b78746211b97eb567291513113d917" binding)

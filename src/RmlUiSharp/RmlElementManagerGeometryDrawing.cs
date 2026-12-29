@@ -28,6 +28,19 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         return DrawManagerGeometry(geometry, texture, null);
     }
 
+    /// <summary>Draws manager-owned geometry with a borrowed file texture from the same render manager.</summary>
+    /// <param name="texture">A live view whose declaring source resolves the file texture.</param>
+    /// <param name="geometry">Live geometry from this manager. The explicit view takes precedence over its file source.</param>
+    /// <param name="offset">Translation relative to the element's content box. The combined translation rounds to whole pixels.</param>
+    /// <param name="shader">Optional compiled shader from the same render manager.</param>
+    /// <returns>False if the file texture is unavailable and nothing was drawn.</returns>
+    public bool DrawWithFileTexture(RmlTextureView texture, RmlGeometry geometry, Vector2 offset = default,
+        RmlCompiledShader? shader = null)
+    {
+        ArgumentNullException.ThrowIfNull(texture);
+        return DrawManagerGeometry(geometry, null, shader, offset, texture);
+    }
+
     /// <summary>Draws manager-owned geometry with a compiled shader.</summary>
     /// <param name="shader">A live shader from this element's native render manager.</param>
     /// <param name="geometry">Live geometry from the same manager. A file texture resolves relative to this document.</param>
@@ -50,7 +63,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     }
 
     private bool DrawManagerGeometry(RmlGeometry geometry, RmlCallbackTexture? texture, RmlCompiledShader? shader,
-        Vector2 offset = default)
+        Vector2 offset = default, RmlTextureView? fileTexture = null)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(geometry);
@@ -59,10 +72,18 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         var (textureManager, textureId) = texture?.GetDrawingIdentity(_owner) ?? default;
         long shaderId = shader?.GetDrawHandle(_owner) ?? 0;
         ReadOnlySpan<byte> source = texture is null ? geometry.Mesh.Source : [];
+        ReadOnlySpan<byte> definition = [];
+        if (fileTexture is not null)
+        {
+            textureManager = fileTexture.Manager.GetTextureDrawingIdentity(_owner);
+            source = fileTexture.SourceUtf8;
+            definition = fileTexture.DefinitionUtf8;
+        }
         fixed (byte* path = source)
+        fixed (byte* declaringSource = definition)
         {
             int status = _operations->DrawManagerGeometry(_writer, manager, mesh, shaderId, textureManager, textureId,
-                path, (nuint)source.Length, offset.X, offset.Y);
+                path, (nuint)source.Length, declaringSource, (nuint)definition.Length, offset.X, offset.Y);
             if (status < 0) throw new RmlException("RmlUi rejected the geometry, texture or shader for this render manager.");
             return status != 0;
         }

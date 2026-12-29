@@ -248,6 +248,69 @@ public sealed class ManagerGeometryTests
         Assert.Equal(new nuint[] { 51, 52 }, renderer.ReleasedGeometry);
     }
 
+    [Fact]
+    public void BorrowedFileTextureUsesItsDeclaringSourceAndReloadsOnTheSameManager()
+    {
+        var renderer = new Recorder();
+        var otherRenderer = new Recorder();
+        var paths = new Paths();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(paths).Build();
+        using var owner = ui.CreateContext("file-owner", 120, 80);
+        using var drawing = ui.CreateContext("file-drawing", 120, 80, renderer);
+        using var other = ui.CreateContext("file-foreign", 120, 80, otherRenderer);
+        var manager = owner.GetRenderManager();
+        var first = manager.GetTexture(new("atlas.tga", "theme/definition.rcss"));
+        var defaultSource = manager.GetTexture(new("fallback.tga"));
+        var foreign = other.GetRenderManager().GetTexture(new("atlas.tga", "foreign.rcss"));
+        using var geometry = manager.MakeGeometry(new(Triangle, [0, 1, 2], "unused.tga"));
+        using var shader = Assert.IsType<RmlCompiledShader>(manager.CompileShader("test"));
+        var view = foreign;
+        bool useShader = false;
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw =>
+            Assert.True(draw.DrawWithFileTexture(view, geometry, new(2.4f, 1.4f), useShader ? shader : null))));
+        using var document = drawing.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><manager-mesh style="display:block;width:20px;height:20px"/></body></rml>
+            """, "drawing/page.rml").Show();
+        Assert.Equal(new[] { ("theme/definition.rcss", "atlas.tga"), ("", "fallback.tga"), ("foreign.rcss", "atlas.tga") }, paths.Joins);
+        paths.Joins.Clear();
+
+        drawing.Update();
+        Assert.Throws<RmlException>(() => drawing.Render());
+        Assert.Empty(renderer.Loads);
+        Assert.Empty(otherRenderer.Loads);
+        Assert.Empty(paths.Joins);
+
+        view = first;
+        drawing.Render();
+        Assert.Equal("theme/definition.rcss/atlas.tga", Assert.Single(renderer.Loads));
+        Assert.Equal(new Vector2(2, 1), Assert.Single(renderer.Translations));
+        Assert.Equal((nuint)71, Assert.Single(renderer.Textures));
+
+        view = defaultSource;
+        useShader = true;
+        drawing.Render();
+        Assert.Equal("/fallback.tga", renderer.Loads[1]);
+        Assert.Equal(((nuint)99, (nuint)72), Assert.Single(renderer.ShaderDraws));
+        Assert.Equal(new Vector2(2, 1), Assert.Single(renderer.ShaderTranslations));
+
+        view = first;
+        useShader = false;
+        Assert.True(ui.ReleaseTexture("theme/definition.rcss/atlas.tga", renderer));
+        drawing.Render();
+        Assert.Equal("theme/definition.rcss/atlas.tga", renderer.Loads[2]);
+        Assert.Equal((nuint)73, renderer.Textures[^1]);
+
+        owner.Dispose();
+        ui.ReleaseRenderManagers();
+        Assert.Throws<ObjectDisposedException>(() => drawing.Render());
+        view = first.Source.GetTexture(drawing.GetRenderManager());
+        drawing.Render();
+        Assert.Equal(new nuint[] { 71, 73, 73 }, renderer.Textures);
+        Assert.Equal(3, renderer.Loads.Count);
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Empty(paths.Joins);
+    }
+
     private const string Markup = """
         <rml><head/><body><manager-mesh style="display:block;width:20px;height:20px"/></body></rml>
         """;

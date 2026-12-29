@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using RmlUiSharp.Interop;
 
@@ -83,11 +84,18 @@ public sealed partial class RmlContext
 
     internal void DetachProperties()
     {
-        foreach (var model in _dataModels.Values.ToArray()) model.DetachProperties();
+        var models = _dataModels.Values.ToArray();
         _dataModels.Clear();
         _dataStructures.Clear();
         ScalarDefinitions.Clear();
         DetachTransforms();
+        Exception? failure = null;
+        foreach (var model in models)
+        {
+            try { model.DetachProperties(); }
+            catch (Exception error) { failure ??= error; }
+        }
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 }
 
@@ -204,11 +212,22 @@ public sealed partial class RmlDataModel
     {
         DetachCommands();
         DetachScalarSlots();
-        if (_properties is null) return;
-        foreach (var property in _properties) DetachProperty(property);
+        if (_properties is not { } properties) return;
+        var notifications = _notifications;
         _properties = null;
-        if (_notifications is { } source) source.PropertyChanged -= OnPropertyChanged;
         _notifications = null;
+        Exception? failure = null;
+        foreach (var property in properties)
+        {
+            try { DetachProperty(property); }
+            catch (Exception error) { failure ??= error; }
+        }
+        if (notifications is not null)
+        {
+            try { notifications.PropertyChanged -= OnPropertyChanged; }
+            catch (Exception error) { failure ??= error; }
+        }
+        if (failure is not null) ExceptionDispatchInfo.Throw(failure);
     }
 
     /// <summary>Requests a refresh of a single RML variable on the next context update.</summary>

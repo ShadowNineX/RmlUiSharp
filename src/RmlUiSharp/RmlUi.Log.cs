@@ -4,6 +4,24 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlUi
 {
+    /// <summary>Reports a failed assertion through the active RmlUi system interface.</summary>
+    /// <param name="message">Literal assertion text.</param>
+    /// <param name="fileName">Source file name.</param>
+    /// <param name="lineNumber">Source line number, printed even when negative.</param>
+    /// <returns>True to continue execution or false if the logger requests a debugger break.</returns>
+    /// <remarks>
+    /// RmlUi sends <see cref="RmlLogType.Assert"/> with the message, a newline and <c>fileName:lineNumber</c>.
+    /// This method returns the decision without triggering a breakpoint. The default desktop Windows
+    /// logger displays a modal dialog. Return a Boolean from <see cref="IRmlSystemInterface.LogMessage"/>
+    /// to handle the assertion without invoking the native default. Callback exceptions propagate.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The message or file name contains an embedded NUL or malformed UTF-16.</exception>
+    public bool ReportAssertion(string message, string fileName, int lineNumber)
+    {
+        Guard();
+        return Check(Native.ReportAssertion(Utf8Text(message), Utf8Text(fileName), lineNumber)) != 0;
+    }
+
     /// <summary>Writes a diagnostic through the active RmlUi system interface.</summary>
     /// <param name="type">Severity of the diagnostic.</param>
     /// <param name="message">Literal message text.</param>

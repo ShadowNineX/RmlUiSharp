@@ -172,6 +172,10 @@ struct DataModel {
         case 2: def = Rml::MakeUnique<TreeScalar>(cb, token, kind, writable); break;
         default: throw std::invalid_argument("Invalid data tree definition.");
         }
+        store_tree_node(token, std::move(def));
+    }
+
+    void store_tree_node(int64_t token, Rml::UniquePtr<Rml::VariableDefinition> def) {
         if (!pending_tree.emplace(token, std::move(def)).second)
             throw std::invalid_argument("Duplicate data tree definition.");
     }

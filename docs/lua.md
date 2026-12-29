@@ -114,7 +114,9 @@ Lua context wrappers and their `documents` collections borrow the native context
 
 Element listeners receive the element's current owner document at each dispatch. If you retain a subtree with `RemoveChild`, a listener on an ordinary element in that subtree receives `nil` for `document` while detached. After `AppendChild` the next event receives the owner document again.
 
-Document, element, and event userdata are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
+Event userdata and their parameter views are borrowed for the native dispatch. Lua errors report expired events, parameter lookups, and saved iterators after dispatch returns. A live event can be shared across listeners in the same dispatch, and its target and current element accessors return `nil` if the corresponding element has already been destroyed.
+
+Document and element userdata, including element wrappers obtained from an event, are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
 
 ## Host-owned state
 

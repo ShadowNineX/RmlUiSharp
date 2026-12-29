@@ -100,7 +100,7 @@ public sealed partial class RmlUi
     /// <param name="name">Unique lower-case RCSS identifier.</param>
     /// <param name="properties">Ordered members. Recursive modes accept existing shorthand names; append
     /// <c>?</c> or <c>#</c> for native optional or repeating members.</param>
-    /// <param name="type">Parsing mode. The built-in flex special case is not supported for custom shorthands.</param>
+    /// <param name="type">Parsing mode. Flex requires three distinct longhands that accept its native defaults.</param>
     /// <returns>The session-scoped shorthand identifier.</returns>
     public RmlShorthandId RegisterStyleShorthand(string name, IReadOnlyList<string> properties, RmlShorthandType type) =>
         (RmlShorthandId)RegisterShorthand(null, name, properties, type);
@@ -110,13 +110,16 @@ public sealed partial class RmlUi
         Guard();
         RequireStyleName(name);
         ArgumentNullException.ThrowIfNull(properties);
-        if (!Enum.IsDefined(type) || type == RmlShorthandType.Flex) throw new ArgumentOutOfRangeException(nameof(type));
+        if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type));
+        if (type == RmlShorthandType.Flex && properties.Count != 3)
+            throw new ArgumentException("A Flex shorthand requires exactly three longhands.", nameof(properties));
         if (properties.Count == 0 || (type == RmlShorthandType.Box && properties.Count != 4))
             throw new ArgumentException("A box shorthand requires exactly four properties; other modes require at least one.", nameof(properties));
         foreach (var member in properties)
         {
             Name(member);
-            RequireStyleName(member.EndsWith('?') || member.EndsWith('#') ? member[..^1] : member);
+            var modified = type != RmlShorthandType.Flex && (member.EndsWith('?') || member.EndsWith('#'));
+            RequireStyleName(modified ? member[..^1] : member);
         }
         var members = string.Join(",", properties);
         if (specification is null)

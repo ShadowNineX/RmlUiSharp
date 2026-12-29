@@ -4512,6 +4512,193 @@
       "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
       "testMethod": "InPlaceLayerFilterReplacesPixelsBeforeCapture",
       "scope": "Skia pixels distinguish replacement from alpha blending and show that the capture-only pass leaves the enclosing target untouched. The base target and a partially cleared layer reject in-place filtering."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs",
+      "testMethod": "RegisteredMembersUseExactVariantsAndWriteTheCorrectNestedRow",
+      "scope": "A context-owned scalar definition remains reusable for a typed member of a subsequent model after the registrar is disposed. The member preserves the registered UInt64 representation."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "void AddMember(const String& name, UniquePtr<VariableDefinition> member)",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs",
+      "testMethod": "RegisteredMembersUseExactVariantsAndWriteTheCorrectNestedRow",
+      "scope": "Native traversal resolves a registered scalar in the second structure of an array. Its unsigned value above double precision survives readback. A native RML write updates only the selected row. Invalid conversions, codec rejection and a read-only member preserve the source."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs",
+      "testMethod": "RegisteredMemberValidationAndCallbackFailuresLeaveTheBindingUsable",
+      "scope": "The managed schema checks that its scalar codec belongs to the owning context and that a writable member has a decoder. Failed setup leaves the model empty and a subsequent valid binding succeeds."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs",
+      "testMethod": "RegisteredMemberValidationAndCallbackFailuresLeaveTheBindingUsable",
+      "scope": "The adapter preserves exceptions from registered member reads and writes. Later calls recover, and disposing the member owner invalidates the addressed view while a second context retains access through its own binding."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs",
+      "testMethod": "RegisteredCollectionWithoutDecoderReadsButRejectsItemWrites",
+      "scope": "Root list binding requires a scalar definition in the owning context. Missing registration leaves the model empty. A later context registration with an encoder alone permits reads and exposes read-only items."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "int Size() const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs",
+      "testMethod": "RegisteredRootAndNestedCollectionsPreserveExactValuesAndObserveMembership",
+      "scope": "Root and nested array addresses preserve the registered UInt64 values above double precision. Native RML and direct variable writes reach the intended lists. The adapter rejects read-only writes before decoding, refreshes observable sizes, and detaches observers and callbacks on model disposal."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs",
+      "testMethod": "RegisteredCollectionWithoutDecoderReadsButRejectsItemWrites",
+      "scope": "Native indexed read uses the registered representation. A mutable list without a registered decoder exposes read-only items and rejects the attempted assignment."
+    },
+    {
+      "header": "Core/Debug.h",
+      "signatures": [
+        "bool RMLUICORE_API Assert(const char* message, const char* file, int line)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "ReportAssertionReturnsTheLoggerDecisionAndPreservesTheFullSite",
+      "scope": "The native assertion reporter delivers literal UTF-8 message and file text, a newline and signed decimal line number, including a message longer than the ordinary log buffer. A custom logger returns both continue and break decisions without invoking the platform dialog or breakpoint macro."
+    },
+    {
+      "header": "Core/Debug.h",
+      "signatures": [
+        "bool RMLUICORE_API Assert(const char* message, const char* file, int line)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "AssertionCallbackFailurePropagatesWithoutPoisoningTheNextReport",
+      "scope": "An assertion logger exception reaches the caller unchanged. The next assertion succeeds through the same custom logger and preserves the exact source location."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "Element* GetTargetElement() const",
+        "const String& GetType() const",
+        "void StopPropagation()",
+        "const Dictionary& GetParameters() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaBorrowedEventAndParameterViewsExpireAfterNativeDispatch",
+      "scope": "DOM listener event and parameter identity during capture and target, equality against a non-Event userdata and a later dispatch, native stop propagation, endpoint and dictionary reads, stale errors, and externally owned VM shutdown with retained borrows."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "const String& GetType() const",
+        "const Dictionary& GetParameters() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaDataCallbacksExpireTheirEventAndParameterIterator",
+      "scope": "Lua-authored model event path, native type and live endpoint, expired event, indexed lookup and independently saved iterator, then Lua collection."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "Element* GetTargetElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LiveLuaEventReportsAnEndpointDestroyedByTheCurrentListenerAsNil",
+      "scope": "Ancestor capture removes the target, then checks that the still-live event yields no target and preserves its current element."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "BorrowedFileTextureUsesItsDeclaringSourceAndReloadsOnTheSameManager",
+      "scope": "One retained geometry draws with alternate borrowed file textures and a shader without recompiling. A foreign view fails before texture resolution; a disposed originating context invalidates its view."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "Texture GetTexture(RenderManager& render_manager) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "BorrowedFileTextureUsesItsDeclaringSourceAndReloadsOnTheSameManager",
+      "scope": "The file cache uses the view’s declaring source, including an empty definition source, independently of the drawing document and mesh. Eviction reloads the same file, and a new view on a sibling context reuses the already loaded texture."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FlexShorthandTests.cs",
+      "testMethod": "CustomFlexMatchesPinnedBuiltInExpansion",
+      "scope": "Registered custom Flex longhands expand with the same native defaults, supplied values and none keyword as the built-in shorthand."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type, ShorthandId id = ShorthandId::Invalid)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FlexShorthandTests.cs",
+      "testMethod": "InvalidFlexMembersDoNotConsumeLocalNameOrExplicitId",
+      "scope": "Invalid or duplicate longhands and failed default parsing leave both the local shorthand name and explicit ID available."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FlexShorthandTests.cs",
+      "testMethod": "ParserExceptionDoesNotRegisterOrApplyAFlexShorthandEvenWithFallback",
+      "scope": "A throwing managed parser cannot register a Flex shorthand or commit parsed properties through an accepting fallback. A later successful parse still works."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FlexShorthandTests.cs",
+      "testMethod": "RejectedFlexDeclarationLeavesEarlierStylesIntact",
+      "scope": "A rejected inline Flex shorthand preserves longhands already present in the declaration block."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs",
+      "testMethod": "ThrowingNotificationUnsubscribeDoesNotSkipOtherScalarBindings",
+      "scope": "A throwing notification unsubscribe reaches the caller after managed collection binding cleanup. Other subscriptions are removed and the native model name can be reused."
     }
   ]
 }

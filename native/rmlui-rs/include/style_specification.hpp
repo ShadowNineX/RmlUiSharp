@@ -1,10 +1,12 @@
 #pragma once
 
 #include "animation.hpp"
+#include "flex_shorthand.hpp"
 #include "styles.hpp"
 #include <Core/PropertyShorthandDefinition.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/StringUtilities.h>
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cctype>
@@ -85,6 +87,7 @@ public:
         const auto status = callback(token, reinterpret_cast<const uint8_t*>(value.data()), value.size(), args.data(), args.size(),
                                      &text, append_bytes, &result);
         callback_failed = status < 0;
+        if (callback_failed) Rml::SharpFlexShorthand::ReportParserFailure();
         if (status <= 0) return false;
         const auto unit = Rml::Unit(result.unit);
         switch (unit) {
@@ -105,6 +108,31 @@ public:
         return true;
     }
 };
+
+inline void validate_flex_shorthand(const Rml::PropertySpecification& specification, const Rml::StringList& members) {
+    constexpr std::array<const char*, 3> omitted = {"1", "1", "0"};
+    constexpr std::array<const char*, 3> none = {"0", "0", "auto"};
+    if (members.size() != omitted.size())
+        throw std::invalid_argument("A Flex shorthand requires exactly three longhands.");
+
+    std::array<const Rml::PropertyDefinition*, omitted.size()> definitions{};
+    for (size_t i = 0; i < definitions.size(); ++i) {
+        const auto* definition = specification.GetProperty(members[i]);
+        if (!definition || std::find(definitions.begin(), definitions.begin() + i, definition) != definitions.begin() + i)
+            throw std::invalid_argument("Flex requires three distinct plain longhands.");
+        definitions[i] = definition;
+    }
+
+    const auto failure_version = Rml::SharpFlexShorthand::ParserFailureVersion();
+    for (size_t i = 0; i < definitions.size(); ++i) {
+        Rml::Property value;
+        if (!definitions[i]->ParseValue(value, omitted[i]) ||
+            Rml::SharpFlexShorthand::ParserFailureVersion() != failure_version ||
+            !definitions[i]->ParseValue(value, none[i]) ||
+            Rml::SharpFlexShorthand::ParserFailureVersion() != failure_version)
+            throw std::invalid_argument("A Flex longhand rejected a required default: " + members[i]);
+    }
+}
 
 struct StyleParserDescriptor { const char* name; const char* parameters; };
 

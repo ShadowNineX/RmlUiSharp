@@ -622,9 +622,12 @@ struct ElementMeshWriter {
 
     static int draw_manager_geometry(ElementMeshWriter* writer, int64_t manager_id, int64_t geometry_id, int64_t shader_id,
                                      int64_t texture_manager_id, int64_t texture_id, const char* source, size_t length,
-                                     float x, float y) noexcept {
+                                     const char* definition, size_t definition_length, float x, float y) noexcept {
         try {
-            if (!writer || !writer->manager || (length && !source) || (length && texture_id)) return -1;
+            const bool file_view = texture_manager_id && !texture_id;
+            if (!writer || !writer->manager || (length && !source) || (length && texture_id) ||
+                (definition_length && (!definition || !file_view)) || (file_view && !length))
+                return -1;
             const auto translation = writer->element.GetAbsoluteOffset(Rml::BoxArea::Content) + Rml::Vector2f(x, y);
             if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return -1;
             auto& manager = *writer->manager;
@@ -639,16 +642,21 @@ struct ElementMeshWriter {
                 texture = writer->resources.find_callback_texture(manager, texture_manager_id, texture_id);
                 if (!texture) return -1;
             } else if (length) {
-                auto* document = writer->element.GetOwnerDocument();
                 auto* system = dynamic_cast<System*>(Rml::GetSystemInterface());
                 if (!system) return -1;
-                texture = writer->resources.texture(*system, manager, manager_id,
-                    Rml::String(source, length), document ? document->GetSourceURL() : "");
-                if (!texture) return -1;
+                Rml::String declaration_source;
+                if (file_view) {
+                    if (definition_length) declaration_source.assign(definition, definition_length);
+                } else if (auto* document = writer->element.GetOwnerDocument()) {
+                    declaration_source = document->GetSourceURL();
+                }
+                texture = writer->resources.texture(*system, manager, file_view ? texture_manager_id : manager_id,
+                    Rml::String(source, length), declaration_source);
+                if (!texture) return file_view ? 0 : -1;
             }
             if (texture) {
                 const auto dimensions = texture.GetDimensions();
-                if (dimensions.x <= 0 || dimensions.y <= 0) return texture_id ? 0 : -1;
+                if (dimensions.x <= 0 || dimensions.y <= 0) return texture_manager_id ? 0 : -1;
             }
             geometry->Render(translation, texture, *shader);
             return 1;

@@ -20,6 +20,38 @@ public sealed class LogTests
         Assert.Equal(severities.Select(type => (type, message)), logger.Messages);
     }
 
+    [Theory]
+    [InlineData(true, 0, "0")]
+    [InlineData(false, -17, "-17")]
+    [InlineData(true, int.MaxValue, "2147483647")]
+    public void ReportAssertionReturnsTheLoggerDecisionAndPreservesTheFullSite(bool resume, int line, string expectedLine)
+    {
+        var logger = new RecordingLogger { ContinueExecution = resume };
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        logger.Messages.Clear();
+        var message = new string('x', 1100) + " 航路 100% %s";
+        const string fileName = "views/飛行%02d.rml";
+
+        Assert.Equal(resume, ui.ReportAssertion(message, fileName, line));
+
+        Assert.Equal((RmlLogType.Assert, $"{message}\n{fileName}:{expectedLine}"), Assert.Single(logger.Messages));
+    }
+
+    [Fact]
+    public void AssertionCallbackFailurePropagatesWithoutPoisoningTheNextReport()
+    {
+        var logger = new RecordingLogger();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        logger.Messages.Clear();
+        var failure = new InvalidOperationException("Assertion callback failed.");
+        logger.Failure = failure;
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => ui.ReportAssertion("first", "view.rml", 4)));
+        logger.Failure = null;
+        Assert.True(ui.ReportAssertion("second", "view.rml", 5));
+        Assert.Equal((RmlLogType.Assert, "second\nview.rml:5"), Assert.Single(logger.Messages));
+    }
+
     [Fact]
     public void ParseErrorDeliversNativeFileAndLinePrefix()
     {
@@ -101,6 +133,12 @@ public sealed class LogTests
         using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
         logger.Messages.Clear();
 
+        Assert.Throws<ArgumentNullException>("message", () => ui.ReportAssertion(null!, "view.rml", 1));
+        Assert.Throws<ArgumentNullException>("fileName", () => ui.ReportAssertion("message", null!, 1));
+        Assert.Throws<ArgumentException>("message", () => ui.ReportAssertion("bad\0text", "view.rml", 1));
+        Assert.Throws<ArgumentException>("fileName", () => ui.ReportAssertion("message", "bad\0file", 1));
+        Assert.Throws<EncoderFallbackException>(() => ui.ReportAssertion("\uD800", "view.rml", 1));
+        Assert.Throws<EncoderFallbackException>(() => ui.ReportAssertion("message", "\uD800", 1));
         Assert.Throws<ArgumentOutOfRangeException>("type", () => ui.LogMessage((RmlLogType)6, "reserved"));
         Assert.Throws<ArgumentNullException>("message", () => ui.LogMessage(RmlLogType.Warning, null!));
         Assert.Throws<ArgumentException>("message", () => ui.LogMessage(RmlLogType.Warning, "a\0b"));
@@ -115,12 +153,13 @@ public sealed class LogTests
     {
         public List<(RmlLogType Type, string Message)> Messages { get; } = [];
         public Exception? Failure { get; set; }
+        public bool ContinueExecution { get; init; } = true;
 
         public bool? LogMessage(RmlLogType type, string message)
         {
             if (Failure is { } failure) throw failure;
             Messages.Add((type, message));
-            return true;
+            return ContinueExecution;
         }
     }
 }

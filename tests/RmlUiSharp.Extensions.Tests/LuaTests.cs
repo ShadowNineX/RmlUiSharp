@@ -5,6 +5,119 @@ namespace RmlUiSharp.Extensions.Tests;
 [Collection("RmlUi")]
 public sealed class LuaTests
 {
+    [Fact]
+    public void LuaBorrowedEventAndParameterViewsExpireAfterNativeDispatch()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        using var context = ui.CreateContext("lua-event-borrow", 200, 80);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body id='outer'><div id='target'/></body></rml>").Show();
+        ui.RegisterEventType("borrow-check", interruptible: true, bubbles: true);
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-event-borrow'].documents[1]
+            local target = doc:GetElementById('target')
+            local checked = 0
+            local function assert_ended(f)
+                local ok, err = pcall(f)
+                assert(not ok and string.find(err, 'RmlUi event has ended', 1, true))
+            end
+
+            doc:AddEventListener('borrow-check', function(event)
+                if kept_event then
+                    local old = kept_event
+                    assert(old ~= event)
+                    assert_ended(function() return old.type end)
+                end
+                kept_event = event
+                kept_parameters = event.parameters
+                kept_next = debug.getmetatable(kept_parameters).__pairs(kept_parameters)
+                assert(event.type == 'borrow-check' and event.target_element.id == 'target')
+            end, true)
+            target:AddEventListener('borrow-check', function(event)
+                assert(event == kept_event and kept_event.current_element.id == 'target')
+                assert(event ~= kept_parameters and kept_parameters ~= event)
+                assert(kept_parameters.value == 'cargo')
+                local key, value = kept_next()
+                assert(key == 'value' and value == 'cargo')
+                checked = checked + 1
+                event:StopPropagation()
+            end)
+            doc:AddEventListener('borrow-check', function() outer_bubble = true end)
+
+            for i = 1, 2 do
+                target:DispatchEvent('borrow-check', { value = 'cargo' })
+                assert(checked == i and outer_bubble == nil)
+                assert_ended(function() return kept_event.type end)
+                assert_ended(function() kept_event:StopPropagation() end)
+                assert_ended(function() return kept_parameters.value end)
+                assert_ended(kept_next)
+            end
+            """);
+
+        ui.Dispose();
+        Assert.False(state.IsClosed);
+    }
+
+    [Fact]
+    public void LuaDataCallbacksExpireTheirEventAndParameterIterator()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-model-event-borrow", 200, 80);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-model-event-borrow']
+            local model = assert(context:OpenDataModel('event_borrow', {
+                press = function(event)
+                    assert(event.type == 'click' and event.current_element.id == 'action')
+                    model_event = event
+                    model_parameters = event.parameters
+                    model_next = debug.getmetatable(model_parameters).__pairs(model_parameters)
+                end
+            }))
+            """);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="event_borrow">
+                <button id="action" data-event-click="press()"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+        document["action"].Click();
+
+        ui.ExecuteLua("""
+            assert(model_event and model_parameters and model_next)
+            local function assert_ended(f)
+                local ok, err = pcall(f)
+                assert(not ok and string.find(err, 'RmlUi event has ended', 1, true))
+            end
+            assert_ended(function() return model_event.type end)
+            assert_ended(function() return model_parameters.button end)
+            assert_ended(model_next)
+            model_event, model_parameters, model_next = nil, nil, nil
+            collectgarbage('collect')
+            """);
+    }
+
+    [Fact]
+    public void LiveLuaEventReportsAnEndpointDestroyedByTheCurrentListenerAsNil()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-event-endpoints", 200, 80);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body id='outer'><div id='target'/></body></rml>").Show();
+        ui.RegisterEventType("borrow-endpoint", interruptible: true, bubbles: true);
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-event-endpoints'].documents[1]
+            doc:AddEventListener('borrow-endpoint', function(event)
+                assert(event.current_element.id == 'outer' and event.target_element.id == 'target')
+                assert(doc:RemoveChild(event.target_element))
+                assert(event.target_element == nil and event.current_element.id == 'outer')
+                endpoint_checked = true
+            end, true)
+            doc:GetElementById('target'):DispatchEvent('borrow-endpoint', {})
+            assert(endpoint_checked)
+            """);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

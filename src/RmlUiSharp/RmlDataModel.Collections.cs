@@ -20,6 +20,27 @@ public sealed partial class RmlDataModel
         AttachProperty(property);
         return this;
     }
+
+    /// <summary>Binds an RML array whose items use a scalar definition registered in this context.</summary>
+    /// <typeparam name="T">The registered managed scalar type.</typeparam>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="items">Collection retained for the lifetime of the binding.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Item assignments require a decoder and a mutable list. Observable collection changes
+    /// reach RML on the next context update. For plain lists and arrays, call <see cref="DirtyVariable"/> after mutation.</remarks>
+    public RmlDataModel BindScalars<T>(string name, IReadOnlyList<T> items)
+    {
+        Guard();
+        name = RmlUi.Name(name);
+        ArgumentNullException.ThrowIfNull(items);
+        var tree = new RmlDataTree(_context);
+        var definition = tree.GetRegisteredScalar<T>();
+        var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(static source => source);
+        tree.OnDispose(layout.Clear);
+        tree.Configure(layout.CreateDefinition(definition), refresh => layout.Stage([items], refresh));
+        AttachProperty(RmlProperty.FromTree(name, tree, ""));
+        return this;
+    }
 }
 
 internal sealed partial class RmlProperty
