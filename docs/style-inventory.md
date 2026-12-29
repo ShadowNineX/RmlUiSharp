@@ -51,7 +51,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | --- | --- |
 | `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` and `RegisterStylePropertyWithParsers`. A new definition accepts an ordered parser chain, per-parser arguments and a relative target. After registration, `RmlPropertySpecification.AddParser` appends a parser to an independent local definition with a parsed default, and `SetRelativeTarget` edits its relative target. `RmlUi.AddStylePropertyParser` appends a parser to a global custom longhand registered through the session. Built-in and effect definitions remain read-only. |
 | `ParseValue`, `GetValue` | Available through `RmlUi.TryParseProperty` and `RmlParsedProperty.GetDefinitionValue()` for a retained property's own definition. The latter preserves both the formatted text and the native Boolean result, including false for recognized keywords. |
-| `IsInherited`, `IsLayoutForced`, `GetDefaultValue`, `GetRelativeTarget`, `GetId` | Available on [RmlPropertyDefinition](styles.md#property-ids-and-definitions) returned by `RmlUi.GetPropertyDefinition` by ID or name. |
+| `IsInherited`, `IsLayoutForced`, `GetDefaultValue`, `GetRelativeTarget`, `GetId` | Available on [RmlPropertyDefinition](styles.md#property-ids-and-definitions) returned by `RmlUi.GetPropertyDefinition` by ID or name. `RmlElementStyle.ResolvePropertyRelativeLength` uses the live definition's relative target while evaluating an element's supplied value. |
 
 ## StyleSheetSpecification.h
 

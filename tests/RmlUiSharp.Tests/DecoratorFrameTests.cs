@@ -110,7 +110,67 @@ public sealed class DecoratorFrameTests
         Assert.Equal(Matrix4x4.Identity, renderer.Transform);
     }
 
-    private sealed class Quad(RmlColor color) : IRmlCustomDecorator
+    [Fact]
+    public void RetainedDecoratorMeshBorrowsAFileTextureWithoutChangingItsDefaultReplay()
+    {
+        var renderer = new Recorder();
+        var otherRenderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(new Paths()).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var other = ui.CreateContext("other", 40, 30, otherRenderer);
+        const string selectedPath = "theme/definition.rcss/atlas.tga";
+        var declaration = new RmlTextureSource("atlas.tga", "theme/definition.rcss");
+        var selected = context.GetRenderManager().GetTexture(declaration);
+        var missing = context.GetRenderManager().GetTexture(new("?missing"));
+        var texture = other.GetRenderManager().GetTexture(declaration);
+        var quad = new Quad(Red, "?original");
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            Assert.Equal(ReferenceEquals(texture, selected), draw.DrawRetainedMeshWithFileTexture(0, texture, new(1.4f, 2.4f)));
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #frame { position: absolute; left: 4px; top: 5px; width: 10px; height: 8px;
+                     decorator: frame-quad(red) content-box; }
+            </style></head><body><div id="frame"/></body></rml>
+            """, "drawing/page.rml").Show();
+
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Empty(renderer.Draws);
+        Assert.Empty(otherRenderer.Loads);
+        Assert.Equal("?original", Assert.Single(renderer.Loads));
+
+        texture = missing;
+        context.Render();
+        var original = Assert.Single(renderer.Draws);
+        Assert.Equal((nuint)81, original.Texture);
+        Assert.Equal(new Vector2(4, 5), original.Translation);
+
+        texture = selected;
+        context.Render();
+        Assert.Equal(new[] { "?original", "?missing", selectedPath }, renderer.Loads);
+        var overridden = renderer.Draws[1];
+        Assert.Equal(new Vector2(5, 7), overridden.Translation);
+        Assert.Equal((nuint)83, overridden.Texture);
+        Assert.Equal(original, renderer.Draws[2]);
+
+        Assert.True(ui.ReleaseTexture(selectedPath, renderer));
+        context.Render();
+        Assert.Equal((nuint)84, renderer.Draws[3].Texture);
+        Assert.Equal(original, renderer.Draws[4]);
+        Assert.All(renderer.Draws, draw => Assert.Equal(original.Handle, draw.Handle));
+        Assert.Equal(1, renderer.Compiles);
+    }
+
+    private sealed class Paths : IRmlSystemInterface
+    {
+        public string? JoinPath(string document, string path) => $"{document}/{path}";
+    }
+
+    private sealed class Quad(RmlColor color, string? textureSource = null) : IRmlCustomDecorator
     {
         public int Generates { get; private set; }
         public int Releases { get; private set; }
@@ -119,7 +179,7 @@ public sealed class DecoratorFrameTests
         {
             Generates++;
             context.AddMesh([new(Vector2.Zero, color), new(new(context.Size.X, 0), color), new(context.Size, color),
-                new(new(0, context.Size.Y), color)], [0, 1, 2, 0, 2, 3]);
+                new(new(0, context.Size.Y), color)], [0, 1, 2, 0, 2, 3], textureSource);
         }
 
         public void OnRelease() => Releases++;
@@ -131,7 +191,8 @@ public sealed class DecoratorFrameTests
         public double? GetElapsedTime() => Time;
     }
 
-    private readonly record struct DrawCall(nuint Handle, RmlColor Color, Vector2 Translation, Matrix4x4 Transform, RmlClip? Scissor);
+    private readonly record struct DrawCall(nuint Handle, RmlColor Color, Vector2 Translation, Matrix4x4 Transform,
+        RmlClip? Scissor, nuint Texture);
 
     private sealed class Recorder : IRmlCompiledGeometryRenderer
     {
@@ -141,6 +202,13 @@ public sealed class DecoratorFrameTests
         public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
         public RmlClip? Scissor { get; private set; }
         public List<DrawCall> Draws { get; } = [];
+        public List<string> Loads { get; } = [];
+
+        public RmlTexture LoadTexture(string source)
+        {
+            Loads.Add(source);
+            return source == "?missing" ? default : new((nuint)(80 + Loads.Count), 4, 4);
+        }
 
         public void SetScissor(RmlClip? region) => Scissor = region;
         public void SetTransform(Matrix4x4 transform) => Transform = transform;
@@ -153,7 +221,7 @@ public sealed class DecoratorFrameTests
         }
 
         public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture) =>
-            Draws.Add(new(geometry, _colors[geometry], translation, Transform, Scissor));
+            Draws.Add(new(geometry, _colors[geometry], translation, Transform, Scissor, texture));
 
         public void ReleaseGeometry(nuint geometry)
         {

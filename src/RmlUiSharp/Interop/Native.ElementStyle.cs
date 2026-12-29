@@ -16,4 +16,7 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_resolve_element_relative_length")]
     internal static partial long ResolveElementRelativeLength(long element, float number, RmlUnit unit,
         RmlRelativeTarget target, out float value);
+
+    [LibraryImport(Library, EntryPoint = "rml_resolve_property_relative_length")]
+    internal static partial long ResolvePropertyRelativeLength(long element, int property, float number, RmlUnit unit, out float value);
 }

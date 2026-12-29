@@ -80,6 +80,19 @@ public sealed class RmlElementStyle
         return result;
     }
 
+    /// <summary>Resolves a length, number or percentage using a registered longhand's native relative target.</summary>
+    /// <param name="id">A built-in or session-registered longhand ID.</param>
+    /// <param name="value">The value to resolve against the element's layout or typography.</param>
+    /// <returns>The native resolved length in pixels.</returns>
+    /// <remarks>Update the context before resolving layout-dependent values. The supplied value is evaluated independently of this element's declarations.</remarks>
+    /// <exception cref="RmlException">The property ID is unknown or the numeric unit cannot represent a length.</exception>
+    public float ResolvePropertyRelativeLength(RmlPropertyId id, RmlNumericValue value)
+    {
+        value.Validate();
+        _ui.Check(Native.ResolvePropertyRelativeLength(_element.Id, (int)id, value.Number, value.Unit, out var result));
+        return result;
+    }
+
     private RmlStyleProperty? Read(Lookup kind, int key, string name)
     {
         using var transfer = new StyleTransfer();

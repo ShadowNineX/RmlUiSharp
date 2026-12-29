@@ -189,6 +189,22 @@ using var model = context.CreateDataModel("workspace")
 - Configure the schema once when binding. Callbacks run synchronously on the UI thread; do not re-enter RmlUi from them. Disposing the model or context releases the subscriptions.
 - This is a typed, AOT-friendly alternative to the flat attributed binding API. Automatic discovery of nested attributed properties, arbitrary custom Variant types, and context-wide native type registration are still open.
 
+## Value-type root structures
+
+Use `BindValueStructure` to expose scalar members of a struct or record struct. Supply a getter for the current value. For each writable member, supply an update function that takes the current value and returns the complete replacement. The root replacement callback stores it.
+
+```csharp
+FlightPlan plan = new(80, "Scout");
+model.BindValueStructure("plan", () => plan, schema => schema
+    .Member("altitude", value => value.Altitude, (value, altitude) => value with { Altitude = altitude })
+    .Member("call_sign", value => value.CallSign),
+    replace: value => plan = value);
+
+readonly record struct FlightPlan(int Altitude, string CallSign);
+```
+
+Use `MemberScalar` for a member with a registered codec. A member is read-only when its update function is omitted. Call `DirtyVariable("plan")` after replacing the value outside the binding. This API binds one value-type root at a time.
+
 ## Commands and transforms
 
 Use `[RmlCommand]` for actions invoked from RML expressions. RmlUi resolves the arguments in each row, including rows added after the document loads. This works independently of [selector-based events](event-attributes.md).

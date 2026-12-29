@@ -103,14 +103,51 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
     public void DrawRetainedMesh(int index, Vector2 offset = default)
     {
         Guard();
-        if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));
+        ValidateMeshIndex(index);
         Draw(index, offset);
+    }
+
+    /// <summary>Draws a retained mesh with an explicit file texture for this draw.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="texture">A live file texture view from the same native render manager.</param>
+    /// <param name="offset">The offset from the generated paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <returns>False if the file texture is unavailable and nothing was drawn.</returns>
+    /// <remarks>The retained mesh keeps the texture supplied during geometry generation for ordinary draws.</remarks>
+    public bool DrawRetainedMeshWithFileTexture(int index, RmlTextureView texture, Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ArgumentNullException.ThrowIfNull(texture);
+        ValidateOffset(offset);
+        long manager = texture.Manager.GetTextureDrawingIdentity(_owner);
+        var source = texture.SourceUtf8;
+        var definition = texture.DefinitionUtf8;
+        uint initialFailure = _owner.CallbackFailureVersion;
+        fixed (byte* path = source)
+        fixed (byte* declaringSource = definition)
+        {
+            int status = _operations->DrawFileTexture(_writer, index, manager, path, (nuint)source.Length,
+                declaringSource, (nuint)definition.Length, offset.X, offset.Y);
+            if (status < 0 || initialFailure != _owner.CallbackFailureVersion)
+                throw new RmlException("RmlUi could not draw the retained decorator mesh with this file texture.");
+            return status != 0;
+        }
+    }
+
+    private void ValidateMeshIndex(int index)
+    {
+        if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));
+    }
+
+    private static void ValidateOffset(Vector2 offset)
+    {
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
     }
 
     private void Draw(int index, Vector2 offset)
     {
         Guard();
-        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
+        ValidateOffset(offset);
         uint initialFailure = _owner.CallbackFailureVersion;
         Check(_operations->Draw(_writer, index, offset.X, offset.Y), initialFailure);
     }

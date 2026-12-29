@@ -5158,6 +5158,85 @@
       "testFile": "tests/RmlUiSharp.Tests/PluginElementIdentityTests.cs",
       "testMethod": "LegacyAndPassivePluginsObserveElementsWithoutTrackingUnseenSiblings",
       "scope": "Legacy callbacks run while an opt-out observer sees no fresh identities at creation. A later DOM lookup allows matching a known destroyed element. The unobserved sibling remains unavailable, and the opt-in property is read once per Element registration."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers",
+      "scope": "A registered UInt64 scalar codec composes as a value struct member and preserves values above double precision."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "void AddMember(const String& name, UniquePtr<VariableDefinition> member)",
+        "StringList ReflectMemberNames() override",
+        "DataVariableType Type() const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers",
+      "scope": "The native structure exposes reflected scalar members and addresses them by name. The managed adapter writes complete replacements, so sequential RML assignments preserve the other fields and an externally replaced field. Exact scalar representations survive direct native reads and writes."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureRejectsMissingReplacementAndGuardsCallbackLifetime",
+      "scope": "The binding rejects writable member configuration without a root replacement delegate. A read-only native member rejects assignment. Exceptions from the replacement callback propagate with identity, a later native write succeeds, and disposal prevents the managed address from invoking callbacks."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorFrameTests.cs",
+      "testMethod": "RetainedDecoratorMeshBorrowsAFileTextureWithoutChangingItsDefaultReplay",
+      "scope": "The decorator reuses its compiled geometry at a rounded translated offset with an explicit texture, while the ordinary draw still uses the generated texture."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Texture LoadTexture(const String& source, const String& document_path = String())"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorFrameTests.cs",
+      "testMethod": "RetainedDecoratorMeshBorrowsAFileTextureWithoutChangingItsDefaultReplay",
+      "scope": "The view resolves its explicit texture declaration in the original manager cache and reloads after eviction. An unavailable file draws nothing, and a view from another manager is rejected before loading."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "RelativeTarget GetRelativeTarget() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleViewTests.cs",
+      "testMethod": "PropertyRelativeLengthsUseRegisteredTargetsAndCurrentLayout",
+      "scope": "Resolves relative values against a live property definition. Built-in width and font targets and a custom line-height target follow current layout, including after resize."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "SchemaCannotBindIntoAReplacementSession",
+      "scope": "After a schema callback closes its own session, the wrapper rejects attachment before registering native or managed data. A replacement session retains only its own binding."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "FailedRegisteredMemberWriteDiscardsDeferredEventsFromThatDispatch",
+      "scope": "A registered member replacement error reaches the caller unchanged. No pending click from the failed dispatch is delivered, and a later successful dispatch writes the value and reaches its listener."
     }
   ]
 }

@@ -148,6 +148,8 @@ public sealed partial class RmlDataModel
 
     private void AttachProperty(RmlProperty property)
     {
+        // A caller-supplied schema can close the model before native binding starts.
+        Guard();
         _properties ??= [];
         _properties.Add(property);
         property.Token = _context.Ui.RegisterProperty(property);

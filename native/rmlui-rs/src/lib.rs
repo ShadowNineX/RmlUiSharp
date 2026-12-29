@@ -678,6 +678,14 @@ mod ffi {
             target: i32,
             result: &mut f32,
         ) -> Result<()>;
+        fn resolve_property_relative_length(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: i32,
+            number: f32,
+            unit: i32,
+            result: &mut f32,
+        ) -> Result<()>;
         fn local_style_properties(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2949,6 +2957,15 @@ export!(
 export!(inspect_element_style(id: i64, kind: i32, key: i32, name: str, destination: usize));
 export!(copy_element_inline_styles(id: i64, dictionary: i64));
 export!(element_style_is_dirty(id: i64));
+export!(
+    resolve_property_relative_length(
+        id: i64,
+        property: i32,
+        number: f32,
+        unit: i32,
+        result: out_float,
+    )
+);
 export!(local_style_properties(id: i64, destination: usize));
 export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
 export!(property_dictionary_create());

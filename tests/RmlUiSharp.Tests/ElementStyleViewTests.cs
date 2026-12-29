@@ -69,6 +69,35 @@ public sealed class ElementStyleViewTests
         Assert.False(style.HasDirtyProperties);
     }
 
+    [Fact]
+    public void PropertyRelativeLengthsUseRegisteredTargetsAndCurrentLayout()
+    {
+        using var ui = RmlUi.Create();
+        var custom = ui.RegisterStyleProperty("line-inset", "50%", "length_percent", relativeTarget: RmlRelativeTarget.LineHeight);
+        using var context = ui.CreateContext("definition-relative-length", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent" style="display: block; width: 120px; font-size: 15px;">
+              <div id="child" style="display: block; font-size: 10px; line-height: 24px;"></div>
+            </div></body></rml>
+            """).Show();
+        context.Update();
+        var style = document["child"].GetStyle();
+        var half = new RmlNumericValue(50, RmlUnit.Percent);
+        Assert.Equal(60f, style.ResolvePropertyRelativeLength(RmlPropertyId.Width, half));
+        Assert.Equal(30f, style.ResolvePropertyRelativeLength(RmlPropertyId.FontSize, new(2, RmlUnit.Em)));
+        Assert.Equal(12f, style.ResolvePropertyRelativeLength(custom, half));
+        Assert.False(style.HasDirtyProperties);
+
+        document["parent"].SetStyle("width", "180px");
+        context.Update();
+        Assert.Equal(90f, style.ResolvePropertyRelativeLength(RmlPropertyId.Width, half));
+        Assert.Equal(12f, style.ResolvePropertyRelativeLength(custom, half));
+        Assert.Throws<RmlException>(() => style.ResolvePropertyRelativeLength(RmlPropertyId.Invalid, half));
+        Assert.Throws<RmlException>(() => style.ResolvePropertyRelativeLength(custom, new(1, RmlUnit.Deg)));
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => style.ResolvePropertyRelativeLength(custom, half));
+    }
+
     [Theory]
     [InlineData(RmlUnit.Unknown)]
     [InlineData(RmlUnit.Deg)]

@@ -99,6 +99,9 @@ private:
 
 struct DecoratorRenderWriter {
     Rml::RenderManager& manager;
+    const Rml::RenderManager* mesh_manager;
+    System& system;
+    RenderManagerIdentity& managers;
     const std::vector<DecoratorMeshWriter::Entry>& meshes;
     Rml::Vector2f origin;
     Rml::Rectanglei inherited_scissor;
@@ -140,6 +143,26 @@ struct DecoratorRenderWriter {
         } catch (...) { return 0; }
     }
 
+    static int draw_file_texture(const DecoratorRenderWriter* writer, int index, int64_t manager_id,
+                                 const char* source, size_t length, const char* definition, size_t definition_length,
+                                 float x, float y) noexcept {
+        if (!writer || writer->mesh_manager != &writer->manager || index < 0 || size_t(index) >= writer->meshes.size() ||
+            !source || !length || (definition_length && !definition))
+            return -1;
+
+        const auto translation = writer->origin + Rml::Vector2f(x, y);
+        if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return -1;
+        try {
+            const auto declaring_source = definition_length ? Rml::String(definition, definition_length) : Rml::String();
+            const auto texture = writer->managers.texture(writer->system, writer->manager, manager_id,
+                Rml::String(source, length), declaring_source);
+            const auto dimensions = texture.GetDimensions();
+            if (dimensions.x <= 0 || dimensions.y <= 0) return 0;
+            writer->meshes[size_t(index)].geometry.Render(translation, texture);
+            return 1;
+        } catch (...) { return -1; }
+    }
+
     static int draw(const DecoratorRenderWriter* writer, int index, float x, float y) noexcept {
         const auto translation = writer->origin + Rml::Vector2f(x, y);
         if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
@@ -161,6 +184,7 @@ struct DecoratorRenderOperations {
     decltype(&DecoratorRenderWriter::set_transform) set_transform;
     decltype(&DecoratorRenderWriter::intersect_scissor) intersect_scissor;
     decltype(&DecoratorRenderWriter::draw) draw;
+    decltype(&DecoratorRenderWriter::draw_file_texture) draw_file_texture;
 };
 
 struct DecoratorCallbacks {
@@ -180,15 +204,19 @@ class ManagedDecorator final : public Rml::Decorator {
     const DecoratorCallbacks cb;
     const int64_t token;
     const std::vector<DecoratorTextureSource> textures;
+    System& system;
+    RenderManagerIdentity& managers;
     struct Data {
         std::vector<DecoratorMeshWriter::Entry> meshes;
+        const Rml::RenderManager* mesh_manager;
         Rml::BoxArea area;
         Rml::Vector2f size;
         bool custom_render;
     };
 public:
-    ManagedDecorator(DecoratorCallbacks cb, int64_t token, std::vector<DecoratorTextureSource> textures)
-        : cb(cb), token(token), textures(std::move(textures)) {}
+    ManagedDecorator(DecoratorCallbacks cb, int64_t token, std::vector<DecoratorTextureSource> textures,
+                     System& system, RenderManagerIdentity& managers)
+        : cb(cb), token(token), textures(std::move(textures)), system(system), managers(managers) {}
     ~ManagedDecorator() override { cb.release(token); }
     Rml::DecoratorDataHandle GenerateElementData(Rml::Element* element, Rml::BoxArea area) const override {
         const auto box = element->GetRenderBox(area);
@@ -201,7 +229,8 @@ public:
             : cb.generate(token, int32_t(area), size.x, size.y, opacity, &writer, DecoratorMeshWriter::add);
         if (!generated || writer.meshes.empty()) return INVALID_DECORATORDATAHANDLE;
         // Generation result 2 opts in to managed replay. Ordinary decorators keep the native fast path.
-        return reinterpret_cast<Rml::DecoratorDataHandle>(new Data{std::move(writer.meshes), area, size, generated == 2 && cb.render});
+        return reinterpret_cast<Rml::DecoratorDataHandle>(new Data{std::move(writer.meshes), element->GetRenderManager(),
+            area, size, generated == 2 && cb.render});
     }
     void ReleaseElementData(Rml::DecoratorDataHandle handle) const override { delete reinterpret_cast<Data*>(handle); }
     void RenderElement(Rml::Element* element, Rml::DecoratorDataHandle handle) const override {
@@ -213,9 +242,10 @@ public:
         }
         auto* manager = element->GetRenderManager();
         if (!manager) return;
-        DecoratorRenderWriter writer{*manager, data.meshes, origin, manager->GetScissorRegion(), manager->GetState().transform};
+        DecoratorRenderWriter writer{*manager, data.mesh_manager, system, managers, data.meshes, origin,
+            manager->GetScissorRegion(), manager->GetState().transform};
         static constexpr DecoratorRenderOperations operations{DecoratorRenderWriter::read_transform, DecoratorRenderWriter::set_transform,
-            DecoratorRenderWriter::intersect_scissor, DecoratorRenderWriter::draw};
+            DecoratorRenderWriter::intersect_scissor, DecoratorRenderWriter::draw, DecoratorRenderWriter::draw_file_texture};
         const double elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
         cb.render(token, int32_t(data.area), data.size.x, data.size.y, elapsed_time, data.meshes.size(), &writer, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
@@ -247,7 +277,7 @@ public:
             ? cb.create_with_resources(token, &view, EffectPropertyView::read, &resources, DecoratorResourceLookup::get, &manager_operations)
             : cb.create(token, &view, EffectPropertyView::read);
         if (instance <= 0) return nullptr;
-        try { return Rml::MakeShared<ManagedDecorator>(cb, instance, std::move(resources.textures)); }
+        try { return Rml::MakeShared<ManagedDecorator>(cb, instance, std::move(resources.textures), system, managers); }
         catch (...) { cb.release(instance); throw; }
     }
 };

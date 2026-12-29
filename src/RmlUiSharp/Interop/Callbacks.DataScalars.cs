@@ -18,7 +18,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { return SendVariant(Host.ScalarSlots[token].Get(), destination, assign); }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -26,7 +26,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { return Host.ScalarSlots[token].Set?.Invoke(value->Read()) == true ? 1 : 0; }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -34,7 +34,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { return SendVariant(Host.IndexedScalarSlots[token].Get(index), destination, assign); }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -42,6 +42,6 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     {
         using var scope = Host.EnterCallback();
         try { return Host.IndexedScalarSlots[token].Set!.Invoke(index, value->Read()) ? 1 : 0; }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 }

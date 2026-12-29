@@ -1578,6 +1578,11 @@ public:
         result = resolve_relative_length(element, Rml::NumericValue(number, Rml::Unit(unit)),
             Rml::RelativeTarget(target));
     }
+    void resolve_property_relative_length(int64_t id, int property, float number, int unit, float& result) {
+        const auto* definition = property_definition(property);
+        if (!definition) throw std::invalid_argument("Unknown style property ID.");
+        resolve_element_relative_length(id, number, unit, int(definition->GetRelativeTarget()), result);
+    }
     void style_property(int64_t id, rust::Str name, bool local, size_t destination) {
         auto& el = node(id);
         const auto key = str(name);
@@ -2403,7 +2408,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 37)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 38)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

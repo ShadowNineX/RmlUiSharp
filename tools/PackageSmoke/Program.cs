@@ -388,6 +388,10 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     tree.BindScalars<double>("scales", [scale]);
     if (!tree.Variable("scales").At(0).TryGetValue(out var firstScale) || firstScale is not 2.5d)
         throw new InvalidOperationException("The packaged collection did not reuse the registered scalar codec.");
+    var measurement = (Width: 10d, Height: 20d);
+    tree.BindValueStructure("measurement", () => measurement, schema => schema.Member("width", value => value.Width));
+    if (!tree.Variable("measurement").Member("width").TryGetValue(out var measuredWidth) || measuredWidth is not 10d)
+        throw new InvalidOperationException("The packaged value structure did not read its typed member.");
 
     static bool DecodeScale(double value, out double result)
     {
