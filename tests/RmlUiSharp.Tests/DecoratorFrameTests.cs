@@ -170,6 +170,123 @@ public sealed class DecoratorFrameTests
         public string? JoinPath(string document, string path) => $"{document}/{path}";
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration(bool withResources)
+    {
+        var renderer = new Recorder();
+        var otherRenderer = new Recorder();
+        var behavior = new StatefulQuad();
+        var rendered = behavior.WithRenderCallback(draw =>
+        {
+            var state = Assert.IsType<PaintBoxState>(draw.ElementData);
+            Assert.Equal(draw.Size, state.Size);
+            Assert.Equal(0, state.Releases);
+            Assert.Equal(MathF.Abs(state.Size.X - 18) < 0.00001f ? 0 : 1, draw.MeshCount);
+            state.Frames++;
+            draw.DrawRetainedGeometry();
+        });
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        int factories = 0;
+        IRmlCustomDecorator Create()
+        {
+            factories++;
+            return rendered;
+        }
+        if (withResources) ui.RegisterDecoratorInstancerWithResources("frame-quad", Schema, _ => Create());
+        else ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => Create());
+
+        using var sheet = ui.LoadStyleSheetFromMemory("""
+            body {margin:0;}
+            #frame {display:block;width:10px;height:8px;decorator:frame-quad(red) content-box;}
+            """, "state.rcss");
+        using var first = ui.CreateContext("first", 40, 30);
+        using var second = ui.CreateContext("second", 40, 30, otherRenderer);
+        const string markup = "<rml><body><div id='frame'/></body></rml>";
+        using var firstDocument = first.LoadDocumentFromMemory(markup).SetStyleSheetContainer(sheet).Show();
+        using var secondDocument = second.LoadDocumentFromMemory(markup).SetStyleSheetContainer(sheet).Show();
+        secondDocument["frame"].SetStyle("width", "12px");
+        first.Update().Render();
+        second.Update().Render();
+        first.Render();
+        Assert.Equal(1, factories);
+        Assert.Equal(2, behavior.Generated.Count);
+        var firstState = behavior.Generated[0];
+        var secondState = behavior.Generated[1];
+        Assert.Equal(2, firstState.Frames);
+        Assert.Equal(1, secondState.Frames);
+        Assert.Equal(2, renderer.Draws.Count);
+        Assert.Single(otherRenderer.Draws);
+
+        firstDocument["frame"].SetStyle("width", "14px");
+        first.Update().Render();
+        var replacement = behavior.Generated[2];
+        Assert.Equal(1, firstState.Releases);
+        Assert.Equal(1, replacement.Frames);
+        Assert.Equal(0, replacement.Releases);
+        Assert.Equal(0, secondState.Releases);
+
+        firstDocument["frame"].SetStyle("width", "16px");
+        first.Update();
+        Assert.Same(behavior.GenerationFailure, Assert.Throws<InvalidOperationException>(() => first.Render()));
+        Assert.Equal(4, behavior.Generated.Count);
+        var failed = behavior.Generated[3];
+        Assert.Equal(0, failed.Frames);
+        Assert.Equal(1, failed.Releases);
+        Assert.Equal(1, replacement.Releases);
+        Assert.Equal(0, secondState.Releases);
+
+        firstDocument.Dispose();
+        first.Dispose();
+        ui.ReleaseRenderManagers();
+        second.Render();
+        var refreshed = Assert.Single(behavior.Generated.Skip(4));
+        Assert.Equal(secondState.Size, refreshed.Size);
+        Assert.Equal(1, refreshed.Frames);
+        Assert.Equal(1, secondState.Releases);
+
+        secondDocument["frame"].SetStyle("width", "18px");
+        second.Update().Render();
+        var dataOnly = behavior.Generated[5];
+        Assert.Equal(1, dataOnly.Frames);
+        Assert.Equal(1, refreshed.Releases);
+        Assert.Equal(2, otherRenderer.Draws.Count);
+        secondDocument.Dispose();
+        second.Dispose();
+        Assert.All(behavior.Generated, state => Assert.Equal(1, state.Releases));
+    }
+
+    private sealed class PaintBoxState(Vector2 size)
+    {
+        public Vector2 Size { get; } = size;
+        public int Frames { get; set; }
+        public int Releases { get; set; }
+    }
+
+    private sealed class StatefulQuad : IRmlCustomDecorator
+    {
+        public List<PaintBoxState> Generated { get; } = [];
+        public InvalidOperationException GenerationFailure { get; } = new("The paint box could not be generated.");
+
+        public void GenerateGeometry(RmlDecoratorGeometryContext context)
+        {
+            var state = new PaintBoxState(context.Size);
+            context.SetElementData(state, Release);
+            Generated.Add(state);
+            if (MathF.Abs(state.Size.X - 16) < 0.00001f) throw GenerationFailure;
+            if (MathF.Abs(state.Size.X - 18) < 0.00001f) return;
+            context.AddMesh([new(Vector2.Zero, Red), new(new(context.Size.X, 0), Red), new(context.Size, Red)], [0, 1, 2]);
+        }
+
+        private static void Release(object value)
+        {
+            var state = Assert.IsType<PaintBoxState>(value);
+            state.Releases++;
+            if (MathF.Abs(state.Size.X - 16) < 0.00001f) throw new InvalidOperationException("Cleanup also failed.");
+        }
+    }
+
     private sealed class Quad(RmlColor color, string? textureSource = null) : IRmlCustomDecorator
     {
         public int Generates { get; private set; }

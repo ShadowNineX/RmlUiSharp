@@ -75,6 +75,36 @@ public sealed class RmlDocumentResource
     }
 }
 
+public sealed partial class RmlUi
+{
+    /// <summary>Reads the native semantic header of an RML document or a standalone head element.</summary>
+    /// <param name="stream">A caller-owned, readable UTF-8 stream, read from its current position.</param>
+    /// <param name="sourceUrl">A source URL for relative links and diagnostics. Overrides the stream's source when supplied.</param>
+    /// <returns>An owned snapshot of the accumulated head sections, or <see langword="null"/> if no head was found.</returns>
+    /// <remarks>
+    /// RmlUi buffers the input and reads direct head children of the rml root, or a head root.
+    /// Repeated heads accumulate resources in order and later titles replace earlier titles.
+    /// Native title translation and stylesheet and script path resolution run during parsing.
+    /// No document is created, linked files are not opened and scripts are not executed.
+    /// Parsing ignores registered node handlers outside head and fails on a separately registered handler inside head.
+    /// The input stream stays open. Managed callback exceptions propagate to the caller.
+    /// </remarks>
+    public RmlXmlDocumentHeaderSnapshot? ParseDocumentHeader(Stream stream, string? sourceUrl = null)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(stream);
+        string source;
+        nuint handle;
+        using (EnterCallback())
+        {
+            source = RmlContext.StreamSourceUrl(stream, sourceUrl, "[RML header from stream]");
+            handle = Streams.Open(stream, owned: false);
+        }
+        try { return Callbacks.ParseDocumentHeader(this, handle, source); }
+        finally { Streams.Close(handle); }
+    }
+}
+
 public sealed partial class RmlDocument
 {
     /// <summary>Applies an RML header to this document through RmlUi's native header processor.</summary>

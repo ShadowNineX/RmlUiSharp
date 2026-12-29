@@ -10,11 +10,26 @@
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/RenderBox.h>
+#include <utility>
 
 namespace sharp {
 
+struct DecoratorElementData {
+    using Release = void (*)(uintptr_t);
+    uintptr_t handle = 0;
+    Release release = nullptr;
+
+    DecoratorElementData() = default;
+    DecoratorElementData(DecoratorElementData&& other) noexcept
+        : handle(std::exchange(other.handle, 0)), release(other.release) {}
+    ~DecoratorElementData() {
+        if (handle) release(handle);
+    }
+};
+
 struct DecoratorMeshWriter {
     struct Entry { Rml::Geometry geometry; Rml::Texture texture; };
+    DecoratorElementData element_data;
     std::vector<Entry> meshes;
     Rml::Element& element;
     Rml::Vector2f offset;
@@ -22,6 +37,13 @@ struct DecoratorMeshWriter {
 
     DecoratorMeshWriter(Rml::Element& element, Rml::Vector2f offset, const std::vector<DecoratorTextureSource>& sources)
         : element(element), offset(offset), sources(sources), loaded_textures(sources.size()) {}
+
+    static int set_element_data(DecoratorMeshWriter* writer, uintptr_t handle, DecoratorElementData::Release release) noexcept {
+        if (!writer || !handle || !release || writer->element_data.handle) return 0;
+        writer->element_data.handle = handle;
+        writer->element_data.release = release;
+        return 1;
+    }
 
     static int add(DecoratorMeshWriter* writer, const Rml::Vertex* vertices, size_t count,
                    const int* indices, size_t index_count, const char* source, size_t length) noexcept {
@@ -190,14 +212,15 @@ struct DecoratorRenderOperations {
 struct DecoratorCallbacks {
     int64_t (*create)(int64_t, const EffectPropertyView*, decltype(&EffectPropertyView::read)) = nullptr;
     void (*release)(int64_t) = nullptr;
-    int (*generate)(int64_t, int32_t, float, float, float, DecoratorMeshWriter*, decltype(&DecoratorMeshWriter::add)) = nullptr;
+    int (*generate)(int64_t, int32_t, float, float, float, DecoratorMeshWriter*, decltype(&DecoratorMeshWriter::add),
+        decltype(&DecoratorMeshWriter::set_element_data)) = nullptr;
     int64_t (*create_with_resources)(int64_t, const EffectPropertyView*, decltype(&EffectPropertyView::read),
         DecoratorResourceLookup*, decltype(&DecoratorResourceLookup::get), const DecoratorManagerOperations*) = nullptr;
     int (*generate_with_resources)(int64_t, int32_t, float, float, float, DecoratorMeshWriter*,
         decltype(&DecoratorMeshWriter::add), decltype(&DecoratorMeshWriter::add_texture),
-        decltype(&DecoratorMeshWriter::get_texture_size)) = nullptr;
+        decltype(&DecoratorMeshWriter::get_texture_size), decltype(&DecoratorMeshWriter::set_element_data)) = nullptr;
     void (*render)(int64_t, int32_t, float, float, double, size_t, DecoratorRenderWriter*,
-        const DecoratorRenderOperations*) = nullptr;
+        const DecoratorRenderOperations*, uintptr_t) = nullptr;
 };
 
 class ManagedDecorator final : public Rml::Decorator {
@@ -207,6 +230,7 @@ class ManagedDecorator final : public Rml::Decorator {
     System& system;
     RenderManagerIdentity& managers;
     struct Data {
+        DecoratorElementData element_data;
         std::vector<DecoratorMeshWriter::Entry> meshes;
         const Rml::RenderManager* mesh_manager;
         Rml::BoxArea area;
@@ -225,12 +249,14 @@ public:
         const float opacity = element->GetComputedValues().opacity();
         const int generated = cb.generate_with_resources
             ? cb.generate_with_resources(token, int32_t(area), size.x, size.y, opacity, &writer,
-                DecoratorMeshWriter::add, DecoratorMeshWriter::add_texture, DecoratorMeshWriter::get_texture_size)
-            : cb.generate(token, int32_t(area), size.x, size.y, opacity, &writer, DecoratorMeshWriter::add);
-        if (!generated || writer.meshes.empty()) return INVALID_DECORATORDATAHANDLE;
-        // Generation result 2 opts in to managed replay. Ordinary decorators keep the native fast path.
-        return reinterpret_cast<Rml::DecoratorDataHandle>(new Data{std::move(writer.meshes), element->GetRenderManager(),
-            area, size, generated == 2 && cb.render});
+                DecoratorMeshWriter::add, DecoratorMeshWriter::add_texture, DecoratorMeshWriter::get_texture_size,
+                DecoratorMeshWriter::set_element_data)
+            : cb.generate(token, int32_t(area), size.x, size.y, opacity, &writer, DecoratorMeshWriter::add,
+                DecoratorMeshWriter::set_element_data);
+        if (!generated || (writer.meshes.empty() && !writer.element_data.handle)) return INVALID_DECORATORDATAHANDLE;
+        // Uncommitted state is released by the writer; committed state follows the native per-element handle.
+        return reinterpret_cast<Rml::DecoratorDataHandle>(new Data{std::move(writer.element_data), std::move(writer.meshes),
+            element->GetRenderManager(), area, size, generated == 2 && cb.render});
     }
     void ReleaseElementData(Rml::DecoratorDataHandle handle) const override { delete reinterpret_cast<Data*>(handle); }
     void RenderElement(Rml::Element* element, Rml::DecoratorDataHandle handle) const override {
@@ -247,7 +273,8 @@ public:
         static constexpr DecoratorRenderOperations operations{DecoratorRenderWriter::read_transform, DecoratorRenderWriter::set_transform,
             DecoratorRenderWriter::intersect_scissor, DecoratorRenderWriter::draw, DecoratorRenderWriter::draw_file_texture};
         const double elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
-        cb.render(token, int32_t(data.area), data.size.x, data.size.y, elapsed_time, data.meshes.size(), &writer, &operations);
+        cb.render(token, int32_t(data.area), data.size.x, data.size.y, elapsed_time, data.meshes.size(), &writer, &operations,
+            data.element_data.handle);
         // The managed trampoline captures callback errors before returning across the ABI.
         writer.restore();
     }

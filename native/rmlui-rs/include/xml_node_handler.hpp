@@ -60,6 +60,78 @@ struct ManagedXmlParserContextView {
     }
 };
 
+class StandaloneXmlHeaderParser final : public Rml::XMLParser {
+public:
+    explicit StandaloneXmlHeaderParser(const Rml::XMLNodeHandler* expected_head)
+        : Rml::XMLParser(nullptr), expected_head(expected_head) {}
+
+    bool ParseHeader(Rml::Stream& stream) {
+        Parse(&stream);
+        if (head_depth)
+            throw std::invalid_argument("Incomplete RML head section.");
+        return complete_head;
+    }
+
+private:
+    const Rml::XMLNodeHandler* expected_head;
+    size_t depth = 0;
+    size_t head_depth = 0;
+    bool rml_root = false;
+    bool complete_head = false;
+
+    void HandleElementStart(const Rml::String& name, const Rml::XMLAttributes& attributes) override {
+        const auto tag = Rml::StringUtilities::ToLower(name);
+        if (!depth) rml_root = (tag == "rml");
+        ++depth;
+        if (!head_depth && tag == "head" && (depth == 1 || (depth == 2 && rml_root)))
+            head_depth = depth;
+        if (!head_depth) return;
+
+        // XMLParser would dispatch an exact registered handler before the head handler.
+        // Run only the built-in head handler when there is no document or parser element.
+        const auto* handler = GetNodeHandler(tag);
+        if (tag == "head") {
+            if (!expected_head || handler != expected_head)
+                throw std::runtime_error("The native RML head handler changed after initialization.");
+        } else if (handler) {
+            throw std::invalid_argument("A registered XML node handler inside head requires a document: " + tag);
+        }
+        Rml::XMLParser::HandleElementStart(name, attributes);
+    }
+
+    void HandleElementEnd(const Rml::String& name) override {
+        if (!depth) return;
+        if (head_depth) {
+            if (Rml::StringUtilities::ToLower(name) != GetParseFrame()->tag)
+                throw std::invalid_argument("A closing tag in the RML head section did not match its opening tag.");
+            Rml::XMLParser::HandleElementEnd(name);
+            if (depth == head_depth) {
+                complete_head = true;
+                head_depth = 0;
+            }
+        }
+        --depth;
+    }
+
+    void HandleData(const Rml::String& data, Rml::XMLDataType type) override {
+        if (head_depth) Rml::XMLParser::HandleData(data, type);
+    }
+};
+
+inline bool visit_rml_document_header(Files& files, size_t handle, rust::Str source, size_t destination, size_t visitor,
+                                     const Rml::XMLNodeHandler* expected_head) {
+    if (!destination || !visitor) throw std::invalid_argument("The RML header parser requires a snapshot visitor.");
+    const Rml::String source_url(source.data(), source.size());
+    if (!resource_url_input_supported(source_url)) throw std::invalid_argument("Unsupported RML parser source URL.");
+
+    InputStream input(files, handle, source_url);
+    StandaloneXmlHeaderParser parser(expected_head);
+    if (!parser.ParseHeader(input)) return false;
+    const auto context = ManagedXmlParserContextView::Snapshot(parser);
+    using Visit = int (*)(uintptr_t, const ManagedXmlParserContextView*);
+    return reinterpret_cast<Visit>(visitor)(destination, &context) != 0;
+}
+
 struct ManagedXmlNodeView {
     XmlEventView event;
     const char* source;

@@ -73,10 +73,12 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Read-only named model addresses for typed native structures and arrays, including scalar reads from Lua-created models.
 - [ ] Remaining native data-definition types, schema scopes and broader variants.
 - [x] Managed custom element instancers with native ownership, retained and immediate geometry, clipping, textures, and lifecycle, attribute, property, pseudo-class, child and default-action callbacks.
+- [x] Managed custom elements can supply baseline offsets for native inline layout.
 - [x] Managed listener instancing for inline event attributes, with synchronous propagation control and attach/detach observations.
 - [x] Managed event and context instancers with native ownership and lifecycle notifications. Event instancing can replace typed custom parameters.
 - [ ] Remaining custom element hooks and native subclass extension points.
 - [x] Managed custom decorator registration, native parsed properties, retained per-element geometry, stylesheet-relative textures and sprite lookup.
+- [x] Custom decorators can retain and release managed data with each native paint box and read it during frame rendering.
 - [x] Ordered native parser chains for custom decorator, filter and font-effect properties.
 - [x] Managed native filter instancers, native length resolution, overflow extension and renderer-owned compiled handles, including typed named filter parameters for opt-in managed renderers.
 - [x] Managed native font effect registration, shared and unique glyph textures, metrics and bounded atlas rows; verified FreeType and Skia outline pixels.
@@ -127,6 +129,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Lua document, element and control wrappers and their live-access proxies check native lifetime. Registered Lua tag instancers stay owned through replacement and session shutdown.
 - [x] Debugger detachment while keeping host tools open, factory restoration, and managed callback failure cleanup.
 - [x] Parsed document headers can be replayed after the source document closes. Replay preserves resolved links and skips empty unavailable links.
+- [x] Standalone RML head parsing produces owned dependency and source snapshots without mounting a document or executing scripts.
 - [x] Offscreen-only layer capture with restoration of the enclosing target after success or callback failure.
 - [x] FreeType fallback for missing glyphs, verified against the pinned Latin and emoji font fixtures before and after releasing font resources.
 - [x] Custom font ellipsis shaping with whole UTF-8 scalars, native suffix choice, and abbreviated geometry reuse.

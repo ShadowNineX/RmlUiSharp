@@ -50,6 +50,69 @@ public sealed class CustomElementTests
         }
     }
 
+    private sealed class BaselineElement : IRmlCustomElement
+    {
+        public Func<float?>? Read { get; set; }
+        public float? GetBaseline() => Read?.Invoke();
+    }
+
+    [Theory]
+    [InlineData(6f)]
+    [InlineData(-3f)]
+    public void CustomBaselineAlignsInlineSiblingsFromTheBottomMarginEdge(float baseline)
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new BaselineElement { Read = () => baseline };
+        ui.RegisterElementInstancer("custom-icon", _ => behavior);
+        using var context = ui.CreateContext("custom-baseline", 160, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; }
+                .item { display: inline-block; vertical-align: baseline; width: 16px; height: 16px; }
+                #icon { margin-bottom: 2px; }
+            </style></head><body><span class="item" id="ref"/><custom-icon class="item" id="icon"/></body></rml>
+            """).Show();
+        context.Update();
+
+        var reference = document["ref"].Layout;
+        var icon = document["icon"].Layout;
+        Assert.Equal(0f, reference.Baseline);
+        Assert.Equal(baseline, icon.Baseline);
+        Assert.Equal(reference.Offset.Y + baseline - 2f, icon.Offset.Y);
+    }
+
+    [Fact]
+    public void CustomBaselineFallsBackToNativeLayoutAndRecoversAfterCallbackErrors()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new BaselineElement();
+        ui.RegisterElementInstancer("custom-badge", _ => behavior);
+        using var context = ui.CreateContext("custom-baseline-errors", 160, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><custom-badge id="badge" style="display:inline-block; width:40px; height:40px;">
+                <span style="display:inline-block; width:8px; height:8px;"/>
+            </custom-badge></body></rml>
+            """).Show();
+        context.Update();
+        var badge = document["badge"];
+        // The last line of an inline-block gives this element a nonzero native baseline.
+        var native = badge.Layout.Baseline;
+        Assert.True(native > 0f);
+
+        var error = new InvalidOperationException("baseline failed");
+        behavior.Read = () => throw error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => badge.Layout));
+        behavior.Read = () => float.NaN;
+        Assert.Throws<ArgumentOutOfRangeException>(() => badge.Layout);
+        behavior.Read = () => float.PositiveInfinity;
+        Assert.Throws<ArgumentOutOfRangeException>(() => badge.Layout);
+
+        behavior.Read = () => 0f;
+        Assert.Equal(0f, badge.Layout.Baseline);
+        behavior.Read = null;
+        Assert.Equal(native, badge.Layout.Baseline);
+    }
+
     [Fact]
     public void CustomElementObservesNativePropertyAndPseudoClassChanges()
     {

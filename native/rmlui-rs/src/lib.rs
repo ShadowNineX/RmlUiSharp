@@ -182,6 +182,13 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> Result<bool>;
+        fn parse_rml_document_header(
+            self: Pin<&mut Engine>,
+            handle: usize,
+            source: &str,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<bool>;
         fn register_xml_cdata_tag(self: Pin<&mut Engine>, tag: &str) -> Result<()>;
         fn get_xml_node_handler(
             self: Pin<&mut Engine>,
@@ -892,6 +899,18 @@ mod ffi {
             intrinsic: usize,
             default_action: usize,
             render: usize,
+        ) -> Result<()>;
+        fn register_element_instancer_with_baseline(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: i64,
+            create: usize,
+            release: usize,
+            notify: usize,
+            intrinsic: usize,
+            default_action: usize,
+            render: usize,
+            baseline: usize,
         ) -> Result<()>;
         fn element_script_object(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn register_decorator_instancer(
@@ -2601,6 +2620,7 @@ export!(
         visitor: usize,
     )
 );
+export!(parse_rml_document_header(handle: usize, source: str, destination: usize, visitor: usize));
 export!(register_xml_cdata_tag(tag: str));
 export!(get_xml_node_handler(tag: str, managed_token: out_usize));
 export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
@@ -3136,6 +3156,19 @@ export!(
         intrinsic: usize,
         default_action: usize,
         render: usize,
+    )
+);
+export!(
+    register_element_instancer_with_baseline(
+        tag: str,
+        token: i64,
+        create: usize,
+        release: usize,
+        notify: usize,
+        intrinsic: usize,
+        default_action: usize,
+        render: usize,
+        baseline: usize,
     )
 );
 export!(element_script_object(id: i64));

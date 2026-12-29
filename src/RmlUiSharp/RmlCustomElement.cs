@@ -64,6 +64,10 @@ public interface IRmlCustomElement
     void OnChildRemoved(RmlElementChildChange child) { }
     /// <summary>Returns intrinsic dimensions for a replaced element, or null for ordinary native layout.</summary>
     RmlIntrinsicDimensions? GetIntrinsicDimensions() => null;
+    /// <summary>Returns a finite baseline offset in pixels above the bottom margin edge, or null for native layout.</summary>
+    /// <remarks>Negative values place the baseline below the edge. RmlUi can query this during inline layout
+    /// and when reading <see cref="RmlElement.Layout"/>. Do not re-enter the session from this callback.</remarks>
+    float? GetBaseline() => null;
     /// <summary>Observes the native default-action event after the base element's behavior.</summary>
     void OnDefaultAction(RmlEvent value) { }
     /// <summary>Releases the behavior when its element is destroyed or setup fails after the factory returns it.</summary>
@@ -312,9 +316,10 @@ public sealed partial class RmlUi
         _elementFactories.Add(token, factory);
         try
         {
-            Check(Native.RegisterElementInstancerWithScript(tag, token, Callbacks.ElementCreateCallback,
+            Check(Native.RegisterElementInstancerWithBaseline(tag, token, Callbacks.ElementCreateCallback,
                 Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
-                Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback));
+                Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback,
+                Callbacks.ElementBaselineCallback));
         }
         catch
         {

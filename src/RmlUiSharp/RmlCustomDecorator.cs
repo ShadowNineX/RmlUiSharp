@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using unsafe SetDecoratorElementData = delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nuint, void>, int>;
 using RmlUiSharp.Interop;
 using unsafe ReadDecoratorTextureSize = delegate* unmanaged[Cdecl]<nint, nuint, int*, int*, int>;
 using unsafe SubmitDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
@@ -34,18 +36,20 @@ public readonly unsafe ref struct RmlDecoratorGeometryContext // sonda-ignore: c
 {
     private readonly nint _writer;
     private readonly SubmitDecoratorMesh _add;
+    private readonly SetDecoratorElementData _setElementData;
     private readonly object? _textureOwner;
     private readonly SubmitTexturedDecoratorMesh _addTexture;
     private readonly ReadDecoratorTextureSize _textureSize;
 
     internal RmlDecoratorGeometryContext(RmlBoxArea area, Vector2 size, float opacity, nint writer, SubmitDecoratorMesh add,
-        object? textureOwner = null, SubmitTexturedDecoratorMesh addTexture = null, ReadDecoratorTextureSize textureSize = null)
+        SetDecoratorElementData setElementData, object? textureOwner = null, SubmitTexturedDecoratorMesh addTexture = null, ReadDecoratorTextureSize textureSize = null)
     {
         Area = area;
         Size = size;
         Opacity = opacity;
         _writer = writer;
         _add = add;
+        _setElementData = setElementData;
         _textureOwner = textureOwner;
         _addTexture = addTexture;
         _textureSize = textureSize;
@@ -56,6 +60,23 @@ public readonly unsafe ref struct RmlDecoratorGeometryContext // sonda-ignore: c
     public Vector2 Size { get; }
     /// <summary>Computed opacity for the element. Apply this to premultiplied vertex colors as appropriate.</summary>
     public float Opacity { get; }
+    /// <summary>Attaches a managed object to this generated paint box.</summary>
+    /// <param name="data">The object exposed by <see cref="RmlDecoratorRenderContext.ElementData"/> when rendering this paint box.</param>
+    /// <param name="onRelease">An optional synchronous callback for the attached object when native RmlUi retires it.</param>
+    /// <remarks>Call once per generation. After this method returns successfully, the release callback runs exactly once,
+    /// including if generation later fails. It must not re-enter RmlUi. A paint box can retain data without adding a mesh.</remarks>
+    public void SetElementData(object data, Action<object>? onRelease = null)
+    {
+        RequireWriter();
+        ArgumentNullException.ThrowIfNull(data);
+        var handle = GCHandle.Alloc(new DecoratorElementData(data, onRelease));
+        if (_setElementData(_writer, (nuint)GCHandle.ToIntPtr(handle), &Callbacks.ReleaseDecoratorElementData) == 0)
+        {
+            handle.Free();
+            throw new InvalidOperationException("This decorator paint box already has element data.");
+        }
+    }
+
     /// <summary>Adds retained indexed triangles in paint-box coordinates, optionally with a document-relative texture.</summary>
     /// <remarks>Geometry is copied synchronously. The renderer applies native transforms and clipping on each render.
     /// Vertices use premultiplied colors. Rounded corners require corresponding geometry.</remarks>

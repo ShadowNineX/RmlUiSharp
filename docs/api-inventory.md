@@ -73,7 +73,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `SetClipArea`, `GetClipArea`, `SetScrollableOverflowRectangle` | Available through `SetClipArea`, `ClipArea` and `SetScrollableOverflowRectangle`. |
 | `SetBox`, `AddBox`, `GetBox`, `GetRenderBox`, `GetNumBoxes` | Available through immutable [box snapshots](style-inventory.md), the same-named methods and `BoxCount`. Out-of-range indices return the main box. |
 | `GetFontFaceHandle` | Available as the borrowed `FontFaceHandle`. |
-| `GetBaseline`, `GetZIndex`, `GetContainingBlock`, `GetLineHeight` | Available through the [Layout snapshot](layout.md). |
+| `GetBaseline`, `GetZIndex`, `GetContainingBlock`, `GetLineHeight` | Available through the [Layout snapshot](layout.md). [Custom elements](stylesheets.md#custom-elements) can override the native baseline through `IRmlCustomElement.GetBaseline()`. |
 | `GetIntrinsicDimensions`, `IsReplaced`, `IsPointWithinElement`, `Project` | Available through `TryGetIntrinsicDimensions`, `IsReplaced`, `IsPointWithin` and `TryProject`. |
 | `IsVisible` | Available through `GetVisibility(includeAncestors)` and the ancestor-aware `IsVisible` property. |
 | `SetProperty`, `RemoveProperty`, `GetProperty` | Partial through `SetStyle`, `RemoveStyle`, `GetStyle` and typed [GetStyleProperty](styles.md) snapshots. The ID overloads support reading, setting and removing longhands, setting shorthands, and custom session IDs. `SetStyle(RmlParsedProperty)` copies the reusable value into an element. `SetStyles(RmlPropertyDictionary)` applies longhands, custom properties, and pending variable shorthands together without reparsing. |

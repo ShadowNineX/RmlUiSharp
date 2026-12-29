@@ -1,12 +1,15 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using unsafe SetDecoratorElementData = delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nuint, void>, int>;
 using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
 using unsafe ReadDecoratorTextureSize = delegate* unmanaged[Cdecl]<nint, nuint, int*, int*, int>;
 using unsafe SubmitDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
 using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, nuint, int>;
 
 namespace RmlUiSharp.Interop;
+
+internal sealed record DecoratorElementData(object Value, Action<object>? OnRelease);
 
 // Native operations table borrowed only during a resource-aware decorator factory callback.
 [StructLayout(LayoutKind.Sequential)]
@@ -33,14 +36,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>, long>)&CreateDecorator;
     internal static nuint DecoratorReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseDecorator;
     internal static nuint DecoratorGenerateCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float, nint,
-        SubmitDecoratorMesh, int>)&GenerateDecorator;
+        SubmitDecoratorMesh, SetDecoratorElementData, int>)&GenerateDecorator;
     internal static nuint DecoratorCreateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, nint,
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>,
         nint, LookupDecoratorResource, DecoratorManagerOperations*, long>)&CreateDecoratorWithResources;
     internal static nuint DecoratorGenerateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float,
-        nint, SubmitDecoratorMesh, SubmitTexturedDecoratorMesh, ReadDecoratorTextureSize, int>)&GenerateDecoratorWithResources;
+        nint, SubmitDecoratorMesh, SubmitTexturedDecoratorMesh, ReadDecoratorTextureSize, SetDecoratorElementData, int>)&GenerateDecoratorWithResources;
     internal static nuint DecoratorRenderCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, double, nuint,
-        nint, DecoratorRenderOperations*, void>)&RenderDecorator;
+        nint, DecoratorRenderOperations*, nuint, void>)&RenderDecorator;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateDecorator(long factory, nint view,
@@ -70,15 +73,18 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GenerateDecorator(long token, RmlBoxArea area, float width, float height, float opacity, nint writer,
-        SubmitDecoratorMesh add) => GenerateDecoratorCore(token, area, width, height, opacity, writer, add, null, null);
+        SubmitDecoratorMesh add, SetDecoratorElementData setElementData) =>
+        GenerateDecoratorCore(token, area, width, height, opacity, writer, add, null, null, setElementData);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int GenerateDecoratorWithResources(long token, RmlBoxArea area, float width, float height, float opacity,
-        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize) =>
-        GenerateDecoratorCore(token, area, width, height, opacity, writer, add, addTexture, textureSize);
+        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize,
+        SetDecoratorElementData setElementData) =>
+        GenerateDecoratorCore(token, area, width, height, opacity, writer, add, addTexture, textureSize, setElementData);
 
     private static int GenerateDecoratorCore(long token, RmlBoxArea area, float width, float height, float opacity,
-        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize)
+        nint writer, SubmitDecoratorMesh add, SubmitTexturedDecoratorMesh addTexture, ReadDecoratorTextureSize textureSize,
+        SetDecoratorElementData setElementData)
     {
         using var scope = Host.EnterCallback();
         try
@@ -86,7 +92,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             uint initialFailure = Host.CallbackFailureVersion;
             var instance = Host.GetCustomDecorator(token);
             instance.Decorator.GenerateGeometry(new(area, new(width, height), opacity, writer, add,
-                addTexture == null ? null : instance.Owner, addTexture, textureSize));
+                setElementData, addTexture == null ? null : instance.Owner, addTexture, textureSize));
             if (initialFailure != Host.CallbackFailureVersion) return 0;
             return instance.Decorator is RmlCustomDecoratorExtensions.RenderedDecorator ? 2 : 1;
         }
@@ -95,13 +101,28 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static void RenderDecorator(long token, RmlBoxArea area, float width, float height, double elapsedTime, nuint meshCount,
-        nint writer, DecoratorRenderOperations* operations)
+        nint writer, DecoratorRenderOperations* operations, nuint elementData)
     {
         using var scope = Host.EnterCallback();
         try
         {
             var decorator = (RmlCustomDecoratorExtensions.RenderedDecorator)Host.GetCustomDecorator(token).Decorator;
-            decorator.Draw(new(area, new(width, height), elapsedTime, checked((int)meshCount), writer, operations, Host));
+            object? data = elementData == 0 ? null : ((DecoratorElementData)GCHandle.FromIntPtr((nint)elementData).Target!).Value;
+            decorator.Draw(new(area, new(width, height), elapsedTime, checked((int)meshCount), writer, operations, Host, data));
+        }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    internal static void ReleaseDecoratorElementData(nuint elementData)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var handle = GCHandle.FromIntPtr((nint)elementData);
+            var data = (DecoratorElementData)handle.Target!;
+            handle.Free();
+            data.OnRelease?.Invoke(data.Value);
         }
         catch (Exception ex) { Host.Capture(ex); }
     }

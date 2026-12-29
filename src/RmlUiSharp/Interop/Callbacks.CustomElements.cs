@@ -111,6 +111,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         (nuint)(delegate* unmanaged[Cdecl]<long, ElementNotification, void*, nuint, void>)&NotifyElementInstance;
     internal static nuint ElementIntrinsicCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, float*, float*, float*, int>)&ElementIntrinsicDimensions;
+    internal static nuint ElementBaselineCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<long, float*, int>)&ElementBaseline;
     internal static nuint ElementDefaultActionCallback =>
         (nuint)(delegate* unmanaged[Cdecl]<long, EventData*, void>)&ElementDefaultAction;
     internal static nuint ElementRenderCallback =>
@@ -189,6 +191,21 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             *width = dimensions.Size.X;
             *height = dimensions.Size.Y;
             *ratio = dimensions.Ratio;
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ElementBaseline(long token, float* baseline)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            if (Host.GetCustomElement(token).GetBaseline() is not { } value) return 0;
+            if (!float.IsFinite(value))
+                throw new ArgumentOutOfRangeException(nameof(baseline), "The custom element baseline must be finite.");
+            *baseline = value;
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

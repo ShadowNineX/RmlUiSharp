@@ -129,6 +129,24 @@
       "scope": "On a supported WGL or GLX context, OpenGL 3 renders a linear gradient through an inverted layer. The center pixel is cyan and returns to red on the next frame after the inline filter is removed."
     },
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual float GetBaseline() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomBaselineAlignsInlineSiblingsFromTheBottomMarginEdge",
+      "scope": "A signed custom baseline is returned through Layout and shifts a baseline-aligned inline sibling relative to its bottom margin edge."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual float GetBaseline() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomBaselineFallsBackToNativeLayoutAndRecoversAfterCallbackErrors",
+      "scope": "Null restores the native inline-block baseline, distinct from an explicit zero. A thrown callback, NaN and infinity are reported by the layout query and later reads recover."
+    },
+    {
       "header": "Core/ComputedValues.h",
       "signatures": [
         "const AnimationList* animation() const",
@@ -5036,6 +5054,16 @@
     {
       "header": "Core/XMLParser.h",
       "signatures": [
+        "DocumentHeader* GetDocumentHeader()",
+        "static XMLNodeHandler* GetNodeHandler(const String& tag)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ParsedDocumentHeaderTests.cs",
+      "testMethod": "StandaloneHeadersAccumulateNativeResourcesWithoutLoadingADocument",
+      "scope": "A null-root native XML parser collects the final translated title and ordered template, stylesheet and script resources from repeated heads. Inline lines, resolved paths, input ownership and ignoring a registered body handler are verified without document creation or resource file opens."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
         "bool PushHandler(const String& tag)",
         "const ParseFrame* GetParseFrame() const"
       ],
@@ -5523,6 +5551,17 @@
       "testFile": "tests/RmlUiSharp.Tests/ReplacementFontEffectTests.cs",
       "testMethod": "FailedPreparationRetriesOnlyThatTextAndAcceptsAnIntentionalZero",
       "scope": "A callback failure preserves the original exception, defers the failed text and allows previously prepared sibling text on the same face to render. Retrying accepts an intentional zero or a nonzero managed handle without repeating successful preparation."
+    },
+    {
+      "header": "Core/Decorator.h",
+      "signatures": [
+        "virtual DecoratorDataHandle GenerateElementData(Element* element, BoxArea paint_area) const = 0",
+        "virtual void RenderElement(Element* element, DecoratorDataHandle element_data) const = 0",
+        "virtual void ReleaseElementData(DecoratorDataHandle element_data) const = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorFrameTests.cs",
+      "testMethod": "ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration",
+      "scope": "Independent paint-box state is retained across frames and renderer managers, including state-only draws. Style and renderer invalidation, document closure and failed generation release each state once. Cleanup preserves the original generation error."
     }
   ]
 }

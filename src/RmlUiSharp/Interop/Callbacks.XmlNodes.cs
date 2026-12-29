@@ -170,15 +170,45 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             context->ElementId.Data == null ? null : context->ElementId.Read(),
             context->HasNodeHandler != 0, context->HasChildHandler != 0);
 
+        return new(frame, CopyXmlHeader(context));
+    }
+
+    private static RmlXmlDocumentHeaderSnapshot CopyXmlHeader(XmlParserContextView* context)
+    {
         var templates = new string[checked((int)context->TemplateCount)];
         for (var index = 0; index < templates.Length; index++)
             templates[index] = ReadXmlHeaderResource(context, XmlHeaderResourceKind.Template, index).Path.Read();
 
-        var header = new RmlXmlDocumentHeaderSnapshot(
+        return new RmlXmlDocumentHeaderSnapshot(
             context->HeaderSource.Read(), context->HeaderTitle.Read(), Array.AsReadOnly(templates),
             CopyXmlHeaderResources(context, XmlHeaderResourceKind.StyleSheet, context->StyleSheetCount),
             CopyXmlHeaderResources(context, XmlHeaderResourceKind.Script, context->ScriptCount));
-        return new(frame, header);
+    }
+
+    private sealed class XmlHeaderCapture
+    {
+        internal RmlXmlDocumentHeaderSnapshot? Header;
+    }
+
+    internal static RmlXmlDocumentHeaderSnapshot? ParseDocumentHeader(RmlUi ui, nuint stream, string source)
+    {
+        var capture = new XmlHeaderCapture();
+        using var lifetime = new GCHandle<XmlHeaderCapture>(capture);
+        ui.Check(Native.ParseRmlDocumentHeader(stream, source, (nuint)GCHandle<XmlHeaderCapture>.ToIntPtr(lifetime),
+            (nuint)(delegate* unmanaged[Cdecl]<nint, XmlParserContextView*, int>)&WriteDocumentHeader));
+        return capture.Header;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int WriteDocumentHeader(nint destination, XmlParserContextView* context)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            GCHandle<XmlHeaderCapture>.FromIntPtr(destination).Target!.Header = CopyXmlHeader(context);
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
     private static IReadOnlyList<RmlXmlHeaderResource> CopyXmlHeaderResources(XmlParserContextView* context,

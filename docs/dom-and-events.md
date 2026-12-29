@@ -37,7 +37,9 @@ The processor updates the source URL and title and hides the document. Call `Sho
 
 If a managed resource callback fails, `ProcessHeader` propagates the original exception. Native processing may already have applied some changes.
 
-Use `document.ProcessParsedHeader(snapshot)` to replay the header from a parser callback on a loaded document, even after the original document has closed. Capture the header in a body callback after the native parser has collected the head. The replay uses the stylesheet and script links already resolved in the snapshot. It skips links with an empty resolved path and resolves template links through the native header pipeline.
+Use `ui.ParseDocumentHeader(stream, sourceUrl)` to inspect a standalone head or the direct head sections of an RML document. RmlUi translates titles and resolves stylesheet and script paths through the current system interface. The returned snapshot owns its contents, including inline source lines and resource order across repeated heads. Parsing leaves the stream open and creates no document, opens no linked files, and runs no scripts. Registered handlers outside the head are ignored. A tag with a separate registered handler inside the head makes the operation fail before that handler runs.
+
+Use `document.ProcessParsedHeader(snapshot)` to replay a standalone snapshot or the header captured in a parser callback, even after the original document has closed. When capturing from a callback, use a body callback after the parser has collected the head. The replay uses the stylesheet and script links already resolved in the snapshot. It skips links with an empty resolved path and resolves template links through the native header pipeline.
 
 ## Detached elements
 

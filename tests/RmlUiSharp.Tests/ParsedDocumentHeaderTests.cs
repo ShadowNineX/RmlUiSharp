@@ -6,6 +6,94 @@ namespace RmlUiSharp.Tests;
 public sealed class ParsedDocumentHeaderTests
 {
     [Fact]
+    public void StandaloneHeadersAccumulateNativeResourcesWithoutLoadingADocument()
+    {
+        var system = new HeaderResolver();
+        var opened = new List<string>();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(system).WithFileInterface(path =>
+        {
+            opened.Add(path);
+            return null;
+        }).Build();
+
+        var handlerCalls = 0;
+        ui.RegisterXmlNodeHandler("header-body-probe", new(OnStart: _ =>
+        {
+            handlerCalls++;
+            return RmlXmlNodeCreation.UseParent;
+        }));
+
+        using var context = ui.CreateContext("header-inspect", 200, 150);
+        RmlXmlDocumentHeaderSnapshot? captured;
+        using (var stream = RmlMemoryStream.FromReadOnly("""
+            <rml>
+              <head>
+                <title>First title</title>
+                <link type="text/template" href="common.rml"/>
+                <link type="text/rcss" href="skin.rcss"/>
+                <style>#panel { height: 27px; }</style>
+              </head>
+              <head>
+                <title>Final title</title>
+                <script src="logic.lua"/>
+                <script>return 1 < 2</script>
+              </head>
+              <body><header-body-probe/></body>
+            </rml>
+            """u8, "views/inspect.rml"))
+        {
+            captured = ui.ParseDocumentHeader(stream);
+            Assert.True(stream.CanRead);
+        }
+
+        Assert.Empty(opened);
+        Assert.Equal(0, context.DocumentCount);
+        Assert.Equal(0, handlerCalls);
+        var head = Assert.IsType<RmlXmlDocumentHeaderSnapshot>(captured);
+        Assert.Equal("views/inspect.rml", head.SourceUrl);
+        Assert.Equal("Translated title", head.Title);
+        Assert.Equal("common.rml", Assert.Single(head.TemplateResources));
+        Assert.Collection(head.StyleSheets,
+            linked => Assert.Equal(new RmlXmlHeaderResource("bundle/skin.rcss", null, 0), linked),
+            inline => Assert.Equal(new RmlXmlHeaderResource("views/inspect.rml", "#panel { height: 27px; }", 6), inline));
+        Assert.Collection(head.Scripts,
+            linked => Assert.Equal(new RmlXmlHeaderResource("views/logic.lua", null, 0), linked),
+            inline =>
+            {
+                Assert.Equal(new RmlXmlHeaderResource("views/inspect.rml", "return 1 < 2", 11), inline);
+            });
+        Assert.Contains(("views/inspect.rml", "logic.lua"), system.Paths);
+    }
+
+    [Fact]
+    public void StandaloneHeaderRejectsRegisteredHandlersBeforeDispatch()
+    {
+        using var ui = RmlUi.Create();
+        var handlerCalls = 0;
+        ui.RegisterXmlNodeHandler("header-probe", new(OnStart: _ =>
+        {
+            handlerCalls++;
+            return RmlXmlNodeCreation.UseParent;
+        }));
+
+        using var rejected = RmlMemoryStream.FromReadOnly("<head><header-probe/></head>"u8);
+        var error = Assert.Throws<RmlException>(() => ui.ParseDocumentHeader(rejected));
+        Assert.Contains("header-probe", error.Message);
+        Assert.Equal(0, handlerCalls);
+        Assert.True(rejected.CanRead);
+
+        using var incomplete = RmlMemoryStream.FromReadOnly("<head><title>unclosed</title>"u8);
+        Assert.Throws<RmlException>(() => ui.ParseDocumentHeader(incomplete));
+
+        using var noHead = RmlMemoryStream.FromReadOnly("<rml><body><header-probe/></body></rml>"u8);
+        Assert.Null(ui.ParseDocumentHeader(noHead));
+        Assert.Equal(0, handlerCalls);
+
+        using var valid = RmlMemoryStream.FromReadOnly("<head><title>Preview</title></head>"u8);
+        Assert.Equal("Preview", ui.ParseDocumentHeader(valid)?.Title);
+    }
+
+    [Fact]
     public void ReplaysParsedHeaderWithItsResolvedLinksAfterTheSourceCloses()
     {
         var system = new HeaderResolver();
@@ -73,6 +161,9 @@ public sealed class ParsedDocumentHeaderTests
     private sealed class HeaderResolver : IRmlSystemInterface
     {
         public List<(string Source, string Path)> Paths { get; } = [];
+
+        public (string Text, int Count)? TranslateString(string input) =>
+            input == "Final title" ? ("Translated title", 1) : null;
 
         public string? JoinPath(string documentPath, string path)
         {

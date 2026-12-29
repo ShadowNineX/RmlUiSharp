@@ -766,6 +766,7 @@ struct ElementCallbacks {
     int (*intrinsic)(int64_t, float*, float*, float*);
     void (*default_action)(int64_t, const EventData*);
     void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw), const ElementRenderOperations*);
+    int (*baseline)(int64_t, float*);
 };
 
 enum class ElementNotification : int32_t {
@@ -828,6 +829,13 @@ public:
 
     void release_orphaned_geometry() {
         if (geometry_manager && GetRenderManager() != geometry_manager) clear_geometry();
+    }
+
+    float GetBaseline() const override {
+        float value = 0.f;
+        if (cb.baseline && cb.baseline(token, &value) && std::isfinite(value))
+            return value;
+        return Rml::Element::GetBaseline();
     }
 
     bool GetIntrinsicDimensions(Rml::Vector2f& dimensions, float& ratio) override {

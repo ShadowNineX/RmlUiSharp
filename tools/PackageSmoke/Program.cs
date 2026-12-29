@@ -402,6 +402,10 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     if (!listedWidth.TryGetValue(out var currentWidth) || currentWidth is not 12d)
         throw new InvalidOperationException("The packaged context did not read its named model address.");
 
+    using var headerInput = new MemoryStream("<head><title>Package header</title></head>"u8.ToArray());
+    if (ui.ParseDocumentHeader(headerInput)?.Title != "Package header" || !headerInput.CanRead)
+        throw new InvalidOperationException("The packaged parser did not read the standalone RML header.");
+
     static bool DecodeScale(double value, out double result)
     {
         result = value;

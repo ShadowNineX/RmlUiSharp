@@ -15,7 +15,7 @@ public static class RmlCustomDecoratorExtensions
     /// <param name="decorator">Decorator supplying the retained meshes and release callback.</param>
     /// <param name="draw">Frame callback that chooses which meshes to draw and their drawing state.</param>
     /// <returns>A decorator to return from either decorator factory API.</returns>
-    /// <remarks>Generate at least one mesh to receive the frame callback. Use
+    /// <remarks>Generate at least one mesh or attach element data to receive the frame callback. Use
     /// <see cref="RmlDecoratorRenderContext.DrawRetainedGeometry"/> to replay all generated meshes.</remarks>
     public static IRmlCustomDecorator WithRenderCallback(this IRmlCustomDecorator decorator, RmlDecoratorRenderCallback draw)
     {
@@ -44,12 +44,13 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
     private readonly RmlUi _owner;
 
     internal RmlDecoratorRenderContext(RmlBoxArea area, Vector2 size, double elapsedTime, int meshCount, nint writer,
-        DecoratorRenderOperations* operations, RmlUi owner)
+        DecoratorRenderOperations* operations, RmlUi owner, object? elementData)
     {
         (Area, Size, ElapsedTime, MeshCount) = (area, size, elapsedTime, meshCount);
         _writer = writer;
         _operations = operations;
         _owner = owner;
+        ElementData = elementData;
     }
 
     /// <summary>Gets the paint box used to generate the retained meshes.</summary>
@@ -60,6 +61,9 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
     public double ElapsedTime { get; }
     /// <summary>Gets the number of retained meshes in generation order.</summary>
     public int MeshCount { get; }
+    /// <summary>Gets the object attached when this paint box was generated, if any.</summary>
+    /// <remarks>The decorator may release this object's resources when RmlUi replaces or destroys the paint-box data.</remarks>
+    public object? ElementData { get; }
 
     /// <summary>Gets the current transform for the decorator draw.</summary>
     public Matrix4x4 Transform

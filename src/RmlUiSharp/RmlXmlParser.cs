@@ -148,7 +148,7 @@ public sealed partial class RmlUi
     /// <summary>Registers a tag whose contents are character data for subsequent native document parses in this session.</summary>
     /// <param name="tag">The tag name, compared without ASCII case distinctions.</param>
     /// <returns>This session for further configuration.</returns>
-    /// <remarks>RmlUi clears the registration at shutdown. Standalone parsers use their own <see cref="RmlXmlParser.RegisterCDataTag"/> rules.</remarks>
+    /// <remarks>RmlUi clears the registration at shutdown. Parsers created with <see cref="CreateXmlParser"/> use their own <see cref="RmlXmlParser.RegisterCDataTag"/> rules.</remarks>
     public RmlUi RegisterPersistentXmlCDataTag(string tag)
     {
         Guard();
