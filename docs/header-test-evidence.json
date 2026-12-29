@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "70a714b415e1d2d4ed29299db47c673fb663e26d",
+    "sourceRevision": "a0446efbe1dd70290659abc17dc60df08c699f2a",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v43.log",
-    "result": "ABI 26 passed 2,376 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. The core package XML includes the new API summaries for both TFMs. The clean consumer exercises both compiled mask and shader callbacks. Sonda passed with 95.9% changed-line coverage.",
-    "platformQualification": "ABI 26 passed 2,302 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 22 revision 6853e7f passed all five hosted RID jobs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52415542820. ABI 26 has local Windows and Linux x64 qualification."
+    "log": "artifacts/verify-swarm-v44.log",
+    "result": "ABI 27 passed 2,402 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Both the core and SVG packages include the new API summaries for both TFMs. The clean consumers exercise retained clip masks and compiled shader draws. Sonda passed with 96.2% changed-line coverage.",
+    "platformQualification": "ABI 27 passed 2,328 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 23 revision d9fe382 passed all five hosted RID jobs and Sonda in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52418607315. ABI 27 has local Windows and Linux x64 qualification."
   },
   "entries": [
     {
