@@ -27,9 +27,12 @@ if (!ui.TryParseVariant("18446744073709551615px", out ulong parsedInteger) || pa
     throw new InvalidOperationException("The packaged variant converter lost an unsigned 64-bit integer.");
 if (!ui.TryParseVariant("#80ff00cc", out RmlColor parsedColor) || parsedColor != new RmlColor(128, 255, 0, 204))
     throw new InvalidOperationException("The packaged byte-color converter did not preserve the RCSS channels.");
-if (!ui.TryParsePropertyDeclaration("transition", "width 1s linear", out var transitionProperties) ||
+if (!ui.TryParsePropertyDeclaration("transition", "width 1s linear-out", out var transitionProperties) ||
     transitionProperties is not [{ Value: RmlComputedTransitionList { Entries.Count: 1 } }])
     throw new InvalidOperationException("The packaged style parser did not return an owned authored transition.");
+if (!ui.TryParsePropertyDeclaration("animation", "Pulse 1s linear-out", out var animationProperties) ||
+    animationProperties is not [{ Value: IReadOnlyList<RmlComputedAnimation> [{ Name: "Pulse" }] }])
+    throw new InvalidOperationException("The packaged style parser did not return an owned authored animation.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
