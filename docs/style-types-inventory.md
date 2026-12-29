@@ -63,7 +63,7 @@ The named native getters below map to computed snapshots, resolved values or fla
 
 ## PropertyParser.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyParser.h). `ParseValue` is partial through [managed RCSS parsers](styles.md#registering-custom-properties-and-parsers). The callback receives a UTF-8 string and native parameter-map snapshot and returns a supported numeric, string, keyword or RGBA8 value. Opaque native values and subclass-specific state are not exposed.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyParser.h). `ParseValue` is partial through [managed RCSS parsers](styles.md#registering-custom-properties-and-parsers). The callback receives a UTF-8 string and native parameter-map snapshot and returns a supported numeric, string, keyword or RGBA8 value. `RmlUi.TryParseStyleValue` also invokes a registered parser directly with raw text and a string-to-integer parameter map, returning an independent snapshot. Opaque native values and subclass-specific state remain native.
 
 ## RenderInterfaceCompatibility.h
 

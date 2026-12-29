@@ -4,6 +4,56 @@ namespace RmlUiSharp.Tests;
 public sealed class CustomStyleTests
 {
     [Fact]
+    public void StandaloneParsersReturnIndependentValuesWithoutRegisteringAProperty()
+    {
+        var parameters = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["compact"] = -3,
+            ["spacious"] = int.MaxValue
+        };
+        using var ui = RmlUi.Create();
+        var registeredBefore = ui.GetRegisteredProperties();
+        Assert.True(ui.TryParseStyleValue("keyword", "SPACIOUS", out var keyword, parameters));
+        Assert.Equal(RmlUnit.Keyword, keyword.Unit);
+        Assert.Equal(int.MaxValue, keyword.Value);
+        Assert.Empty(keyword.Name);
+        Assert.Equal(-1, keyword.ParserIndex);
+        Assert.Null(keyword.Source);
+        Assert.True(ui.TryParseStyleValue("length", "18px", out var length));
+        Assert.Equal(new RmlNumericValue(18, RmlUnit.Px), length.NumericValue);
+        Assert.False(ui.TryParseStyleValue("length", "var(--gap)", out var variable));
+        Assert.Null(variable);
+        Assert.False(ui.TryParseStyleValue("keyword", "spacious", out var noParameters));
+        Assert.Null(noParameters);
+        Assert.False(ui.TryParseStyleValue("unknown-parser", "18px", out var unknown));
+        Assert.Null(unknown);
+        Assert.Equal(registeredBefore, ui.GetRegisteredProperties());
+
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => ui.TryParseStyleValue("length", "18px", out _));
+        Assert.Equal(int.MaxValue, keyword.Value);
+    }
+
+    [Fact]
+    public void StandaloneManagedParserReceivesTheParameterMapAndPropagatesItsException()
+    {
+        using var ui = RmlUi.Create();
+        var error = new FormatException("standalone parser failed");
+        ui.RegisterStyleParser("standalone-probe", (value, parameters) =>
+        {
+            if (value == "fail") throw error;
+            return parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null;
+        });
+        var arguments = new Dictionary<string, int> { ["étroit"] = -7 };
+        Assert.Same(error, Assert.Throws<FormatException>(() => ui.TryParseStyleValue("standalone-probe", "fail", out _, arguments)));
+        Assert.True(ui.TryParseStyleValue("standalone-probe", "étroit", out var result, arguments));
+        Assert.Equal(new RmlNumericValue(-7, RmlUnit.Px), result.NumericValue);
+        Assert.Throws<ArgumentException>(() => ui.TryParseStyleValue("standalone-probe", "bad\0value", out _));
+        Assert.Throws<ArgumentException>(() => ui.TryParseStyleValue("standalone-probe", "value", out _,
+            new Dictionary<string, int> { ["bad\0key"] = 3 }));
+    }
+
+    [Fact]
     public void RegistersLonghandsWithNativeParsersAndMetadata()
     {
         using var ui = RmlUi.Create();

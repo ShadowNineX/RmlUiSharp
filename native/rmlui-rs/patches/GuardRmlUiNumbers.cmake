@@ -96,4 +96,66 @@ function(sharp_guard_rmlui_numbers source_core output_core)
     string(REPLACE "${line_increment}" "${guarded_line_increment}" sheet "${sheet}")
     sharp_write_guarded_rmlui_source("${output_core}/StyleSheetParser.cpp" "${sheet}"
         "e4bc2e36273819913bbb1753c97305e636fedc6494e12d52e5fea2fb4c755774")
+
+    # Clamp colour channels before narrowing. Leave the colour-space conversion
+    # and shared colour-stop and shadow parsers in the pinned implementation.
+    sharp_read_pinned_rmlui_source("${source_core}/PropertyParserColour.cpp"
+        "ddf5a0e767889cb8c25a24d1c0aa648c20d10855f95dc20052f37fffe68d699e" colour)
+    string(REPLACE "#include <cmath>" "#include <cmath>\n#include <cstdlib>\n#include <limits>" colour "${colour}")
+    set(colour_helpers [=[// Preserve the native numeric prefix and float precision without relying on
+// atof or a double-to-float conversion outside the finite float range.
+static float ReadColourFloat(const char* text)
+{
+	const double value = std::strtod(text, nullptr);
+	constexpr double limit = (std::numeric_limits<float>::max)();
+	if (std::isnan(value))
+		return std::numeric_limits<float>::quiet_NaN();
+	if (value > limit)
+		return std::numeric_limits<float>::infinity();
+	if (value < -limit)
+		return -std::numeric_limits<float>::infinity();
+	return (float)value;
+}
+
+static bool StoreColourByte(byte& component, float scaled_value)
+{
+	if (std::isnan(scaled_value))
+		return false;
+	component = (byte)Math::Clamp(scaled_value, 0.0f, 255.0f);
+	return true;
+}
+
+// Helper function for hsl->rgb conversion.]=])
+    string(REPLACE "// Helper function for hsl->rgb conversion." "${colour_helpers}" colour "${colour}")
+    set(rgb_before [=[		int component;
+
+		// We're parsing a percentage value.
+		if (values[i].size() > 0 && values[i][values[i].size() - 1] == '%')
+			component = int((float)atof(values[i].substr(0, values[i].size() - 1).c_str()) * (255.0f / 100.0f));
+		// We're parsing a 0 -> 255 integer value.
+		else
+			component = atoi(values[i].c_str());
+
+		colour[i] = (byte)(Math::Clamp(component, 0, 255));]=])
+    set(rgb_after [=[		// Preserve the native percentage scaling and integer-prefix syntax.
+		if (!values[i].empty() && values[i].back() == '%')
+		{
+			const float scaled = ReadColourFloat(values[i].substr(0, values[i].size() - 1).c_str()) * (255.0f / 100.0f);
+			if (!StoreColourByte(colour[i], scaled))
+				return false;
+		}
+		else
+		{
+			const long component = std::strtol(values[i].c_str(), nullptr, 10);
+			colour[i] = (byte)Math::Clamp(component, 0L, 255L);
+		}]=])
+    string(REPLACE "${rgb_before}" "${rgb_after}" colour "${colour}")
+    string(REPLACE "(float)atof(" "ReadColourFloat(" colour "${colour}")
+    foreach(channels vals lab_values oklab_values)
+        string(REPLACE "		colour[i] = (byte)(Math::Clamp((int)(${channels}[i] * 255.0f), 0, 255));"
+            "		if (!StoreColourByte(colour[i], ${channels}[i] * 255.0f))\n			return false;"
+            colour "${colour}")
+    endforeach()
+    sharp_write_guarded_rmlui_source("${output_core}/PropertyParserColour.cpp" "${colour}"
+        "c222307a981c9bab15d8fae718502b9b719379004fd1b25afd2ae3f047a307a1")
 endfunction()

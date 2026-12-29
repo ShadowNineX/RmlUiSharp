@@ -52,7 +52,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetContext` | Available as `Context`. |
-| `ProcessHeader` | Available as [`RmlDocument.ProcessHeader(RmlDocumentHeader)`](dom-and-events.md#document-headers) with ordered native templates, inline and linked RCSS, and scripting resources. Scripts use the active document scripting plugin. |
+| `ProcessHeader` | Available as [`RmlDocument.ProcessHeader(RmlDocumentHeader)`](dom-and-events.md#document-headers) with ordered native templates, inline and linked RCSS, and scripting resources. `ProcessParsedHeader` also applies an owned parser snapshot with its resolved stylesheet and script links. Scripts use the active document scripting plugin. |
 | `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Available as same-named [document methods](stylesheets.md) using live views and owned container copies. |
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
 | `CreateElement`, `CreateTextNode` | Available through same-named methods. Elements use tracked detached ownership and document checks. |

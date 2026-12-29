@@ -73,6 +73,101 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaContextWrappersAndSavedDocumentIteratorsRejectAClosedContext()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var original = ui.CreateContext("lua-context-generation", 200, 80);
+        using var originalDocument = original.LoadDocumentFromMemory("<rml><body></body></rml>").Show();
+        ui.ExecuteLua("""
+            context_document_pairs = function(documents)
+                if _VERSION == 'Lua 5.1' then
+                    return debug.getmetatable(documents).__pairs(documents)
+                end
+                return pairs(documents)
+            end
+            stale_context = rmlui.contexts['lua-context-generation']
+            stale_documents = stale_context.documents
+            stale_next, stale_state, stale_key = context_document_pairs(stale_documents)
+            stale_open_model = stale_context.OpenDataModel
+            assert(stale_context == rmlui.contexts['lua-context-generation'])
+            local document = stale_documents[1]
+            document:AddEventListener('unload', function()
+                unload_count = (unload_count or 0) + 1
+                unload_context = document.context
+            end)
+            """);
+
+        original.Dispose();
+        using var replacement = ui.CreateContext("lua-context-generation", 220, 100);
+        using var document = replacement.LoadDocumentFromMemory("""
+            <rml><head><title>replacement-document</title></head><body></body></rml>
+            """).Show();
+        ui.ExecuteLua("""
+            local live = rmlui.contexts['lua-context-generation']
+            assert(live == rmlui.contexts['lua-context-generation'])
+            assert(live ~= stale_context and live.dimensions.x == 220)
+            assert(live ~= live.documents)
+            assert(unload_count == 1 and unload_context == nil)
+            assert(live.documents[1].title == 'replacement-document')
+
+            local count = 0
+            for id, doc in context_document_pairs(live.documents) do
+                assert(doc.title == 'replacement-document' and doc.id == id)
+                count = count + 1
+            end
+            assert(count == 1)
+
+            local function assert_closed(ok, error)
+                assert(not ok and string.find(error, 'RmlUi context is closed', 1, true))
+            end
+            assert_closed(pcall(function() return stale_context.name end))
+            assert_closed(pcall(function() stale_context:Update() end))
+            assert_closed(pcall(stale_open_model, stale_context, 'forbidden', {}))
+            assert_closed(pcall(function() return stale_documents[1] end))
+            assert_closed(pcall(function() return context_document_pairs(stale_documents) end))
+            assert_closed(pcall(stale_next, stale_state, stale_key))
+            assert(not pcall(stale_next))
+            assert(not pcall(stale_next, live))
+
+            assert(live:OpenDataModel('fresh', { label = 'ready' }))
+            """);
+
+        Assert.Equal("fresh", Assert.Single(replacement.GetDataModelNames()));
+    }
+
+    [Fact]
+    public void LuaContextEntryPointsRejectShutdownFinalizersBeforeAccessingNativeContexts()
+    {
+        var log = new Log();
+        using (var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build())
+        using (ui.CreateContext("lua-context-finalizer", 200, 80))
+        {
+            ui.ExecuteLua("""
+                local contexts = rmlui.contexts
+                local dimensions = Vector2i.new(200, 80)
+                local function rejected(ok, error)
+                    return not ok and string.find(error, 'interpreter is no longer active', 1, true)
+                end
+                local function finalize()
+                    local lookup, lookup_error = pcall(function() return contexts['missing'] end)
+                    local create, create_error = pcall(function() return rmlui:CreateContext('late', dimensions) end)
+                    if rejected(lookup, lookup_error) and rejected(create, create_error) then
+                        Log.Message(Log.logtype.info, 'Lua shutdown context entry points rejected')
+                    end
+                end
+                if _VERSION == 'Lua 5.1' then
+                    shutdown_context_finalizer = newproxy(true)
+                    getmetatable(shutdown_context_finalizer).__gc = finalize
+                else
+                    shutdown_context_finalizer = setmetatable({}, { __gc = finalize })
+                end
+                """);
+        }
+
+        Assert.Contains("Lua shutdown context entry points rejected", log.Messages);
+    }
+
+    [Fact]
     public void NativeModelNameSnapshotsIncludeLuaModelsInTheirOwningContext()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

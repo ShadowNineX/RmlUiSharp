@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -44,6 +46,49 @@ public sealed partial class RmlUi
     private long _nextStyleParser;
 
     internal RmlStyleParser StyleParser(long token) => _styleParsers[token];
+
+    /// <summary>Invokes a registered RCSS parser and snapshots its value without registering a property.</summary>
+    /// <param name="parser">Exact name of a built-in or session-registered parser.</param>
+    /// <param name="value">Raw RCSS value text passed directly to the parser.</param>
+    /// <param name="property">An independent result, or null if the parser was unknown or rejected the value.</param>
+    /// <param name="parameters">Parser-specific string keys and signed integer values, or null for an empty map.</param>
+    /// <returns>Whether the parser accepted the value.</returns>
+    /// <remarks>The result has no definition or source. Its name is empty and its parser index is -1.
+    /// Use a declaration parser to expand shorthands or retain variables for later resolution.</remarks>
+    public unsafe bool TryParseStyleValue(string parser, string value, [NotNullWhen(true)] out RmlStyleProperty? property, // sonda-ignore: cs/unsafe-code
+        IReadOnlyDictionary<string, int>? parameters = null)
+    {
+        Guard();
+        Utf8Text(Name(parser));
+        Utf8Text(value);
+        var entries = parameters?.ToArray() ?? [];
+        Guard();
+
+        var arguments = new Native.StyleParserParameter[entries.Length];
+        try
+        {
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var (key, argument) = entries[i];
+                var name = Utf8Text(Name(key, nameof(parameters)), nameof(parameters));
+                arguments[i] = new(Marshal.StringToCoTaskMemUTF8(name), argument);
+            }
+
+            using var transfer = new StyleTransfer();
+            fixed (Native.StyleParserParameter* pointer = arguments)
+            {
+                bool success = Check(Native.ParseStyleValue(parser, value, (nuint)pointer, (nuint)arguments.Length,
+                    transfer.Destination)) != 0;
+                property = success ? transfer.Properties.Single() : null;
+                return success;
+            }
+        }
+        finally
+        {
+            foreach (var argument in arguments)
+                Marshal.FreeCoTaskMem(argument.Name);
+        }
+    }
 
     /// <summary>Registers a managed parser for custom style properties and effect properties.</summary>
     /// <remarks>The session retains the parser until shutdown. Callbacks run on the UI thread and

@@ -3935,6 +3935,165 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "DebuggerMenuUnloadCanLogWhileAnotherDebuggerDocumentIsBeingDestroyed",
       "scope": "When the host destroys the log or data explorer, the menu's synchronous Lua unload listener can log a warning. Application logging, shutdown and debugger reinitialization still work after the host update."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual bool LoadFontFace(Span<const byte> data, int face_index, const String& family, Style::FontStyle style, Style::FontWeight weight, bool fallback_face)",
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)",
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)",
+        "virtual void ReleaseFontResources()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "FreeTypeFallbackSuppliesOnlyMissingGlyphsAndSurvivesResourceRelease",
+      "scope": "Bundled FreeType measures U+1F680 in Lato before and after registering the pinned Noto Emoji face with fallback enabled or disabled. Missing families stay unresolved. The primary metrics, spacing once per scalar and mixed-run width survive resource release and clearing the managed font bytes."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "LayerHandle PushLayer()",
+        "void PopLayer()",
+        "void SetState(const RenderState& next)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "OffscreenCaptureSurvivesItsLayerAndRestoresStateAfterFailureAndRetry",
+      "scope": "The offscreen scope restores scissor and transform and pops the layer after a renderer exception or successful capture. Its capture survives the pop and a later frame draws it on the base layer. The enclosing target receives zero composites."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual LayerHandle PushLayer()",
+        "virtual void PopLayer()",
+        "virtual TextureHandle SaveLayerAsTexture()",
+        "virtual void ReleaseTexture(TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LayerCaptureTests.cs",
+      "testMethod": "OffscreenCaptureSurvivesItsLayerAndRestoresStateAfterFailureAndRetry",
+      "scope": "The renderer records both capture attempts at the active layer and requested scissor. The successful texture is retained for later drawing and releases when disposed."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "DocumentHeader* GetDocumentHeader()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ParsedDocumentHeaderTests.cs",
+      "testMethod": "ReplaysParsedHeaderWithItsResolvedLinksAfterTheSourceCloses",
+      "scope": "The binding copies an accumulated native parser header during the node handler. The snapshot retains inline and resolved resource metadata after source document closure, including empty paths for unresolved external links."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void ProcessHeader(const DocumentHeader* header)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ParsedDocumentHeaderTests.cs",
+      "testMethod": "ReplaysParsedHeaderWithItsResolvedLinksAfterTheSourceCloses",
+      "scope": "Native header processing applies the copied title, source URL, template and inline and linked styles to a second document after closing the first. The effective width, height and margin verify the three style sources."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual void JoinPath(String& translated_path, const String& document_path, const String& path)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ParsedDocumentHeaderTests.cs",
+      "testMethod": "ReplaysParsedHeaderWithItsResolvedLinksAfterTheSourceCloses",
+      "scope": "The resolver sees the original source URL for template merging. Replaying a captured header passes the already resolved stylesheet path through to loading without a second path join."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyParser* GetParser(const String& parser_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "StandaloneParsersReturnIndependentValuesWithoutRegisteringAProperty",
+      "scope": "Standalone lookup resolves registered native parser names and rejects an unknown parser. The existing property registry remains unchanged."
+    },
+    {
+      "header": "Core/PropertyParser.h",
+      "signatures": [
+        "virtual bool ParseValue(Property& property, const String& value, const ParameterMap& parameters) const = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "StandaloneParsersReturnIndependentValuesWithoutRegisteringAProperty",
+      "scope": "Native keyword and length parsers return independent managed values. Keyword matching uses the supplied parameter map, and invalid input yields no value. The copied result survives session disposal."
+    },
+    {
+      "header": "Core/PropertyParser.h",
+      "signatures": [
+        "virtual bool ParseValue(Property& property, const String& value, const ParameterMap& parameters) const = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "StandaloneManagedParserReceivesTheParameterMapAndPropagatesItsException",
+      "scope": "A registered managed parser receives the Unicode key and signed parameter value through the native parser interface. The binding propagates the original callback exception and permits a later successful invocation."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantDecorationTests.cs",
+      "testMethod": "RcssColorsClampBeforeByteConversion",
+      "scope": "The bundled RCSS parser clamps large or negative RGB and alpha inputs before byte conversion. The test checks signed and percentage channels and representative HSL, Lab and OKLab alpha cases."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantDecorationTests.cs",
+      "testMethod": "RcssPolarAndCartesianColorsUseTheNativeAxisLimits",
+      "scope": "Guarded RCSS parsing caps extreme Lab and OKLab Cartesian axes and LCH and OKLCH chroma at their native bounds. Equivalent bounded declarations yield the same color."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantDecorationTests.cs",
+      "testMethod": "RcssColorsRejectNaNByteChannels",
+      "scope": "The bundled RCSS color guard rejects NaN in byte-bound channels or Cartesian axes and infinite polar hue, leaving the managed result empty."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantDecorationTests.cs",
+      "testMethod": "ColorStopsAndShadowsShareTheSafeColorParser",
+      "scope": "The shared color parser clamps large channels and rejects NaN when invoked through color-stop and box-shadow declarations. The resulting stop position and shadow offsets are preserved."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API bool RemoveContext(const String& name)",
+        "RMLUICORE_API Context* CreateContext(const String& name, Vector2i dimensions, RenderInterface* render_interface = nullptr, TextInputHandler* text_input_handler = nullptr)",
+        "RMLUICORE_API Context* GetContext(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaContextWrappersAndSavedDocumentIteratorsRejectAClosedContext",
+      "scope": "The managed host removes a context and creates a same-named replacement. Live Lua lookup reaches the native registry, and the adapter distinguishes the new context from stale userdata and rejects old context access."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)",
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const",
+        "Vector2i GetDimensions() const",
+        "ElementDocument* GetDocument(int index)",
+        "int GetNumDocuments() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaContextWrappersAndSavedDocumentIteratorsRejectAClosedContext",
+      "scope": "The replacement context exposes its own native dimensions, document enumeration and new data model. The adapter rejects stale document proxies and retained iterators and blocks stale model creation before entering native context methods."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaContextEntryPointsRejectShutdownFinalizersBeforeAccessingNativeContexts",
+      "scope": "Session shutdown runs the owned Lua interpreter finalizer, where the adapter rejects context lookup and creation before either native context API is called. The managed logger records both rejections."
     }
   ]
 }

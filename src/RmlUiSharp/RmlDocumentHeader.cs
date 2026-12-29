@@ -91,11 +91,52 @@ public sealed partial class RmlDocument
     {
         Guard();
         ArgumentNullException.ThrowIfNull(header);
+        return ProcessHeaderCore(header, resolveLinks: true);
+    }
+
+    /// <summary>Applies an owned header snapshot captured from native RML parsing.</summary>
+    /// <param name="header">A parser snapshot with a source URL and the accumulated header resources.</param>
+    /// <returns>This document.</returns>
+    /// <remarks>
+    /// Linked stylesheets and scripts use the paths already resolved by the parser. Templates still use the
+    /// native template resolver. Resolved links with an empty path are skipped.
+    /// Capture after the closing head tag to replay the complete header. As with <see cref="ProcessHeader"/>,
+    /// processing updates the source and title, runs scripts through the active plugin, and hides the document.
+    /// </remarks>
+    public RmlDocument ProcessParsedHeader(RmlXmlDocumentHeaderSnapshot header)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(header);
+        RmlDocumentHeader prepared;
+        using (Context.Ui.EnterCallback())
+            prepared = new(header.SourceUrl, header.Title, header.TemplateResources,
+                PrepareParsedResources(header.StyleSheets), PrepareParsedResources(header.Scripts));
+        return ProcessHeaderCore(prepared, resolveLinks: false);
+    }
+
+    private static IEnumerable<RmlDocumentResource> PrepareParsedResources(IEnumerable<RmlXmlHeaderResource> resources)
+    {
+        foreach (var resource in resources)
+        {
+            ArgumentNullException.ThrowIfNull(resource);
+            if (resource.Content is { } content)
+                yield return RmlDocumentResource.Inline(content, resource.Path, resource.SourceLine);
+            else if (resource.Path != string.Empty)
+                yield return RmlDocumentResource.External(resource.Path);
+        }
+    }
+
+    private RmlDocument ProcessHeaderCore(RmlDocumentHeader header, bool resolveLinks)
+    {
         var resources = GCHandle.Alloc(header);
         try
         {
-            Context.Ui.Check(Native.ProcessDocumentHeader(Root.Id, header.SourceUrl, header.Title,
-                (nuint)GCHandle.ToIntPtr(resources), Callbacks.DocumentHeaderReadCallback));
+            var id = Root.Id;
+            var resourceHandle = (nuint)GCHandle.ToIntPtr(resources);
+            var read = Callbacks.DocumentHeaderReadCallback;
+            Context.Ui.Check(resolveLinks
+                ? Native.ProcessDocumentHeader(id, header.SourceUrl, header.Title, resourceHandle, read)
+                : Native.ProcessParsedDocumentHeader(id, header.SourceUrl, header.Title, resourceHandle, read));
         }
         finally
         {

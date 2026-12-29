@@ -1342,6 +1342,25 @@ public:
         }
     }
     bool has_property_parser(rust::Str name) { return Specification::GetParser(str(name)) != nullptr; }
+    bool parse_style_value(rust::Str name, rust::Str value, size_t arguments, size_t count, size_t destination) {
+        const auto* parser = Specification::GetParser(str(name));
+        if (!parser) return false;
+
+        const auto* entries = reinterpret_cast<const RcssParameter*>(arguments);
+        if (count && !entries) throw std::invalid_argument("Missing RCSS parser parameters.");
+        Rml::ParameterMap parameters;
+        parameters.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            const auto& entry = entries[i];
+            if (!entry.name || !*entry.name || !parameters.emplace(entry.name, entry.value).second)
+                throw std::invalid_argument("Invalid or duplicate RCSS parser parameter.");
+        }
+
+        Rml::Property property;
+        if (!parser->ParseValue(property, str(value), parameters)) return false;
+        send_property(cb.write_style_property, destination, "", property);
+        return true;
+    }
     int64_t register_style_property(rust::Str name, rust::Str value, rust::Str parser, rust::Str parameters,
                                     bool inherited, bool layout, int32_t relative) {
         const auto parser_name = str(parser), parser_parameters = str(parameters);
@@ -1891,6 +1910,9 @@ public:
     void process_document_header(int64_t id, rust::Str source, rust::Str title, size_t resources, size_t read) {
         sharp::process_document_header(document(id), str(source), str(title), resources, read);
     }
+    void process_parsed_document_header(int64_t id, rust::Str source, rust::Str title, size_t resources, size_t read) {
+        sharp::process_document_header(document(id), str(source), str(title), resources, read, false);
+    }
     void show(int64_t id, int modal, int focus, int scroll) {
         document(id).Show(Rml::ModalFlag(modal), Rml::FocusFlag(focus), Rml::ScrollFlag(scroll));
     }
@@ -2261,7 +2283,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 28)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 29)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -5,6 +5,7 @@
 #include <RmlUi/Core/Variant.h>
 #include <RmlUi/Lua/Utilities.h>
 #include "lua_data_model_session.hpp"
+#include "lua_context_tracking.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -342,10 +343,17 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
     void OnInitialise() override {
         set_data_model_interpreter(Rml::Lua::Interpreter::GetLuaState(), true);
     }
+    void OnContextCreate(Rml::Context* context) override {
+        track_created_context(context);
+    }
+    void OnContextDestroy(Rml::Context* context) override {
+        forget_context(context);
+    }
     void OnShutdown() noexcept override {
         auto* state = Rml::Lua::Interpreter::GetLuaState();
         // The native Lua plugin closes its owned VM after this callback returns.
         set_data_model_interpreter(state, false);
+        clear_context_generations();
         shutdown_host_objects();
         try {
             Request request{Action::Shutdown};

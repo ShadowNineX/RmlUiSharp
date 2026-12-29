@@ -94,8 +94,13 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Inline SVG operations that check source mode and live attachment before reading or writing XML.
 - [x] Native property-definition formatting with separate text and conversion status.
 - [x] Typed RCSS declaration snapshots by longhand and shorthand ID, including pending variable expressions.
+- [x] Standalone registered parser invocation and guarded color channels shared across direct colors, stops and shadows.
 - [x] Lua model alias and table-proxy retirement across contexts and shutdown, with stable references after assigning `nil`.
+- [x] Lua context and document-collection wrappers detect a closed context and remain distinct from later replacements.
 - [x] Debugger detachment while keeping host tools open, factory restoration, and managed callback failure cleanup.
+- [x] Parsed document headers can be replayed after the source document closes. Replay preserves resolved links and skips empty unavailable links.
+- [x] Offscreen-only layer capture with restoration of the enclosing target after success or callback failure.
+- [x] FreeType fallback for missing glyphs, verified against the pinned Latin and emoji font fixtures before and after releasing font resources.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

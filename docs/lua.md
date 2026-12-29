@@ -104,6 +104,12 @@ Lua retains the object while its userdata or a bound method remains reachable. R
 
 Call `ui.GetLuaGlobalLength("inventory")` to read a global's Lua length. The global lookup is raw. Lua can invoke the value's `__len` metamethod while computing the length. Strings report their UTF-8 byte length, including any embedded NUL bytes. Table lengths follow the selected interpreter's rules. The operation uses RmlUi's compatibility helpers on Lua 5.1 and LuaJIT and restores the incoming stack even if a metamethod fails.
 
+## Context lifetime
+
+Lua context wrappers and their `documents` collections borrow the native context. After the context closes, its old wrappers, collections, and saved iterators reject operations that need a live context. Look up a fresh wrapper through `rmlui.contexts` if a context with the same name is created again.
+
+Document, element, and event userdata are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
+
 ## Host-owned state
 
 ```csharp

@@ -113,7 +113,7 @@ sharp_guard_rmlui_data_views("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_binding_application("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_event_dispatch("${rmlui_source_core}" "${rmlui_guarded_core}")
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
-               EventDispatcher.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp)
+               EventDispatcher.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp PropertyParserColour.cpp)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     get_filename_component(original_source_dir "${rmlui_source_core}/${source}" DIRECTORY)

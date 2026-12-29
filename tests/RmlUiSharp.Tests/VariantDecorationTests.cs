@@ -5,6 +5,65 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class VariantDecorationTests
 {
+    [Theory]
+    [InlineData("rgb(2147483648, -2147483649, 12.75)", 255, 0, 12, 255)]
+    [InlineData("rgb(999999999999999999999999, -999999999999999999999999, 255)", 255, 0, 255, 255)]
+    [InlineData("rgba(1e1000%, -1e1000%, 50%, 50%)", 255, 0, 127, 127)]
+    [InlineData("hsl(0, 100%, 50%)", 255, 0, 0, 255)]
+    [InlineData("hsla(0, 0%, 50%, 1e1000)", 127, 127, 127, 255)]
+    [InlineData("lab(0 0 0 / 1e1000)", 0, 0, 0, 255)]
+    [InlineData("oklab(0 0 0 / -1e1000)", 0, 0, 0, 0)]
+    public void RcssColorsClampBeforeByteConversion(string text, int red, int green, int blue, int alpha)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParsePropertyDeclaration("color", text, out var properties));
+        Assert.Equal(new RmlColor((byte)red, (byte)green, (byte)blue, (byte)alpha), Assert.Single(properties).Value);
+    }
+
+    [Theory]
+    [InlineData("lab(50 1e1000 -1e1000)", "lab(50 160 -160)")]
+    [InlineData("lch(50 1e1000 30)", "lch(50 230 30)")]
+    [InlineData("oklab(0.5 1e1000 -1e1000)", "oklab(0.5 0.5 -0.5)")]
+    [InlineData("oklch(0.5 1e1000 30)", "oklch(0.5 0.5 30)")]
+    public void RcssPolarAndCartesianColorsUseTheNativeAxisLimits(string text, string boundedText)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParsePropertyDeclaration("color", text, out var properties));
+        Assert.True(ui.TryParsePropertyDeclaration("color", boundedText, out var bounded));
+        Assert.Equal(Assert.Single(bounded).Value, Assert.Single(properties).Value);
+    }
+
+    [Theory]
+    [InlineData("rgb(nan%, 0, 0)")]
+    [InlineData("hsla(0, 0%, 50%, nan)")]
+    [InlineData("lab(50 nan 0)")]
+    [InlineData("lch(50 20 inf)")]
+    [InlineData("oklab(0.5 nan 0)")]
+    [InlineData("oklch(0.5 0.2 inf)")]
+    public void RcssColorsRejectNaNByteChannels(string text)
+    {
+        using var ui = RmlUi.Create();
+        Assert.False(ui.TryParsePropertyDeclaration("color", text, out var properties));
+        Assert.Empty(properties);
+    }
+
+    [Fact]
+    public void ColorStopsAndShadowsShareTheSafeColorParser()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterStyleProperty("guarded-color-stops", "red", "color_stop_list");
+        Assert.True(ui.TryParsePropertyDeclaration("guarded-color-stops", "rgb(2147483648, 0, 0) 25%", out var stops));
+        var stop = Assert.Single(Assert.IsType<RmlColorStopList>(Assert.Single(stops).Value));
+        Assert.Equal(new RmlStyleColorStop(new(25, RmlUnit.Percent), new(255, 0, 0)), stop);
+
+        Assert.True(ui.TryParsePropertyDeclaration("box-shadow", "1px 2px rgb(1e1000%, 0%, 0%)", out var shadows));
+        var shadow = Assert.Single(Assert.IsType<RmlBoxShadowList>(Assert.Single(shadows).Value));
+        Assert.Equal(new RmlBoxShadow(new(255, 0, 0), new(1, RmlUnit.Px), new(2, RmlUnit.Px), default, default), shadow);
+
+        Assert.False(ui.TryParsePropertyDeclaration("guarded-color-stops", "rgb(nan%, 0, 0) 25%", out _));
+        Assert.False(ui.TryParsePropertyDeclaration("box-shadow", "1px 2px rgb(nan%, 0, 0)", out _));
+    }
+
     [Fact]
     public void RcssSnapshotsPreserveListOrderUnitsAndPremultipliedColors()
     {

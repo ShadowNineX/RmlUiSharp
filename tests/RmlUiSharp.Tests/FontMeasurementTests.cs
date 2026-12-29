@@ -35,6 +35,41 @@ public sealed class FontMeasurementTests
         Assert.Equal(0, ui.ContextCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FreeTypeFallbackSuppliesOnlyMissingGlyphsAndSurvivesResourceRelease(bool fallback)
+    {
+        using var ui = RmlUi.Create();
+        const int size = 48;
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "deck");
+        Assert.True(ui.TryMeasureText("\uFFFD", "deck", size, out var replacement));
+        Assert.True(ui.TryMeasureText("🚀", "deck", size, out var missingGlyph));
+        Assert.Equal(replacement, missingGlyph);
+
+        // Only Noto Emoji maps U+1F680 in the two pinned sample fonts.
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "NotoEmoji-Regular.ttf"));
+        ui.LoadFont(bytes.AsSpan(), "emoji", fallback: fallback);
+        Array.Clear(bytes);
+        Assert.True(ui.TryMeasureText("🚀", "emoji", size, out var emoji));
+        Assert.NotEqual(replacement.Advance, emoji.Advance);
+        Assert.False(ui.TryMeasureText("🚀", "unregistered", size, out _));
+
+        Assert.True(ui.TryMeasureText("🚀", "deck", size, out var selected));
+        Assert.Equal(fallback ? emoji.Advance : replacement.Advance, selected.Advance);
+        Assert.Equal(replacement.Metrics, selected.Metrics);
+
+        var shaping = new RmlTextShapingContext(Kerning: RmlKerning.None, LetterSpacing: 2);
+        Assert.True(ui.TryMeasureText("AB", "deck", size, out var latin, shaping: shaping));
+        Assert.True(ui.TryMeasureText("A🚀B", "deck", size, out var mixed, shaping: shaping));
+        Assert.Equal(latin.Advance + selected.Advance + 2, mixed.Advance);
+        Assert.Equal(latin.Metrics, mixed.Metrics);
+
+        ui.ReleaseFontResources();
+        Assert.True(ui.TryMeasureText("A🚀B", "deck", size, out var repeated, shaping: shaping));
+        Assert.Equal(mixed, repeated);
+    }
+
     [Fact]
     public void FreeTypeBoundsExtremeAdvancesAfterAddingGlyphWidths()
     {

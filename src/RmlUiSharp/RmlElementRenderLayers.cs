@@ -20,6 +20,14 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     public bool TryDrawLayer(RmlElementLayerDraw draw, scoped ReadOnlySpan<RmlCompiledFilter> filters = default,
         RmlBlendMode blendMode = RmlBlendMode.Blend) => TryDrawLayerCore(draw, null, filters, blendMode);
 
+    /// <summary>Draws into a temporary offscreen render layer and discards the layer on exit.</summary>
+    /// <param name="draw">Synchronous drawing action with the temporary layer active.</param>
+    /// <returns>Whether the layer was available and drawing completed.</returns>
+    /// <remarks>Use <see cref="TryCaptureLayerTexture"/> inside the callback to keep the result as an owned texture.
+    /// The surrounding scissor, transform and clip mask are restored before the temporary layer is popped.</remarks>
+    public bool TryDrawOffscreenLayer(RmlElementLayerDraw draw) =>
+        TryDrawLayerCore(draw, null, default, RmlBlendMode.Blend, compositeResult: false);
+
     /// <summary>Draws content and an alpha mask into separate layers and composites the masked result.</summary>
     /// <param name="draw">Draws the content to be filtered and masked.</param>
     /// <param name="drawMask">Draws the mask. Only its alpha controls the final coverage.</param>
@@ -36,7 +44,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     }
 
     private bool TryDrawLayerCore(RmlElementLayerDraw draw, RmlElementLayerDraw? drawMask,
-        scoped ReadOnlySpan<RmlCompiledFilter> filters, RmlBlendMode blendMode)
+        scoped ReadOnlySpan<RmlCompiledFilter> filters, RmlBlendMode blendMode, bool compositeResult = true)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(draw);
@@ -52,7 +60,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         if (started < 0) throw new RmlException("RmlUi could not start a layer with these filters.");
         if (started == 0) return false;
 
-        bool composite = false;
+        bool completed = false;
         int restored;
         int finished;
         try
@@ -60,14 +68,14 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
             if (initialFailure == _owner.CallbackFailureVersion)
             {
                 draw(this);
-                composite = initialFailure == _owner.CallbackFailureVersion &&
+                completed = initialFailure == _owner.CallbackFailureVersion &&
                     (drawMask is null || DrawAlphaMask(drawMask, initialFailure));
             }
         }
-        finally { (restored, finished) = FinishLayer(initialFailure, composite); }
+        finally { (restored, finished) = FinishLayer(initialFailure, completed && compositeResult); }
         if (initialFailure != _owner.CallbackFailureVersion) return false;
         if (restored == 0 || finished == 0) throw new RmlException("RmlUi could not restore or composite the drawing layer.");
-        return composite;
+        return completed;
     }
 
     private void CopyFilterIds(ReadOnlySpan<RmlCompiledFilter> filters, Span<long> ids)

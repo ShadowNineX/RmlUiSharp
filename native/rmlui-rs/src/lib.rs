@@ -135,6 +135,14 @@ mod ffi {
             resources: usize,
             read: usize,
         ) -> Result<()>;
+        fn process_parsed_document_header(
+            self: Pin<&mut Engine>,
+            id: i64,
+            source: &str,
+            title: &str,
+            resources: usize,
+            read: usize,
+        ) -> Result<()>;
         fn load_document_stream(
             self: Pin<&mut Engine>,
             name: &str,
@@ -828,6 +836,14 @@ mod ffi {
             callback: usize,
         ) -> Result<()>;
         fn has_property_parser(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn parse_style_value(
+            self: Pin<&mut Engine>,
+            name: &str,
+            value: &str,
+            arguments: usize,
+            count: usize,
+            destination: usize,
+        ) -> Result<bool>;
         fn apply_data_views_controllers(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn create_local_specification(self: Pin<&mut Engine>, name: &str) -> Result<()>;
         fn register_local_property(
@@ -2319,6 +2335,9 @@ export!(find_next_tab_element(id: i64, current: i64, forward: bool, wrap: bool))
 export!(load_inline_script(id: i64, content: str, path: str, line: i32));
 export!(load_external_script(id: i64, path: str));
 export!(process_document_header(id: i64, source: str, title: str, resources: usize, read: usize));
+export!(
+    process_parsed_document_header(id: i64, source: str, title: str, resources: usize, read: usize)
+);
 export!(load_document_stream(name: str, handle: usize, source: str));
 export!(
     parse_rml_xml(
@@ -2827,6 +2846,9 @@ export!(
 );
 export!(register_style_parser(name: str, token: i64, callback: usize));
 export!(has_property_parser(name: str));
+export!(
+    parse_style_value(name: str, value: str, arguments: usize, count: usize, destination: usize)
+);
 export!(apply_data_views_controllers(id: i64));
 export!(create_local_specification(name: str));
 export!(

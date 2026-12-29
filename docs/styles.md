@@ -114,6 +114,8 @@ context.Update();
 Console.WriteLine(element.GetStyleProperty(radius)?.NumericValue.Number); // 16
 ```
 
+To validate an editor input against a registered parser without creating a property, use `TryParseStyleValue("length", "24px", out var result)`. For a parser that needs arguments, pass a string-to-integer dictionary. The values go directly into the native parameter map, with no automatic numbering. The result is a standalone snapshot with no property definition or source. Declaration parsers handle shorthands and deferred variable references.
+
 Use an ordered chain when the same property accepts multiple RCSS syntaxes. For example, try named sizes before lengths.
 
 ```csharp

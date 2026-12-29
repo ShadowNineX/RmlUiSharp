@@ -60,7 +60,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Initialise`, `Shutdown` | Partial. The RmlUi session manages native initialization and shutdown. Individual stylesheet specification lifecycle calls are not exposed. |
-| `RegisterParser`, `GetParser`, `RegisterProperty`, `RegisterShorthand` | Partial through `RegisterStyleParser`, `HasPropertyParser`, `RegisterStyleProperty`, `RegisterStylePropertyWithParsers` and `RegisterStyleShorthand`. Native definitions are registered in the session registry. Parser pointers and the flex-specific custom shorthand mode remain native. |
+| `RegisterParser`, `GetParser`, `RegisterProperty`, `RegisterShorthand` | Partial through `RegisterStyleParser`, `HasPropertyParser`, `TryParseStyleValue`, `RegisterStyleProperty`, `RegisterStylePropertyWithParsers` and `RegisterStyleShorthand`. Native definitions are registered in the session registry. Parser pointers and the flex-specific custom shorthand mode remain native. |
 | `GetProperty`, `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through `RmlUi.GetPropertyDefinition` and the corresponding property ID sets on the session. |
 | `GetShorthandUnderlyingProperties` | Available through the session for global shorthands. `RmlEffectSpecification.GetShorthandUnderlyingProperties` applies the same recursive union to an effect or independent specification's local IDs. |
 | `GetShorthand` | Available through `RmlUi.GetShorthandDefinition` by name or ID, including ordered items, parser type and inheritance. |

@@ -67,6 +67,9 @@ using (customValue)
 if (!ui.TryParsePropertyDeclaration(RmlPropertyId.Width, "var(--panel-width)", out var typedDeclaration) ||
     typedDeclaration is not [{ Name: "width", Unit: RmlUnit.VarExpression }])
     throw new InvalidOperationException("The packaged typed declaration parser lost the deferred expression.");
+if (!ui.TryParseStyleValue("length", "18px", out var standaloneLength) ||
+    standaloneLength.NumericValue != new RmlNumericValue(18, RmlUnit.Px))
+    throw new InvalidOperationException("The packaged standalone parser did not preserve the parsed length.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
 if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
@@ -87,6 +90,12 @@ using (var lateDocument = context.LoadDocumentFromMemory(
         throw new InvalidOperationException("The packaged data model lost a late-bound variable or its registry entry.");
 }
 #if SMOKE_LUA
+using (var savedContext = ui.CreateContext("smoke-retired-context", 32, 32))
+{
+    ui.ExecuteLua("smoke_saved_context = assert(rmlui.contexts['smoke-retired-context'])");
+    savedContext.Dispose();
+    ui.ExecuteLua("assert(not pcall(function() return smoke_saved_context.dimensions.x end))");
+}
 using (var sharedModel = context.CreateDataModel("smoke-shared"))
 {
     ui.ExecuteLua("""

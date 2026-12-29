@@ -71,7 +71,7 @@ struct DocumentHeaderTransfer {
 };
 
 inline void process_document_header(Rml::ElementDocument& document, Rml::String source, Rml::String title,
-    uintptr_t resources, uintptr_t read_resources) {
+    uintptr_t resources, uintptr_t read_resources, bool resolve_links = true) {
     if (!resources || !read_resources) throw std::invalid_argument("Missing document header resources.");
     require_resource_source_url(source);
     DocumentHeaderTransfer transfer;
@@ -82,10 +82,12 @@ inline void process_document_header(Rml::ElementDocument& document, Rml::String 
         if (transfer.error) std::rethrow_exception(transfer.error);
         throw std::runtime_error("Could not read the document header resources.");
     }
-    // XMLNodeHandlerHead resolves linked RCSS and scripts before ProcessHeader.
-    // Template paths are relative here because DocumentHeader joins them during native merging.
-    transfer.resolve_links(transfer.header.rcss);
-    transfer.resolve_links(transfer.header.scripts);
+    // Native parser snapshots already contain resolved RCSS and script links.
+    // Template paths are resolved by DocumentHeader during native merging.
+    if (resolve_links) {
+        transfer.resolve_links(transfer.header.rcss);
+        transfer.resolve_links(transfer.header.scripts);
+    }
     document.ProcessHeader(&transfer.header);
 }
 

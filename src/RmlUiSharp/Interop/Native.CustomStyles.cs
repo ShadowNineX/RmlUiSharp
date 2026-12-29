@@ -13,6 +13,12 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_has_property_parser", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long HasPropertyParser(string name);
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal readonly record struct StyleParserParameter(nint Name, int Value);
+
+    [LibraryImport(Library, EntryPoint = "rml_parse_style_value", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ParseStyleValue(string name, string value, nuint arguments, nuint count, nuint destination);
+
     [LibraryImport(Library, EntryPoint = "rml_register_style_property", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterStyleProperty(string name, string value, string parser, string parameters,
         [MarshalAs(UnmanagedType.U1)] bool inherited, [MarshalAs(UnmanagedType.U1)] bool layout, RmlRelativeTarget relative);

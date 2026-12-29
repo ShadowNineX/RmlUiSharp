@@ -17,6 +17,7 @@
       <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
     </PropertyGroup>
     <ItemGroup>
+      <TestFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/NotoEmoji-Regular.ttf" />
       <TestFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/LatoLatin-Regular.ttf" />
     </ItemGroup>
     <Copy SourceFiles="@(TestFont)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />

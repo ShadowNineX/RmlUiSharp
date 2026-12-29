@@ -37,6 +37,8 @@ The processor updates the source URL and title and hides the document. Call `Sho
 
 If a managed resource callback fails, `ProcessHeader` propagates the original exception. Native processing may already have applied some changes.
 
+Use `document.ProcessParsedHeader(snapshot)` to replay the header from a parser callback on a loaded document, even after the original document has closed. Capture the header in a body callback after the native parser has collected the head. The replay uses the stylesheet and script links already resolved in the snapshot. It skips links with an empty resolved path and resolves template links through the native header pipeline.
+
 ## Detached elements
 
 Create elements and text nodes through the document, then insert them into an element from the same document. `AppendChild` and `InsertBefore` transfer a detached root to the parent. `RemoveChild` and `ReplaceChild` return the removed subtree as a detached root, which can be reinserted or released. `Clone` creates another detached root.
