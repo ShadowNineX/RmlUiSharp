@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**530 spellings** have at least one linked behavioral test. **747 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**534 spellings** have at least one linked behavioral test. **743 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -44,7 +44,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Colour.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/CompiledFilterShader.h` | 2 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 2 |
 | `Core/ComputedValues.h` | 101 checked · [style-types-inventory.md](style-types-inventory.md) | 3 / 183 |
-| `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 29 / 56 |
+| `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 30 / 56 |
 | `Core/ContextInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/ConvolutionFilter.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 3 |
 | `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 6 / 30 |
@@ -127,7 +127,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 0 / 2 |
 | `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 5 / 22 |
-| `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 7 / 25 |
+| `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 10 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 21 / 27 |
 | `Core/UniqueRenderResource.h` | 1 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 1 |

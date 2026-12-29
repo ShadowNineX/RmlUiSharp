@@ -80,6 +80,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] [Math and pixel-grid helpers](value-inventory.md#mathh), including distinct midpoint rules and native random functions.
 - [x] [Pinned vector math and matrix construction](value-inventory.md#matrix4h), including native shear composition and the managed renderer's row-vector layout.
 - [x] [Local property dictionaries](effect-inventory.md#propertyspecificationh), including transactional parsing, local defaults, pending declarations, and native formatting.
+- [x] Same-specification local dictionary import and merge, across ordinary properties, custom properties, and pending shorthands.
+- [x] [Late data-model bindings](data-binding.md#bind-variables-after-loading-a-document) and [checked variant parsing](value-inventory.md#typeconverterh) for Boolean, floating-point, vector, and floating-point color values.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.

@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "6835206f03db680843945ae9d96f054cbf3fb9a4",
+    "sourceRevision": "7b1060190fdc9e01582387e551c6dd9c2351f445",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v39.log",
-    "result": "Windows x64 passed all 2,200 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Core and Lua Native AOT consumers passed on both frameworks. Sonda passed with 98.8% changed-code line coverage.",
-    "platformQualification": "ABI 23 revision 6835206 passed 2,126 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 21 revision 8d59716 passed all five hosted RID jobs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52411926230."
+    "log": "artifacts/verify-swarm-v40.log",
+    "result": "Windows x64 passed all 2,230 managed tests, 16 Rust tests, and 16 isolated package checks. The corrected consumer fixture at 3243350 passed four clean JIT and four Windows Native AOT runs against those packages. Sonda passed with 98.2% changed-code line coverage.",
+    "platformQualification": "ABI 24 revision 7b10601 passed 2,156 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests and 16 isolated package checks. The fixture at 3243350 passed all four clean JIT consumers using the original Linux feed. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 22 revision 6853e7f passed all five hosted RID jobs in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52415542820."
   },
   "entries": [
     {
@@ -2065,6 +2065,43 @@
       "scope": "Native model creation and removal back the managed context registry. For managed models, duplicate names are rejected, lookup preserves wrapper identity per context, and removal detaches observers while earlier registry snapshots retain their contents."
     },
     {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "OptInReadsMissingVariablesSilentlyAndRefreshesAfterBindingAndDirtying",
+      "scope": "A model using the native opt-in shares its context's registered transforms. The missing variable reads as empty text without its native warning and only updates after the late binding is marked dirty."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "DefaultAndExplicitFalseWarnAndDoNotRefreshRejectedViews",
+      "scope": "The existing overload and explicit false both deliver the native unresolved-variable warning. Binding and dirtying do not revive the rejected view. A freshly loaded view reads the bound variable."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)",
+        "ElementDocument* LoadDocumentFromMemory(const String& document_rml, const String& source_url = \"[document from memory]\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "OptInStillRequiresCreatingTheModelBeforeLoadingTheDocument",
+      "scope": "Loading an RML document before its data model exists emits the native missing-model error. Creating an opt-in model later does not attach it to the already loaded document."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "void DirtyVariable(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataModelTests.cs",
+      "testMethod": "OptInReadsMissingVariablesSilentlyAndRefreshesAfterBindingAndDirtying",
+      "scope": "Binding a late variable does not refresh its existing view on its own. Dirtying the bound variable schedules the refresh on the next update."
+    },
+    {
       "header": "Core/DataModelHandle.h",
       "signatures": [
         "void DirtyAllVariables()",
@@ -3045,6 +3082,81 @@
       "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
       "testMethod": "SearchesNestedNativeDocumentElementsThroughTheirLoadedDocument",
       "scope": "Selectors resolve an attached nested native document element and its child through the containing loaded document. Literal ID and ordinary parent lookups continue to work. Closing that document invalidates the element wrappers."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, bool& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "BooleanConversionDistinguishesFalseFromFailureWithoutTrimming",
+      "scope": "The binding invokes the pinned Boolean conversion. It accepts mixed-case true or false and 1 or 0, rejects extra spaces, empty input and other tokens, and distinguishes successful false from failure."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, type& dest) \\"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "FloatingConversionKeepsNativePrefixAndMissingNumberSemantics",
+      "scope": "Checked strtod preserves the pinned floating syntax for numeric prefixes, missing numbers as zero and values requiring double precision. Finite underflow includes the smallest positive double and a single-precision result of zero."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, DestType& dest)",
+        "static bool Convert(const String& src, type& dest) \\"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "VectorAndColorConversionChecksOnlyTheConsumedNativeFields",
+      "scope": "The binding uses the native field splitter and checked strtod to match the pinned syntax for Vector2f, Vector3f, Vector4f and Colourf. The tests cover quoted and empty fields, ignored extra input and failure when too few fields are available."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',', bool ignore_repeated_delimiters = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "VectorAndColorConversionChecksOnlyTheConsumedNativeFields",
+      "scope": "The native comma splitter preserves quoted separators and interior empty fields. The binding converts only the requested fields and rejects too few split fields."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const String& src, type& dest) \\"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
+      "testMethod": "RangeFailuresDoNotExposePartialValuesOrAffectSubsequentCalls",
+      "scope": "With the pinned numeric prefix syntax, the binding checks strtod results before casting. It rejects non-finite results and out-of-range scalar or consumed component values, publishes no partial result and accepts a later valid input."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void Import(const PropertyDictionary& property_dictionary, int specificity = -1)",
+        "void Merge(const PropertyDictionary& property_dictionary, int specificity_offset = 0)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "ImportAndMergeCompareSpecificityAcrossAllLocalEntryKinds",
+      "scope": "Local import applies an explicit specificity and local merge adds an offset. Tied or lower specificity preserves the destination. Higher specificity replaces ordinary properties, custom properties and pending shorthands. Self-merge applies the same precedence and the separate source retains its specificity."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void Import(const PropertyDictionary& property_dictionary, int specificity = -1)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "MergeRejectsOverflowInEachLocalEntryMap",
+      "scope": "Self-import sets specificity to Int32.MaxValue in the chosen local entry map. The binding rejects offset underflow and overflow before native merge and preserves the destination."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void Import(const PropertyDictionary& property_dictionary, int specificity = -1)",
+        "void Merge(const PropertyDictionary& property_dictionary, int specificity_offset = 0)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "AliasedEffectsComposeUsingTheSameNativeSpecification",
+      "scope": "Brightness and contrast share a native specification. Import transfers a parsed value at the requested specificity, and merge applies its offset to the source specificity before comparing with the destination."
     }
   ]
 }
