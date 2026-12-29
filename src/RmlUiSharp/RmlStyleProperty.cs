@@ -50,9 +50,9 @@ public enum RmlUnit : int
     Rad = 1 << 19,
     /// <summary>An opaque transform value.</summary>
     Transform = 1 << 20,
-    /// <summary>An opaque transition list.</summary>
+    /// <summary>A transition list.</summary>
     Transition = 1 << 21,
-    /// <summary>An opaque animation list.</summary>
+    /// <summary>An animation list.</summary>
     Animation = 1 << 22,
     /// <summary>An opaque decorator value.</summary>
     Decorator = 1 << 23,
@@ -176,7 +176,7 @@ public sealed record RmlPropertySource(string Path, int LineNumber, string RuleN
 /// <param name="Name">Property name.</param>
 /// <param name="Text">RmlUi's formatted property value.</param>
 /// <param name="Unit">The property's single unit or value type.</param>
-/// <param name="Value">An owned scalar, vector, color, or decoration-list snapshot, or null for an opaque value such as a transform.</param>
+/// <param name="Value">An owned scalar, vector, color, transition, animation, or decoration-list snapshot, or null for an opaque value such as a transform.</param>
 /// <param name="NumericValue">The native numeric value, or the default zero/unknown value for a nonnumeric property.</param>
 /// <param name="Specificity">RmlUi's property specificity.</param>
 /// <param name="ParserIndex">The property parser index.</param>

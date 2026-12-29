@@ -7,14 +7,26 @@ namespace RmlUiSharp.Interop;
 // The synchronous native visitor borrows RmlUi's validated variable names.
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
+    private static nuint DataVariableKindVisitor =>
+        (nuint)(delegate* unmanaged[Cdecl]<nint, byte*, RmlDataVariableKind, int>)&WriteDataVariableKind;
+
     internal static IReadOnlyDictionary<string, RmlDataVariableKind> DataVariableKindsSnapshot(RmlUi ui, long modelId)
     {
         var kinds = new Dictionary<string, RmlDataVariableKind>(StringComparer.Ordinal);
         using var handle = new GCHandle<Dictionary<string, RmlDataVariableKind>>(kinds);
         var destination = (nuint)GCHandle<Dictionary<string, RmlDataVariableKind>>.ToIntPtr(handle);
-        var visitor = (nuint)(delegate* unmanaged[Cdecl]<nint, byte*, RmlDataVariableKind, int>)&WriteDataVariableKind;
-        ui.Check(Native.SnapshotDataVariableKinds(modelId, destination, visitor));
+        ui.Check(Native.SnapshotDataVariableKinds(modelId, destination, DataVariableKindVisitor));
         return new ReadOnlyDictionary<string, RmlDataVariableKind>(kinds);
+    }
+
+    internal static IReadOnlyDictionary<string, RmlDataVariableKind>? DataVariableKindsSnapshot(
+        RmlUi ui, string contextName, string modelName)
+    {
+        var kinds = new Dictionary<string, RmlDataVariableKind>(StringComparer.Ordinal);
+        using var handle = new GCHandle<Dictionary<string, RmlDataVariableKind>>(kinds);
+        var destination = (nuint)GCHandle<Dictionary<string, RmlDataVariableKind>>.ToIntPtr(handle);
+        return ui.Check(Native.SnapshotNamedDataVariableKinds(contextName, modelName, destination, DataVariableKindVisitor)) == 0
+            ? null : new ReadOnlyDictionary<string, RmlDataVariableKind>(kinds);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

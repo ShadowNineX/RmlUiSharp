@@ -56,6 +56,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int> DrawBackdrop;
     public delegate* unmanaged[Cdecl]<nint, long, long, int, float, float, int> SetGeometryMask;
     public delegate* unmanaged[Cdecl]<nint, RetainedMaskData*, nuint, int> SetGeometryMasks;
+    public delegate* unmanaged[Cdecl]<nint, long*, nuint, int> FilterCurrentLayer;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

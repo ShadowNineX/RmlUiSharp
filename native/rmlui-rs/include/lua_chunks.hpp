@@ -113,7 +113,7 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
     case Nil: return true;
     case Boolean: variant = value.integer != 0; return true;
     case Number: variant = value.number; return true;
-    // The global writer borrows the byte span only until these components have been copied.
+    // Global and chunk inputs borrow the component span only until this copy.
     case Vector2: {
         float xy[2];
         if (!value.text || value.length != sizeof(xy)) return false;
@@ -156,6 +156,9 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
 // ignores null slots, including when setup or the final allocation fails.
 template <typename T>
 inline bool push_owned_value(lua_State* state, const T& value) {
+    // A final chunk argument may have just one reserved slot left. Also allow
+    // space for the ownership table, its key and the nil marker.
+    if (!lua_checkstack(state, 4)) return false;
     using Binding = Rml::Lua::LuaType<T>;
     auto** slot = static_cast<T**>(lua_newuserdata(state, sizeof(T*)));
     *slot = nullptr;
@@ -181,13 +184,21 @@ inline bool push_owned_value(lua_State* state, const T& value) {
     return true;
 }
 
-inline bool push_global_variant(lua_State* state, const Rml::Variant& value) {
+inline bool push_variant(lua_State* state, const Rml::Variant& value) {
     switch (value.GetType()) {
     case Rml::Variant::VECTOR2: return push_owned_value(state, value.GetReference<Rml::Vector2f>());
     case Rml::Variant::COLOURB: return push_owned_value(state, value.GetReference<Rml::Colourb>());
     case Rml::Variant::COLOURF: return push_owned_value(state, value.GetReference<Rml::Colourf>());
     default: Rml::Lua::PushVariant(state, &value); return true;
     }
+}
+
+inline bool push_chunk_argument(lua_State* state, const Value& value, Rml::Variant& scratch) {
+    if (value.kind != Vector2 && value.kind != Color && value.kind != ColorF)
+        return push_value(state, value);
+    try {
+        return make_variant(value, scratch) && push_variant(state, scratch);
+    } catch (const std::bad_alloc&) { return false; }
 }
 
 inline int access_global(lua_State* state, Request& request) {
@@ -200,7 +211,7 @@ inline int access_global(lua_State* state, Request& request) {
     if (request.action == Action::SetGlobal) {
         if (request.variant) {
             try {
-                if (!push_global_variant(state, *request.variant)) return 0;
+                if (!push_variant(state, *request.variant)) return 0;
             } catch (const std::bad_alloc&) { return 0; }
         } else Rml::Lua::PushIndex(state, request.index);
         lua_rawset(state, -3);
@@ -305,7 +316,8 @@ inline int dispatch(lua_State* state) {
     lua_rawgeti(state, 2, request.reference);
     if (!lua_isfunction(state, -1)) return luaL_error(state, "The compiled Lua chunk no longer exists.");
     for (int i = 0; i < request.argument_count; ++i)
-        if (!push_value(state, request.arguments[i])) return luaL_error(state, "The Lua argument is not representable by this interpreter.");
+        if (!push_chunk_argument(state, request.arguments[i], *request.variant))
+            return luaL_error(state, "The Lua argument is not representable by this interpreter.");
     lua_call(state, request.argument_count, request.result_count); // Protected by the outer call in run().
     for (int i = 0; i < request.result_count; ++i) {
         Value snapshot;
@@ -391,7 +403,11 @@ extern "C" SHARP_EXPORT int rmlui_lua_call_chunk(int reference, const sharp_lua:
     try {
         if (reference <= 0 || argument_count < 0 || argument_count == (std::numeric_limits<int>::max)() ||
             result_count < 0 || result_count > sharp_lua::max_result_count || (!arguments && argument_count) || (!write && result_count)) return 0;
+        // Keep the reusable Variant outside the protected Lua frame. Each push
+        // transfers a separate copy to its userdata before this value is reused.
+        Rml::Variant scratch;
         sharp_lua::Request request{sharp_lua::Action::Invoke};
+        request.variant = &scratch;
         request.reference = reference;
         request.arguments = arguments;
         request.argument_count = argument_count;

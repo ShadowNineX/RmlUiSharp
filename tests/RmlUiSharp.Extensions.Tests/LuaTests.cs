@@ -226,6 +226,47 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ContextSnapshotsNativeRootKindsForModelsOpenedFromLua()
+    {
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build();
+        using var context = ui.CreateContext("native-model-kinds", 200, 80);
+        using var other = ui.CreateContext("other-model-kinds", 200, 80);
+        using var managed = context.CreateDataModel("model")
+            .Bind("items", Array.Empty<string>())
+            .BindFunc<string>("computed", () => throw new InvalidOperationException("The getter was evaluated."));
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-kinds']
+            assert(context:OpenDataModel('Lua', {
+                title = 'Ready', table_value = { value = 'nested' }, save = function() end
+            }))
+            assert(context:OpenDataModel('', {}))
+            """);
+
+        var lua = Assert.IsAssignableFrom<IReadOnlyDictionary<string, RmlDataVariableKind>>(
+            context.GetDataModelVariableKinds("Lua"));
+        Assert.Equal(2, lua.Count);
+        Assert.Equal(RmlDataVariableKind.Scalar, lua["title"]);
+        Assert.Equal(RmlDataVariableKind.Scalar, lua["table_value"]);
+        Assert.DoesNotContain("save", lua.Keys);
+        Assert.Empty(context.GetDataModelVariableKinds("")!);
+        var managedKinds = context.GetDataModelVariableKinds("model")!;
+        Assert.Equal(RmlDataVariableKind.Array, managedKinds["items"]);
+        Assert.Equal(RmlDataVariableKind.Scalar, managedKinds["computed"]);
+        Assert.Null(other.GetDataModelVariableKinds("Lua"));
+        Assert.Null(context.GetDataModelVariableKinds("missing"));
+        using var replacementCharacter = context.CreateDataModel("\uFFFD").Bind("valid", true);
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.GetDataModelVariableKinds("\uD800"));
+        Assert.Equal(RmlDataVariableKind.Scalar, context.GetDataModelVariableKinds("\uFFFD")?["valid"]);
+
+        ui.ExecuteLua("rmlui.contexts['native-model-kinds']:CloseDataModel('Lua')");
+        Assert.Null(context.GetDataModelVariableKinds("Lua"));
+        Assert.Equal(RmlDataVariableKind.Scalar, lua["title"]);
+        Assert.DoesNotContain(log.Messages, message => message.Contains("could not be found", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void NativeModelNameSnapshotsRejectInvalidUtf8WithoutPoisoningTheContext()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -898,8 +939,47 @@ public sealed class LuaTests
 
         Assert.Throws<ArgumentException>(() => ui.SetLuaGlobalVariant("offset", Vector3.One));
         using var chunk = ui.CompileLua("return offset");
-        Assert.Throws<ArgumentException>(() => chunk.Invoke([offset], 1));
+        Assert.Throws<ArgumentException>(() => chunk.Invoke([Vector3.One], 1));
         Assert.Throws<RmlException>(() => chunk.Invoke([], 1));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void CompiledChunkVectorAndColorArgumentsSurviveTheCallAsIndependentCopies()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        using var chunk = ui.CompileLua("""
+            local first, label, tint, linear, second = ...
+            assert(getmetatable(first) == Vector2f and first.x == -1.25 and first.y == 4.5)
+            assert(getmetatable(tint) == Colourb and tint.red == 255 and tint.green == 0 and tint.blue == 192 and tint.alpha == 17)
+            assert(getmetatable(linear) == Colourf and linear.red == 0.125 and linear.green == 0.25 and linear.blue == 0.5 and linear.alpha == 0.75)
+            first.x, tint.red, linear.alpha = 8, 3, 0.5
+            assert(second.x == -1.25)
+            saved_offset, saved_tint, saved_linear = first, tint, linear
+            return label
+            """);
+        var offset = new Vector2(-1.25f, 4.5f);
+        var tint = new RmlColor(255, 0, 192, 17);
+        var linear = new RmlColorF(0.125f, 0.25f, 0.5f, 0.75f);
+        Assert.Throws<ArgumentException>(() => chunk.Invoke([offset, "partial", tint, Vector3.One]));
+        for (int i = 0; i < 2; i++)
+        {
+            var result = chunk.Invoke([offset, "色\0sample", tint, linear, offset], 1);
+            Assert.Equal("色\0sample", Assert.IsType<string>(Assert.Single(result)));
+            ui.ExecuteLua("""
+                collectgarbage('collect')
+                assert(saved_offset.x == 8 and saved_tint.red == 3 and saved_linear.alpha == 0.5)
+                """);
+        }
+
+        using var many = ui.CompileLua("local last = select(64, ...); return last.x == 1 and last.y == 1");
+        object?[] arguments = new object?[64];
+        arguments[^1] = Vector2.One;
+        Assert.True(Assert.IsType<bool>(Assert.Single(many.Invoke(arguments, 1))));
+        using var echo = ui.CompileLua("return ...");
+        Assert.Throws<RmlException>(() => echo.Invoke([offset], 1));
         Assert.Equal(depth, state.StackDepth);
     }
 
@@ -918,6 +998,8 @@ public sealed class LuaTests
         try
         {
             Assert.Throws<RmlException>(() => ui.SetLuaGlobalVariant("offset", Vector2.One));
+            using var chunk = ui.CompileLua("offset = 'ran'");
+            Assert.Throws<RmlException>(() => chunk.Invoke([new RmlColor(1, 2, 3, 4), Vector2.One]));
             Assert.Equal(depth, state.StackDepth);
         }
         finally
@@ -1084,6 +1166,84 @@ public sealed class LuaTests
         ui.ExecuteLua("assert(header_order == 'ABC')");
         Assert.Equal(["ui/scripts/append.lua"], opened);
         Assert.False(document.IsVisible);
+    }
+
+    [Fact]
+    public void TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors()
+    {
+        using (var plain = RmlUi.Create())
+            Assert.Throws<InvalidOperationException>(() => plain.TryExecuteLua("x = 0"));
+
+        var log = new Log();
+        var failure = new IOException("Lua file callback failed.");
+        using var ui = RmlUi.CreateBuilder().WithLua().WithSystemInterface(log)
+            .WithFileInterface(_ => throw failure).Build();
+        var state = ui.GetLuaState();
+        int baseline = state.StackDepth;
+        Assert.False(ui.TryExecuteLua("if", "invalid-syntax"));
+        Assert.False(ui.TryExecuteLua("error('runtime failure')", "try-script"));
+        Assert.Contains(log.Messages, line => line.Contains("runtime failure", StringComparison.Ordinal));
+        Assert.Throws<ArgumentNullException>(() => ui.TryExecuteLua(null!));
+        Assert.Throws<ArgumentException>(() => ui.TryExecuteLuaFile(" "));
+        Assert.Same(failure, Assert.Throws<IOException>(() => ui.TryExecuteLuaFile("fail.lua")));
+        Assert.True(ui.TryExecuteLua("answer = 42"));
+        Assert.Equal(42d, Assert.IsType<double>(ui.GetLuaGlobalVariant("answer")));
+        Assert.Equal(baseline, state.StackDepth);
+    }
+
+    private sealed class IncompleteLuaFile() : MemoryStream("incomplete_ran = true"u8.ToArray())
+    {
+        public override long Length => base.Length + 1;
+    }
+
+    [Fact]
+    public void LuaRuntimeErrorDeliversEventsAlreadyRaisedByTheScript()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-event-on-error", 160, 90);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>").Show();
+        var events = new List<RmlEvent>();
+        using var subscription = document["target"].Subscribe("beforeerror", events.Add);
+        const string script = """
+            local doc = rmlui.contexts['lua-event-on-error'].documents[1]
+            doc:GetElementById('target'):DispatchEvent('beforeerror', {})
+            error('after dispatch')
+            """;
+
+        Assert.False(ui.TryExecuteLua(script));
+        Assert.Single(events);
+        Assert.True(ui.TryExecuteLua("local unrelated = true"));
+        Assert.Single(events);
+        Assert.Throws<RmlException>(() => ui.ExecuteLua(script));
+        Assert.Equal(2, events.Count);
+    }
+
+    [Fact]
+    public void TryExecuteLuaFileClosesEmptyAndIncompleteStreamsBeforeReturning()
+    {
+        using var empty = new MemoryStream();
+        using var incomplete = new IncompleteLuaFile();
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithLua().WithSystemInterface(log).WithFileInterface(path => path switch
+        {
+            "empty.lua" => empty,
+            "incomplete.lua" => incomplete,
+            "bad.lua" => new MemoryStream("if"u8.ToArray()),
+            "good.lua" => new MemoryStream("assert(incomplete_ran == nil)"u8.ToArray()),
+            _ => null
+        }).Build();
+        var state = ui.GetLuaState();
+        int baseline = state.StackDepth;
+
+        Assert.False(ui.TryExecuteLuaFile("missing.lua"));
+        Assert.False(ui.TryExecuteLuaFile("empty.lua"));
+        Assert.False(empty.CanRead);
+        Assert.False(ui.TryExecuteLuaFile("incomplete.lua"));
+        Assert.False(incomplete.CanRead);
+        Assert.Contains(log.Messages, line => line.Contains("Incomplete read: incomplete.lua", StringComparison.Ordinal));
+        Assert.False(ui.TryExecuteLuaFile("bad.lua"));
+        Assert.True(ui.TryExecuteLuaFile("good.lua"));
+        Assert.Equal(baseline, state.StackDepth);
     }
 
     [Fact]

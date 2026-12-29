@@ -51,6 +51,19 @@ struct VariantData {
         case V::VECTOR4: { auto a = v.GetReference<Rml::Vector4f>(); p.x = a.x; p.y = a.y; p.z = a.z; p.w = a.w; break; }
         case V::COLOURB: { auto c = v.GetReference<Rml::Colourb>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
         case V::COLOURF: { auto c = v.GetReference<Rml::Colourf>(); p.x = c.red; p.y = c.green; p.z = c.blue; p.w = c.alpha; break; }
+        case V::TRANSITIONLIST: {
+            const auto& transition = v.GetReference<Rml::TransitionList>();
+            p.integer = transition.none ? 0u : (transition.all ? 1u : 2u);
+            p.borrow_list<VariantTransitionSnapshot>(transition.transitions);
+            break;
+        }
+        case V::ANIMATIONLIST: {
+            const auto& animations = v.GetReference<Rml::AnimationList>();
+            p.items = &animations;
+            p.item_count = animations.size();
+            p.copy_items = &visit_variant_animations;
+            break;
+        }
         case V::COLORSTOPLIST: p.borrow_list<VariantColorStop>(v.GetReference<Rml::ColorStopList>()); break;
         case V::BOXSHADOWLIST: p.borrow_list<VariantBoxShadow>(v.GetReference<Rml::BoxShadowList>()); break;
         default: break; // Opaque pointers and engine-owned objects remain native.

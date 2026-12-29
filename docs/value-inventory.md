@@ -111,6 +111,10 @@ Integer conversion reads a decimal prefix with optional leading whitespace and s
 
 `COLORSTOPLIST` and `BOXSHADOWLIST` round-trip as owned `RmlColorStopList` and `RmlBoxShadowList` values. They preserve native order, stored numeric units and premultiplied RGBA8. Empty lists remain typed empty lists. These values can be supplied to bulk `SetAttributes`, read via typed `GetAttribute`, passed in event and named filter dictionaries, and returned by data transforms. The lists remain readable after their source element or session is disposed. `RmlStyleColorStop` preserves an RCSS position and its unit. The renderer's `RmlColorStop` carries a resolved position. Other opaque variants, including engine-owned effect pointers, still appear as null in the shared variant snapshot path.
 
+`TRANSITIONLIST` reads from authored `RmlStyleProperty.Value` return the same owned `RmlComputedTransitionList` snapshot type used for computed transitions. The snapshot keeps the mode, expanded property order, duration, negative or positive delay, reversal factor and canonical tween label. A native callback tween contributes only its label. Authored transition snapshots are read-only and do not supply a variant value for setters.
+
+`ANIMATIONLIST` reads from authored `RmlStyleProperty.Value` return an owned read-only list of `RmlComputedAnimation` entries. The entries retain native name, source order, duration, signed delay, iteration count, alternate and paused flags, and the canonical tween label. The `none` declaration produces a typed empty list. These snapshots are for inspection. Animation declarations preserve native float rounding for valid iteration counts and reject non-finite or out-of-range counts before integer conversion.
+
 ## Variant.inl
 
 The inline `GetInto` dispatch is exercised by `RmlUi.FormatVariant` for string output. The template implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set`, including enum handling, are not separately bound.

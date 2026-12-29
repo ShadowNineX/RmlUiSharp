@@ -837,13 +837,14 @@ public:
         current.bind_scalar(str(name), *scalar_definitions.at(current.context_name).at(definition), token, writable);
     }
     void snapshot_data_variable_kinds(int64_t id, size_t destination, size_t visitor) {
-        using Visit = int (*)(size_t, const char*, int32_t);
-        const auto visit = reinterpret_cast<Visit>(visitor);
-        const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(model(id).constructor);
-        for (const auto& entry : variables) {
-            if (!visit(destination, entry.first.c_str(), static_cast<int32_t>(entry.second.Type())))
-                throw std::runtime_error("Could not return data variable kinds.");
-        }
+        write_data_variable_kinds(model(id).constructor, destination, visitor);
+    }
+    bool snapshot_named_data_variable_kinds(rust::Str context_name, rust::Str model_name, size_t destination, size_t visitor) {
+        const auto data_models = context(context_name).GetDataModels();
+        const auto found = data_models.find(str(model_name));
+        if (found == data_models.end()) return false;
+        write_data_variable_kinds(found->second, destination, visitor);
+        return true;
     }
     int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
                                   size_t transfer, size_t read, size_t write) {
@@ -2316,7 +2317,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 32)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 33)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

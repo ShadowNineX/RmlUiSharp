@@ -343,6 +343,44 @@ struct ElementMeshWriter {
         return success;
     }
 
+    static int filter_current_layer(ElementMeshWriter* writer, const int64_t* filter_ids, size_t count) noexcept {
+        if (!writer || !writer->manager || (count && !filter_ids)) return -1;
+        if (writer->layers.empty()) return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto& frame = writer->layers.back();
+            const auto source = manager.GetTopLayer();
+            if (!source || frame.source != source) return 0;
+            const auto size = manager.GetViewport();
+            if (size.x <= 0 || size.y <= 0) return 0;
+            const auto viewport = Rml::Rectanglei::FromSize(size);
+            // Filters can sample outside the current scissor. A pooled color layer
+            // whose entry scissor covered only part of the viewport is unsafe to sample.
+            if (frame.mode == LayerMode::Color && frame.state.scissor_region.Valid() && frame.state.scissor_region != viewport)
+                return 0;
+
+            const auto scissor = manager.GetScissorRegion();
+            if (scissor.Valid() && (scissor.Width() <= 0 || scissor.Height() <= 0)) return 0;
+            if (!count) return 1;
+            Rml::FilterHandleList filters;
+            if (!writer->resources.append_filter_handles(manager, filter_ids, count, filters)) return -1;
+
+            // Match normal layer compositing, which supplies a concrete viewport scissor.
+            const bool use_viewport = !scissor.Valid();
+            if (use_viewport) {
+                writer->state_dirty = true;
+                manager.SetScissorRegion(viewport);
+            }
+            try { manager.CompositeLayers(source, source, Rml::BlendMode::Replace, filters); }
+            catch (...) {
+                if (use_viewport) manager.DisableScissorRegion();
+                throw;
+            }
+            if (use_viewport) manager.DisableScissorRegion();
+            return 1;
+        } catch (...) { return -1; }
+    }
+
     static int capture_mask(ElementMeshWriter* writer) noexcept {
         if (!writer || !writer->manager || writer->layers.size() < 2) return -1;
         try {
@@ -640,6 +678,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::draw_backdrop) draw_backdrop;
     decltype(&ElementMeshWriter::set_geometry_mask) set_geometry_mask;
     decltype(&ElementMeshWriter::set_geometry_masks) set_geometry_masks;
+    decltype(&ElementMeshWriter::filter_current_layer) filter_current_layer;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -750,7 +789,8 @@ protected:
             ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
             ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
-            ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks};
+            ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
+            ElementMeshWriter::filter_current_layer};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

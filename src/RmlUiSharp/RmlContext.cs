@@ -76,6 +76,16 @@ public sealed partial class RmlContext : IDisposable
         return Callbacks.DataModelNamesSnapshot(Ui, Name);
     }
 
+    /// <summary>Returns a read-only snapshot of a native model's bound root variable names and kinds, or null if the model is absent.</summary>
+    /// <param name="modelName">The exact native model name, which can be empty for models created by an extension.</param>
+    /// <remarks>Includes models created by extensions such as Lua. The snapshot does not evaluate variable getters and stays valid after model removal.</remarks>
+    /// <exception cref="EncoderFallbackException">The model name contains invalid UTF-16.</exception>
+    public IReadOnlyDictionary<string, RmlDataVariableKind>? GetDataModelVariableKinds(string modelName)
+    {
+        Guard();
+        return Callbacks.DataVariableKindsSnapshot(Ui, Name, RmlUi.Utf8Text(modelName));
+    }
+
     /// <summary>Removes a C#-created model by name, returning whether it existed.</summary>
     /// <remarks>This disposes the model and detaches its bindings from documents.</remarks>
     public bool RemoveDataModel(string name)

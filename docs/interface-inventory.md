@@ -56,7 +56,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `GetCurrentElement`, `GetTargetElement` | Partial through deferred `SubscribeWithElements` callbacks. They resolve live document elements or the context root at delivery. Synchronous handlers and `RmlEvent` retain the event-time string IDs. |
 | `SetPhase`, `SetCurrentElement` | Partial through `RmlElement.PrepareEvent(type)`. Configure a synthetic native event with named variants, `WithMousePosition`, and `At(element, phase)` or `WithoutCurrentElement()`. `Build()` uses the pinned event specification, calls the native event instancer and returns an owned snapshot with original screen coordinates and the mouse parameters projected into the current element's coordinates. The temporary event is released before returning. Live dispatch state remains private. |
 | `StopPropagation`, `StopImmediatePropagation` | Partial through `Intercept` returning `RmlEventPropagation.Stop` or `StopImmediate` synchronously. Deferred `Subscribe` handlers cannot change the ongoing native dispatch. |
-| `GetParameter`, `GetParameters` | Partial through the `Parameters` snapshot dictionary and `GetParameter(key, bool defaultValue)`, which applies RmlUi's Boolean conversion rules to the owned snapshot. Other typed conversions remain open. Unsupported native types and engine-owned handles appear as null. |
+| `GetParameter`, `GetParameters` | Partial through the `Parameters` snapshot dictionary, Boolean `GetParameter`, and `GetNumericParameter` for Boolean and numeric variants converted to double. These reads use owned data. Other typed conversions and numeric text parsing remain open. Unsupported native types and engine-owned handles appear as null. |
 
 ## EventListener.h
 

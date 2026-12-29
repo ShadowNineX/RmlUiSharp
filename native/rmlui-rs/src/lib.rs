@@ -369,6 +369,13 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> Result<()>;
+        fn snapshot_named_data_variable_kinds(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            model_name: &str,
+            destination: usize,
+            visitor: usize,
+        ) -> Result<bool>;
         fn model_access_variable(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2582,6 +2589,14 @@ export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write
 export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));
 export!(snapshot_data_variable_kinds(id: i64, destination: usize, visitor: usize));
+export!(
+    snapshot_named_data_variable_kinds(
+        context_name: str,
+        model_name: str,
+        destination: usize,
+        visitor: usize,
+    )
+);
 export!(
     model_access_variable(
         id: i64,

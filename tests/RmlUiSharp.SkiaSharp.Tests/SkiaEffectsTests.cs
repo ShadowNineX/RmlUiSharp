@@ -141,6 +141,57 @@ public sealed class SkiaEffectsTests
         Assert.Equal(SKColors.Blue, Pixel(surface, 13, 4));
     }
 
+    [Fact]
+    public void InPlaceLayerFilterReplacesPixelsBeforeCapture()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var renderer = new SkiaRenderer(surface.Canvas);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 16, 16);
+        var manager = context.GetRenderManager();
+        using var opacity = Assert.IsType<RmlCompiledFilter>(manager.CompileFilter("opacity",
+            new Dictionary<string, object?> { ["value"] = .5f }));
+        var box = new OffscreenFilterBox(manager, opacity);
+        ui.RegisterElementInstancer("filter-box", _ => box);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0"><filter-box style="display:block;width:16px;height:16px;clip:none"/></body></rml>
+            """).Show();
+        surface.Canvas.Clear(SKColors.Blue);
+
+        context.Update().Render();
+
+        using var snapshot = Assert.IsType<RmlCallbackTexture>(box.Snapshot);
+        Assert.Equal((8, 16), snapshot.GetDimensions());
+        Assert.Equal(SKColors.Blue, Pixel(surface, 3, 5));
+        var filtered = Pixel(surface, 11, 5);
+        Assert.InRange(filtered.Red, (byte)126, (byte)129);
+        Assert.Equal((byte)0, filtered.Green);
+        Assert.InRange(filtered.Blue, (byte)126, (byte)129);
+    }
+
+    private sealed class OffscreenFilterBox(RmlRenderManager manager, RmlCompiledFilter opacity) : IRmlCustomElement
+    {
+        public RmlCallbackTexture? Snapshot { get; private set; }
+
+        public void OnRender(RmlElementRenderContext draw)
+        {
+            Assert.False(draw.TryFilterCurrentLayer([opacity]));
+            draw.SetScissor(new(0, 0, 8, 16));
+            Assert.True(draw.TryDrawOffscreenLayer(partialLayer => Assert.False(partialLayer.TryFilterCurrentLayer([opacity]))));
+            draw.SetScissor(null);
+            Assert.True(draw.TryDrawOffscreenLayer(layer =>
+            {
+                layer.Draw(Quad(0, 0, 8, 16, new(255, 0, 0)), Indices);
+                Assert.True(layer.TryFilterCurrentLayer([opacity]));
+                Assert.Null(layer.State.Scissor);
+                layer.SetScissor(new(0, 0, 8, 16));
+                Snapshot = layer.TryCaptureLayerTexture(manager);
+            }));
+            Assert.True(draw.DrawWithTexture(Assert.IsType<RmlCallbackTexture>(Snapshot),
+                Quad(8, 0, 8, 16, new(255, 255, 255)), Indices));
+        }
+    }
+
     private sealed class BackdropBox(RmlCompiledFilter filter) : IRmlCustomElement
     {
         public void OnRender(RmlElementRenderContext draw)

@@ -159,3 +159,21 @@ static bool StoreColourByte(byte& component, float scaled_value)
     sharp_write_guarded_rmlui_source("${output_core}/PropertyParserColour.cpp" "${colour}"
         "c222307a981c9bab15d8fae718502b9b719379004fd1b25afd2ae3f047a307a1")
 endfunction()
+
+# Preserve the native float rounding while rejecting values that cannot be narrowed to int.
+function(sharp_guard_rmlui_animation_iterations source_core output_core)
+    sharp_read_pinned_rmlui_source("${source_core}/PropertyParserAnimation.cpp"
+        "e45e4be7cde8cf708f8bd479f42a64f73b7a600d788925f503a744e2021ff0bb" animation)
+    string(REPLACE [=[#include "PropertyShorthandDefinition.h"]=] [=[#include "PropertyShorthandDefinition.h"
+#include <cmath>
+#include <limits>]=] animation "${animation}")
+    string(REPLACE [=[							animation.num_iterations = Math::RoundToInteger(number);]=] [=[							// Validate the truncation of the same float bias used by RoundToInteger.
+							const float biased = number > 0.0f ? number + 0.5f : number - 0.5f;
+							const double rounded = std::trunc(double(biased));
+							if (!(rounded >= double(std::numeric_limits<int>::min()) &&
+								rounded <= double(std::numeric_limits<int>::max())))
+								return false;
+							animation.num_iterations = Math::RoundToInteger(number);]=] animation "${animation}")
+    sharp_write_guarded_rmlui_source("${output_core}/PropertyParserAnimation.cpp" "${animation}"
+        "bbfeb3823c28eb784bce256afaa65f14ef7d4f2d7c1d618edb6b2b3eba97638c")
+endfunction()

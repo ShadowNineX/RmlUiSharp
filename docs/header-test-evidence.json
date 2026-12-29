@@ -99,6 +99,80 @@
       "scope": "Read-only computed snapshots of animation, transition and selected transform primitives survive style edits and document disposal."
     },
     {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown",
+      "scope": "Standalone declaration parsing returns an authored transition snapshot with expanded shorthand order, a negative delay and a reversal factor before any context is created."
+    },
+    {
+      "header": "Core/Variant.h",
+      "signatures": [
+        "inline Type GetType() const",
+        "const T& GetReference() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown",
+      "scope": "The TRANSITIONLIST value remains an owned ordered snapshot after replacement and session shutdown. Listed, all, and none retain distinct modes, including the empty none list."
+    },
+    {
+      "header": "Core/Tween.h",
+      "signatures": [
+        "String to_string() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown",
+      "scope": "Authored transitions copy RmlUi's canonical sine-in and linear-out labels and map their built-in curves without retaining native tween storage."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredAnimationVariantsOwnNamesAndPlaybackSettings",
+      "scope": "Standalone authored animation declaration parsing produces an ordered snapshot before any context is created, including mixed-case and long UTF-8 animation names."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredAnimationIterationsPreserveDefinedNativeFloatRounding",
+      "scope": "Standalone animation parsing preserves native single-precision rounding for valid iteration counts, including the largest in-range positive float."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredAnimationIterationsRejectNonFiniteAndOutOfRangeValues",
+      "scope": "Standalone animation parsing rejects NaN, infinity and values that cannot be narrowed to the native iteration count without producing a declaration."
+    },
+    {
+      "header": "Core/Variant.h",
+      "signatures": [
+        "inline Type GetType() const",
+        "const T& GetReference() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredAnimationVariantsOwnNamesAndPlaybackSettings",
+      "scope": "ANIMATIONLIST variant reads preserve names, signed delays, repetition, alternate and paused flags. A none declaration produces a typed empty list, and retained snapshots survive local edits and session disposal."
+    },
+    {
+      "header": "Core/Tween.h",
+      "signatures": [
+        "String to_string() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredAnimationVariantsOwnNamesAndPlaybackSettings",
+      "scope": "Animation snapshots copy the canonical quadratic-in-out, linear-out and bounce-out easing labels without retaining native tween storage."
+    },
+    {
       "header": "Core/ContextInstancer.h",
       "signatures": [
         "virtual ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler) = 0",
@@ -2108,6 +2182,24 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "NativeModelNameSnapshotsIncludeLuaModelsInTheirOwningContext",
       "scope": "The native context name snapshot includes C# and Lua models, preserving UTF-8 and a newline in a Lua model name. A sibling context has no entries, Lua closure removes the live name, and the managed wrapper registry still owns only the C# model."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ContextSnapshotsNativeRootKindsForModelsOpenedFromLua",
+      "scope": "Named native model kind snapshots distinguish an absent name from a bound empty model, confine lookup to its owning context and remain readable after Lua removes the model."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariableType Type() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ContextSnapshotsNativeRootKindsForModelsOpenedFromLua",
+      "scope": "The snapshot exposes native root variable kinds for Lua and C# models without evaluating a throwing managed getter. Lua-backed table proxies have the native scalar kind, and event callbacks are absent from the variable map."
     },
     {
       "header": "Core/Context.h",
@@ -4357,6 +4449,69 @@
       "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
       "testMethod": "ReleaseCallbackFailureReportsTheErrorAfterPublishingTheReplacement",
       "scope": "The previous geometry releases during replacement. A managed exception from that callback reaches the caller after publication, and the same geometry draws the replacement vertices, indices and file texture on its next draw."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "T GetParameter(const String& key, const T& default_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventNumericParameterTests.cs",
+      "testMethod": "NumericLookupMatchesNativeDoubleConversionsAndSurvivesDisposal",
+      "scope": "The Boolean and numeric source types use the same conversion to double as the native typed attribute getter. The event lookup works during synchronous delivery and after disposal. The managed numeric subset excludes strings."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API bool DoString(const String& code, const String& name = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors",
+      "scope": "Trusted code returns true on successful execution and false for syntax or runtime failures. Logging, stack depth and managed callback errors are preserved."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API bool DoString(const String& code, const String& name = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaRuntimeErrorDeliversEventsAlreadyRaisedByTheScript",
+      "scope": "A later Lua runtime error still reports failure after dispatching events that were already raised. Both the Boolean and throwing paths drain pending managed listeners before a later unrelated execution."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API bool LoadFile(const String& file)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "TryExecuteLuaFileClosesEmptyAndIncompleteStreamsBeforeReturning",
+      "scope": "A missing, empty, incomplete or invalid script returns false. Empty and incomplete streams close before return, a subsequent valid script succeeds and stack depth is preserved."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "CompiledChunkVectorAndColorArgumentsSurviveTheCallAsIndependentCopies",
+      "scope": "Compiled chunks receive independent Lua-owned vector and color copies. The test checks channels, retention across calls, collection, a vector in the last slot of a 64-argument call and rejection of userdata results."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "GlobalVectorWriteRequiresTheNativeFinalizerBeforeTakingOwnership",
+      "scope": "An invalid vector finalizer rejects a vector passed after an owned color argument. The compiled chunk stays unexecuted, collection is safe and the interpreter stack returns to its original depth."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
+      "testMethod": "InPlaceLayerFilterReplacesPixelsBeforeCapture",
+      "scope": "Skia pixels distinguish replacement from alpha blending and show that the capture-only pass leaves the enclosing target untouched. The base target and a partially cleared layer reject in-place filtering."
     }
   ]
 }

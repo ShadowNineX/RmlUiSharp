@@ -136,6 +136,100 @@ public sealed class ComputedStyleTests
         Assert.Equal([new RmlNumericValue(2, RmlUnit.Number), new RmlNumericValue(2, RmlUnit.Number)], before.Transform[2].Operands);
     }
 
+    [Fact]
+    public void AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParsePropertyDeclaration("transition", "opacity 0.4s -0.1s 0.25 sine-in, margin 2s", out var declarations));
+        var parsed = Assert.Single(declarations);
+        Assert.Equal(RmlUnit.Transition, parsed.Unit);
+        var listed = Assert.IsType<RmlComputedTransitionList>(parsed.Value);
+
+        using var context = ui.CreateContext("authored-transitions", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'></div></body></rml>").Show();
+        var box = document["box"];
+        box.SetStyle("transition", "all 0.25s linear-out");
+        var all = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+        box.SetStyle("transition", "none");
+        var none = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+
+        document.Dispose();
+        context.Dispose();
+        ui.Dispose();
+
+        Assert.Equal(RmlComputedTransitionMode.ListedProperties, listed.Mode);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Opacity, .4f, -.1f,
+            new("sine-in", new RmlTween(RmlTweenCurve.Sine, RmlTweenDirection.In)), .25f), listed.Entries[0]);
+        Assert.Equal([RmlPropertyId.MarginTop, RmlPropertyId.MarginRight, RmlPropertyId.MarginBottom, RmlPropertyId.MarginLeft],
+            listed.Entries.Skip(1).Select(entry => entry.PropertyId));
+        Assert.All(listed.Entries.Skip(1), entry => Assert.Equal(2, entry.DurationSeconds));
+
+        Assert.Equal(RmlComputedTransitionMode.All, all.Mode);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Invalid, .25f, 0,
+            new("linear-out", new RmlTween()), 0), Assert.Single(all.Entries));
+        Assert.Equal(RmlComputedTransitionMode.None, none.Mode);
+        Assert.Empty(none.Entries);
+    }
+
+    [Fact]
+    public void AuthoredAnimationVariantsOwnNamesAndPlaybackSettings()
+    {
+        using var ui = RmlUi.Create();
+        var name = "LongAnimation" + new string('x', 96) + "航路";
+        Assert.True(ui.TryParsePropertyDeclaration("animation",
+            $"{name} 2s -0.5s infinite alternate paused quadratic-in-out, Pulse 1s 2", out var declarations));
+        var parsed = Assert.Single(declarations);
+        Assert.Equal(RmlUnit.Animation, parsed.Unit);
+        var authored = Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(parsed.Value);
+
+        using var context = ui.CreateContext("authored-animations", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'></div></body></rml>").Show();
+        var box = document["box"];
+        box.SetStyle("animation", "LocalFade 3s 1s bounce-out");
+        var local = Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(box.GetLocalStyleProperty("animation")?.Value);
+        box.SetStyle("animation", "none");
+        var none = Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(box.GetLocalStyleProperty("animation")?.Value);
+
+        document.Dispose();
+        context.Dispose();
+        ui.Dispose();
+
+        Assert.Equal(2, authored.Count);
+        Assert.Equal(new RmlComputedAnimation(name, 2, -.5f,
+            new("quadratic-in-out", new RmlTween(RmlTweenCurve.Quadratic, RmlTweenDirection.InOut)), -1, true, true), authored[0]);
+        Assert.Equal(new RmlComputedAnimation("Pulse", 1, 0,
+            new("linear-out", new RmlTween()), 2, false, false), authored[1]);
+        Assert.Equal(new RmlComputedAnimation("LocalFade", 3, 1,
+            new("bounce-out", new RmlTween(RmlTweenCurve.Bounce, RmlTweenDirection.Out)), 1, false, false), Assert.Single(local));
+        Assert.Empty(none);
+    }
+
+    [Theory]
+    [InlineData("2.49", 2)]
+    [InlineData("2.5", 3)]
+    [InlineData("8388609", 8388610)]
+    [InlineData("2147483520", 2147483520)]
+    public void AuthoredAnimationIterationsPreserveDefinedNativeFloatRounding(string token, int expected)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParsePropertyDeclaration("animation", $"pulse 1s {token}", out var properties));
+        var animations = Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(Assert.Single(properties).Value);
+        Assert.Equal(expected, Assert.Single(animations).Iterations);
+    }
+
+    [Theory]
+    [InlineData("inf")]
+    [InlineData("-inf")]
+    [InlineData("nan")]
+    [InlineData("2147483648")]
+    [InlineData("-2147483904")]
+    public void AuthoredAnimationIterationsRejectNonFiniteAndOutOfRangeValues(string token)
+    {
+        using var ui = RmlUi.Create();
+        Assert.False(ui.TryParsePropertyDeclaration("animation", $"pulse 1s {token}", out var properties));
+        Assert.Empty(properties);
+    }
+
     [Theory]
     [InlineData("matrix(1,0,0,1,7,9)", RmlTransformPrimitiveKind.Matrix2D, 6, 9, RmlUnit.Number)]
     [InlineData("matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,7,9,11,1)", RmlTransformPrimitiveKind.Matrix3D, 16, 1, RmlUnit.Number)]

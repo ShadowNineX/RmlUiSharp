@@ -27,6 +27,9 @@ if (!ui.TryParseVariant("18446744073709551615px", out ulong parsedInteger) || pa
     throw new InvalidOperationException("The packaged variant converter lost an unsigned 64-bit integer.");
 if (!ui.TryParseVariant("#80ff00cc", out RmlColor parsedColor) || parsedColor != new RmlColor(128, 255, 0, 204))
     throw new InvalidOperationException("The packaged byte-color converter did not preserve the RCSS channels.");
+if (!ui.TryParsePropertyDeclaration("transition", "width 1s linear", out var transitionProperties) ||
+    transitionProperties is not [{ Value: RmlComputedTransitionList { Entries.Count: 1 } }])
+    throw new InvalidOperationException("The packaged style parser did not return an owned authored transition.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
@@ -36,6 +39,11 @@ using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "p
 {
     if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])
         throw new InvalidOperationException("The packaged Lua chunk did not return its typed result.");
+}
+using (var chunk = ui.CompileLua("local value = ...; return value.x + value.y", "packaged-vector"))
+{
+    if (!ui.TryExecuteLua("smoke_chunk_ran = true") || chunk.Invoke([new Vector2(1.5f, 0.5f)], resultCount: 1) is not [2d])
+        throw new InvalidOperationException("The packaged Lua chunk did not convert its owned vector argument.");
 }
 var luaState = ui.GetLuaState();
 var stackDepth = luaState.StackDepth;
@@ -193,19 +201,21 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     RmlEventElements endpoints = default;
     var interruptible = true;
     var payload = false;
+    var number = 0d;
     using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (e, elements) =>
     {
         interruptible = e.IsInterruptible;
         payload = e.GetParameter("payload");
+        number = e.GetNumericParameter("number");
         endpoints = elements;
     }, capture: true);
     if (!probe.DispatchEvent("smoke-resolve-elements", new Dictionary<string, object?>(), interruptible: false, bubbles: false) ||
         interruptible || endpoints.Target.Element?.ElementId != "probe" ||
         !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
         throw new InvalidOperationException("The packaged event listener did not preserve dispatch options and endpoints.");
-    if (!probe.DispatchEvent(eventId, new Dictionary<string, object?> { ["payload"] = "TrUe" }) ||
-        !interruptible || !payload)
-        throw new InvalidOperationException("The packaged event listener did not preserve ID dispatch or Boolean conversion.");
+    if (!probe.DispatchEvent(eventId, new Dictionary<string, object?> { ["payload"] = "TrUe", ["number"] = 42 }) ||
+        !interruptible || !payload || number != 42d)
+        throw new InvalidOperationException("The packaged event listener did not preserve ID dispatch or parameter conversion.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
     var textNode = customDocument.CreateTextNode("Before");
@@ -316,7 +326,8 @@ using (var view = context.LoadViewFromMemory("""
 }
 using (var constants = context.CreateDataModel("constants").BindIntConstant("limit", int.MinValue))
 {
-    if (!constants.Variable("limit").TryGetValue(out var limit) || limit is not int.MinValue)
+    if (!constants.Variable("limit").TryGetValue(out var limit) || limit is not int.MinValue ||
+        context.GetDataModelVariableKinds("constants")?["limit"] != RmlDataVariableKind.Scalar)
         throw new InvalidOperationException("The packaged integer constant did not retain its native type.");
 }
 using (var tree = context.CreateDataModel("workspace").BindStructure("workspace", new Menu(), schema => schema

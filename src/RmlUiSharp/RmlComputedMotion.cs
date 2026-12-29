@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace RmlUiSharp;
 
-/// <summary>Snapshot of a tween attached to a computed animation or transition.</summary>
+/// <summary>Snapshot of a tween attached to a native animation or transition.</summary>
 /// <param name="Name">RmlUi's canonical tween name.</param>
 /// <param name="BuiltInTween">The equivalent built-in tween, or null when the native tween cannot be copied as a built-in value.</param>
 public readonly record struct RmlComputedTween(string Name, RmlTween? BuiltInTween);
 
-/// <summary>Computed parameters of one RCSS keyframe animation.</summary>
+/// <summary>Owned parameters of one authored or computed RCSS keyframe animation.</summary>
 /// <param name="Name">Name of the keyframe sequence.</param>
 /// <param name="DurationSeconds">Length of a single iteration in seconds.</param>
 /// <param name="DelaySeconds">Starting delay in seconds. A negative value starts the animation partway through.</param>
@@ -18,7 +18,7 @@ public readonly record struct RmlComputedTween(string Name, RmlTween? BuiltInTwe
 public readonly record struct RmlComputedAnimation(string Name, float DurationSeconds, float DelaySeconds, RmlComputedTween Tween,
     int Iterations, bool Alternate, bool Paused);
 
-/// <summary>Which properties a computed transition applies to.</summary>
+/// <summary>Which properties a native transition applies to.</summary>
 public enum RmlComputedTransitionMode
 {
     /// <summary>No properties transition.</summary>
@@ -29,7 +29,7 @@ public enum RmlComputedTransitionMode
     ListedProperties
 }
 
-/// <summary>Computed parameters of one RCSS transition.</summary>
+/// <summary>Parameters of one native RCSS transition.</summary>
 /// <param name="PropertyId">The target property, or <see cref="RmlPropertyId.Invalid"/> when the same transition applies to all properties.</param>
 /// <param name="DurationSeconds">Transition length in seconds.</param>
 /// <param name="DelaySeconds">Starting delay in seconds.</param>
@@ -38,7 +38,7 @@ public enum RmlComputedTransitionMode
 public readonly record struct RmlComputedTransition(RmlPropertyId PropertyId, float DurationSeconds, float DelaySeconds,
     RmlComputedTween Tween, float ReverseAdjustmentFactor);
 
-/// <summary>Snapshot of a native computed transition list.</summary>
+/// <summary>Owned snapshot of a native transition list from an authored or computed property.</summary>
 public sealed class RmlComputedTransitionList
 {
     internal RmlComputedTransitionList(RmlComputedTransitionMode mode, IReadOnlyList<RmlComputedTransition> entries) =>

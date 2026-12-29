@@ -4,6 +4,16 @@
 
 namespace sharp {
 
+inline void write_data_variable_kinds(const Rml::DataModelConstructor& constructor, size_t destination, size_t visitor) {
+    using Visit = int (*)(size_t, const char*, int32_t);
+    const auto visit = reinterpret_cast<Visit>(visitor);
+    const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
+    for (const auto& entry : variables) {
+        if (!visit(destination, entry.first.c_str(), static_cast<int32_t>(entry.second.Type())))
+            throw std::runtime_error("Could not return data variable kinds.");
+    }
+}
+
 inline int64_t access_data_variable(DataModel& model, const Rml::String& root, int32_t operation,
                                     size_t transfer, size_t read, size_t write) {
     using Append = int (*)(void*, const VariantData*) noexcept;

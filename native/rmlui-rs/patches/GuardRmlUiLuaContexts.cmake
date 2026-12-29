@@ -57,6 +57,42 @@ void ExtraInit<Context>(lua_State* L, int metatable_index)
     sharp_write_guarded_rmlui_source("${output}/Document.cpp" "${binding}"
         "43f5806fc250e219affc8c86c04226754bf63cf6d1cafbd8120f8b5d573ec369")
 
+    sharp_read_pinned_rmlui_source("${source}/Interpreter.cpp"
+        "78298ef69eaa5a9edda362b8f4ea0869ac15bf37575ab0ad69b2b5350819f126" binding)
+    string(REPLACE [=[	size_t size = file_interface->Length(handle);
+	if (size == 0)
+	{
+		Log::Message(Log::LT_WARNING, "LoadFile: File is 0 bytes in size: %s", file.c_str());
+		return false;
+	}
+	UniquePtr<char[]> file_contents(new char[size]);
+	file_interface->Read(file_contents.get(), size, handle);
+	file_interface->Close(handle);]=] [=[	size_t size;
+	UniquePtr<char[]> file_contents;
+	{
+		// Close on every exit, including an empty stream or a failed allocation.
+		struct FileGuard {
+			FileInterface* files;
+			FileHandle handle;
+			~FileGuard() { files->Close(handle); }
+		} guard{file_interface, handle};
+
+		size = file_interface->Length(handle);
+		if (size == 0)
+		{
+			Log::Message(Log::LT_WARNING, "LoadFile: File is 0 bytes in size: %s", file.c_str());
+			return false;
+		}
+		file_contents.reset(new char[size]);
+		if (file_interface->Read(file_contents.get(), size, handle) != size)
+		{
+			Log::Message(Log::LT_WARNING, "LoadFile: Incomplete read: %s", file.c_str());
+			return false;
+		}
+	}]=] binding "${binding}")
+    sharp_write_guarded_rmlui_source("${output}/Interpreter.cpp" "${binding}"
+        "1665602b24aa46dfb08e8cbdfa44996bf8d5740635af61c7f1fb1c9fd1270d2b")
+
     sharp_read_pinned_rmlui_source("${source}/LuaEventListener.cpp"
         "4ec7773a518732344af0fdc02ea88d6ca78ecae3bb8a9b2ab908776fa5e3c550" binding)
     # Both the string and function constructors cache a document that may later change.

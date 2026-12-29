@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 32;
+    private readonly ulong _abiVersion = 33;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -519,7 +519,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         {
             var properties = GCHandle<List<RmlStyleProperty>>.FromIntPtr(destination).Target!;
             var source = data->Path is null ? null : new RmlPropertySource(Utf8(data->Path), data->Line, Utf8(data->Rule));
-            properties.Add(new(Utf8(data->Value.Name), Utf8(data->Text), data->Unit, data->Value.Read(),
+            properties.Add(new(Utf8(data->Value.Name), Utf8(data->Text), data->Unit, data->Value.ReadStyleValue(),
                 data->NumericValue, data->Specificity, data->ParserIndex, source));
             return 1;
         }

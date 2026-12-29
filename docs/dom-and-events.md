@@ -90,7 +90,7 @@ Use `DispatchEvent(type, parameters, interruptible, bubbles)` to choose whether 
 
 When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach deferred handlers whose subscriptions remain active.
 
-Use `e.GetParameter("checked", false)` to read a Boolean with RmlUi's conversion rules and a fallback. The lookup works during synchronous callbacks and on a retained event after the document closes.
+Use `e.GetParameter("checked", false)` to read a Boolean with RmlUi's conversion rules and a fallback. Use `e.GetNumericParameter("mouse_x", 0d)` to read a Boolean, 32- or 64-bit integer, or floating-point variant as a double. Both lookups work during synchronous callbacks and on a retained event after the document closes.
 
 Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double` and `System.Numerics.Vector2`, `Vector3` and `Vector4`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. A snapshot stays valid after the document is closed.
 

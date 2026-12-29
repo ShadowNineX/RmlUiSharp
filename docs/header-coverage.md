@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**590 spellings** have at least one linked behavioral test. **687 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**595 spellings** have at least one linked behavioral test. **682 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -125,7 +125,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Traits.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 11 |
 | `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
-| `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 0 / 2 |
+| `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 1 / 2 |
 | `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 6 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
@@ -133,7 +133,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/UniqueRenderResource.h` | 1 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 1 |
 | `Core/Unit.h` | 1 checked · [value-inventory.md](value-inventory.md) | 1 / 1 |
 | `Core/Utilities.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 1 |
-| `Core/Variant.h` | 5 checked · [value-inventory.md](value-inventory.md) | 1 / 5 |
+| `Core/Variant.h` | 5 checked · [value-inventory.md](value-inventory.md) | 3 / 5 |
 | `Core/Variant.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Vector2.h` | 6 checked · [value-inventory.md](value-inventory.md) | 6 / 6 |
 | `Core/Vector2.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
@@ -189,7 +189,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | --- | --- | ---: |
 | `Lua/Header.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Lua/IncludeLua.h` | Manual · [extension-inventory.md](extension-inventory.md) | — |
-| `Lua/Interpreter.h` | 7 checked · [extension-inventory.md](extension-inventory.md) | 1 / 7 |
+| `Lua/Interpreter.h` | 7 checked · [extension-inventory.md](extension-inventory.md) | 3 / 7 |
 | `Lua/Lua.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 2 |
 | `Lua/LuaType.h` | 11 checked · [extension-inventory.md](extension-inventory.md) | 1 / 11 |
 | `Lua/LuaType.inl` | Manual · [extension-inventory.md](extension-inventory.md) | — |

@@ -129,9 +129,9 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `DoString`, `LoadFile` | Partial as `ui.ExecuteLua` and `ui.ExecuteLuaFile` from a Lua package. Managed execution reports failures as exceptions and requires an enabled Lua session. |
+| `DoString`, `LoadFile` | Available through `TryExecuteLua` and `TryExecuteLuaFile` for the native Boolean result or `ExecuteLua` and `ExecuteLuaFile` for exception-based handling. The session must have Lua enabled. Managed callback exceptions propagate through both paths. |
 | `GetLuaState` | Partial through `RmlUi.GetLuaState()`. The session-scoped view exposes main-stack depth and SafeHandle-protected identity comparison with a host-owned state. The raw interpreter pointer remains private. |
-| `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Partial through `CompileLua` and `RmlLuaChunk.Invoke`. The managed chunk owns a session-scoped compiled function. Calls pass supported primitive arguments, return fixed-count owned results, and restore the stack on success or error. Raw registry references and direct stack manipulation remain unavailable. |
+| `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Partial through `CompileLua` and `RmlLuaChunk.Invoke`. The managed chunk owns a session-scoped compiled function. Calls pass scalars and Lua-owned copies of `Vector2`, `RmlColor` and `RmlColorF`, return fixed-count owned scalar results, and restore the stack on success or error. Raw registry references and direct stack manipulation remain unavailable. |
 
 ## ../Lua/Lua.h
 

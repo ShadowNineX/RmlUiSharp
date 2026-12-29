@@ -30,7 +30,7 @@ list(REMOVE_ITEM binding_sources "${original_data_models}")
 list(APPEND binding_sources "${guarded_data_models}")
 
 include("${CMAKE_CURRENT_LIST_DIR}/../patches/GuardRmlUiLuaContexts.cmake")
-set(lua_context_sources Context.cpp ContextDocumentsProxy.cpp Document.cpp LuaEventListener.cpp LuaPlugin.cpp RmlUi.cpp RmlUiContextsProxy.cpp)
+set(lua_context_sources Context.cpp ContextDocumentsProxy.cpp Document.cpp Interpreter.cpp LuaEventListener.cpp LuaPlugin.cpp RmlUi.cpp RmlUiContextsProxy.cpp)
 set(guarded_lua_dir "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Lua")
 sharp_guard_rmlui_lua_contexts("${lua_source_dir}" "${guarded_lua_dir}")
 foreach(source IN LISTS lua_context_sources)

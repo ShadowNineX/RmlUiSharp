@@ -50,7 +50,9 @@ An event handler receives `event`, `element` and `document`. A top-level script 
 
 `ExecuteLuaFile("scripts/menu.lua")` uses the RmlUi file interface. In RML, use `<script src="menu.lua"></script>` inside `<head>` for a script relative to the document source URL. See [embedding scripts](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/embedding_script.html) and [attaching events](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/attaching_to_events.html).
 
-Use `ui.IsLuaEnabled` to check registration. The C# interpreter methods throw `InvalidOperationException` when the plugin is disabled and `RmlException` for a failed Lua load or execution. Use `WithSystemInterface` to capture the interpreter's diagnostic via `LogMessage`. The document methods `LoadInlineScript` and `LoadExternalScript` follow the native virtual functions. Their base implementation does nothing without a scripting plugin, and errors are reported through logging.
+Use `ui.IsLuaEnabled` to check registration. `ExecuteLua` and `ExecuteLuaFile` throw `InvalidOperationException` when the plugin is disabled and `RmlException` for a failed Lua load or execution. Use `WithSystemInterface` to capture the interpreter's diagnostic via `LogMessage`. The document methods `LoadInlineScript` and `LoadExternalScript` follow the native virtual functions. Their base implementation does nothing without a scripting plugin, and errors are reported through logging.
+
+Use `TryExecuteLua(code, name)` or `TryExecuteLuaFile(path)` to branch on the native success status. Both return false for Lua syntax or runtime errors. File execution also returns false for missing, empty or incomplete files. The loader closes each opened stream before executing the script or returning a read failure. Invalid arguments, disabled or disposed sessions and exceptions from managed callbacks still throw. Managed listeners receive events the script already raised even if it fails. When a managed listener runs Lua, the outer event loop delivers any events raised by that call.
 
 ## Compile a reusable chunk
 
@@ -62,7 +64,9 @@ var values = chunk.Invoke(["Hello", "Miles"], resultCount: 1);
 Console.WriteLine((string)values[0]!);
 ```
 
-Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. Results are owned C# values. Lua 5.3 and later preserve integers as `long`; older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
+Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. You can also pass `System.Numerics.Vector2`, `RmlColor` and `RmlColorF` as `Vector2f`, `Colourb` and `Colourf`. Lua owns a fresh copy for each argument and can retain it after the call.
+
+Results are owned C# values. Lua 5.3 and later preserve integers as `long`. Older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
 
 ## Exchange globals
 

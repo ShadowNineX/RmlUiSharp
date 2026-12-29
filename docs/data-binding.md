@@ -306,6 +306,8 @@ Use `model.BindIntConstant("threshold", 900)` to expose a read-only 32-bit integ
 
 ## Inspect native variables
 
+Use `context.GetDataModelVariableKinds(name)` to inspect root variable kinds in a C#- or native-created model by name. A missing model returns null and an existing empty model returns an empty snapshot. The snapshot remains readable after the model is removed. RmlUi's Lua model definition reports table proxies as scalar variables in this inspection.
+
 Call `model.GetVariableKinds()` to discover the root variables bound to a model and whether each is a scalar, array, or structure. The read-only snapshot leaves values unevaluated and stays valid after the model is disposed. Event callbacks belong to a separate native registry.
 
 Use `model.Variable("players").At(0).Member("name")` to navigate a native binding. `GetDefinition()` reports the current shape and copies the member names of structures. `GetArraySize()` reads the current length of an array. A missing address has no definition.

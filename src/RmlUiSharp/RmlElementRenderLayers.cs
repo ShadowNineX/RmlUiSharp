@@ -28,6 +28,27 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     public bool TryDrawOffscreenLayer(RmlElementLayerDraw draw) =>
         TryDrawLayerCore(draw, null, default, RmlBlendMode.Blend, compositeResult: false);
 
+    /// <summary>Applies filters in place to the current offscreen layer.</summary>
+    /// <param name="filters">Ordered compiled filters owned by this render manager.</param>
+    /// <returns>False when there is no eligible layer or the current scissor is empty.</returns>
+    /// <remarks>The layer must have been opened by this drawing context and cleared across the viewport.
+    /// The current scissor and clip mask apply to the filtered output. Use <see cref="TryCaptureLayerTexture"/>
+    /// afterward to capture the filtered pixels, or keep drawing into the same layer.</remarks>
+    /// <exception cref="RmlException">A filter belongs to another manager or has an invalid native handle.</exception>
+    public bool TryFilterCurrentLayer(scoped ReadOnlySpan<RmlCompiledFilter> filters)
+    {
+        Guard();
+        Span<long> ids = filters.Length <= 16 ? stackalloc long[filters.Length] : new long[filters.Length];
+        CopyFilterIds(filters, ids);
+        uint initialFailure = _owner.CallbackFailureVersion;
+        fixed (long* pointer = ids)
+        {
+            int status = _operations->FilterCurrentLayer(_writer, pointer, (nuint)ids.Length);
+            if (status < 0) throw new RmlException("RmlUi could not filter this layer.");
+            return status != 0 && initialFailure == _owner.CallbackFailureVersion;
+        }
+    }
+
     /// <summary>Draws content and an alpha mask into separate layers and composites the masked result.</summary>
     /// <param name="draw">Draws the content to be filtered and masked.</param>
     /// <param name="drawMask">Draws the mask. Only its alpha controls the final coverage.</param>
