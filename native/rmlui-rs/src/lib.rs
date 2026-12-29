@@ -3245,7 +3245,7 @@ mod tests {
             -1
         );
         assert_eq!(
-            unsafe { context_target(c"hud".as_ptr(), true, &mut endpoint) },
+            unsafe { context_target(c"hud".as_ptr(), 1, &mut endpoint) },
             -1
         );
         assert_eq!(
