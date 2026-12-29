@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "f35a69453195e96c5a1918417176f753094bf232",
+    "sourceRevision": "ec025c1ffca9fe829181a8a17476fc12363d98be",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v57.log",
-    "result": "ABI 39 passed 3,086 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. The Lua suite passed for six interpreters on both frameworks. The Lua-disabled Rust build passed all 16 tests. Core and Lua package XML summaries were inspected for both TFMs. Sonda passed with 96.8% changed-line coverage.",
-    "platformQualification": "ABI 39 passed 3,012 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. At https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282, ABI 36 passed hosted Windows x64, Linux x64 and arm64, and macOS arm64. macOS x64 and the combined packages were pending."
+    "log": "artifacts/verify-swarm-v58.log",
+    "result": "ABI 40 passed 3,128 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. The Lua-disabled Rust build passed all 16 tests. Packaged Core XML summaries were checked on both TFMs. The filter fixture tolerance change b415cfb passed 38 targeted cases on each of Windows and Linux, reusing unchanged production binaries. Sonda passed with 97.0% changed-line coverage after that test-only change.",
+    "platformQualification": "ABI 40 passed 3,054 managed tests with 74 device and platform skips, 16 Rust tests, 16 isolated package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. OpenGL 3 gradient and filter readback passed on both frameworks. ABI 25 passed all five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. ABI 36 passed all five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282. Sonda and the combined package job were pending at the time of this record."
   },
   "entries": [
     {
