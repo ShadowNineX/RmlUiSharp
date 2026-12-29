@@ -7,7 +7,6 @@ namespace RmlUiSharp.MonoGame;
 public sealed partial class MonoGameRenderer
 {
     private const int MaxGradientStops = 16;
-    private const string DecoratorEffectResource = "RmlUiSharp.MonoGame.Decorators.mgfxo";
     private enum GradientKind { Linear, Radial, Conic }
     private abstract record DecoratorShader;
     private sealed record GradientShader(GradientKind Kind, Vector4 Coordinates, Vector2 RepeatRange, Vector4[] Positions,
@@ -33,7 +32,7 @@ public sealed partial class MonoGameRenderer
             _ => null
         };
         if (shader is null) return 0;
-        _decoratorEffect ??= LoadEffect(DecoratorEffectResource);
+        _decoratorEffect ??= LoadEffect("Decorators");
         var handle = checked(++_nextShader);
         _decoratorShaders.Add(handle, shader);
         return handle;

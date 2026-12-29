@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using MonoGame.Framework.Utilities;
 
 namespace RmlUiSharp.MonoGame;
 
@@ -8,8 +9,20 @@ public sealed partial class MonoGameRenderer
     private readonly record struct ColorMatrix(Vector4 Red, Vector4 Green, Vector4 Blue);
     private Effect? _colorMatrixEffect;
 
-    private Effect LoadEffect(string resource)
+    private const string DirectX11EffectSuffix = ".DirectX_11.mgfxo";
+    private readonly string? _effectSuffix;
+
+    internal static string LayerEffectSuffix(GraphicsBackend backend, GraphicsProfile profile) => backend switch
     {
+        GraphicsBackend.OpenGL => ".mgfxo",
+        GraphicsBackend.DirectX when profile == GraphicsProfile.HiDef => DirectX11EffectSuffix,
+        GraphicsBackend.DirectX => throw new PlatformNotSupportedException("MonoGame DirectX 11 layer effects require HiDef."),
+        _ => throw new PlatformNotSupportedException($"No MonoGame layer effects are available for {backend}.")
+    };
+
+    private Effect LoadEffect(string name)
+    {
+        string resource = $"RmlUiSharp.MonoGame.{name}{_effectSuffix}";
         using var bytecode = typeof(MonoGameRenderer).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException($"Missing embedded MonoGame effect {resource}.");
         using var buffer = new MemoryStream();

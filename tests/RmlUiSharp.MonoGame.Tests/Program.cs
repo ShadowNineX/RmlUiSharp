@@ -6,6 +6,7 @@ internal static class Program
 {
     internal const int NoDevice = 77;
 
+    [STAThread]
     public static int Main(string[] args)
     {
         if (args is ["--monogame-frame"] or ["--monogame-layers"])

@@ -14,7 +14,7 @@ public sealed partial class MonoGameRenderer
         if (!float.IsFinite(sigma) || sigma < 0) return 0;
         if (name == "blur")
         {
-            if (sigma >= .1f) _spatialFilterEffect ??= LoadEffect("RmlUiSharp.MonoGame.SpatialFilters.mgfxo");
+            if (sigma >= .1f) _spatialFilterEffect ??= LoadEffect("SpatialFilters");
             return StoreFilter(new(1, Sigma: sigma));
         }
 
@@ -22,7 +22,7 @@ public sealed partial class MonoGameRenderer
         var color = parameters.Color;
         float alpha = color.Alpha / 255f;
         var tint = new Vector4(color.Red * alpha / 255f, color.Green * alpha / 255f, color.Blue * alpha / 255f, alpha);
-        _spatialFilterEffect ??= LoadEffect("RmlUiSharp.MonoGame.SpatialFilters.mgfxo");
+        _spatialFilterEffect ??= LoadEffect("SpatialFilters");
         return StoreFilter(new(1, Sigma: sigma, Shadow: new(new(parameters.Offset.X, parameters.Offset.Y), tint)));
     }
 

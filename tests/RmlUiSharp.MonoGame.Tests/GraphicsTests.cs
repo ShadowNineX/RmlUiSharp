@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Numerics;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using MonoGame.Framework.Utilities;
 using RmlUiSharp.MonoGame;
 using Color = Microsoft.Xna.Framework.Color;
 using Vector2 = System.Numerics.Vector2;
@@ -20,23 +21,23 @@ public partial class GraphicsTests
 
     private static async Task RunGraphicsTest(bool layers)
     {
-        if (OperatingSystem.IsMacOS())
+        var backend = PlatformInfo.GraphicsBackend;
+        if (OperatingSystem.IsMacOS() || backend == GraphicsBackend.DirectX)
         {
-            // AppKit requires SDL window setup on the process main thread.
-            // xUnit invokes tests on worker threads, so host the draw in a child.
+            // Host AppKit on the process main thread and WindowsDX on an STA thread.
             var start = new ProcessStartInfo("dotnet") { UseShellExecute = false };
             start.ArgumentList.Add(typeof(GraphicsTests).Assembly.Location);
             start.ArgumentList.Add(layers ? "--monogame-layers" : "--monogame-frame");
             using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the MonoGame graphics test.");
             await child.WaitForExitAsync(TestContext.Current.CancellationToken);
-            if (child.ExitCode == Program.NoDevice) Assert.Skip("No DesktopGL device was available on the macOS host.");
+            if (child.ExitCode == Program.NoDevice) Assert.Skip($"No suitable MonoGame {backend} device was available.");
             Assert.Equal(0, child.ExitCode);
             return;
         }
         try { CheckFrame(layers); }
         catch (NoSuitableGraphicsDeviceException error)
         {
-            Assert.Skip($"DesktopGL could not create a graphics device on this host: {error.Message}");
+            Assert.Skip($"MonoGame {backend} could not create a graphics device: {error.Message}");
         }
     }
 
@@ -56,6 +57,8 @@ public partial class GraphicsTests
         {
             _layers = layers;
             _manager = new GraphicsDeviceManager(this) { PreferredBackBufferWidth = 32, PreferredBackBufferHeight = 32 };
+            if (PlatformInfo.GraphicsBackend == GraphicsBackend.DirectX)
+                _manager.GraphicsProfile = GraphicsProfile.HiDef;
             IsFixedTimeStep = false;
         }
 

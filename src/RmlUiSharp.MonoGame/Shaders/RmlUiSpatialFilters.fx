@@ -1,19 +1,28 @@
+#include "RmlUiProfiles.fxh"
+
 float4x4 Projection;
 float4 UvLimits;
 float2 Offset;
 float4 Weights;
 float4 ShadowColor;
 
+#ifdef OPENGL
 Texture2D SourceTexture;
 sampler2D SourceSampler : register(s0) = sampler_state
 {
     Texture = <SourceTexture>;
 };
+#define SAMPLE_SOURCE(uv) tex2D(SourceSampler, uv)
+#else
+Texture2D SourceTexture : register(t0);
+SamplerState SourceSampler : register(s0);
+#define SAMPLE_SOURCE(uv) SourceTexture.Sample(SourceSampler, uv)
+#endif
 
 struct VertexOutput
 {
-    float4 Position : POSITION0;
     float2 TexCoord : TEXCOORD0;
+    float4 Position : POSITION_OUT;
 };
 
 VertexOutput TransformVertex(float4 position : POSITION0, float2 texCoord : TEXCOORD0)
@@ -28,10 +37,10 @@ float4 SampleWithinBounds(float2 texCoord)
 {
     // Sample positions on the last texel's center can differ by a rounding unit after interpolation.
     float2 valid = step(UvLimits.xy - 0.000001, texCoord) * step(texCoord, UvLimits.zw + 0.000001);
-    return tex2D(SourceSampler, texCoord) * valid.x * valid.y;
+    return SAMPLE_SOURCE(texCoord) * valid.x * valid.y;
 }
 
-float4 ApplyGaussian(float2 texCoord : TEXCOORD0) : COLOR0
+float4 ApplyGaussian(float2 texCoord : TEXCOORD0) : COLOR_OUT
 {
     float4 sum = SampleWithinBounds(texCoord) * Weights.x;
     [unroll]
@@ -43,7 +52,7 @@ float4 ApplyGaussian(float2 texCoord : TEXCOORD0) : COLOR0
     return sum;
 }
 
-float4 ApplyShadow(float2 texCoord : TEXCOORD0) : COLOR0
+float4 ApplyShadow(float2 texCoord : TEXCOORD0) : COLOR_OUT
 {
     return ShadowColor * SampleWithinBounds(texCoord + Offset).a;
 }
@@ -52,8 +61,8 @@ technique Gaussian
 {
     pass Apply
     {
-        VertexShader = compile vs_3_0 TransformVertex();
-        PixelShader = compile ps_3_0 ApplyGaussian();
+        VertexShader = compile VS_PROFILE TransformVertex();
+        PixelShader = compile PS_PROFILE ApplyGaussian();
     }
 }
 
@@ -61,7 +70,7 @@ technique Shadow
 {
     pass Apply
     {
-        VertexShader = compile vs_3_0 TransformVertex();
-        PixelShader = compile ps_3_0 ApplyShadow();
+        VertexShader = compile VS_PROFILE TransformVertex();
+        PixelShader = compile PS_PROFILE ApplyShadow();
     }
 }

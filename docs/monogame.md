@@ -1,6 +1,6 @@
 # MonoGame integration
 
-`RmlUiSharp.MonoGame` draws RmlUi into the current render target of a host-owned `GraphicsDevice`. The adapter is compiled against MonoGame DesktopGL 3.8.6.1 as a private dependency. Your game must reference the MonoGame runtime it uses. The supplied sample references DesktopGL explicitly. Other MonoGame backends have not been verified.
+`RmlUiSharp.MonoGame` draws RmlUi into the current render target of a host-owned `GraphicsDevice`. The adapter compiles against MonoGame DesktopGL 3.8.6.1 as a private dependency. Your game references its own MonoGame runtime. The sample uses DesktopGL. Device tests also cover WindowsDX 3.8.6.1 with the HiDef graphics profile.
 
 ```csharp
 using RmlUiSharp;
@@ -31,31 +31,33 @@ The renderer supports triangles, textures, rectangular scissor and transforms. T
 
 ## Offscreen layers and filters
 
-Opt in with `MonoGameRenderer.CreateWithLayers(GraphicsDevice, enableStencilClipMask: true)`. Bind a single, non-multisampled `RenderTarget2D` with `SurfaceFormat.Color`, `RenderTargetUsage.PreserveContents`, and a full-target viewport before calling `context.Render()`. Use `DepthFormat.Depth24Stencil8` when enabling stencil clip masks. Size the context to match the render target. After the call, the game can present the render target using its existing rendering path. Direct rendering to the back buffer is available through the original constructor with layers disabled.
+Opt in with `MonoGameRenderer.CreateWithLayers(GraphicsDevice, enableStencilClipMask: true)`. This path supports DesktopGL and WindowsDX with `GraphicsProfile.HiDef`. Bind a single, non-multisampled `RenderTarget2D` with `SurfaceFormat.Color`, `RenderTargetUsage.PreserveContents`, and a full-target viewport before calling `context.Render()`. Use `DepthFormat.Depth24Stencil8` when enabling stencil clip masks. Size the context to match the render target. After the call, the game can present the render target using its existing rendering path. Direct rendering to the back buffer is available through the original constructor with layers disabled.
 
 The layer path supports nested targets, premultiplied source-over and replace compositing, in-place composites, scissored texture capture, and alpha mask images. It copies pixels between GPU targets and reapplies the active stencil mask after a target switch. The renderer restores the previous render target, viewport, scissor, and the same draw state as the basic path. Keep the host target and device alive and bound for the start of each `Render()` call. Let the renderer manage target switches while layers are active.
 
-DesktopGL supports `opacity()`, `brightness()`, `contrast()`, `invert()`, `grayscale()`, `sepia()`, `saturate()`, `hue-rotate()`, `blur()`, and `drop-shadow()`. Filters run in RCSS order. Color transforms preserve alpha and use the pinned GL3 renderer's premultiplied color matrices. Large blurs use a lower-resolution GPU surface before upscaling. Output near the scissor edges can differ from upstream GL3 due to its different downsampling and pixel alignment.
+The layer path supports `opacity()`, `brightness()`, `contrast()`, `invert()`, `grayscale()`, `sepia()`, `saturate()`, `hue-rotate()`, `blur()`, and `drop-shadow()`. Filters run in RCSS order. Color transforms preserve alpha and use the pinned GL3 renderer's premultiplied color matrices. Large blurs use a lower-resolution GPU surface before upscaling. Output near the scissor edges can differ from upstream GL3 due to its different downsampling and pixel alignment.
 
 For a [custom backdrop](rendering.md#composite-a-filtered-backdrop), draw the game scene into the preserved target before calling `context.Render()`. A custom element can then use `TryCompositeBackdrop` to sample that scene and earlier UI draws. Inside `TryDrawLayer`, use `RmlBackdropSource.EnclosingLayer` to read the target underneath. Extend the read region beyond the final scissor so blur can sample neighboring pixels. The final composite honors both the drawing scissor and any enabled stencil mask.
 
 A graphics failure during rendering can occur after earlier draws have updated the host target. Clear the output before retrying the frame.
 
-The shader path supports linear, radial, and conic gradients, including repeating variants, and `shader("creation")`. Gradients use up to the first 16 stops, matching the pinned GL3 renderer's limit. Creation uses the RmlUi system clock. These effects use the DesktopGL shader profile. Other MonoGame backends remain unverified.
+The shader path supports linear, radial, and conic gradients, including repeating variants, and `shader("creation")`. Gradients use up to the first 16 stops, matching the pinned GL3 renderer's limit. Creation uses the RmlUi system clock.
 
-The package embeds DesktopGL effects. To regenerate them on Windows, install the pinned [MonoGame effect compiler](https://www.nuget.org/packages/dotnet-mgfxc/3.8.6.1) into a local tool directory and run the following from the repository root.
+The package embeds OpenGL and DirectX 11 effects and selects the profile using the active MonoGame backend. To regenerate the effects on Windows, install the pinned [MonoGame effect compiler](https://www.nuget.org/packages/dotnet-mgfxc/3.8.6.1) into a local tool directory and run the following from the repository root.
 
 ```powershell
 dotnet tool install dotnet-mgfxc --version 3.8.6.1 --tool-path artifacts/monogame-tools
 $shaders = 'src/RmlUiSharp.MonoGame/Shaders'
 foreach ($effect in @('RmlUiColorMatrix', 'RmlUiSpatialFilters', 'RmlUiDecorators')) {
-    & ./artifacts/monogame-tools/mgfxc.exe "$shaders/$effect.fx" "$shaders/$effect.OpenGL.mgfxo" /Profile:OpenGL
-    if ($LASTEXITCODE -ne 0) { throw "MGFXC failed for $effect" }
+    foreach ($profile in @('OpenGL', 'DirectX_11')) {
+        & ./artifacts/monogame-tools/mgfxc.exe "$shaders/$effect.fx" "$shaders/$effect.$profile.mgfxo" "/Profile:$profile"
+        if ($LASTEXITCODE -ne 0) { throw "MGFXC failed for $effect ($profile)" }
+    }
 }
 ```
 
-The [sample](../samples/MonoGameDemo) builds after the native library has been built and copies the upstream RmlUi Lato test font from the native build tree. Run it with `dotnet run --project samples/MonoGameDemo -f net11.0`. It opens a window and forwards input. The sample and backend require a working DesktopGL environment.
+The [sample](../samples/MonoGameDemo) builds after the native library has been built and copies the upstream RmlUi Lato test font from the native build tree. Run it with `dotnet run --project samples/MonoGameDemo -f net11.0`. It opens a DesktopGL window and forwards input.
 
-The MonoGame test suite creates a DesktopGL device and renders into offscreen targets for pixel checks. It covers nested and in-place composites, scissored capture, stencil replay, graphics state restoration, resource release, filter chains and backdrop sampling, gradients, and Creation's time dependence. Native context checks cover RCSS filters, a backdrop filter, and a decorator. A custom element also blurs pixels from the current and enclosing targets across a scissor edge and checks stencil clipping and host state restoration. The [earlier hosted verification for the layer fix](https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982) passed all 30 cases on .NET 10 and .NET 11 on Windows x64 and macOS arm64.
+The MonoGame suite renders into offscreen targets for pixel checks. It covers nested and in-place composites, scissored capture, stencil replay, graphics state restoration, resource release, filter chains and backdrop sampling, gradients, and Creation's time dependence. Native context checks cover RCSS filters, a backdrop filter, and a decorator. A custom element also blurs pixels from the current and enclosing targets across a scissor edge and checks stencil clipping and host state restoration. On Windows x64, all 34 cases passed on each of .NET 10 and 11 with DesktopGL and with a separate WindowsDX HiDef test host. The [earlier DesktopGL hosted verification](https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52198268982) also passed the layer tests on macOS arm64.
 
-The suite reports a skip when no suitable graphics device is available. The window system and OpenGL driver must support device creation even though the checked pixels come from an offscreen target.
+The suite reports a skip when the window system or graphics driver cannot create a suitable device. The pixel targets are offscreen.

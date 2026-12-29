@@ -1,5 +1,6 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using MonoGame.Framework.Utilities;
 using NMatrix = System.Numerics.Matrix4x4;
 using NVector2 = System.Numerics.Vector2;
 
@@ -35,17 +36,19 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     {
     }
 
-    /// <summary>Creates a DesktopGL renderer with offscreen layers, capture, filters, and shaders.</summary>
+    /// <summary>Creates a renderer with offscreen layers, capture, filters, and shaders.</summary>
     /// <param name="device">The host-owned graphics device.</param>
     /// <param name="open">Opens a texture source. The returned stream is disposed after decoding. Defaults to opening a file.</param>
     /// <param name="enableStencilClipMask">Enable clip masks. The host target must have a stencil attachment.</param>
     /// <returns>A renderer that draws to a single preserved color render target with a full-target viewport.</returns>
+    /// <exception cref="PlatformNotSupportedException">The backend has no matching embedded layer effects.</exception>
     public static MonoGameRenderer CreateWithLayers(GraphicsDevice device, Func<string, Stream?>? open = null,
         bool enableStencilClipMask = false) => new(device, open, enableStencilClipMask, true);
 
     private MonoGameRenderer(GraphicsDevice device, Func<string, Stream?>? open, bool enableStencilClipMask, bool enableLayers)
     {
         _device = device ?? throw new ArgumentNullException(nameof(device));
+        if (enableLayers) _effectSuffix = LayerEffectSuffix(PlatformInfo.GraphicsBackend, device.GraphicsProfile);
         _effect = new BasicEffect(device) { VertexColorEnabled = true, LightingEnabled = false };
         _open = open ?? (source => File.Exists(source) ? File.OpenRead(source) : null);
         _stencilClipMask = enableStencilClipMask;

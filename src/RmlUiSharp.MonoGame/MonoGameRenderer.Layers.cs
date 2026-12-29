@@ -163,7 +163,7 @@ public sealed partial class MonoGameRenderer
         if (name == "opacity") return StoreFilter(new(Math.Clamp(parameters.Value, 0, 1)));
         if (name is "blur" or "drop-shadow") return CompileSpatialFilter(name, parameters);
         if (MakeColorMatrix(name, parameters.Value) is not { } matrix) return 0;
-        _colorMatrixEffect ??= LoadEffect("RmlUiSharp.MonoGame.ColorMatrix.mgfxo");
+        _colorMatrixEffect ??= LoadEffect("ColorMatrix");
         return StoreFilter(new(1, Color: matrix));
     }
 

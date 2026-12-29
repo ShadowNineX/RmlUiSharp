@@ -9,5 +9,9 @@
     <EmbeddedResource Include="Shaders/RmlUiColorMatrix.OpenGL.mgfxo" LogicalName="RmlUiSharp.MonoGame.ColorMatrix.mgfxo" />
     <EmbeddedResource Include="Shaders/RmlUiDecorators.OpenGL.mgfxo" LogicalName="RmlUiSharp.MonoGame.Decorators.mgfxo" />
     <EmbeddedResource Include="Shaders/RmlUiSpatialFilters.OpenGL.mgfxo" LogicalName="RmlUiSharp.MonoGame.SpatialFilters.mgfxo" />
+    <EmbeddedResource Include="Shaders/RmlUiColorMatrix.DirectX_11.mgfxo" LogicalName="RmlUiSharp.MonoGame.ColorMatrix.DirectX_11.mgfxo" />
+    <EmbeddedResource Include="Shaders/RmlUiDecorators.DirectX_11.mgfxo" LogicalName="RmlUiSharp.MonoGame.Decorators.DirectX_11.mgfxo" />
+    <EmbeddedResource Include="Shaders/RmlUiSpatialFilters.DirectX_11.mgfxo" LogicalName="RmlUiSharp.MonoGame.SpatialFilters.DirectX_11.mgfxo" />
+    <InternalsVisibleTo Include="RmlUiSharp.MonoGame.Tests" />
   </ItemGroup>
 </Project>

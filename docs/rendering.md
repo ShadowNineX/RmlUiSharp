@@ -7,7 +7,7 @@ Choose a backend for the graphics API your application already uses. Pass the re
 | [Vulkan](vulkan.md) | With stencil | Yes | Yes | Gradients and `creation` | TGA or host loader |
 | [SkiaSharp](skiasharp.md) | Yes | With snapshot | With snapshot | Gradients and `creation` | Skia codecs or host loader |
 | [Direct3D 12](direct3d12.md) | With stencil | With `CreateWithLayers` | With `CreateWithLayers` | Gradients and `creation` | TGA or host loader |
-| [MonoGame](monogame.md) | With stencil | With `CreateWithLayers` | Opacity, mask images, color transforms, blur and drop shadow with `CreateWithLayers` on DesktopGL | Gradients and `creation` with `CreateWithLayers` on DesktopGL | MonoGame or host loader |
+| [MonoGame](monogame.md) | With stencil | With `CreateWithLayers` on DesktopGL or WindowsDX HiDef | Opacity, mask images, color transforms, blur and drop shadow | Gradients and `creation` | MonoGame or host loader |
 | [OpenGL 3](opengl.md) | Yes | Yes | Yes | Yes | TGA |
 | [OpenGL 2](opengl.md) | Yes | No | No | No | TGA |
 | [Direct3D 11](direct3d11.md) | Yes | Yes | Built-in filters with Windows WARP pixel checks | Yes | TGA |

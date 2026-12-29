@@ -2,6 +2,8 @@
 // "Creation" by Danilo Guanabara, adapted from the RmlUi 6.3 GL3 backend.
 // Copyright (c) 2008-2010 CodePoint Ltd, Shift Technology Ltd and contributors; MIT license.
 
+#include "RmlUiProfiles.fxh"
+
 float4x4 Projection;
 float GradientKind;
 float4 GradientCoordinates; // origin.xy, vector.xy
@@ -12,9 +14,9 @@ float2 CreationInfo; // elapsed seconds, width / height
 
 struct VertexOutput
 {
-    float4 Position : POSITION0;
     float4 Color : COLOR0;
     float2 TexCoord : TEXCOORD0;
+    float4 Position : POSITION_OUT;
 };
 
 VertexOutput TransformVertex(float4 position : POSITION0, float4 color : COLOR0, float2 texCoord : TEXCOORD0)
@@ -26,7 +28,7 @@ VertexOutput TransformVertex(float4 position : POSITION0, float4 color : COLOR0,
     return output;
 }
 
-float4 ApplyGradient(float4 color : COLOR0, float2 texCoord : TEXCOORD0) : COLOR0
+float4 ApplyGradient(float4 color : COLOR0, float2 texCoord : TEXCOORD0) : COLOR_OUT
 {
     float2 distance = texCoord - GradientCoordinates.xy;
     float2 axis = GradientCoordinates.zw;
@@ -63,7 +65,7 @@ float4 ApplyGradient(float4 color : COLOR0, float2 texCoord : TEXCOORD0) : COLOR
     return color * result;
 }
 
-float4 ApplyCreation(float4 color : COLOR0, float2 texCoord : TEXCOORD0) : COLOR0
+float4 ApplyCreation(float4 color : COLOR0, float2 texCoord : TEXCOORD0) : COLOR_OUT
 {
     float2 center = (texCoord - 0.5) * float2(CreationInfo.y, 1);
     float radius = max(length(center), 0.000001);
@@ -82,8 +84,8 @@ technique Gradient
 {
     pass Apply
     {
-        VertexShader = compile vs_3_0 TransformVertex();
-        PixelShader = compile ps_3_0 ApplyGradient();
+        VertexShader = compile VS_PROFILE TransformVertex();
+        PixelShader = compile PS_PROFILE ApplyGradient();
     }
 }
 
@@ -91,7 +93,7 @@ technique Creation
 {
     pass Apply
     {
-        VertexShader = compile vs_3_0 TransformVertex();
-        PixelShader = compile ps_3_0 ApplyCreation();
+        VertexShader = compile VS_PROFILE TransformVertex();
+        PixelShader = compile PS_PROFILE ApplyCreation();
     }
 }
