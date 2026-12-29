@@ -127,24 +127,6 @@
       "scope": "Authored transitions copy RmlUi's canonical sine-in and linear-out labels and map their built-in curves without retaining native tween storage."
     },
     {
-      "header": "Core/Element.h",
-      "signatures": [
-        "bool SetProperty(PropertyId id, const Property& property)"
-      ],
-      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
-      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
-      "scope": "A constructed transition longhand applies through the retained native property setter and preserves every typed entry after disposal of the source property."
-    },
-    {
-      "header": "Core/TypeConverter.h",
-      "signatures": [
-        "RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)"
-      ],
-      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
-      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
-      "scope": "Native definition formatting emits listed entries using their canonical built-in tween labels and omits the negative delay. None formats as none while the typed payload retains mode and timing."
-    },
-    {
       "header": "Core/StyleSheetSpecification.h",
       "signatures": [
         "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
