@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "b988b334b235979a065201cdcf7c36a355d4744a",
+    "sourceRevision": "6881296b844c0143070f59aeb496645ba98ad8d9",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v52.log",
-    "result": "ABI 34 passed 2,872 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. The clean consumers exercise custom Flex shorthand expansion, registered scalar collections, and retained draws using an explicit cached texture. Core XML summaries passed inspection for both TFMs. Sonda passed with 96.3% changed-line coverage.",
-    "platformQualification": "ABI 34 passed 2,798 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed the five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; its hosted Sonda and combined packaging remained pending at this checkpoint."
+    "log": "artifacts/verify-swarm-v53.log",
+    "result": "ABI 35 passed 2,930 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers exercise the native convolution filter and typed transition application. Core and Lua XML summaries passed inspection on both TFMs. Sonda passed with 97.5% changed-line coverage.",
+    "platformQualification": "ABI 35 passed 2,856 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed the five hosted RID jobs and Sonda at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; combined hosted packaging was queued when this evidence was recorded."
   },
   "entries": [
     {
