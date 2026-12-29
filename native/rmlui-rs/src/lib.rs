@@ -503,6 +503,12 @@ mod ffi {
             include_parents: bool,
         ) -> Result<String>;
         fn element_contains(self: Pin<&mut Engine>, id: i64, other: i64) -> Result<bool>;
+        fn element_matches_native_class(
+            self: Pin<&mut Engine>,
+            id: i64,
+            exemplar: i64,
+            include_derived: bool,
+        ) -> Result<bool>;
         fn focus_leaf(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn offset_parent(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn closest_scrollable_container(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
@@ -946,6 +952,13 @@ mod ffi {
             type_: i32,
             id: i32,
         ) -> Result<i64>;
+        fn add_local_property_parser(
+            self: Pin<&mut Engine>,
+            spec: &str,
+            id: i32,
+            parser: &str,
+            parameters: &str,
+        ) -> Result<()>;
         fn set_local_property_relative_target(
             self: Pin<&mut Engine>,
             spec: &str,
@@ -1000,6 +1013,14 @@ mod ffi {
             mode: i32,
             input: usize,
             count: usize,
+            destination: usize,
+        ) -> Result<i64>;
+        fn create_animation_property(
+            self: Pin<&mut Engine>,
+            input: usize,
+            count: usize,
+            names: usize,
+            names_size: usize,
             destination: usize,
         ) -> Result<i64>;
         fn parse_property(
@@ -2788,6 +2809,7 @@ export!(set_class_names(id: i64, names: str));
 export!(element_address(id: i64, include_pseudo_classes: bool, include_parents: bool));
 export!(run_extension_element_operation(id: i64, operation: usize));
 export!(element_contains(id: i64, other: i64));
+export!(element_matches_native_class(id: i64, exemplar: i64, include_derived: bool));
 export!(focus_leaf(id: i64));
 export!(offset_parent(id: i64));
 export!(closest_scrollable_container(id: i64));
@@ -3127,6 +3149,7 @@ export!(
     register_local_shorthand_with_id(spec: str, name: str, properties: str, type_: i32, id: i32)
 );
 export!(set_local_property_relative_target(spec: str, id: i32, relative: i32));
+export!(add_local_property_parser(spec: str, id: i32, parser: str, parameters: str));
 export!(
     register_style_property(
         name: str,
@@ -3156,6 +3179,15 @@ export!(property_name(id: i32));
 export!(shorthand_name(id: i32));
 export!(create_transform_property(input: usize, count: usize, destination: usize));
 export!(create_transition_property(mode: i32, input: usize, count: usize, destination: usize));
+export!(
+    create_animation_property(
+        input: usize,
+        count: usize,
+        names: usize,
+        names_size: usize,
+        destination: usize,
+    )
+);
 export!(parse_property(id: i32, text: str, destination: usize));
 export!(property_definition_value(handle: i64, converted: out_int));
 export!(release_property(handle: i64));

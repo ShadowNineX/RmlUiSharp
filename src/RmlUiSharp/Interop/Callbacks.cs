@@ -19,9 +19,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 35;
+    private readonly ulong _abiVersion = 36;
     private readonly ulong _useTextInput;
-    private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
+    private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
     private delegate* unmanaged[Cdecl]<ulong, EventData*, int> _event = &Event;
     private delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int> _readDictionary = &ReadDictionary;
@@ -85,7 +85,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static void PluginEvent(long token, PluginNotification notification, byte* first, byte* second, byte* third)
+    private static void PluginEvent(long token, PluginNotification notification, byte* first, byte* second, byte* third,
+        long documentHandle)
     {
         var ui = Host;
         using var scope = ui.EnterCallback();
@@ -105,8 +106,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 case PluginNotification.ContextCreate: plugin.OnContextCreate(Utf8(first)); break;
                 case PluginNotification.ContextDestroy: plugin.OnContextDestroy(Utf8(first)); break;
                 case PluginNotification.DocumentOpen: plugin.OnDocumentOpen(Utf8(first), Utf8(second)); break;
-                case PluginNotification.DocumentLoad: plugin.OnDocumentLoad(new(Utf8(first), Utf8(second), Utf8(third))); break;
-                case PluginNotification.DocumentUnload: plugin.OnDocumentUnload(new(Utf8(first), Utf8(second), Utf8(third))); break;
+                case PluginNotification.DocumentLoad:
+                    plugin.OnDocumentLoad(new(Utf8(first), Utf8(second), Utf8(third)), new(ui.PluginDocumentSession, documentHandle));
+                    break;
+                case PluginNotification.DocumentUnload:
+                    plugin.OnDocumentUnload(new(Utf8(first), Utf8(second), Utf8(third)), new(ui.PluginDocumentSession, documentHandle));
+                    break;
                 case PluginNotification.ElementCreate: plugin.OnElementCreate(new(Utf8(first), Utf8(second))); break;
                 case PluginNotification.ElementDestroy: plugin.OnElementDestroy(new(Utf8(first), Utf8(second))); break;
                 case PluginNotification.DataModelCreate: plugin.OnDataModelCreate(Utf8(first), Utf8(second)); break;

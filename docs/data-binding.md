@@ -156,6 +156,8 @@ model.BindLists("scores", scores);
 
 Observable outer and inner collections refresh on the next context update. Call `DirtyVariable("scores")` after changing a plain array or list from C#.
 
+Use `BindScalarLists` for the same shape when the cells use a scalar codec registered in the context. Reads retain the registered type and precision. Writes require a decoder and a writable row.
+
 ## Nested structures and collections
 
 For hierarchical models, declare an explicit typed schema instead of flattening your C# objects or using reflection. A root structure uses `BindStructure`; a root collection of structures uses `BindStructures`. Both expose native RML addresses and accept the same schema builder.

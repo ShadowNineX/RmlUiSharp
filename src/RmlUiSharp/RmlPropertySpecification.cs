@@ -115,6 +115,22 @@ public sealed class RmlPropertySpecification
         return this;
     }
 
+    /// <summary>Appends a registered parser to the end of a local longhand's parser chain.</summary>
+    /// <param name="id">A registered local longhand ID.</param>
+    /// <param name="parser">Registered native or managed parser name.</param>
+    /// <param name="parameters">Parser-specific comma-separated arguments.</param>
+    /// <returns>This specification.</returns>
+    /// <remarks>The longhand must have a parsed default. The edit keeps that default and the existing parser order.
+    /// The new parser is available for future parses through this specification and its dictionaries.</remarks>
+    /// <exception cref="RmlException">The property, parser or parameters are invalid, or the default is unparsed.</exception>
+    public RmlPropertySpecification AddParser(byte id, string parser, string parameters = "")
+    {
+        _ui.Guard();
+        ValidatePropertyId(id);
+        _ui.Check(Native.AddLocalPropertyParser(_name, id, RmlUi.Utf8Text(RmlUi.Name(parser)), RmlUi.Utf8Text(parameters)));
+        return this;
+    }
+
     /// <summary>Changes the reference used to resolve relative values for a registered local longhand.</summary>
     /// <param name="id">The local longhand ID.</param>
     /// <param name="target">The new reference target.</param>

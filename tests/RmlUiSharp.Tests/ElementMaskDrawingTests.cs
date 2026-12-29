@@ -151,6 +151,63 @@ public sealed class ElementMaskDrawingTests
         Assert.False(renderer.MaskEnabled);
     }
 
+    [Fact]
+    public void NestedDrawingStateRestoresRetainedClippingAndTransformWithoutPushingALayer()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var wide = new RmlClip(0, 0, 20, 20);
+        var narrow = new RmlClip(1, 1, 10, 10);
+        var drawTransform = Matrix4x4.CreateTranslation(3, 5, 0);
+        var outerMaskTransform = Matrix4x4.CreateScale(2);
+        var innerMaskTransform = Matrix4x4.CreateScale(3);
+        var error = new InvalidOperationException("The nested drawing failed.");
+        ui.RegisterElementInstancer("mask-draw", _ => new Behavior(draw =>
+        {
+            draw.SetScissor(wide);
+            draw.SetTransform(drawTransform);
+            draw.ApplyClipMask(RmlClipMaskOperation.Set, Triangle, [0, 1, 2], transform: outerMaskTransform);
+            var parent = draw.State;
+            draw.WithDrawingState(scope =>
+            {
+                scope.SetScissor(narrow);
+                scope.SetTransform(Matrix4x4.CreateTranslation(7, 9, 0));
+                scope.ApplyClipMask(RmlClipMaskOperation.SetInverse, Triangle, [0, 1, 2], transform: innerMaskTransform);
+                var checkpoint = scope.State;
+                try
+                {
+                    scope.WithDrawingState(inner =>
+                    {
+                        inner.DisableClipMask();
+                        inner.SetScissor(null);
+                        inner.SetTransform(Matrix4x4.Identity);
+                        throw error;
+                    });
+                    throw new InvalidOperationException("The nested draw exception was swallowed.");
+                }
+                catch (InvalidOperationException thrown) { Assert.Same(error, thrown); }
+                Assert.Equal(checkpoint, scope.State);
+
+                scope.RestoreDrawingState();
+                Assert.Equal(parent, scope.State);
+                scope.SetScissor(narrow);
+            });
+            Assert.Equal(parent, draw.State);
+            draw.Draw(Triangle, [0, 1, 2]);
+        }));
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        Assert.Equal(0, renderer.LayerPushes);
+        Assert.Equal([RmlClipMaskOperation.Set, RmlClipMaskOperation.SetInverse, RmlClipMaskOperation.SetInverse,
+            RmlClipMaskOperation.Set, RmlClipMaskOperation.Set], renderer.Masks.Select(call => call.Operation));
+        Assert.Equal([outerMaskTransform, innerMaskTransform, innerMaskTransform, outerMaskTransform, outerMaskTransform],
+            renderer.Masks.Select(call => call.Transform));
+        Assert.False(renderer.MaskEnabled);
+        Assert.Null(renderer.Scissor);
+    }
+
     private const string Markup = """
         <rml><body style="margin:0"><mask-draw style="display:block;width:20px;height:20px;clip:none"/></body></rml>
         """;
@@ -170,6 +227,7 @@ public sealed class ElementMaskDrawingTests
         public bool MaskEnabled { get; private set; }
         public bool LayerActive { get; private set; }
         public int Composites { get; private set; }
+        public int LayerPushes { get; private set; }
         public bool FailOnMask { get; set; }
         public InvalidOperationException ExpectedFailure { get; } = new("The mask upload failed.");
         public List<(RmlClipMaskOperation Operation, RmlVertex[] Vertices, int[] Indices,
@@ -181,6 +239,7 @@ public sealed class ElementMaskDrawingTests
         public nuint PushLayer()
         {
             LayerActive = true;
+            LayerPushes++;
             return 7;
         }
         public void PopLayer() => LayerActive = false;

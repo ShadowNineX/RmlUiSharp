@@ -96,12 +96,16 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             var selection = select(opening);
             if (selection.OverridesConfiguration)
             {
+                if (selection.UsesHead && creation != (int)RmlXmlNodeCreation.UseParent)
+                    throw new RmlException("Selecting the XML head handler requires UseParent.");
                 var name = selection.Tag is { } tag ? Encoding.UTF8.GetBytes(tag) : [];
                 fixed (byte* bytes = name)
                 {
                     switch (write(destination, bytes, (nuint)name.Length))
                     {
                         case -1: throw new OutOfMemoryException("Could not copy the selected XML child handler.");
+                        case 0 when selection.UsesHead:
+                            throw new RmlException("The registered XML head handler requires a direct child of the document head.");
                         case 0: throw new RmlException("The selected XML child handler must be a registered managed handler.");
                     }
                 }

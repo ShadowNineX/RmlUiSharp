@@ -82,6 +82,17 @@ void Smoke(string packages, string? stageRoot = null)
         {
             Require($"lib/{tfm}/{package}.dll");
             Require($"lib/{tfm}/{package}.xml");
+            if (package == "RmlUiSharp")
+            {
+                using var xml = zip.GetEntry($"lib/{tfm}/{package}.xml")!.Open();
+                var members = System.Xml.Linq.XDocument.Load(xml).Descendants("member");
+                const string factory = "M:RmlUiSharp.RmlUi.CreateAnimationProperty(System.ReadOnlySpan{RmlUiSharp.RmlAnimation})";
+                const string entry = "T:RmlUiSharp.RmlAnimation";
+                foreach (var memberName in new[] { factory, entry })
+                    if (!members.Any(member => (string?)member.Attribute("name") == memberName &&
+                        !string.IsNullOrWhiteSpace(member.Element("summary")?.Value)))
+                        throw new InvalidOperationException($"{package} needs XML documentation for {memberName} in {tfm}.");
+            }
         }
         if (package == "RmlUiSharp") Require("analyzers/dotnet/cs/RmlUiSharp.Generators.dll");
         if (zip.Entries.Any(e => e.FullName.StartsWith("lib/", StringComparison.Ordinal) &&

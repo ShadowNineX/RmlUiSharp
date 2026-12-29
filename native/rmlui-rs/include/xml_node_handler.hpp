@@ -3,6 +3,7 @@
 #include "rml_xml_parser.hpp"
 #include <Core/DocumentHeader.h>
 #include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/XMLNodeHandler.h>
 #include <algorithm>
@@ -87,9 +88,16 @@ public:
         auto* parent = parser->GetParseFrame()->element;
         if (!parent) return nullptr;
         const auto views = snapshot_xml_attributes(attributes);
-        std::optional<Rml::String> selected_child_handler;
-        const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0, &selected_child_handler);
-        const auto& children = selected_child_handler ? *selected_child_handler : child_handler;
+        ChildSelection selection;
+        if (visit_start) {
+            const auto& frame = *parser->GetParseFrame();
+            if (frame.tag == "head" && parent == parent->GetOwnerDocument()) {
+                const auto* head = Rml::XMLParser::GetNodeHandler("head");
+                selection.allow_head = head && frame.node_handler == head && frame.child_handler == head;
+            }
+        }
+        const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0, &selection);
+        const auto& children = selection.tag ? *selection.tag : child_handler;
         // Explicit native handlers still take precedence for matching child tags.
         if (children.empty() || !parser->PushHandler(children)) parser->PushDefaultHandler();
         if (action == 1) return nullptr;
@@ -128,26 +136,36 @@ private:
     const bool include_context;
     const VisitStart visit_start;
 
+    struct ChildSelection {
+        std::optional<Rml::String> tag;
+        bool allow_head = false;
+    };
+
     static int SelectChildHandler(void* destination, const char* data, size_t size) noexcept {
         try {
+            auto& selection = *static_cast<ChildSelection*>(destination);
             Rml::String name;
-            if (size) {
+            if (size && data[0] == '\0') {
+                // A managed tag cannot contain NUL. Only the explicit UseHead selection can request this handler.
+                if (!selection.allow_head || std::string_view(data + 1, size - 1) != "head") return 0;
+                name = "head";
+            } else if (size) {
                 name = Rml::StringUtilities::ToLower(Rml::String(data, size));
                 if (!dynamic_cast<ManagedXmlNodeHandler*>(Rml::XMLParser::GetNodeHandler(name))) return 0;
             }
-            *static_cast<std::optional<Rml::String>*>(destination) = std::move(name);
+            selection.tag = std::move(name);
             return 1;
         } catch (...) { return -1; }
     }
 
-    int VisitNode(const ManagedXmlNodeView& node, std::optional<Rml::String>* selection) const {
+    int VisitNode(const ManagedXmlNodeView& node, ChildSelection* selection) const {
         if (selection && visit_start) return visit_start(token, &node, selection, SelectChildHandler);
         return visit(token, &node);
     }
 
     int Emit(Rml::XMLParser& parser, XmlEventView::Kind kind, const Rml::String& text,
              Rml::Span<const XmlAttributeView> attributes, int data_type,
-             std::optional<Rml::String>* selection = nullptr) const {
+             ChildSelection* selection = nullptr) const {
         const auto& source = parser.GetSourceURL().GetURL();
         const XmlEventView event{text.data(), text.size(), attributes.data(), attributes.size(), kind, data_type,
             parser.GetLineNumber(), parser.GetLineNumberOpenTag()};

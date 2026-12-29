@@ -247,6 +247,74 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
+    public void ConstructedAnimationsUseNormalStyleApplicationAndRetainPlaybackSettings()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("constructed-animations", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'></div></body></rml>").Show();
+        var box = document["box"];
+        var mixed = new RmlTween(RmlTweenCurve.Quadratic, RmlTweenCurve.Sine);
+        var entries = new[]
+        {
+            new RmlAnimation("Pulse_1", 2, -.5f, mixed, -1, Alternate: true, Paused: true),
+            new RmlAnimation("SecondAnimation-2", 1, .25f, new RmlTween(), int.MaxValue),
+        };
+        using var property = ui.CreateAnimationProperty(entries);
+        entries[0] = default;
+
+        Assert.Equal(RmlPropertyId.Animation, property.Id);
+        Assert.Equal(RmlUnit.Animation, property.Value.Unit);
+        Assert.Equal(("2s quadratic-in-sine-out alternate paused infinite Pulse_1, 1s linear-out 0.25s 2147483647 SecondAnimation-2", true),
+            property.GetDefinitionValue());
+        box.SetStyle(property);
+        property.Dispose();
+
+        var copied = Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(box.GetLocalStyleProperty("animation")?.Value);
+        Assert.Equal(2, copied.Count);
+        Assert.Equal(new RmlComputedAnimation("Pulse_1", 2, -.5f, new("quadratic-in-sine-out", mixed), -1, true, true), copied[0]);
+        Assert.Equal(new RmlComputedAnimation("SecondAnimation-2", 1, .25f, new("linear-out", new RmlTween()), int.MaxValue, false, false), copied[1]);
+        Assert.Throws<ObjectDisposedException>(() => box.SetStyle(property));
+
+        using var empty = ui.CreateAnimationProperty([]);
+        box.SetStyle(empty);
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(box.GetLocalStyleProperty("animation")?.Value));
+        Assert.Equal("Pulse_1", copied[0].Name);
+    }
+
+    [Fact]
+    public void AnimationConstructionRejectsCallbacksAndInvalidPlaybackSettings()
+    {
+        using var ui = RmlUi.Create();
+        var valid = new RmlAnimation("Pulse", 1, 0, new RmlTween());
+        var callbackInvoked = false;
+        var callback = new RmlTween(t => { callbackInvoked = true; return t; });
+
+        Assert.Throws<NotSupportedException>(() => ui.CreateAnimationProperty([valid with { Tween = callback }]));
+        Assert.False(callbackInvoked);
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { DurationSeconds = 0 }]));
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { DurationSeconds = float.NaN }]));
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { DelaySeconds = float.NegativeInfinity }]));
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { Iterations = 0 }]));
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { Iterations = -2 }]));
+
+        using var property = ui.CreateAnimationProperty([valid]);
+        Assert.Equal(RmlPropertyId.Animation, property.Id);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("two words")]
+    [InlineData("two,words")]
+    [InlineData("name\0tail")]
+    [InlineData("航路")]
+    public void AnimationConstructionRejectsNamesOutsideThePinnedKeyframeAlphabet(string? name)
+    {
+        using var ui = RmlUi.Create();
+        Assert.Throws<ArgumentException>(() => ui.CreateAnimationProperty([new(name!, 1, 0, new RmlTween())]));
+    }
+
+    [Fact]
     public void AuthoredAnimationVariantsOwnNamesAndPlaybackSettings()
     {
         using var ui = RmlUi.Create();

@@ -35,14 +35,38 @@ public sealed partial class RmlDataModel
         name = RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(lists);
         int kind = RmlProperty.ScalarKind<T>();
+        return BindListTree(name, lists, new RmlDataTree(), inner =>
+        {
+            var row = inner.CreateDefinition();
+            row.Children.Add(("", TreeDefinition.Scalar(kind, inner.Read, inner.Write)));
+            return row;
+        });
+    }
 
-        var tree = new RmlDataTree();
+    /// <summary>Binds a root array of lists whose items use a scalar definition registered in this context.</summary>
+    /// <typeparam name="T">The registered managed scalar type.</typeparam>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="lists">The outer list. Null inner lists appear empty.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Item assignments require a decoder and a writable row. Observable membership changes reach RML
+    /// on the next context update. For other collections, call <see cref="DirtyVariable"/> after mutation.</remarks>
+    public RmlDataModel BindScalarLists<T>(string name, IReadOnlyList<IReadOnlyList<T>?> lists)
+    {
+        Guard();
+        name = RmlUi.Name(name);
+        ArgumentNullException.ThrowIfNull(lists);
+        var tree = new RmlDataTree(_context);
+        var definition = tree.GetRegisteredScalar<T>();
+        return BindListTree(name, lists, tree, inner => inner.CreateDefinition(definition));
+    }
+
+    private RmlDataModel BindListTree<T>(string name, IReadOnlyList<IReadOnlyList<T>?> lists, RmlDataTree tree,
+        Func<TreeArrayLayout<IReadOnlyList<T>?, T>, TreeDefinition> createRow)
+    {
         var outer = new TreeArrayLayout<IReadOnlyList<IReadOnlyList<T>?>, IReadOnlyList<T>?>(static items => items);
         var inner = new TreeArrayLayout<IReadOnlyList<T>?, T>(static items => items);
         var root = outer.CreateDefinition();
-        var row = inner.CreateDefinition();
-        row.Children.Add(("", TreeDefinition.Scalar(kind, inner.Read, inner.Write)));
-        root.Children.Add(("", row));
+        root.Children.Add(("", createRow(inner)));
         tree.OnDispose(outer.Clear);
         tree.OnDispose(inner.Clear);
         tree.Configure(root, refresh =>

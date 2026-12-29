@@ -72,7 +72,7 @@ Native indexed storage with recyclable slots. `insert`, `erase`, `empty`, `size`
 
 ## Traits.h
 
-`Release` and native releasers mediate deletion through the owning module. Bound resources use explicit disposal or a documented ownership transfer. `GetNewId`, `Id`, `GetStaticClassIdentifier`, `GetClassIdentifier`, `IsClass`, `rmlui_dynamic_cast`, `rmlui_static_cast` and `rmlui_type_name` are C++ type machinery. There is no managed native-class registration or casting API.
+`Release` and native releasers mediate deletion through the owning module. Bound resources use explicit disposal or a documented ownership transfer. `RmlElement.MatchesNativeClassOf` uses the pinned [`GetClassIdentifier` and `IsClass` declarations](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Traits.h#L71-L85) for exact class or subclass checks against another live element. The bridge keeps the class identifiers native. `GetNewId`, `Id`, `GetStaticClassIdentifier`, `rmlui_dynamic_cast`, `rmlui_static_cast` and `rmlui_type_name` remain native type machinery.
 
 ## UniqueRenderResource.h
 

@@ -37,7 +37,7 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## DecorationTypes.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DecorationTypes.h). Native `ColorStop` stores premultiplied color and a numeric position. `RmlColorStop` is a partial renderer-callback representation with a resolved float position. Native `BoxShadow` stores color, offset, blur, spread and inset as its own value and has no direct public managed equivalent. `RmlFilterParameters` describes resolved renderer filter callbacks and is not that native struct.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DecorationTypes.h). `RmlStyleColorStop` preserves an authored color stop with its numeric position and unit. `RmlColorStop` carries a resolved float position to renderer callbacks. `RmlBoxShadow` preserves native premultiplied color, offsets, blur radius, spread distance and the inset flag in owned property and event values.
 
 ## Element.inl
 

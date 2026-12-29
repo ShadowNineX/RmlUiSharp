@@ -92,6 +92,69 @@ public sealed class XmlNodeHandlerTests
         Assert.Equal("body", retained?.ParserContext?.Frame.TagName);
     }
 
+    [Fact]
+    public void TransparentGroupInHeadCollectsNativeResourcesAndRestoresTheParentHandler()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryGetXmlNodeHandler("head", out var managed));
+        Assert.Null(managed);
+        RmlXmlNodeContext? closing = null;
+        int explicitCalls = 0;
+        ui.RegisterXmlNodeHandler("resource-group", new(_ => RmlXmlNodeCreation.UseParent,
+            end => closing = end.ParserContext)
+        {
+            IncludeParserContext = true,
+            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseHead
+        });
+        ui.RegisterXmlNodeHandler("resource-marker", new(_ =>
+        {
+            explicitCalls++;
+            return RmlXmlNodeCreation.UseParent;
+        }));
+
+        using var context = ui.CreateContext("xml-head-group", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head>
+              <resource-group>
+                <title>Flight plan</title>
+                <resource-marker/>
+                <script src="scripts/prepare.lua"/>
+                <style>#panel { display: block; width: 43px; }</style>
+              </resource-group>
+              <style>#panel { height: 27px; }</style>
+            </head><body><div id="panel"/></body></rml>
+            """, "views/flight.rml").Show();
+        context.Update();
+
+        Assert.Equal(1, explicitCalls);
+        Assert.NotNull(closing);
+        Assert.Equal("head", closing.Frame.TagName);
+        Assert.Equal("Flight plan", closing.Header.Title);
+        Assert.Equal("views/scripts/prepare.lua", Assert.Single(closing.Header.Scripts).Path);
+        Assert.True(Assert.Single(closing.Header.StyleSheets).IsInline);
+        Assert.Equal("Flight plan", document.Title);
+        Assert.Equal(43, document["panel"].Bounds.Width);
+        Assert.Equal(27, document["panel"].Bounds.Height);
+    }
+
+    [Theory]
+    [InlineData("<rml><body><group/></body></rml>", true, false)]
+    [InlineData("<rml><head><group/></head><body/></rml>", false, false)]
+    [InlineData("<rml><head><group/></head><body/></rml>", true, true)]
+    public void HeadSelectionRequiresAnExplicitTransparentGroupInsideTheDocumentHead(string markup, bool transparent, bool named)
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterXmlNodeHandler("group", new(_ => transparent ? RmlXmlNodeCreation.UseParent : RmlXmlNodeCreation.CreateElement)
+        {
+            SelectChildHandler = _ => named ? RmlXmlChildHandlerSelection.UseManaged("head") : RmlXmlChildHandlerSelection.UseHead
+        });
+        using var context = ui.CreateContext("invalid-head-selection", 100, 100);
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(markup));
+        Assert.Equal(0, context.DocumentCount);
+        using var recovered = context.LoadDocumentFromMemory("<rml><head><title>Recovered</title></head><body/></rml>");
+        Assert.Equal("Recovered", recovered.Title);
+    }
+
     [Theory]
     [InlineData("head")]
     [InlineData("missing-handler")]

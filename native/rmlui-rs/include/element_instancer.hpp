@@ -66,6 +66,12 @@ struct ElementMeshWriter {
         bool backdrop_ready = false;
     };
     std::vector<LayerFrame> layers;
+    struct DrawingStateCheckpoint {
+        Rml::RenderState state;
+        size_t layer_depth;
+        bool state_dirty;
+    };
+    std::vector<DrawingStateCheckpoint> state_checkpoints;
     struct OwnedMask {
         Rml::Geometry geometry;
         std::optional<Rml::Matrix4f> transform;
@@ -117,7 +123,11 @@ struct ElementMeshWriter {
 
     void restore_state() {
         if (!state_dirty) return;
-        if (layers.empty()) {
+        if (!state_checkpoints.empty() && state_checkpoints.back().layer_depth == layers.size()) {
+            const auto& checkpoint = state_checkpoints.back();
+            set_state(*manager, checkpoint.state);
+            state_dirty = checkpoint.state_dirty;
+        } else if (layers.empty()) {
             set_state(*manager, initial_state);
             state_dirty = false;
         } else {
@@ -128,6 +138,7 @@ struct ElementMeshWriter {
     }
 
     void finish_drawing_state() {
+        state_checkpoints.clear();
         try { restore_state(); }
         catch (...) {
             if (used_retained_mask || !masks.empty()) {
@@ -138,6 +149,31 @@ struct ElementMeshWriter {
             }
             throw;
         }
+    }
+
+    static int begin_state_scope(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager) return 0;
+        try {
+            writer->state_checkpoints.push_back({writer->manager->GetState(), writer->layers.size(), writer->state_dirty});
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int end_state_scope(ElementMeshWriter* writer) noexcept {
+        if (!writer || !writer->manager || writer->state_checkpoints.empty()) return 0;
+        const auto& checkpoint = writer->state_checkpoints.back();
+        int restored = 0;
+        try {
+            if (checkpoint.layer_depth == writer->layers.size()) {
+                set_state(*writer->manager, checkpoint.state);
+                writer->state_dirty = checkpoint.state_dirty;
+                restored = 1;
+            }
+        } catch (...) {}
+        // Leave the enclosing scope responsible for restoration if this one failed.
+        if (!restored) writer->state_dirty = true;
+        writer->state_checkpoints.pop_back();
+        return restored;
     }
 
     static int replace_scissor(ElementMeshWriter* writer, int enabled, int x, int y, int width, int height) noexcept {
@@ -687,6 +723,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::set_geometry_mask) set_geometry_mask;
     decltype(&ElementMeshWriter::set_geometry_masks) set_geometry_masks;
     decltype(&ElementMeshWriter::filter_current_layer) filter_current_layer;
+    decltype(&ElementMeshWriter::begin_state_scope) begin_state_scope;
+    decltype(&ElementMeshWriter::end_state_scope) end_state_scope;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -798,7 +836,7 @@ protected:
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
             ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
             ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
-            ElementMeshWriter::filter_current_layer};
+            ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

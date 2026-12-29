@@ -26,6 +26,26 @@ public enum RmlPluginEvents
 /// <param name="Title">Title at the time of notification.</param>
 public readonly record struct RmlPluginDocument(string ContextName, string SourceUrl, string Title);
 
+/// <summary>Owned identity of a document observed by a plugin in one RmlUi session.</summary>
+/// <remarks>Compare identities across load and unload, or compare a previously obtained document without calling native code.</remarks>
+public readonly record struct RmlPluginDocumentIdentity
+{
+    private readonly object? _session;
+    private readonly long _handle;
+
+    internal RmlPluginDocumentIdentity(object session, long handle) => (_session, _handle) = (session, handle);
+
+    /// <summary>Gets whether this value identifies a native document.</summary>
+    public bool IsAvailable => _handle > 0;
+
+    /// <summary>Checks whether a previously obtained document represents the observed native document.</summary>
+    /// <param name="document">The document reference to compare. It may have already closed.</param>
+    /// <returns>Whether both references identify the same document in the same RmlUi session.</returns>
+    public bool Matches(RmlDocument? document) =>
+        IsAvailable && document is not null && ReferenceEquals(_session, document.Context.Ui.PluginDocumentSession)
+        && document.Root.HasElementIdentity(document.Context, _handle);
+}
+
 /// <summary>Element metadata copied during native creation or destruction.</summary>
 /// <param name="TagName">Native tag name.</param>
 /// <param name="Id">Current ID, or an empty string when no ID is assigned.</param>
@@ -51,6 +71,14 @@ public interface IRmlPlugin
     void OnDocumentLoad(RmlPluginDocument document) { }
     /// <summary>Called after dispatching the document's unload event.</summary>
     void OnDocumentUnload(RmlPluginDocument document) { }
+    /// <summary>Called after attaching a document, before dispatching its load event, with a session-scoped identity.</summary>
+    /// <param name="document">The copied document metadata.</param>
+    /// <param name="identity">The identity shared by load and unload observations for this document.</param>
+    void OnDocumentLoad(RmlPluginDocument document, RmlPluginDocumentIdentity identity) => OnDocumentLoad(document);
+    /// <summary>Called after dispatching the document's unload event, with a session-scoped identity.</summary>
+    /// <param name="document">The copied document metadata.</param>
+    /// <param name="identity">The identity shared by load and unload observations for this document.</param>
+    void OnDocumentUnload(RmlPluginDocument document, RmlPluginDocumentIdentity identity) => OnDocumentUnload(document);
     /// <summary>Called as the native factory creates an element.</summary>
     void OnElementCreate(RmlPluginElement element) { }
     /// <summary>Called while the native element is being destroyed.</summary>
@@ -65,6 +93,7 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<long, IRmlPlugin> _managedPlugins = [];
     private long _nextPlugin;
+    internal object PluginDocumentSession { get; } = new();
 
     /// <summary>Registers a plugin with the running native engine.</summary>
     /// <param name="plugin">A plugin instance that is currently unregistered.</param>

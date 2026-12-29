@@ -48,6 +48,9 @@ internal static partial class Native
     internal static partial long RegisterLocalShorthandWithId(string specification, string name, string properties,
         RmlShorthandType type, int id);
 
+    [LibraryImport(Library, EntryPoint = "rml_add_local_property_parser", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long AddLocalPropertyParser(string specification, int id, string parser, string parameters);
+
     [LibraryImport(Library, EntryPoint = "rml_set_local_property_relative_target", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long SetLocalPropertyRelativeTarget(string specification, int id, RmlRelativeTarget target);
 }

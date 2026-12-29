@@ -78,6 +78,7 @@ public:
 
 class Engine {
     friend class Listener;
+    friend class ManagedPlugin;
     Callbacks cb;
     bool shutting_down = false;
     // RmlUi keys its render managers by interface address. The adapters must stay
@@ -218,7 +219,7 @@ class Engine {
             has_retired_models = true;
             if (cb.plugin_event)
                 cb.plugin_event(entry.first, managed_data_model_invalidated_event,
-                    current.context_name.c_str(), current.model_name.c_str(), nullptr);
+                    current.context_name.c_str(), current.model_name.c_str(), nullptr, 0);
             return;
         }
     }
@@ -333,10 +334,11 @@ public:
         local_specs.clear();
         parsed_properties.clear();
         tree.clear();
-        nodes.clear();
-        ids.clear();
         render_manager_identities.clear();
         Rml::Shutdown(); // Detaches listeners and releases renderer resources.
+        // Document unload notifications reuse the handles assigned earlier in the session.
+        nodes.clear();
+        ids.clear();
         Rml::SharpDataBindingApplication::Clear();
         data_binding_registry.reset();
         inline_event_instancer.reset();
@@ -468,7 +470,7 @@ public:
     void register_plugin(int64_t token, int events) {
         if (token <= 0 || !cb.plugin_event || (events & ~Rml::Plugin::EVT_ALL) != 0)
             throw std::invalid_argument("Invalid plugin registration.");
-        auto entry = managed_plugins.emplace(token, std::make_unique<ManagedPlugin>(token, events, cb.plugin_event));
+        auto entry = managed_plugins.emplace(token, std::make_unique<ManagedPlugin>(*this, token, events, cb.plugin_event));
         if (!entry.second) throw std::invalid_argument("Plugin already registered.");
         try {
             Rml::RegisterPlugin(entry.first->second.get());
@@ -1017,6 +1019,11 @@ public:
         return node(id).GetAddress(pseudo_classes, parents);
     }
     bool element_contains(int64_t id, int64_t other) { return node(id).Contains(&node(other)); }
+    bool element_matches_native_class(int64_t id, int64_t exemplar, bool include_derived) {
+        const auto& element = node(id);
+        const auto exemplar_class = node(exemplar).GetClassIdentifier();
+        return include_derived ? element.IsClass(exemplar_class) : element.GetClassIdentifier() == exemplar_class;
+    }
     int64_t focus_leaf(int64_t id) {
         auto& el = node(id);
         return related(el, el.GetFocusLeafNode());
@@ -1130,16 +1137,31 @@ public:
         if (id == Rml::ShorthandId::Invalid) throw std::runtime_error("RmlUi rejected the local shorthand.");
         return int64_t(id);
     }
-    void set_local_property_relative_target(rust::Str spec, int32_t id, int32_t relative) {
-        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
-            throw std::invalid_argument("Invalid relative target.");
+    Rml::PropertyDefinition& local_property_for_edit(rust::Str spec, int32_t id) {
         if (id <= 0 || id >= int(Rml::PropertyId::MaxNumIds))
             throw std::invalid_argument("Local property ID is outside its supported range.");
         const auto* definition = local_specs.at(str(spec))->GetProperty(Rml::PropertyId(id));
         if (!definition) throw std::invalid_argument("Unknown local property ID.");
-        // GetProperty exposes a const view. This definition was allocated mutable by
-        // the independent specification, which this session owns exclusively.
-        const_cast<Rml::PropertyDefinition*>(definition)->SetRelativeTarget(Rml::RelativeTarget(relative));
+        // The session owns this independent specification and its mutable definition.
+        return *const_cast<Rml::PropertyDefinition*>(definition);
+    }
+    void set_local_property_relative_target(rust::Str spec, int32_t id, int32_t relative) {
+        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative target.");
+        local_property_for_edit(spec, id).SetRelativeTarget(Rml::RelativeTarget(relative));
+    }
+    void add_local_property_parser(rust::Str spec, int32_t id, rust::Str parser, rust::Str parameters) {
+        auto& definition = local_property_for_edit(spec, id);
+        // AddParser appends before trying an unparsed default. Keep the edit free
+        // of parser callbacks and avoid partial changes if default parsing fails.
+        if (definition.GetDefaultValue()->unit == Rml::Unit::UNKNOWN)
+            throw std::invalid_argument("Cannot append a parser to a property with an unparsed default.");
+        const auto name = str(parser);
+        if (!Specification::GetParser(name))
+            throw std::invalid_argument("Unknown property parser: " + name);
+        const auto arguments = str(parameters);
+        validate_style_parser_parameters(arguments);
+        definition.AddParser(name, arguments);
     }
     bool has_effect_specification(int kind, rust::Str effect) {
         return effect_specification(kind, str(effect)) != nullptr;
@@ -1468,6 +1490,11 @@ public:
     int64_t create_transition_property(int32_t mode, size_t input, size_t count, size_t destination) {
         auto property = make_transition_property(static_cast<TransitionAuthoringMode>(mode),
             reinterpret_cast<const TransitionAuthoringEntry*>(input), count);
+        return parsed_properties.retain(std::move(property), cb.write_style_property, destination);
+    }
+    int64_t create_animation_property(size_t input, size_t count, size_t names, size_t names_size, size_t destination) {
+        auto property = make_animation_property(reinterpret_cast<const AnimationAuthoringEntry*>(input), count,
+            reinterpret_cast<const char*>(names), names_size);
         return parsed_properties.retain(std::move(property), cb.write_style_property, destination);
     }
     int64_t parse_property(int id, rust::Str text, size_t destination) {
@@ -2324,6 +2351,13 @@ public:
     }
 };
 
+inline void ManagedPlugin::document(Event event, Rml::ElementDocument* doc) {
+    const auto* context = doc->GetContext();
+    const auto handle = engine.remember(doc);
+    notify(event, context ? context->GetName().c_str() : "", doc->GetSourceURL().c_str(),
+        doc->GetTitle().c_str(), handle);
+}
+
 inline void Listener::ProcessEvent(Rml::Event& e) {
     int64_t target = 0;
     int64_t current = 0;
@@ -2339,7 +2373,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 35)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 36)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

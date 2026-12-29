@@ -24,6 +24,16 @@ public sealed partial class RmlElement
         return Ui.Check(Native.ElementContains(Id, other.Id)) != 0;
     }
 
+    /// <summary>Checks whether this element has the same RmlUi native class as another element.</summary>
+    /// <param name="exemplar">A live element whose registered native class supplies the comparison type.</param>
+    /// <param name="includeDerived">Whether a subclass of the exemplar's native class also matches.</param>
+    /// <remarks>The comparison uses the RmlUi type hierarchy. Tags and CSS class names have no effect.</remarks>
+    public bool MatchesNativeClassOf(RmlElement exemplar, bool includeDerived = false)
+    {
+        ArgumentNullException.ThrowIfNull(exemplar);
+        return Ui.Check(Native.ElementMatchesNativeClass(Id, exemplar.Id, includeDerived)) != 0;
+    }
+
     private RmlElement? InspectionRelative(long result)
     {
         var id = Ui.Check(result);

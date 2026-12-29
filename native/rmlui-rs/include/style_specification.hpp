@@ -80,6 +80,60 @@ inline Rml::Property make_transition_property(TransitionAuthoringMode mode, cons
     return property;
 }
 
+// Keyframe names are UTF-8 byte ranges in a separate caller-owned buffer.
+struct AnimationAuthoringEntry {
+    int32_t name_offset, name_length;
+    float duration, delay;
+    int32_t iterations, incoming, outgoing, alternate, paused;
+};
+
+static_assert(sizeof(AnimationAuthoringEntry) == 36);
+
+inline Rml::Property make_animation_property(const AnimationAuthoringEntry* entries, size_t count,
+    const char* names, size_t names_size) {
+    if (count != 0 && (!entries || !names)) throw std::invalid_argument("Missing animation entries or names.");
+
+    Rml::AnimationList list;
+    list.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+        const auto& entry = entries[i];
+        if (entry.name_offset < 0 || entry.name_length <= 0 ||
+            size_t(entry.name_offset) > names_size || size_t(entry.name_length) > names_size - size_t(entry.name_offset))
+            throw std::invalid_argument("Invalid animation name range.");
+        const auto* name = names + entry.name_offset;
+        const auto identifier_char = [](char value) {
+            // Match RmlUi 6.3's @keyframes identifier check.
+            return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z') ||
+                (value >= '0' && value <= '9') || value == '-' || value == '_';
+        };
+        if (!std::all_of(name, name + entry.name_length, identifier_char))
+            throw std::invalid_argument("Invalid @keyframes identifier.");
+        check_animation(entry.duration, entry.delay, entry.iterations);
+        if (entry.incoming == Rml::Tween::Callback || entry.outgoing == Rml::Tween::Callback)
+            throw std::invalid_argument("Animation properties only accept built-in tweens.");
+        if (entry.alternate < 0 || entry.alternate > 1 || entry.paused < 0 || entry.paused > 1)
+            throw std::invalid_argument("Invalid animation playback flags.");
+
+        Rml::Animation animation;
+        animation.name.assign(name, size_t(entry.name_length));
+        animation.duration = entry.duration;
+        animation.delay = entry.delay;
+        animation.num_iterations = entry.iterations;
+        animation.tween = make_tween(entry.incoming, entry.outgoing, 0);
+        animation.alternate = entry.alternate != 0;
+        animation.paused = entry.paused != 0;
+        list.push_back(std::move(animation));
+    }
+
+    Rml::Property property;
+    property.value = std::move(list);
+    property.unit = Rml::Unit::ANIMATION;
+    property.definition = Specification::GetProperty(Rml::PropertyId::Animation);
+    if (!property.definition) throw std::runtime_error("The animation property is not registered.");
+    property.parser_index = property.definition->GetDefaultValue()->parser_index;
+    return property;
+}
+
 inline const Rml::ShorthandDefinition* shorthand_definition(int id) {
     if (id <= 0 || id >= int(Rml::ShorthandId::MaxNumIds)) return nullptr;
     return Specification::GetShorthand(Rml::ShorthandId(id));

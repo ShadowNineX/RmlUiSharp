@@ -232,7 +232,7 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         return result != 0;
     }
 
-    /// <summary>Restores the scissor, clip mask and transform inherited by the current drawing layer or callback.</summary>
+    /// <summary>Restores the scissor, clip mask and transform inherited by the current drawing-state scope, layer or callback.</summary>
     public void RestoreDrawingState()
     {
         Guard();

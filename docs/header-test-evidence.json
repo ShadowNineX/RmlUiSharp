@@ -14,6 +14,24 @@
   },
   "entries": [
     {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "AddedParserFollowsExistingParsersAndKeepsTheDefaultAndLiveReferences",
+      "scope": "A local definition can append a parser after registration. The existing default, parser order, shorthand references and previously parsed dictionaries remain valid."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "RejectedParserEditsDoNotAppendEntries",
+      "scope": "Rejected local parser parameters and unresolved defaults leave the current parser chain unchanged."
+    },
+    {
       "header": "Core/FontEngineInterface.h",
       "signatures": [
         "virtual void Initialize()",
@@ -189,6 +207,24 @@
       "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
       "testMethod": "AuthoredAnimationVariantsOwnNamesAndPlaybackSettings",
       "scope": "Animation snapshots copy the canonical quadratic-in-out, linear-out and bounce-out easing labels without retaining native tween storage."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedAnimationsUseNormalStyleApplicationAndRetainPlaybackSettings",
+      "scope": "A constructed animation longhand applies through the retained native property setter and preserves every named entry, timing value, iteration count and playback flag after disposal of the source property."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const AnimationList& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedAnimationsUseNormalStyleApplicationAndRetainPlaybackSettings",
+      "scope": "Native definition formatting emits the case-sensitive names, built-in easing and integer counts. The typed snapshot preserves the negative delay omitted by native text formatting."
     },
     {
       "header": "Core/ContextInstancer.h",
@@ -4879,6 +4915,112 @@
       "testFile": "tests/RmlUiSharp.Tests/ConvolutionFilterTests.cs",
       "testMethod": "RgbaToAlphaUsesTheSignedNegativeSourceOffset",
       "scope": "A negative horizontal offset advances the sample origin and leaves an out-of-bounds destination pixel transparent. RGBA input writes to A8 output."
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs",
+      "testMethod": "JaggedRegisteredCellsRequireAContextCodecAndHonorReadOnlyRegistration",
+      "scope": "A codec registered in one context cannot bind cells in another context. Registering the codec in the owning context enables the binding, and an encoder-only registration exposes read-only cells."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs",
+      "testMethod": "JaggedRegisteredCellsPreserveExactVariantsAndWriteTheSelectedRow",
+      "scope": "Two native array indices locate a cell whose registered UInt64 is preserved above double precision. Null rows expose zero size. RML assignment updates the selected cell. Guarded writes reject a negative input or a read-only row before decoding. Observable membership and row movement refresh the live address."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs",
+      "testMethod": "JaggedRegisteredCellsRequireAContextCodecAndHonorReadOnlyRegistration",
+      "scope": "An indexed cell in a mutable jagged list reads through its registered encoder and rejects writes when the codec has no decoder. The binding invalidates its managed address when the model is disposed."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "const RenderState& GetState() const",
+        "void SetState(const RenderState& next)",
+        "void SetClipMask(ClipMaskGeometryList clip_elements)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "NestedDrawingStateRestoresRetainedClippingAndTransformWithoutPushingALayer",
+      "scope": "Nested snapshots preserve the current scissor, transform and mask through a managed exception. Explicit restoration targets the active checkpoint, automatic restoration replays the inherited mask after scissor expansion, and the renderer observes no layer allocation."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "static XMLNodeHandler* GetNodeHandler(const String& tag)",
+        "bool PushHandler(const String& tag)",
+        "const ParseFrame* GetParseFrame() const",
+        "DocumentHeader* GetDocumentHeader()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "TransparentGroupInHeadCollectsNativeResourcesAndRestoresTheParentHandler",
+      "scope": "A transparent group directly within the document head selects the registered native head handler. Nested title, resolved script path and style are captured before the enclosing head closes. An explicit managed marker and a following sibling style verify priority and frame restoration."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "bool PushHandler(const String& tag)",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "HeadSelectionRequiresAnExplicitTransparentGroupInsideTheDocumentHead",
+      "scope": "The selector rejects a group in the body, creation of a new element in the head, and selection of the native head through UseManaged. A failed parse leaves the context ready for a new document."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnDocumentLoad(ElementDocument* document)",
+        "virtual void OnDocumentUnload(ElementDocument* document)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginDocumentIdentityTests.cs",
+      "testMethod": "DocumentIdentityDistinguishesIdenticalSnapshotsAndFollowsNativeEventOrder",
+      "scope": "Identical metadata for distinct live documents, alias to the exact managed document, matching load and unload, native load and unload ordering, survival after disposal, reentry guard, and replacement identity after native cleanup."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnDocumentLoad(ElementDocument* document)",
+        "virtual void OnDocumentUnload(ElementDocument* document)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginDocumentIdentityTests.cs",
+      "testMethod": "LatePluginMatchesAClosingDocumentAndIdentityIsScopedToItsSession",
+      "scope": "Plugin installed after document creation matches the pre-existing managed document during session shutdown. The owned identity stays comparable and differs from a replacement document in a separate session."
+    },
+    {
+      "header": "Core/Traits.h",
+      "signatures": [
+        "virtual Rml::ClassId GetClassIdentifier() const",
+        "Rml::ClassId GetClassIdentifier() const override",
+        "virtual bool IsClass(Rml::ClassId type_identifier) const",
+        "bool IsClass(Rml::ClassId type_identifier) const override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
+      "testMethod": "ComparesNativeClassesIndependentlyOfTagsAndCssClasses",
+      "scope": "Exact comparison treats two native Element tags and two native input controls as matching classes. Derived checks follow the native hierarchy in the forward direction. Document elements match across contexts, derive from Element, and remain distinct from input controls."
+    },
+    {
+      "header": "Core/Traits.h",
+      "signatures": [
+        "virtual Rml::ClassId GetClassIdentifier() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
+      "testMethod": "NativeClassComparisonGuardsBothElementLifetimes",
+      "scope": "Exact class comparison accepts a live detached element. The bridge rejects a released native element and the managed guards reject a null exemplar or a reference whose document has closed."
     }
   ]
 }

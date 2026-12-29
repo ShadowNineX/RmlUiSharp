@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**612 spellings** have at least one linked behavioral test. **665 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**619 spellings** have at least one linked behavioral test. **658 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -90,7 +90,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/NumericValue.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/ObserverPtr.h` | 3 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/Platform.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
-| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 1 / 12 |
+| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 3 / 12 |
 | `Core/Profiling.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/PropertiesIteratorView.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/Property.h` | 3 checked · [style-inventory.md](style-inventory.md) | 1 / 3 |
@@ -122,11 +122,11 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/TextInputHandler.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 3 / 3 |
 | `Core/TextShapingContext.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Texture.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 4 |
-| `Core/Traits.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 11 |
+| `Core/Traits.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 4 / 11 |
 | `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 1 / 2 |
-| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 7 / 22 |
+| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 8 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 21 / 27 |

@@ -209,6 +209,11 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     probe.SetStyle(transition);
     if (probe.GetLocalStyleProperty("transition")?.Value is not RmlComputedTransitionList { Entries.Count: 1 })
         throw new InvalidOperationException("The packaged transition property did not apply through the normal style path.");
+    using var animation = ui.CreateAnimationProperty([new("ProbePulse", 1, -0.5f, new RmlTween(), -1, true, true)]);
+    probe.SetStyle(animation);
+    if (probe.GetLocalStyleProperty("animation")?.Value is not IReadOnlyList<RmlComputedAnimation> { Count: 1 } animationEntries ||
+        animationEntries[0] is not { Name: "ProbePulse", DelaySeconds: -0.5f, Iterations: -1, Alternate: true, Paused: true })
+        throw new InvalidOperationException("The packaged animation property did not apply through the normal style path.");
     if (context.RootElement.Query("#probe")?.ElementId != "probe")
         throw new InvalidOperationException("The packaged context root did not find a document descendant.");
     if (customDocument.Root.GetChildSnapshot(0) is not { ElementId: "probe", IsDomChild: true })

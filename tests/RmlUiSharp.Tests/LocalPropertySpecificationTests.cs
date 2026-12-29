@@ -84,6 +84,71 @@ public sealed class LocalPropertySpecificationTests
     }
 
     [Fact]
+    public void AddedParserFollowsExistingParsersAndKeepsTheDefaultAndLiveReferences()
+    {
+        using var ui = RmlUi.Create();
+        var error = new FormatException("appended parser rejected");
+        int calls = 0;
+        ui.RegisterStyleParser("late-length", (value, parameters) =>
+        {
+            calls++;
+            if (value == "fail") throw error;
+            return parameters.TryGetValue(value, out var length) ? RmlParserValue.FromNumber(length, RmlUnit.Px) : null;
+        });
+        var specification = ui.CreatePropertySpecification("extendable")
+            .RegisterProperty(9, "extent", "2px", "length")
+            .RegisterShorthand(19, "size", ["extent"], RmlShorthandType.Replicate);
+        var other = ui.CreatePropertySpecification("independent")
+            .RegisterProperty(9, "extent", "3px", "length");
+        var view = specification.View;
+        var defaultValue = view.GetDefaultValue(9);
+        using var dictionary = view.CreatePropertyDictionary().SetPropertyDefaults();
+        Assert.False(view.TryParseShorthand(19, "preset", out _));
+
+        Assert.Same(specification, specification.AddParser(9, "late-length", "preset=11,5px=90"));
+        Assert.Equal(0, calls);
+        Assert.Equal(defaultValue, view.GetDefaultValue(9));
+        Assert.Equal(defaultValue, dictionary.Snapshot().Properties[9]);
+        Assert.True(view.TryParseDeclaration(9, "5px", out var original));
+        Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), original.Properties[9].NumericValue);
+        Assert.Equal(0, original.Properties[9].ParserIndex);
+        Assert.Equal(0, calls);
+
+        Assert.True(dictionary.TryParseShorthand(19, "preset"));
+        var parsed = dictionary.Snapshot().Properties[9];
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px), parsed.NumericValue);
+        Assert.Equal(1, parsed.ParserIndex);
+        Assert.Equal(1, calls);
+        Assert.False(other.View.TryParseDeclaration(9, "preset", out _));
+        Assert.Same(error, Assert.Throws<FormatException>(() => dictionary.TryParseDeclaration(9, "fail")));
+        Assert.Equal(parsed, dictionary.Snapshot().Properties[9]);
+    }
+
+    [Fact]
+    public void RejectedParserEditsDoNotAppendEntries()
+    {
+        using var ui = RmlUi.Create();
+        var specification = ui.CreatePropertySpecification("parser-errors")
+            .RegisterProperty(9, "extent", "2px", "length");
+        Assert.Throws<RmlException>(() => specification.AddParser(10, "keyword"));
+        Assert.Throws<RmlException>(() => specification.AddParser(9, "unknown-parser"));
+        Assert.Throws<RmlException>(() => specification.AddParser(9, "keyword", "preset=2147483647"));
+        Assert.Throws<RmlException>(() => specification.AddParser(9, "keyword", "preset=2px"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => specification.AddParser(0, "length"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => specification.AddParser(128, "length"));
+        Assert.Throws<ArgumentException>(() => specification.AddParser(9, "key\0word"));
+        Assert.Throws<ArgumentException>(() => specification.AddParser(9, "keyword", "pre\0set=2"));
+        Assert.False(specification.View.TryParseDeclaration(9, "preset", out _));
+
+        specification.AddParser(9, "keyword", "preset=2");
+        Assert.True(specification.View.TryParseDeclaration(9, "preset", out var result));
+        Assert.Equal(1, result.Properties[9].ParserIndex);
+
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => specification.AddParser(9, "length"));
+    }
+
+    [Fact]
     public void LocalParserChainsAndNestedShorthandsStayInTheirOwnSpecification()
     {
         using var ui = RmlUi.Create();

@@ -117,6 +117,8 @@ Integer conversion reads a decimal prefix with optional leading whitespace and s
 
 `RmlUi.CreateTransitionProperty` constructs a session-owned native transition longhand from built-in tweens. Apply it with `SetStyle(RmlParsedProperty)` to retain the exact typed settings. `GetDefinitionValue()` uses the pinned native formatter, which omits negative delays and may not round-trip all-mode or mixed-curve settings. The typed snapshot retains those fields.
 
+`RmlUi.CreateAnimationProperty` constructs an owned native animation longhand from built-in tweens and exact case-sensitive keyframe identifiers. Apply it with `SetStyle(RmlParsedProperty)` to retain the typed settings, including negative delays and integer iteration counts. An empty list constructs `animation: none`. Native text formatting is available through `GetDefinitionValue`; it omits negative delays and is intended for inspection.
+
 ## Variant.inl
 
 The inline `GetInto` dispatch is exercised by `RmlUi.FormatVariant` for string output. The template implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set`, including enum handling, are not separately bound.

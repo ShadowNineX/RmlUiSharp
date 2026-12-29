@@ -26,6 +26,10 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_element_contains")]
     internal static partial long ElementContains(long id, long other);
 
+    [LibraryImport(Library, EntryPoint = "rml_element_matches_native_class")]
+    internal static partial long ElementMatchesNativeClass(long id, long exemplar,
+        [MarshalAs(UnmanagedType.U1)] bool includeDerived);
+
     [LibraryImport(Library, EntryPoint = "rml_focus_leaf")]
     internal static partial long FocusLeaf(long id);
 

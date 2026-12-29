@@ -77,7 +77,7 @@ declarations.SetPropertyDefaults();
 var snapshot = declarations.Snapshot();
 ```
 
-Independent specifications accept explicit numeric IDs using overloads with the ID first. Longhand IDs range from 1 to 127 and shorthand IDs range from 1 to 254. Each declaration kind automatically allocates the lowest free ID when omitted, even when explicit IDs leave gaps. An ID is stable for the session once registered. `SetRelativeTarget(id, target)` changes a local longhand's reference target and leaves existing snapshots unchanged.
+Independent specifications accept explicit numeric IDs using overloads with the ID first. Longhand IDs range from 1 to 127 and shorthand IDs range from 1 to 254. Each declaration kind automatically allocates the lowest free ID when omitted, even when explicit IDs leave gaps. An ID is stable for the session once registered. `SetRelativeTarget(id, target)` changes a local longhand's reference target and leaves existing snapshots unchanged. Call `AddParser(id, "keyword", "compact=1,wide=2")` to append a fallback parser to an existing local longhand. Native RmlUi tries the existing parsers first. The default must already be parsed and is preserved.
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |

@@ -33,7 +33,7 @@ public readonly ref struct RmlEventEndpoint
     /// <param name="element">The previously obtained document or detached element reference to compare.</param>
     /// <returns>Whether both refer to the same native element in this context.</returns>
     public bool Matches(RmlElement? element) =>
-        _handle > 0 && element is not null && element.HasEventEndpointHandle(_context, _handle);
+        _handle > 0 && element is not null && element.HasElementIdentity(_context, _handle);
 
     /// <summary>Compares this endpoint with another endpoint from the callback.</summary>
     /// <param name="other">The other endpoint to compare.</param>
@@ -75,7 +75,7 @@ public sealed partial class RmlContext
 
 public sealed partial class RmlElement
 {
-    internal bool HasEventEndpointHandle(RmlContext? context, long handle) =>
+    internal bool HasElementIdentity(RmlContext? context, long handle) =>
         _id == handle && ReferenceEquals(_document.Context, context);
 
     /// <summary>Decides whether to continue an event using callback-time endpoint identity at this element.</summary>

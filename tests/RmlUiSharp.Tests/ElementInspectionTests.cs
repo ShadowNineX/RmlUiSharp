@@ -79,6 +79,59 @@ public sealed class ElementInspectionTests
     }
 
     [Fact]
+    public void ComparesNativeClassesIndependentlyOfTagsAndCssClasses()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-classes", 160, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="box" class="selected"/><span id="text"/>
+              <input id="field" type="text" class="selected"/><input id="toggle" type="checkbox"/>
+            </body></rml>
+            """);
+        using var peerContext = ui.CreateContext("native-classes-peer", 160, 80);
+        using var peer = peerContext.LoadDocumentFromMemory("<rml><body/></rml>");
+        var div = document["box"];
+        var span = document["text"];
+        var input = document["field"];
+        var toggle = document["toggle"];
+
+        Assert.True(div.MatchesNativeClassOf(span));
+        Assert.True(input.MatchesNativeClassOf(toggle));
+        Assert.True(input.MatchesNativeClassOf(toggle, includeDerived: true));
+        Assert.False(input.MatchesNativeClassOf(div));
+        Assert.True(input.MatchesNativeClassOf(div, includeDerived: true));
+        Assert.False(div.MatchesNativeClassOf(input, includeDerived: true));
+
+        Assert.True(document.Root.MatchesNativeClassOf(peer.Root));
+        Assert.False(document.Root.MatchesNativeClassOf(div));
+        Assert.True(document.Root.MatchesNativeClassOf(div, includeDerived: true));
+        Assert.False(div.MatchesNativeClassOf(document.Root, includeDerived: true));
+        Assert.False(document.Root.MatchesNativeClassOf(input, includeDerived: true));
+    }
+
+    [Fact]
+    public void NativeClassComparisonGuardsBothElementLifetimes()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-class-lifetime", 160, 80);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>");
+        using var peer = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var div = document["box"];
+        var detached = document.CreateElement("span");
+
+        Assert.Throws<ArgumentNullException>("exemplar", () => div.MatchesNativeClassOf(null!));
+        Assert.True(div.MatchesNativeClassOf(detached));
+        detached.ReleaseDetached();
+        Assert.Throws<RmlException>(() => div.MatchesNativeClassOf(detached));
+        Assert.Throws<RmlException>(() => detached.MatchesNativeClassOf(div));
+
+        var disposed = peer.Root;
+        peer.Close();
+        Assert.Throws<ObjectDisposedException>(() => div.MatchesNativeClassOf(disposed, includeDerived: true));
+        Assert.Throws<ObjectDisposedException>(() => disposed.MatchesNativeClassOf(div));
+    }
+
+    [Fact]
     public void FocusMethodsBothDeferFocusHandlersUntilDispatch()
     {
         using var ui = RmlUi.Create();

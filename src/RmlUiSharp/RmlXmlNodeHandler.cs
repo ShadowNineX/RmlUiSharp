@@ -78,6 +78,9 @@ public sealed record RmlXmlHeaderResource(string Path, string? Content, int Sour
 /// <summary>Selects which handler the native XML parser uses for unregistered child tags.</summary>
 public readonly struct RmlXmlChildHandlerSelection
 {
+    // The length-delimited native writer reserves a NUL prefix for built-ins. Name() rejects NUL in user tags.
+    private const string HeadTag = "\0head";
+    internal bool UsesHead => Tag == HeadTag;
     internal bool OverridesConfiguration { get; }
     internal string? Tag { get; }
 
@@ -88,6 +91,11 @@ public readonly struct RmlXmlChildHandlerSelection
 
     /// <summary>Selects the native default handler for this element's children.</summary>
     public static RmlXmlChildHandlerSelection UseDefault => new(null);
+
+    /// <summary>Forwards the children of a transparent group directly inside the document head to the registered head handler.</summary>
+    /// <remarks>Return <see cref="RmlXmlNodeCreation.UseParent"/> from the opening callback. The enclosing head
+    /// processes the accumulated title, stylesheets and scripts when it closes.</remarks>
+    public static RmlXmlChildHandlerSelection UseHead => new(HeadTag);
 
     /// <summary>Selects an existing managed node handler for this element's children.</summary>
     /// <param name="tag">The registered tag name, compared without ASCII case distinctions.</param>
@@ -114,7 +122,8 @@ public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreati
     /// <summary>Chooses a child handler for this opening tag after the creation callback.</summary>
     /// <remarks>The selector and creation callback receive the same owned start snapshot. Return
     /// <see cref="RmlXmlChildHandlerSelection.UseConfigured"/> to use <see cref="ChildHandler"/>.
-    /// Explicit native handlers still take priority. A selected tag must name a registered managed handler.</remarks>
+    /// Explicit native handlers still take priority. Named tags must be registered managed handlers.
+    /// Use <see cref="RmlXmlChildHandlerSelection.UseHead"/> for transparent groups in the document head.</remarks>
     public Func<RmlXmlElementStart, RmlXmlChildHandlerSelection>? SelectChildHandler { get; init; }
 }
 
