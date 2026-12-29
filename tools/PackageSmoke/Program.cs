@@ -70,9 +70,11 @@ if (ui.GetLuaGlobalIndex("selected") != 1 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua helpers did not preserve the active interpreter stack.");
 var counter = new LuaSmokeCounter();
 ui.BindLuaObject("counter", counter, new RmlLuaObject<LuaSmokeCounter>()
+    .AllowVectorAndColorArguments()
     .Property("value", target => target.Value, (target, value) => target.Value = Convert.ToInt64(value))
+    .Method("sum", (_, arguments) => arguments[0] is Vector2 vector ? (double)vector.X + vector.Y : null)
     .Method("next", (target, _) => ++target.Value));
-ui.ExecuteLua("counter.value = 41; assert(counter:next() == 42)");
+ui.ExecuteLua("counter.value = 41; assert(counter:next() == 42); assert(counter:sum(offset) == -0.5)");
 if (counter.Value != 42 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged managed Lua object lost its callbacks or changed the stack depth.");
 #endif
@@ -666,7 +668,7 @@ sealed partial class NestedPlayer
     [RmlBind] public IReadOnlyList<int> Scores { get; } = [1, 2];
 }
 
-static partial class PrivateNestedModelSmoke
+partial record struct PrivateNestedModelSmoke
 {
     public static void Verify(RmlContext context)
     {

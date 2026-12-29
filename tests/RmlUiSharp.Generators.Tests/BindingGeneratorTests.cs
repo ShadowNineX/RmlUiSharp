@@ -13,13 +13,22 @@ public sealed class BindingGeneratorTests
         MetadataReference.CreateFromFile(typeof(RmlBindAttribute).Assembly.Location)
     ];
 
-    private static GeneratorRunResult Generate(string body)
+    private static GeneratorRunResult Generate(string body, bool verifyCompilation = false)
     {
         var syntax = CSharpSyntaxTree.ParseText("using RmlUiSharp;\n" + body);
         var compilation = CSharpCompilation.Create("Game", [syntax], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new BindablePropertyGenerator());
-        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        var cancellation = TestContext.Current.CancellationToken;
+        if (verifyCompilation)
+        {
+            driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out _, cancellation);
+            Assert.Empty(output.GetDiagnostics(cancellation).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        }
+        else
+        {
+            driver = driver.RunGenerators(compilation, cancellation);
+        }
         var result = Assert.Single(driver.GetRunResult().Results);
         Assert.Null(result.Exception);
         return result;
@@ -213,6 +222,65 @@ public sealed class BindingGeneratorTests
         Assert.Contains(sources, text => text.Contains("namespace Game;") && text.Contains("partial class Screen") &&
             text.Contains("RegisterCollection<global::Game.Screen.Menu, global::Game.Screen.Party>"));
         Assert.DoesNotContain(sources, text => text.Contains("DynamicDependency"));
+    }
+
+    [Theory]
+    [InlineData("record")]
+    [InlineData("record class")]
+    [InlineData("record struct")]
+    [InlineData("struct")]
+    public void PrivateNestedRegistrationPreservesContainerKind(string container)
+    {
+        var result = Generate($$"""
+            namespace Game;
+            partial {{container}} Screen
+            {
+                private sealed class Menu { [RmlBind] public Party Current { get; set; } = new(); }
+                private sealed class Party { [RmlBind("score")] public int Score { get; set; } }
+            }
+            """, verifyCompilation: true);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains($"partial {container} Screen", source);
+        Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", source);
+        Assert.Contains("RegisterStructure<global::Game.Screen.Menu, global::Game.Screen.Party>", source);
+        Assert.DoesNotContain("DynamicDependency", source);
+    }
+
+    [Theory]
+    [InlineData("struct")]
+    [InlineData("record struct")]
+    public void ValueTypeOwnersDoNotEmitClassConstrainedRegistrations(string owner)
+    {
+        var result = Generate($"""
+            partial struct Screen
+            {
+                private {{owner}} PrivateModel { [RmlBind] public Party Current => new(); }
+                private sealed class Party { [RmlBind("score")] public int Score { get; set; } }
+            }
+            {{owner}} Model { [RmlBind] public PublicParty Current => new(); }
+            class PublicParty { [RmlBind("score")] public int Score { get; set; } }
+            """, verifyCompilation: true);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.Empty(result.GeneratedSources);
+    }
+
+    [Fact]
+    public void PrivateInterfaceOwnersCanRegisterInsidePartialStructs()
+    {
+        var result = Generate("""
+            partial struct Screen
+            {
+                private interface Menu { [RmlBind] Party Current { get; } }
+                private sealed class Party { [RmlBind("score")] public int Score { get; set; } }
+            }
+            """, verifyCompilation: true);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("RegisterStructure<global::Screen.Menu, global::Screen.Party>", source);
     }
 
     [Fact]

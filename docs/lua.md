@@ -102,7 +102,9 @@ ui.BindLuaObject("pilot", player, schema);
 ui.ExecuteLua("pilot.name = 'Miles'; assert(pilot:greet() == 'Hello Miles')");
 ```
 
-Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Callbacks cannot re-enter RmlUi. Methods accept up to 32 scalar arguments and setters accept one scalar value.
+Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Callbacks cannot re-enter RmlUi. Methods accept up to 32 arguments and setters accept one value. By default, both accept only scalars.
+
+Call `schema.AllowVectorAndColorArguments()` before `BindLuaObject` to also receive copies of owned Lua `Vector2f`, `Colourb` and `Colourf` values as `System.Numerics.Vector2`, `RmlColor` and `RmlColorF`. This includes Lua constructors and values previously returned by managed members. Later edits to the Lua userdata leave the managed copy unchanged. Other userdata remain unsupported. The option applies to future bindings of this schema and leaves global reads and chunk results unchanged.
 
 Methods and getters can return a scalar, `System.Numerics.Vector2`, `RmlColor` or `RmlColorF`. Each vector or color becomes a fresh Lua-owned `Vector2f`, `Colourb` or `Colourf`. A script can edit or retain that copy after releasing the managed object. A later property read or method call gets a new copy.
 

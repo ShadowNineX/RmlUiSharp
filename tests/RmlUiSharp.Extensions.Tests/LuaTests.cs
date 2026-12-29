@@ -1209,6 +1209,62 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void OptedInManagedMembersReceiveOwnedLuaVectorAndColorCopies()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        var assignments = new List<object?>();
+        var calls = new List<object?[]>();
+        var failure = new InvalidOperationException("Managed color setter failed.");
+        var schema = new RmlLuaObject<HostPlayer>()
+            .Property("value", _ => new RmlColor(10, 20, 30, 40), (_, value) => assignments.Add(value))
+            .Property("fail", _ => null, (_, _) => throw failure)
+            .Method("take", (_, args) =>
+            {
+                calls.Add(args.ToArray());
+                return args[0];
+            });
+        ui.BindLuaObject("scalar", new HostPlayer("Pilot"), schema);
+        ui.BindLuaObject("copies", new HostPlayer("Ace"), schema.AllowVectorAndColorArguments());
+        ui.ExecuteLua("""
+            local point = Vector2f.new(1, 2) + Vector2f.new(3, -1)
+            local tint = copies.value
+            local linear = Colourf.new(0.125, 0.25, 0.5, 0.75)
+            assert(not pcall(function() scalar:take(point) end))
+            assert(not pcall(function() scalar.value = tint end))
+            assert(not pcall(function() copies:take(Vector2i.new(1, 2)) end))
+            assert(not pcall(function() copies.value = scalar end))
+            assert(not pcall(function() copies:take(point, {}) end))
+            point.x, tint.green, linear.alpha = 8, 24, 0.5
+            copies.value = point
+            copies.value = Colourb.new(4, 3, 2, 1)
+            copies.value = linear
+            returned_point = copies:take(point, tint, linear, true, 'ok', nil)
+            point.x, tint.green, linear.alpha = 0, 0, 0
+            assert(returned_point.x == 8 and returned_point.y == 1)
+            """);
+        ui.ExecuteLua("collectgarbage('collect')");
+        Assert.Null(ui.GetLuaGlobalVariant("returned_point"));
+        Assert.Throws<RmlException>(() => ui.GetLuaGlobalScalar("returned_point"));
+        Assert.Equal(3, assignments.Count);
+        Assert.Equal(new Vector2(8, 1), Assert.IsType<Vector2>(assignments[0]));
+        Assert.Equal(new RmlColor(4, 3, 2, 1), Assert.IsType<RmlColor>(assignments[1]));
+        var linear = new RmlColorF(0.125f, 0.25f, 0.5f, 0.5f);
+        Assert.Equal(linear, Assert.IsType<RmlColorF>(assignments[2]));
+        var received = Assert.Single(calls);
+        Assert.Equal(new Vector2(8, 1), Assert.IsType<Vector2>(received[0]));
+        Assert.Equal(new RmlColor(10, 24, 30, 40), Assert.IsType<RmlColor>(received[1]));
+        Assert.Equal(linear, Assert.IsType<RmlColorF>(received[2]));
+        Assert.True(Assert.IsType<bool>(received[3]));
+        Assert.Equal("ok", Assert.IsType<string>(received[4]));
+        Assert.Null(received[5]);
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+            ui.ExecuteLua("assert(not pcall(function() copies.fail = copies.value end))")));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void ManagedResultsRecoverFromMissingFinalizersAndPreserveCallbackExceptions()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

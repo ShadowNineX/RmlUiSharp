@@ -26,12 +26,25 @@ function(sharp_guard_rmlui_lua_element_types source output)
         "5bee7a66006a4f2ccbf040622e2bebbc58ae074b5a46b0de17e98e4c8fe9ac04" binding)
     string(REPLACE [=[namespace Rml {
 namespace Lua {]=] [=[#include "lua_element_borrow.hpp"
+#include "lua_owned_values.hpp"
 
 namespace Rml {
 namespace Lua {]=] binding "${binding}")
     string(REPLACE [=[	int LuaType<T>::push(lua_State* L, T* obj, bool gc)
 	{]=] [=[	int LuaType<T>::push(lua_State* L, T* obj, bool gc)
 	{
+		if constexpr (sharp_lua::owned_value_type<T>)
+		{
+			if (gc && obj)
+			{
+				// Consume the transferred allocation before any Lua call can longjmp.
+				const T copy = *obj;
+				delete obj;
+				if (!sharp_lua::push_owned_value(L, copy))
+					return luaL_error(L, "Could not create an owned RmlUi value");
+				return lua_gettop(L);
+			}
+		}
 		if constexpr (sharp_lua::element_view<T>)
 		{
 			if (gc) return luaL_error(L, "Element owners require a reserved Lua slot");
@@ -40,6 +53,11 @@ namespace Lua {]=] binding "${binding}")
     string(REPLACE [=[	T* LuaType<T>::check(lua_State* L, int narg)
 	{]=] [=[	T* LuaType<T>::check(lua_State* L, int narg)
 	{
+		if constexpr (sharp_lua::owned_value_type<T>)
+		{
+			if (auto* slot = sharp_lua::test_owned_value<T>(L, narg))
+				return &slot->value;
+		}
 		if constexpr (sharp_lua::element_view<T>)
 			return sharp_lua::check_element<T>(L, narg);]=] binding "${binding}")
     string(REPLACE [=[	int LuaType<T>::thunk(lua_State* L)
@@ -50,11 +68,29 @@ namespace Lua {]=] binding "${binding}")
     string(REPLACE [=[	int LuaType<T>::gc_T(lua_State* L)
 	{]=] [=[	int LuaType<T>::gc_T(lua_State* L)
 	{
+		if constexpr (sharp_lua::owned_value_type<T>)
+		{
+			if (auto* slot = sharp_lua::test_owned_value<T>(L, 1))
+			{
+				slot->header.cookie = nullptr;
+				return 0;
+			}
+		}
 		if constexpr (sharp_lua::element_view<T>)
 			return sharp_lua::collect_element(L);]=] binding "${binding}")
     string(REPLACE [=[	int LuaType<T>::tostring_T(lua_State* L)
 	{]=] [=[	int LuaType<T>::tostring_T(lua_State* L)
 	{
+		if constexpr (sharp_lua::owned_value_type<T>)
+		{
+			if (auto* slot = sharp_lua::test_owned_value<T>(L, 1))
+			{
+				char buff[max_pointer_string_size];
+				tostring(buff, sizeof(buff), &slot->value);
+				lua_pushfstring(L, "%s (%s)", GetTClassName<T>(), buff);
+				return 1;
+			}
+		}
 		if constexpr (sharp_lua::element_view<T>)
 			return sharp_lua::element_tostring<T>(L);]=] binding "${binding}")
     string(REPLACE [=[	int LuaType<T>::eq_T(lua_State* L)
@@ -77,7 +113,7 @@ namespace Lua {]=] binding "${binding}")
 			if constexpr (sharp_lua::element_view<T>)
 				sharp_lua::protect_element_closure(L);]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/Lua/LuaType.inl" "${binding}"
-        "87ac4433376b6516ea31147c5aaa67a4cac7ffff354550b11741320ed62e2c12")
+        "1008a0fdfdff72cc4f25c30b5c20a8a75a326697a235a46c1301e22dea5d4838")
 
     sharp_read_pinned_rmlui_source("${source}/Lua/Utilities.h"
         "846e69a3b6485940b116d231c32c3a13e5920c2173a056f87d87210fd48b5e97" binding)

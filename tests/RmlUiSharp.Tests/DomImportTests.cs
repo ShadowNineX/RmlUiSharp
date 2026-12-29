@@ -154,6 +154,80 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("checkbox-source", 150, 100);
+        using var second = ui.CreateContext("checkbox-destination", 150, 100);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><div id="options">
+              <input id="enabled" type="checkbox" checked="checked"/>
+              <input id="disabled" type="checkbox" disabled="disabled" value="keep"/>
+            </div></body></rml>
+            """).Show();
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        first.Update();
+        var original = source["enabled"];
+        Assert.True(original.TryFocus());
+
+        var imported = destination.ImportElement(source["options"]);
+        Assert.True(imported.IsDetached);
+        Assert.Equal("enabled", first.FocusElement?.ElementId);
+        var enabled = imported.GetChild(0)!;
+        var disabled = imported.GetChild(1)!;
+        Assert.True(enabled.MatchesNativeClassOf(original));
+        Assert.Equal("on", enabled.Value);
+        Assert.True(enabled.IsSubmitted);
+        Assert.True(enabled.HasPseudoClass("checked"));
+        Assert.False(enabled.HasAttribute("value"));
+        Assert.Equal("keep", disabled.Value);
+        Assert.True(disabled.IsDisabled);
+        Assert.True(disabled.HasPseudoClass("disabled"));
+        Assert.False(disabled.IsSubmitted);
+
+        destination.Root.AppendChild(imported);
+        second.Update();
+        Assert.Equal("enabled", first.FocusElement?.ElementId);
+        Assert.NotEqual("enabled", second.FocusElement?.ElementId);
+        enabled.Click();
+        disabled.Click();
+
+        Assert.False(enabled.IsSubmitted);
+        Assert.False(enabled.HasAttribute("checked"));
+        Assert.False(disabled.IsSubmitted);
+        Assert.True(original.IsSubmitted);
+    }
+
+    [Fact]
+    public void ImportRejectsCheckboxOverridesAndOtherInputTypes()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-input-rejections", 100, 100);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body>
+              <input id="radio" type="radio" name="route" checked="checked"/>
+              <input id="button" type="button" value="Launch"/>
+              <input id="text" type="text"/>
+              <input id="changed" type="button" value="Generated label"/>
+              <input id="overridden" type="checkbox" checked="checked"/>
+            </body></rml>
+            """);
+        using var destination = context.LoadDocumentFromMemory("""
+            <rml><body><input id="peer" type="radio" name="route" checked="checked"/></body></rml>
+            """);
+
+        source["changed"].SetAttribute("type", "checkbox");
+        Assert.NotEqual(0, source["changed"].ChildCount);
+        source["overridden"].SetPseudoClass("checked", false);
+        foreach (var id in new[] { "radio", "button", "text", "changed", "overridden" })
+            Assert.Contains("checkbox", Assert.Throws<RmlException>(() => destination.ImportElement(source[id])).Message);
+
+        Assert.True(source["radio"].IsSubmitted);
+        Assert.True(destination["peer"].IsSubmitted);
+        Assert.Equal(1, destination.Root.ChildCount);
+    }
+
+    [Fact]
     public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
     {
         using var ui = RmlUi.Create();

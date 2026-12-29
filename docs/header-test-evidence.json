@@ -92,7 +92,7 @@
       ],
       "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
       "testMethod": "RendersLayersCapturesAndFiltersOnDevice",
-      "scope": "DesktopGL pixels from nested and in-place composites, scissored captures, masks and filter chains. Custom backdrop blur reads the current target and enclosing layers beyond the final scissor, clips output to the scissor and stencil, and restores host device state. The test also checks filter handle release."
+      "scope": "DesktopGL and WindowsDX HiDef pixels from nested and in-place composites, scissored captures, masks and filter chains. Custom backdrop blur reads the current target and enclosing layers beyond the final scissor, clips output to the scissor and stencil, and restores host device state. The test also checks filter handle release. WindowsDX uses a separately restored host on Windows x64."
     },
     {
       "header": "Core/RenderInterface.h",
@@ -103,7 +103,7 @@
       ],
       "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
       "testMethod": "RendersLayersCapturesAndFiltersOnDevice",
-      "scope": "DesktopGL gradient shapes, repeated stops, input validation, clipping, shader-handle release, Creation timing and native RCSS decorator rendering."
+      "scope": "DesktopGL and WindowsDX HiDef gradient shapes, repeated stops, input validation, clipping, shader-handle release, Creation timing and native RCSS decorator rendering. WindowsDX uses a separately restored host on Windows x64."
     },
     {
       "header": "Core/RenderInterface.h",
@@ -4821,7 +4821,17 @@
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "ManagedMethodsAndGettersReturnIndependentLuaOwnedVectorsAndColors",
-      "scope": "Managed Lua getters and methods use the binding's owned equivalent of the native variant writer for Vector2f, Colourb and Colourf. Mutating a retained result leaves later copies intact. The values outlive the managed receiver's Lua reference while setters and method inputs still reject userdata."
+      "scope": "Managed Lua getters and methods use the binding's owned equivalent of the native variant writer for Vector2f, Colourb and Colourf. Mutating a retained result leaves later copies intact. The values outlive the managed receiver's Lua reference while default scalar-only setters and methods still reject userdata."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline T* check(lua_State* L, int narg)",
+        "static inline int push(lua_State* L, T* obj, bool gc = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "OptedInManagedMembersReceiveOwnedLuaVectorAndColorCopies",
+      "scope": "The binding stores owned Vector2f, Colourb and Colourf values inline. Enabled host members copy Lua constructor, arithmetic and getter results independently. The test checks scalar-only defaults, unrelated userdata rejection, global reader semantics, callback exception identity and stack balance."
     },
     {
       "header": "Lua/LuaType.h",
@@ -5455,6 +5465,25 @@
       "scope": "Import preserves a raw progress value above the maximum and the native clamped reading. Changing the imported maximum reveals the raw value after the source document is closed."
     },
     {
+      "header": "Core/Elements/ElementFormControlInput.h",
+      "signatures": [
+        "String GetValue() const override",
+        "bool IsSubmitted() override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource",
+      "scope": "The input factory recreates live checkbox value and submission state from attributes. A checked imported checkbox initially uses the native default value and can toggle independently of the focused source, while the disabled imported checkbox retains its explicit value and ignores clicks."
+    },
+    {
+      "header": "Core/Elements/ElementFormControl.h",
+      "signatures": [
+        "bool IsDisabled() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource",
+      "scope": "A disabled checkbox remains disabled before and after the detached imported subtree is attached to the destination document."
+    },
+    {
       "header": "Core/Factory.h",
       "signatures": [
         "static ElementPtr InstanceElement(Element* parent, const String& instancer, const String& tag, const XMLAttributes& attributes)"
@@ -5562,6 +5591,37 @@
       "testFile": "tests/RmlUiSharp.Tests/DecoratorFrameTests.cs",
       "testMethod": "ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration",
       "scope": "Independent paint-box state is retained across frames and renderer managers, including state-only draws. Style and renderer invalidation, document closure and failed generation release each state once. Cleanup preserves the original generation error."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const ComputedValues& GetComputedValues() const",
+        "bool SetProperty(const String& name, const String& value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "InheritedVariableUpdatesRecomputeFontMetricsBeforeRelativeDependents",
+      "scope": "Named and dictionary updates to inherited RCSS variables drive native font size and line height before dependent em padding, percentage vertical alignment and descendant relative font metrics. Removing and restoring a variable recalculates inherited fallbacks."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const ComputedValues& GetComputedValues() const",
+        "bool SetProperty(const String& name, const String& value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "RemovingAndRestoringAnInheritedFontShorthandUpdatesRelativeLengths",
+      "scope": "Removing an inherited variable used by the font shorthand updates the computed font size, weight and em padding to their inherited values. Restoring the variable through an inline property dictionary recalculates them."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PrivateRecordBindingTests.cs",
+      "testMethod": "PrivateModelsInRecordContainersBindAndReplaceNestedStructures",
+      "scope": "Generated bindings expose a private model in a partial record class. The native expressions read members and array entries, assign a nested scalar and read subsequent structure replacement."
     }
   ]
 }

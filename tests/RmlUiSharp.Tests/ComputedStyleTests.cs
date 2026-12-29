@@ -60,6 +60,90 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
+    public void InheritedVariableUpdatesRecomputeFontMetricsBeforeRelativeDependents()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("variable-font", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            #parent {display:block;font-size:10px;}
+            #child {display:block;font-size:var(--text-size);line-height:var(--leading);padding-top:1em;vertical-align:50%;}
+            #descendant {display:block;font-size:50%;}
+            </style></head><body>
+              <div id="parent" style="--base-size:2em;--text-size:var(--base-size);--leading:1.5">
+                <div id="child"><div id="descendant"/></div>
+              </div>
+            </body></rml>
+            """).Show();
+        var parent = document["parent"];
+        var child = document["child"];
+        var descendant = document["descendant"];
+
+        void CheckMetrics(float fontSize, float lineHeight, float inheritedLineHeight)
+        {
+            context.Update();
+            var style = child.GetComputedStyle();
+            Assert.Equal(fontSize, style.FontSize);
+            Assert.Equal(lineHeight, style.LineHeight);
+            Assert.Equal(fontSize, style.GetNumber("padding-top"));
+            Assert.Equal(lineHeight / 2, style.GetNumber("vertical-align"));
+            var inheritedStyle = descendant.GetComputedStyle();
+            Assert.Equal(fontSize / 2, inheritedStyle.FontSize);
+            Assert.Equal(inheritedLineHeight, inheritedStyle.LineHeight);
+        }
+
+        CheckMetrics(20, 30, 15);
+        parent.SetStyle("--leading", "2");
+        CheckMetrics(20, 40, 20);
+
+        using var declarations = ui.CreatePropertyDictionary();
+        Assert.True(declarations.TryParseDeclaration("--base-size", "3em"));
+        Assert.True(declarations.TryParseDeclaration("--leading", "1.5em"));
+        parent.SetStyles(declarations);
+        CheckMetrics(30, 45, 45);
+
+        parent.RemoveStyle("--base-size");
+        CheckMetrics(10, 15, 15);
+        parent.SetStyle("--base-size", "2em");
+        CheckMetrics(20, 30, 30);
+    }
+
+    [Fact]
+    public void RemovingAndRestoringAnInheritedFontShorthandUpdatesRelativeLengths()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("variable-font-shorthand", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            #parent {display:block;font-size:10px;font-weight:normal;}
+            #child {display:block;font:var(--spec);padding-top:1em;}
+            </style></head><body>
+              <div id="parent" style="--spec:italic bold 2em demo"><div id="child"></div></div>
+            </body></rml>
+            """).Show();
+        var parent = document["parent"];
+        var child = document["child"];
+
+        void CheckMetrics(float fontSize, float fontWeight)
+        {
+            context.Update();
+            var style = child.GetComputedStyle();
+            Assert.Equal(fontSize, style.FontSize);
+            Assert.Equal(fontSize, style.GetNumber("padding-top"));
+            Assert.Equal(fontWeight, style.GetNumber("font-weight"));
+        }
+
+        CheckMetrics(20, 700);
+        parent.RemoveStyle("--spec");
+        CheckMetrics(10, 400);
+
+        using var declarations = ui.CreatePropertyDictionary();
+        Assert.True(declarations.TryParseDeclaration("--spec", "normal bold 3em restored"));
+        parent.SetStyles(declarations);
+        CheckMetrics(30, 700);
+    }
+
+    [Fact]
     public void ComputedSnapshotAccessorsRejectIncompatibleKindsAndUnknownNames()
     {
         using var ui = RmlUi.Create();

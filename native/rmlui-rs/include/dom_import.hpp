@@ -60,9 +60,20 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         return tag;
     if (dynamic_cast<const Rml::ElementTabSet*>(&element))
         throw std::invalid_argument("Cannot import a native tabset with factory-generated containers.");
-    if (dynamic_cast<const Rml::ElementFormControlInput*>(&element))
-        throw std::invalid_argument("Cannot import a native input with control-generated descendants.");
-    throw std::invalid_argument("Import supports plain elements, plain text, native progress, and registered managed elements.");
+    if (dynamic_cast<const Rml::ElementFormControlInput*>(&element)) {
+        const auto* type = element.GetAttribute("type");
+        if (typeid(element) != typeid(Rml::ElementFormControlInput) || tag != "input" || !type ||
+            type->GetType() != Rml::Variant::STRING || type->GetReference<Rml::String>() != "checkbox")
+            throw std::invalid_argument("Import supports only native checkbox inputs.");
+        // The checkbox owns no widget children. Reject children left over from another
+        // input type and state overrides that the checkbox factory cannot reconstruct.
+        if (element.GetNumChildren(true) != 0 ||
+            element.HasAttribute("checked") != element.IsPseudoClassSet("checked") ||
+            element.HasAttribute("disabled") != element.IsPseudoClassSet("disabled"))
+            throw std::invalid_argument("Import requires a checkbox input without children or checked/disabled pseudo-class overrides.");
+        return tag;
+    }
+    throw std::invalid_argument("Import supports plain elements, plain text, native progress and checkbox inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {

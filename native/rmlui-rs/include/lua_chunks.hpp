@@ -153,38 +153,7 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
     }
 }
 
-// RmlUi 6.3 PushVariant allocates the C++ copy before LuaType::push can fail with
-// a Lua longjmp. Prepare the same owned userdata with a null slot first. gc_T
-// ignores null slots, including when setup or the final allocation fails.
-template <typename T>
-inline bool push_owned_value(lua_State* state, const T& value) {
-    // A final chunk argument may have just one reserved slot left. Also allow
-    // space for the ownership table, its key and the nil marker.
-    if (!lua_checkstack(state, 4)) return false;
-    using Binding = Rml::Lua::LuaType<T>;
-    auto** slot = static_cast<T**>(lua_newuserdata(state, sizeof(T*)));
-    *slot = nullptr;
-    luaL_getmetatable(state, Rml::Lua::GetTClassName<T>());
-    if (!lua_istable(state, -1)) return false;
-    lua_pushliteral(state, "__gc");
-    lua_rawget(state, -2);
-    if (lua_tocfunction(state, -1) != &Binding::gc_T) return false;
-    lua_pop(state, 1);
-    lua_setmetatable(state, -2);
-
-    // gc_T keys its reuse marker by the userdata slot address. Clear stale entries.
-    char key[32];
-    Binding::tostring(key, sizeof(key), slot);
-    luaL_newmetatable(state, "DO NOT TRASH");
-    if (!lua_istable(state, -1)) return false;
-    lua_pushstring(state, key);
-    lua_pushnil(state);
-    lua_rawset(state, -3);
-    lua_pop(state, 1);
-
-    *slot = new T(value);
-    return true;
-}
+// Owned value slots are shared with the guarded binding constructors (lua_owned_values.hpp).
 
 inline bool push_variant(lua_State* state, const Rml::Variant& value) {
     switch (value.GetType()) {

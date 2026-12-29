@@ -310,7 +310,7 @@ public sealed partial class Player
 
 RML can read `current_party.players[0].score` and `current_party.players[0].history[1]`. Use native RML aliases for assignment: `<div data-alias-player="current_party.players[0]"><button data-event-click="player.score = 27"/></div>`. Observable property and collection replacement refreshes the tree on update. Call `DirtyVariable` after manual mutations of non-observable data. Null collection properties appear empty and cannot be assigned from RML as a whole. Structure objects and object-list elements must be non-null.
 
-Generated schema graphs must be acyclic and at most 64 levels deep. A private nested model can use the same attributes when its outermost class is non-generic, accessible within the assembly, and declared `partial`. The generator registers the schema from inside that outer class, so it can name private graph types visible there. Bound properties still need public getters. Use explicit `RmlStructure<T>` schemas for types inaccessible from the generated registration and other specialized graphs. Existing `[RmlRowType<T>]` and flat generated row bindings continue to work.
+Generated schema graphs must be acyclic and at most 64 levels deep. A private nested model can use the same attributes inside a top-level class, struct, or record that is non-generic, accessible within the assembly, and declared `partial`. The generator registers the schema inside that container, where it can name private graph types. Bound properties still need public getters. Use explicit `RmlStructure<T>` schemas for types inaccessible from the generated registration and other specialized graphs. Existing `[RmlRowType<T>]` and flat generated row bindings continue to work.
 
 #### Closed forms of generic models
 

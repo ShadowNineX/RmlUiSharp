@@ -23,7 +23,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Explicit `RmlStructure<T>` schemas also support typed getters and setters, nested structures and collections. The source generator emits typed schemas for accessible attributed object graphs, including private models inside an accessible, non-generic `partial class` and selected closed forms of generic models via `[assembly: RmlGenerateSchema<TModel>]`. `RegisterDataStructure<T>` provides reusable managed context schemas. Unselected generic forms require explicit schemas, and native member pointers remain unavailable. |
+| `RegisterMember` | Partial. `BindRows` and `[RmlRowType<T>]` discover public `[RmlBind]` scalar properties on reference-type rows. Public setters allow writes. Explicit `RmlStructure<T>` schemas also support typed getters and setters, nested structures and collections. The source generator emits typed schemas for accessible attributed object graphs, including private models inside an accessible, non-generic partial class, struct or record, and selected closed forms of generic models via `[assembly: RmlGenerateSchema<TModel>]`. `RegisterDataStructure<T>` provides reusable managed context schemas. Unselected generic forms require explicit schemas, and native member pointers remain unavailable. |
 
 ## DataTypeRegister.h
 

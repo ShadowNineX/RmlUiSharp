@@ -99,10 +99,10 @@ public sealed class RmlLuaChunk : IDisposable
     }
 }
 
-/// <summary>Invokes a managed method from Lua with its receiver and the supplied scalar arguments.</summary>
+/// <summary>Invokes a managed method from Lua with its receiver and the supplied arguments.</summary>
 /// <typeparam name="T">The type of the object bound to Lua.</typeparam>
 /// <param name="instance">The object associated with the Lua userdata.</param>
-/// <param name="arguments">A borrowed span of nil, Boolean, number and string values.</param>
+/// <param name="arguments">A borrowed span of scalar values and, when enabled, owned vector and color copies.</param>
 /// <returns>A scalar, <see cref="Vector2"/>, <see cref="RmlColor"/>, <see cref="RmlColorF"/> or null for nil.</returns>
 public delegate object? RmlLuaObjectMethod<T>(T instance, ReadOnlySpan<object?> arguments) where T : class;
 
@@ -111,13 +111,24 @@ public delegate object? RmlLuaObjectMethod<T>(T instance, ReadOnlySpan<object?> 
 public sealed class RmlLuaObject<T> where T : class
 {
     private readonly Dictionary<string, Member> _members = new(StringComparer.Ordinal);
+    internal bool AcceptsVectorAndColorArguments { get; private set; }
+
+    /// <summary>Allows methods and setters on future bindings to receive copies of owned Lua vector and color values.</summary>
+    /// <returns>This schema.</returns>
+    /// <remarks>Lua Vector2f, Colourb and Colourf map to <see cref="Vector2"/>, <see cref="RmlColor"/> and
+    /// <see cref="RmlColorF"/>. Other userdata remain unsupported. Existing bindings keep their original settings.</remarks>
+    public RmlLuaObject<T> AllowVectorAndColorArguments()
+    {
+        AcceptsVectorAndColorArguments = true;
+        return this;
+    }
 
     internal sealed record Member(Func<T, object?>? Get, Action<T, object?>? Set, RmlLuaObjectMethod<T>? Call);
 
     /// <summary>Adds a readable property with an optional setter.</summary>
     /// <param name="name">The property name used in Lua.</param>
     /// <param name="get">Returns a scalar, <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</param>
-    /// <param name="set">Applies a Lua scalar assignment, or null for a read-only property.</param>
+    /// <param name="set">Applies an accepted Lua assignment, or null for a read-only property.</param>
     /// <returns>This schema.</returns>
     public RmlLuaObject<T> Property(string name, Func<T, object?> get, Action<T, object?>? set = null)
     {
@@ -215,7 +226,8 @@ public static partial class LuaExtensions
         /// <returns>This session.</returns>
         /// <remarks>Lua also retains the object through aliases or a stored method. The association ends at
         /// garbage collection or session shutdown. Callbacks run on the session thread and cannot re-enter RmlUi.
-        /// Methods use colon syntax and accept up to 32 scalar arguments. Setters also take scalar values.
+        /// Methods accept up to 32 arguments with colon syntax. Setters take one value. Both accept scalars
+        /// by default. Call <c>schema.AllowVectorAndColorArguments()</c> before binding to include vector and color copies.
         /// Lua 5.3 and later pass Lua integers as long. Earlier versions pass numbers as double.
         /// Methods and getters may return null, Boolean, string, int, long, double, <see cref="Vector2"/>,
         /// <see cref="RmlColor"/> or <see cref="RmlColorF"/>. Lua owns a fresh copy of each vector and color.
@@ -458,13 +470,16 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     private interface IHostBinding
     {
         RmlUi Owner { get; }
+        bool AcceptsVectorAndColorArguments { get; }
         int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result);
     }
 
-    private sealed class HostBinding<T>(RmlUi owner, T instance, Dictionary<string, RmlLuaObject<T>.Member> members) : IHostBinding
+    private sealed class HostBinding<T>(RmlUi owner, T instance, Dictionary<string, RmlLuaObject<T>.Member> members,
+        bool acceptsVectorAndColorArguments) : IHostBinding
         where T : class
     {
         public RmlUi Owner => owner;
+        public bool AcceptsVectorAndColorArguments => acceptsVectorAndColorArguments;
 
         public int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result)
         {
@@ -510,7 +525,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         var id = Interlocked.Increment(ref s_nextHostObject);
         if (id <= 0) throw new OverflowException("No Lua object identities remain.");
         var objects = s_hostObjects ??= [];
-        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot()));
+        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot(), schema.AcceptsVectorAndColorArguments));
         int status = 0;
         try
         {
@@ -544,7 +559,20 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                 return -1;
             using var scope = ui.EnterCallback();
             var values = new object?[count];
-            for (int i = 0; i < count; i++) values[i] = ReadWire(arguments + i);
+            for (int i = 0; i < count; i++)
+            {
+                var argument = arguments + i;
+                if (!binding.AcceptsVectorAndColorArguments &&
+                    argument->Kind is LuaValueKind.Vector2 or LuaValueKind.Color or LuaValueKind.ColorF)
+                    return -2; // Preserve the scalar-only Lua error without invoking the user's callback.
+                values[i] = argument->Kind switch
+                {
+                    LuaValueKind.Vector2 => ReadComponents<Vector2>(argument),
+                    LuaValueKind.Color => ReadComponents<RmlColor>(argument),
+                    LuaValueKind.ColorF => ReadComponents<RmlColorF>(argument),
+                    _ => ReadWire(argument)
+                };
+            }
             int status = binding.Invoke(operation, Marshal.PtrToStringUTF8((nint)name, checked((int)length))!, values, out var value);
             if (status == 1) *result = MakeValueForLua(value);
             return status;
@@ -677,6 +705,13 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
             return 1;
         }
         catch (Exception ex) { ui.Capture(ex); return 0; }
+    }
+
+    private static T ReadComponents<T>(LuaWireValue* wire) where T : unmanaged
+    {
+        if (wire->Text == 0 || wire->Length != (nuint)sizeof(T))
+            throw new RmlException("Invalid Lua vector or color components.");
+        return MemoryMarshal.Read<T>(new ReadOnlySpan<byte>((void*)wire->Text, sizeof(T)));
     }
 
     private static object? ReadWire(LuaWireValue* wire) => wire->Kind switch

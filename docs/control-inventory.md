@@ -30,7 +30,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetValue`, `SetValue`, `IsSubmitted` | Available through `Value`, `SetValue`, and `IsSubmitted`. Native behavior varies with input type. |
+| `GetValue`, `SetValue`, `IsSubmitted` | Available through `Value`, `SetValue`, and `IsSubmitted`. Native behavior varies with input type. `RmlDocument.ImportElement` copies leaf native checkboxes and restores the checked, value and disabled state from attributes. |
 | `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection applies to native text and password input types and requires the appropriate focused widget. `RmlTextSelection` collects the range and selected text. |
 
 ## Elements/ElementFormControlSelect.h

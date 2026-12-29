@@ -60,6 +60,41 @@ inline int emit_host_value(lua_State* state) {
     return 1;
 }
 
+// Each callback gets a separate component buffer per argument. No Lua storage
+// or C++ object address crosses the boundary for vectors and colors.
+struct HostComponents {
+    char bytes[4 * sizeof(float)];
+
+    template <typename T, size_t N>
+    void copy(Value& wire, Kind kind, const T (&channels)[N]) {
+        static_assert(sizeof(channels) <= sizeof(bytes));
+        std::memcpy(bytes, channels, sizeof(channels));
+        wire.kind = kind;
+        wire.text = bytes;
+        wire.length = sizeof(channels);
+    }
+};
+
+inline bool read_host_argument(lua_State* state, int index, Value& wire, HostComponents& storage) {
+    if (read_value(state, index, wire)) return true;
+    if (auto* slot = test_owned_value<Rml::Vector2f>(state, index)) {
+        const auto& v = slot->value;
+        const float channels[] = {v.x, v.y};
+        storage.copy(wire, Vector2, channels);
+    } else if (auto* slot = test_owned_value<Rml::Colourb>(state, index)) {
+        const auto& c = slot->value;
+        const Rml::byte channels[] = {c.red, c.green, c.blue, c.alpha};
+        storage.copy(wire, Color, channels);
+    } else if (auto* slot = test_owned_value<Rml::Colourf>(state, index)) {
+        const auto& c = slot->value;
+        const float channels[] = {c.red, c.green, c.blue, c.alpha};
+        storage.copy(wire, ColorF, channels);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 inline int call_host(lua_State* state, int64_t id, HostOperation operation, int name_index, int first_argument) {
     const int count = lua_gettop(state) - first_argument + 1;
     size_t name_length = 0;
@@ -68,9 +103,10 @@ inline int call_host(lua_State* state, int64_t id, HostOperation operation, int 
     if (!host_invoke || !release_result || !name || count < 0 || count > host_argument_limit || !lua_checkstack(state, 5))
         return luaL_error(state, "Invalid managed object call.");
     Value arguments[host_argument_limit];
+    HostComponents components[host_argument_limit];
     for (int i = 0; i < count; ++i)
-        if (!read_value(state, first_argument + i, arguments[i]))
-            return luaL_error(state, "Managed Lua methods and setters accept only scalar values.");
+        if (!read_host_argument(state, first_argument + i, arguments[i], components[i]))
+            return luaL_error(state, "Expected a scalar or an owned RmlUi vector or color.");
 
     // Load the result emitter before calling managed code. lua_pcall protects all
     // potentially allocating Lua operations until the managed result has been freed.
@@ -95,6 +131,8 @@ inline int call_host(lua_State* state, int64_t id, HostOperation operation, int 
     }
 
     lua_pop(state, 2);
+    if (outcome == -2)
+        return luaL_error(state, "Managed Lua methods and setters accept only scalar values.");
     if (outcome < 0 || operation != HostOperation::Read)
         return luaL_error(state, "Managed Lua object operation failed.");
     if (outcome == 2) {

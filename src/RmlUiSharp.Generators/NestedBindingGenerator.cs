@@ -39,14 +39,18 @@ public sealed partial class BindablePropertyGenerator
         _ => type.TypeKind == TypeKind.Dynamic
     };
 
-    private static (ISymbol Scope, ClassDeclarationSyntax? Anchor)? RegistrationPlacement(
+    private static (ISymbol Scope, TypeDeclarationSyntax? Anchor)? RegistrationPlacement(
         INamedTypeSymbol owner, PropertyDeclarationSyntax syntax, Compilation compilation)
     {
+        // Generated registrations use the class-constrained TOwner parameter, including interfaces.
+        if (!owner.IsReferenceType) return null;
         if (IsAccessible(owner, compilation, compilation.Assembly)) return (compilation.Assembly, null);
-        if (syntax.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is not ClassDeclarationSyntax { TypeParameterList: null } anchor ||
-            !anchor.Modifiers.Any(SyntaxKind.PartialKeyword) || anchor.Modifiers.Any(SyntaxKind.FileKeyword)) return null;
+        var anchor = syntax.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault();
+        if (anchor is not (ClassDeclarationSyntax or StructDeclarationSyntax or RecordDeclarationSyntax) ||
+            anchor.TypeParameterList is not null || !anchor.Modifiers.Any(SyntaxKind.PartialKeyword) ||
+            anchor.Modifiers.Any(SyntaxKind.FileKeyword)) return null;
 
-        // An internal module initializer in an accessible top-level partial class can refer to its private model types.
+        // An internal module initializer in an accessible top-level partial type can refer to its private model types.
         var scope = owner;
         while (scope.ContainingType is { } parent) scope = parent;
         return IsAccessible(owner, compilation, scope) ? (scope, anchor) : null;
@@ -125,7 +129,7 @@ public sealed partial class BindablePropertyGenerator
     }
 
     private static void EmitNestedRegistration(SourceProductionContext context, IPropertySymbol property, INamedTypeSymbol child,
-        ClassDeclarationSyntax? anchor)
+        TypeDeclarationSyntax? anchor)
     {
         var owner = TypeName(property.ContainingType);
         var id = StableId(owner + "." + property.Name);
@@ -135,7 +139,10 @@ public sealed partial class BindablePropertyGenerator
         {
             var ns = property.ContainingType.ContainingNamespace;
             if (!ns.IsGlobalNamespace) source.Append("namespace ").Append(ns.ToDisplayString()).AppendLine(";");
-            source.Append("partial class ").AppendLine(anchor.Identifier.Text).AppendLine("{");
+            source.Append("partial ").Append(anchor.Keyword.Text).Append(' ');
+            if (anchor is RecordDeclarationSyntax record && !record.ClassOrStructKeyword.IsKind(SyntaxKind.None))
+                source.Append(record.ClassOrStructKeyword.Text).Append(' ');
+            source.AppendLine(anchor.Identifier.Text).AppendLine("{");
             indent = 1;
         }
         else source.AppendLine("namespace RmlUiSharp.Generated;");
