@@ -4,6 +4,9 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [LibraryImport(Library, EntryPoint = "rml_context_root_element", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ContextRootElement(string name);
+
     [LibraryImport(Library, EntryPoint = "rml_context_element", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ContextElement(string name, [MarshalAs(UnmanagedType.U1)] bool focus);
 

@@ -40,7 +40,7 @@ Compile-time platform and compiler detection. Consumers select compatible native
 
 ## Log.h
 
-Partial. `IRmlSystemInterface.LogMessage` receives native messages with the severity represented by `RmlLogType`. Direct calls to the variadic `Message` and `ParseError` formatters are missing. Managed callback exceptions propagate to the initiating C# operation.
+`RmlUi.LogMessage` calls `Message` with the requested `RmlLogType`. `RmlUi.LogParseError` calls `ParseError` and reports Error severity. RmlUi prefixes parse errors with `fileName:lineNumber: ` or `fileName: ` for negative line numbers. Both methods take literal text, including percent signs, and reject embedded NUL and malformed UTF-16. The native calls use a 1,024-byte buffer with a formatting bound of 1,022 bytes, retaining up to 1,021 UTF-8 bytes including any prefix. If that cutoff splits a UTF-8 sequence, `IRmlSystemInterface.LogMessage` receives a replacement character. Managed callback exceptions propagate to the initiating C# operation. On desktop Windows, the default handler displays a modal dialog for Assert severity.
 
 ## Profiling.h
 

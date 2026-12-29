@@ -21,6 +21,9 @@ internal static partial class Native
         int iterations, [MarshalAs(UnmanagedType.U1)] bool alternate, float delay, string start,
         [MarshalAs(UnmanagedType.U1)] bool hasStart, [MarshalAs(UnmanagedType.U1)] bool key);
 
+    [LibraryImport(Library, EntryPoint = "rml_format_variant")]
+    internal static partial long FormatVariant(nuint transfer);
+
     [LibraryImport(Library, EntryPoint = "rml_typed_attribute", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long TypedAttribute(long id, string name, nuint transfer, [MarshalAs(UnmanagedType.U1)] bool write);
 

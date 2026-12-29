@@ -18,6 +18,9 @@ builder.WithSvg().WithLottie();
 builder.WithLua();
 #endif
 using var ui = builder.Build();
+ui.LogMessage(RmlLogType.Info, "Packaged RmlUi diagnostic.");
+if (ui.FormatVariant(new Vector2(1.25f, -2)) != "1.25, -2")
+    throw new InvalidOperationException("The packaged variant converter did not format a vector.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
     throw new InvalidOperationException("The packaged font engine unexpectedly resolved an unregistered face.");
 #if SMOKE_LUA
@@ -105,6 +108,8 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     if (customDocument.Title != "Packaged header" || customDocument.SourceUrl != "package-smoke.rml")
         throw new InvalidOperationException("The packaged document did not process its header.");
     var probe = customDocument["probe"];
+    if (context.RootElement.Query("#probe")?.ElementId != "probe")
+        throw new InvalidOperationException("The packaged context root did not find a document descendant.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
     var textNode = customDocument.CreateTextNode("Before");

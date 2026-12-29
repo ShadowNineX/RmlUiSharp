@@ -35,6 +35,7 @@
 #include "document_header.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
+#include <RmlUi/Core/Log.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
 #include <array>
@@ -400,6 +401,9 @@ public:
         return ctx->GetName();
     }
     bool context_exists(rust::Str name) { return Rml::GetContext(str(name)) != nullptr; }
+    int64_t context_root_element(rust::Str name) {
+        return remember(context(name).GetRootElement());
+    }
     int64_t context_element(rust::Str name, bool focus) {
         auto& ctx = context(name);
         auto* element = focus ? ctx.GetFocusElement() : ctx.GetHoverElement();
@@ -424,9 +428,20 @@ public:
     int64_t element_document(rust::Str name, int64_t id) {
         auto& ctx = context(name);
         auto& element = node(id);
-        auto* doc = element.GetOwnerDocument();
-        if (!doc || element.GetContext() != &ctx) throw std::runtime_error("The element is not attached to this context.");
-        return remember(doc);
+        if (auto* doc = element.GetOwnerDocument(); doc && element.GetContext() == &ctx)
+            return remember(doc);
+        // A nested document element owns itself but has no context. Resolve it through the attached outer document.
+        auto* child = &element;
+        auto* root = ctx.GetRootElement();
+        while (auto* parent = child->GetParentNode()) {
+            if (parent == root) {
+                if (auto* doc = child->GetOwnerDocument(); doc && doc->GetContext() == &ctx)
+                    return remember(doc);
+                break;
+            }
+            child = parent;
+        }
+        throw std::runtime_error("The element is not attached to this context.");
     }
     void register_renderer(int id) {
         if (id < 0 || size_t(id) != renderers.size())
@@ -1721,6 +1736,14 @@ public:
     bool parse_resource_url(rust::Str source, size_t destination, size_t parts, size_t parameter) {
         return transfer_resource_url(source, destination, parts, parameter);
     }
+    void log_message(int32_t type, rust::Str message) {
+        if (type < 0 || type >= Rml::Log::LT_MAX)
+            throw std::invalid_argument("Invalid RmlUi log severity.");
+        Rml::Log::Message(static_cast<Rml::Log::Type>(type), "%s", str(message).c_str());
+    }
+    void log_parse_error(rust::Str file_name, int32_t line_number, rust::Str message) {
+        Rml::Log::ParseError(str(file_name), line_number, "%s", str(message).c_str());
+    }
     bool is_modal(int64_t id) { return document(id).IsModal(); }
     void pull_to_front(int64_t id) { document(id).PullToFront(); }
     void push_to_back(int64_t id) { document(id).PushToBack(); }
@@ -1754,7 +1777,14 @@ public:
 
     int64_t query(int64_t id, rust::Str query, bool by_id) {
         auto& el = node(id);
-        return remember(by_id ? el.GetElementById(str(query)) : el.QuerySelector(str(query)));
+        const auto selector = str(query);
+        if (!by_id) return remember(el.QuerySelector(selector));
+        auto* result = el.GetElementById(selector);
+        // The synthetic root has no document owner and must use its context facade.
+        if (selector == "#parent") {
+            if (auto* ctx = el.GetContext(); ctx && result == ctx->GetRootElement()) return 0;
+        }
+        return remember(result);
     }
     int64_t exact_element_id(int64_t id, rust::Str value) {
         return remember(Rml::ElementUtilities::GetElementById(&node(id), str(value)));
@@ -1933,6 +1963,15 @@ public:
                           int iterations, bool alternate, float delay, rust::Str start, bool has_start, bool key) {
         return sharp::animate_property(node(id), property, target, seconds, incoming, outgoing, callback, iterations, alternate, delay, start, has_start, key);
     }
+    rust::String format_variant(size_t transfer) {
+        Rml::Variant input;
+        if (!cb.read_variant(transfer, &input, VariantData::assign))
+            throw std::runtime_error("Could not read the managed variant.");
+        Rml::String text;
+        if (!input.GetInto(text))
+            throw std::runtime_error("Could not format the variant as text.");
+        return text;
+    }
     void typed_attribute(int64_t id, rust::Str name, size_t transfer, bool write) {
         auto& element = node(id);
         Rml::Variant input;
@@ -2035,7 +2074,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 22)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 23)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

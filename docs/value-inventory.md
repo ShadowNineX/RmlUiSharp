@@ -85,27 +85,27 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TypeConverter.h).
 
-**Gap**
+**Partial**
 
-generic native `Convert`, `ToString` and `FromString` are not exposed as a general converter. Partial: typed `RmlElement.GetAttribute<T>` uses native conversion and fallback for the binding's supported types; `RmlStyleProperty.Text` and `RmlParsedProperty` expose selected parsed/formatted property values. These do not bind every native `TypeConverter` specialization or its failure behavior.
+`RmlUi.FormatVariant(value)` runs the native conversion to a string on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` still handles attribute conversion and fallback. General `Convert` and `FromString` remain gaps.
 
 ## TypeConverter.inl
 
-The inline template specializations implement `Convert` for native scalar, string, vector, color and other combinations. These specializations are not independently callable from C#. Typed attribute conversions are the narrower path described above. Pointer, script-interface and opaque render/style-resource conversions remain gaps.
+[Formatting tests](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs) cover native `Convert` rules for decimal integers, Boolean 1/0, single-byte characters, three-decimal floating-point rounding with trailing zeros removed, comma-separated vectors and floating-point colors, and lowercase hex byte colors. List formatting uses native `ToString` for component values, including conversion from premultiplied color and omission of absent units. Numeric parsing, arbitrary source and destination pairs, pointers and opaque resources remain outside this API.
 
 ## Variant.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.h).
 
-**Gap**
+**Partial**
 
-there is no general mutable native `Variant` object with `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set`, including the many native overloads. Partial: attribute and event values, data transforms, named filter parameters and `RmlStyleProperty.Value` use managed snapshots such as scalars, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF` where supported. Managed `object` does not expose native type tags, references or resource ownership.
+`RmlUi.FormatVariant` copies the input to a temporary native variant, calls `GetInto` with a string destination, and returns owned managed text. Attribute and event values, data transforms, named filter parameters and `RmlStyleProperty.Value` also use managed snapshots. There is no public mutable native variant, general `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set` binding, or access to resource ownership.
 
 `COLORSTOPLIST` and `BOXSHADOWLIST` round-trip as owned `RmlColorStopList` and `RmlBoxShadowList` values. They preserve native order, stored numeric units and premultiplied RGBA8. Empty lists remain typed empty lists. These values can be supplied to bulk `SetAttributes`, read via typed `GetAttribute`, passed in event and named filter dictionaries, and returned by data transforms. The lists remain readable after their source element or session is disposed. `RmlStyleColorStop` preserves an RCSS position and its unit. The renderer's `RmlColorStop` carries a resolved position. Other opaque variants, including engine-owned effect pointers, still appear as null in the shared variant snapshot path.
 
 ## Variant.inl
 
-The inline implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set` provide native template conversions, including enum handling. They are not separately bound. Managed snapshots and typed attribute conversions cover only the supported subset noted above.
+The inline `GetInto` dispatch is exercised by `RmlUi.FormatVariant` for string output. The template implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set`, including enum handling, are not separately bound.
 
 ## Vector2.h
 

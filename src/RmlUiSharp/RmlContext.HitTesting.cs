@@ -8,7 +8,11 @@ public sealed partial class RmlContext
     private RmlElement? ResolveContextElement(long result)
     {
         var id = Ui.Check(result);
-        if (id == 0) return null;
+        return id == 0 ? null : ResolveAttachedElement(id);
+    }
+
+    internal RmlElement ResolveAttachedElement(long id)
+    {
         var document = TrackDocument(Ui.Check(Native.ElementDocument(Name, id)));
         return new RmlElement(document, id);
     }

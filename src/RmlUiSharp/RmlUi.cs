@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -393,6 +394,14 @@ public sealed partial class RmlUi : IDisposable
         ArgumentNullException.ThrowIfNull(value, param);
         if (value.Contains('\0'))
             throw new ArgumentException("Embedded NUL characters are not supported.", param);
+        return value;
+    }
+
+    private static readonly UTF8Encoding StrictTextEncoding = new(false, true);
+
+    private static string Utf8Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
+    {
+        _ = StrictTextEncoding.GetByteCount(Text(value, param));
         return value;
     }
 

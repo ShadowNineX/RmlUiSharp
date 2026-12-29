@@ -101,6 +101,13 @@ mod ffi {
             parts: usize,
             parameter: usize,
         ) -> Result<bool>;
+        fn log_message(self: Pin<&mut Engine>, type_: i32, message: &str) -> Result<()>;
+        fn log_parse_error(
+            self: Pin<&mut Engine>,
+            file_name: &str,
+            line_number: i32,
+            message: &str,
+        ) -> Result<()>;
         fn is_modal(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn pull_to_front(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn push_to_back(self: Pin<&mut Engine>, id: i64) -> Result<()>;
@@ -512,6 +519,7 @@ mod ffi {
             has_start: bool,
             key: bool,
         ) -> Result<bool>;
+        fn format_variant(self: Pin<&mut Engine>, transfer: usize) -> Result<String>;
         fn typed_attribute(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1281,6 +1289,7 @@ mod ffi {
         fn theme_active(self: Pin<&mut Engine>, name: &str, theme: &str) -> Result<bool>;
         fn cursor(self: Pin<&mut Engine>, name: &str, enabled: bool) -> Result<()>;
         fn mouse_interacting(self: Pin<&mut Engine>, name: &str) -> Result<bool>;
+        fn context_root_element(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn context_element(self: Pin<&mut Engine>, name: &str, focus: bool) -> Result<i64>;
         fn element_at_point(
             self: Pin<&mut Engine>,
@@ -2229,6 +2238,8 @@ export!(documents_base_tag(name: str));
 export!(set_documents_base_tag(name: str, tag: str));
 export!(source_url(id: i64));
 export!(parse_resource_url(source: str, destination: usize, parts: usize, parameter: usize));
+export!(log_message(type_: i32, message: str));
+export!(log_parse_error(file_name: str, line_number: i32, message: str));
 export!(is_modal(id: i64));
 export!(pull_to_front(id: i64));
 export!(push_to_back(id: i64));
@@ -2535,6 +2546,7 @@ unsafe extern "C" fn rml_animate_property(
         .into_code()
     })
 }
+export!(format_variant(transfer: usize));
 export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
 export!(get_attributes(id: i64, destination: usize));
 export!(set_attributes(id: i64, source: usize));
@@ -2936,6 +2948,7 @@ export!(theme(name: str, theme: str, active: bool));
 export!(theme_active(name: str, theme: str));
 export!(cursor(name: str, enabled: bool));
 export!(mouse_interacting(name: str));
+export!(context_root_element(name: str));
 export!(context_element(name: str, focus: bool));
 export!(element_at_point(name: str, x: f32, y: f32, ignore: i64, root: i64));
 export!(element_document(name: str, id: i64));
