@@ -104,6 +104,47 @@ public sealed class ElementStyleTests
     }
 
     [Fact]
+    public void TypedDeclarationParsingPreservesVariablesAndSessionRegistrations()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParsePropertyDeclaration(RmlPropertyId.Width, "var(--width)", out var longhand));
+        var width = Assert.Single(longhand);
+        Assert.Equal("width", width.Name);
+        Assert.Equal(RmlUnit.VarExpression, width.Unit);
+        Assert.Equal("var(--width)", width.Value);
+        Assert.True(ui.TryParseShorthandDeclaration(RmlShorthandId.Margin, "var(--margin)", out var shorthand));
+        Assert.Contains(shorthand, p => p.Name == "margin" && p.Unit == RmlUnit.VarExpression && Equals(p.Value, "var(--margin)"));
+        Assert.Equal(4, shorthand.Count(p => p.Unit == RmlUnit.ShorthandPlaceholder));
+
+        var error = new FormatException("typed declaration parser failed");
+        ui.RegisterStyleParser("preview-size", (value, _) => value == "fail" ? throw error : RmlParserValue.FromNumber(7, RmlUnit.Px));
+        var customLonghand = ui.RegisterStyleProperty("preview-extent", "default", "preview-size");
+        var customShorthand = ui.RegisterStyleShorthand("preview-box", ["preview-extent"], RmlShorthandType.RecursiveRepeat);
+        Assert.Same(error, Assert.Throws<FormatException>(() => ui.TryParsePropertyDeclaration(customLonghand, "fail", out _)));
+        Assert.Same(error, Assert.Throws<FormatException>(() => ui.TryParseShorthandDeclaration(customShorthand, "fail", out _)));
+        Assert.True(ui.TryParseShorthandDeclaration(customShorthand, "ok", out var custom));
+        var extent = Assert.Single(custom);
+        Assert.Equal("preview-extent", extent.Name);
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), extent.NumericValue);
+    }
+
+    [Fact]
+    public void TypedDeclarationParsingRejectsInvalidIdsAndValues()
+    {
+        using var ui = RmlUi.Create();
+        Assert.False(ui.TryParsePropertyDeclaration(RmlPropertyId.Invalid, "2px", out var invalid));
+        Assert.Empty(invalid);
+        Assert.False(ui.TryParsePropertyDeclaration((RmlPropertyId)255, "2px", out var unknown));
+        Assert.Empty(unknown);
+        Assert.False(ui.TryParsePropertyDeclaration(RmlPropertyId.Width, "invalid", out var rejected));
+        Assert.Empty(rejected);
+        Assert.False(ui.TryParseShorthandDeclaration((RmlShorthandId)255, "2px", out var unknownShorthand));
+        Assert.Empty(unknownShorthand);
+        Assert.False(ui.TryParseShorthandDeclaration(RmlShorthandId.Margin, "1px 2px invalid", out var invalidShorthand));
+        Assert.Empty(invalidShorthand);
+    }
+
+    [Fact]
     public void ResolutionUsesTheCurrentFontsAndDensity()
     {
         using var ui = RmlUi.Create();

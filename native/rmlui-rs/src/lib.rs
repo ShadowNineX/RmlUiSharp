@@ -707,6 +707,13 @@ mod ffi {
             value: &str,
             destination: usize,
         ) -> Result<bool>;
+        fn parse_property_declaration_id(
+            self: Pin<&mut Engine>,
+            id: i32,
+            shorthand: bool,
+            value: &str,
+            destination: usize,
+        ) -> Result<bool>;
         fn registered_properties(
             self: Pin<&mut Engine>,
             group: i32,
@@ -1316,6 +1323,7 @@ mod ffi {
         fn debugger_init(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn debugger_shutdown(self: Pin<&mut Engine>, generation: i64) -> Result<()>;
         fn debugger_context(self: Pin<&mut Engine>, generation: i64, name: &str) -> Result<()>;
+        fn debugger_clear_context(self: Pin<&mut Engine>, generation: i64) -> Result<()>;
         fn debugger_visible(self: Pin<&mut Engine>, generation: i64) -> Result<bool>;
         fn debugger_set_visible(
             self: Pin<&mut Engine>,
@@ -2677,6 +2685,7 @@ export!(property_dictionary_merge(target: i64, source: i64, offset: i32));
 export!(property_dictionary_clear(id: i64));
 export!(property_dictionary_source(id: i64, path: str, line: i32, rule: str));
 export!(parse_property_declaration(name: str, value: str, destination: usize));
+export!(parse_property_declaration_id(id: i32, shorthand: bool, value: str, destination: usize));
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rml_registered_properties(
     group: i32,
@@ -3020,6 +3029,7 @@ export!(model_dirty_all(id: i64));
 export!(debugger_init(name: str));
 export!(debugger_shutdown(generation: i64));
 export!(debugger_context(generation: i64, name: str));
+export!(debugger_clear_context(generation: i64));
 export!(debugger_visible(generation: i64));
 export!(debugger_set_visible(generation: i64, visible: bool));
 export!(create_document(name: str, tag: str));

@@ -64,6 +64,9 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px) ||
         customValue.GetDefinitionValue() != ("16px", true))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
+if (!ui.TryParsePropertyDeclaration(RmlPropertyId.Width, "var(--panel-width)", out var typedDeclaration) ||
+    typedDeclaration is not [{ Name: "width", Unit: RmlUnit.VarExpression }])
+    throw new InvalidOperationException("The packaged typed declaration parser lost the deferred expression.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
 if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
@@ -83,6 +86,28 @@ using (var lateDocument = context.LoadDocumentFromMemory(
         !late.GetVariableKinds().TryGetValue("caption", out var captionKind) || captionKind != RmlDataVariableKind.Scalar)
         throw new InvalidOperationException("The packaged data model lost a late-bound variable or its registry entry.");
 }
+#if SMOKE_LUA
+using (var sharedModel = context.CreateDataModel("smoke-shared"))
+{
+    ui.ExecuteLua("""
+        smoke_context = rmlui.contexts['package-smoke']
+        smoke_alias = assert(smoke_context:OpenDataModel('smoke-shared', { row = { first = 1 } }))
+        smoke_row = smoke_alias.row
+        assert(smoke_row.first == 1)
+        smoke_row.first = nil
+        smoke_row.second = 2
+        assert(smoke_row.first == nil and smoke_row.second == 2)
+        """);
+    sharedModel.Dispose();
+    using var replacementModel = context.CreateDataModel("smoke-shared").Bind("ready", true);
+    ui.ExecuteLua("""
+        assert(not pcall(function() return smoke_row.second end))
+        smoke_context:CloseDataModel('smoke-shared')
+        """);
+    if (!replacementModel.GetBoolean("ready"))
+        throw new InvalidOperationException("The packaged Lua model removed an unrelated replacement.");
+}
+#endif
 using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(backend =>
 {
     if (!ReferenceEquals(renderer, backend))

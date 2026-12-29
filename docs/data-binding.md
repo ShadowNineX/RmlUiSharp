@@ -36,7 +36,7 @@ Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream,
 
 `context.GetDataModel(name)` finds a C#-created model, and `context.GetDataModels()` returns a snapshot keyed by name. `context.RemoveDataModel(name)` disposes the model and returns whether it existed. Dispose a view as well if its model was removed separately, so its document and event subscriptions are released. If a native extension closes a C#-created model, its managed wrapper is invalidated and removed from the context registry. These wrapper and removal methods track models created through the C# context API. Use `context.GetDataModelNames()` for an ordinal-sorted snapshot of all names registered in the native context, including names created by Lua or other native extensions. If a native model name contains invalid UTF-8, the snapshot throws `DecoderFallbackException`.
 
-When Lua opens a model created in C#, release all Lua references to its model and table proxies, then call `Context:CloseDataModel` from Lua before disposing the context or reusing the name. The pinned Lua name table covers the whole session, so give models opened from Lua distinct names across contexts.
+Lua can open a model already created in C#. Removing that model from its context invalidates each Lua alias and nested table proxy. Reading or writing an invalidated alias or proxy reports `DataModel closed`. Lua `Context:CloseDataModel` resolves the name within that context and only acts on a model opened from Lua.
 
 ## Bind variables after loading a document
 

@@ -96,6 +96,7 @@ set(modules rmlui_core rmlui_debugger)
 
 # Build the guarded Core sources from the pinned 6.3 inputs in every native module build.
 include(patches/GuardRmlUiNumbers.cmake)
+include(patches/GuardRmlUiDebugger.cmake)
 include(patches/GuardRmlUiTemplates.cmake)
 include(patches/GuardRmlUiDataTransforms.cmake)
 include(patches/GuardRmlUiPerspective.cmake)
@@ -123,6 +124,26 @@ foreach(source ElementUtilities.cpp DataModel.cpp)
     set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endforeach()
+
+# A former inspection target can release its hook after debugger shutdown.
+set(debugger_source "${rmlui_SOURCE_DIR}/Source/Debugger/DebuggerPlugin.cpp")
+set(debugger_guarded "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Debugger/DebuggerPlugin.cpp")
+sharp_guard_rmlui_debugger("${debugger_source}" "${debugger_guarded}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${debugger_source}")
+set_source_files_properties("${debugger_source}" TARGET_DIRECTORY rmlui_debugger PROPERTIES HEADER_FILE_ONLY TRUE)
+set_source_files_properties("${debugger_guarded}" TARGET_DIRECTORY rmlui_debugger PROPERTIES
+    INCLUDE_DIRECTORIES "${rmlui_SOURCE_DIR}/Source/Debugger")
+target_sources(rmlui_debugger PRIVATE "${debugger_guarded}")
+
+# A host can close the log beacon independently of the debugger's log document.
+set(debugger_log_source "${rmlui_SOURCE_DIR}/Source/Debugger/ElementLog.cpp")
+set(debugger_log_guarded "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Debugger/ElementLog.cpp")
+sharp_guard_rmlui_debugger_log("${debugger_log_source}" "${debugger_log_guarded}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${debugger_log_source}")
+set_source_files_properties("${debugger_log_source}" TARGET_DIRECTORY rmlui_debugger PROPERTIES HEADER_FILE_ONLY TRUE)
+set_source_files_properties("${debugger_log_guarded}" TARGET_DIRECTORY rmlui_debugger PROPERTIES
+    INCLUDE_DIRECTORIES "${rmlui_SOURCE_DIR}/Source/Debugger")
+target_sources(rmlui_debugger PRIVATE "${debugger_log_guarded}")
 
 # StyleSheetContainer is part of the public headers but not exported by the shared library.
 # Build the small C++ adapter in Core so it can also use its internal StreamFile and ElementDefinition.

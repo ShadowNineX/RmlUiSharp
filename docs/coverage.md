@@ -93,6 +93,9 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Owned child snapshots with native ordering and DOM membership, including native widget children.
 - [x] Inline SVG operations that check source mode and live attachment before reading or writing XML.
 - [x] Native property-definition formatting with separate text and conversion status.
+- [x] Typed RCSS declaration snapshots by longhand and shorthand ID, including pending variable expressions.
+- [x] Lua model alias and table-proxy retirement across contexts and shutdown, with stable references after assigning `nil`.
+- [x] Debugger detachment while keeping host tools open, factory restoration, and managed callback failure cleanup.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

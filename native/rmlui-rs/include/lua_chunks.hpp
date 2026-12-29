@@ -4,6 +4,7 @@
 #include <RmlUi/Core/Plugin.h>
 #include <RmlUi/Core/Variant.h>
 #include <RmlUi/Lua/Utilities.h>
+#include "lua_data_model_session.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -338,11 +339,17 @@ inline bool run(lua_State* state, Request& request) {
 
 class ChunkRegistryPlugin final : public Rml::Plugin {
     int GetEventClasses() override { return EVT_BASIC; }
+    void OnInitialise() override {
+        set_data_model_interpreter(Rml::Lua::Interpreter::GetLuaState(), true);
+    }
     void OnShutdown() noexcept override {
+        auto* state = Rml::Lua::Interpreter::GetLuaState();
+        // The native Lua plugin closes its owned VM after this callback returns.
+        set_data_model_interpreter(state, false);
         shutdown_host_objects();
         try {
             Request request{Action::Shutdown};
-            run(Rml::Lua::Interpreter::GetLuaState(), request);
+            run(state, request);
         } catch (...) {}
     }
 };

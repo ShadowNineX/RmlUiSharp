@@ -16,6 +16,8 @@ internal static unsafe partial class Native
     internal static partial long DebuggerShutdown(long generation);
     [LibraryImport(Library, EntryPoint = "rml_debugger_context", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DebuggerContext(long generation, string name);
+    [LibraryImport(Library, EntryPoint = "rml_debugger_clear_context")]
+    internal static partial long DebuggerClearContext(long generation);
     [LibraryImport(Library, EntryPoint = "rml_debugger_visible")]
     internal static partial long DebuggerVisible(long generation);
     [LibraryImport(Library, EntryPoint = "rml_debugger_set_visible")]

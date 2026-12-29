@@ -938,6 +938,11 @@ public:
         if (!Rml::Debugger::SetContext(&context(name)))
             throw std::runtime_error("Could not switch debugger context.");
     }
+    void debugger_clear_context(int64_t generation) {
+        require_debugger(generation);
+        if (!Rml::Debugger::SetContext(nullptr))
+            throw std::runtime_error("Could not clear the debugger context.");
+    }
     bool debugger_visible(int64_t generation) { require_debugger(generation); return Rml::Debugger::IsVisible(); }
     void debugger_set_visible(int64_t generation, bool visible) { require_debugger(generation); Rml::Debugger::SetVisible(visible); }
     int64_t create_document(rust::Str name, rust::Str tag) {
@@ -1510,6 +1515,12 @@ public:
     bool parse_property_declaration(rust::Str name, rust::Str value, size_t destination) {
         Rml::PropertyDictionary properties;
         if (!Rml::StyleSheetSpecification::ParsePropertyDeclaration(properties, str(name), str(value))) return false;
+        send_dictionary(cb.write_style_property, destination, properties);
+        return true;
+    }
+    bool parse_property_declaration_id(int id, bool shorthand, rust::Str value, size_t destination) {
+        Rml::PropertyDictionary properties;
+        if (!parse_declaration_by_id(Specification::GetPropertySpecification(), properties, id, shorthand, str(value))) return false;
         send_dictionary(cb.write_style_property, destination, properties);
         return true;
     }
@@ -2250,7 +2261,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 27)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 28)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -14,6 +14,20 @@ endfunction()
 
 sharp_lua_isolate(rmlui_lua)
 file(GLOB_RECURSE binding_sources CONFIGURE_DEPENDS "${rmlui_SOURCE_DIR}/Source/Lua/*.cpp")
+
+# Guard the shared binding implementation used by every embedded interpreter.
+include("${CMAKE_CURRENT_LIST_DIR}/../patches/GuardRmlUiLuaDataModels.cmake")
+set(lua_source_dir "${rmlui_SOURCE_DIR}/Source/Lua")
+set(original_data_models "${lua_source_dir}/LuaDataModel.cpp")
+set(guarded_data_models "${CMAKE_CURRENT_BINARY_DIR}/guarded-rmlui/Source/Lua/LuaDataModel.cpp")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${original_data_models}")
+sharp_guard_rmlui_lua_data_models("${original_data_models}" "${guarded_data_models}")
+set_source_files_properties("${original_data_models}" TARGET_DIRECTORY rmlui_lua PROPERTIES HEADER_FILE_ONLY TRUE)
+set_source_files_properties("${guarded_data_models}" TARGET_DIRECTORY rmlui_lua PROPERTIES INCLUDE_DIRECTORIES "${lua_source_dir}")
+set_source_files_properties("${guarded_data_models}" PROPERTIES INCLUDE_DIRECTORIES "${lua_source_dir}")
+target_sources(rmlui_lua PRIVATE "${guarded_data_models}")
+list(REMOVE_ITEM binding_sources "${original_data_models}")
+list(APPEND binding_sources "${guarded_data_models}")
 set(entry "${CMAKE_CURRENT_BINARY_DIR}/lua_entry.cpp")
 file(GENERATE OUTPUT "${entry}" CONTENT "#define rmlui_lua_entry\n#include \"extensions.hpp\"\n")
 

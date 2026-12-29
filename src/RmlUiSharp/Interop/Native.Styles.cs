@@ -28,4 +28,8 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_parse_property_declaration", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ParsePropertyDeclaration(string name, string value, nuint destination);
+
+    [LibraryImport(Library, EntryPoint = "rml_parse_property_declaration_id", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ParsePropertyDeclarationId(int id, [MarshalAs(UnmanagedType.U1)] bool shorthand,
+        string value, nuint destination);
 }

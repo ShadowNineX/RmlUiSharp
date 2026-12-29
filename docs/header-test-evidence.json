@@ -3764,6 +3764,177 @@
       "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskTests.cs",
       "testMethod": "ReplaysTheSameRetainedMaskWithIdentityTransformAfterScissorAndLayerRestores",
       "scope": "Scissor expansion and unwinding nested layers replay a single compiled mask handle with identity transform. The ordinary draw transform survives, and callback exit restores the inherited clip and layer state."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API bool SetContext(Context* context)",
+        "RMLUIDEBUGGER_API void SetVisible(bool visibility)",
+        "RMLUIDEBUGGER_API bool IsVisible()",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerCanClearAndResumeInspectionWithoutUpdatingTargets",
+      "scope": "Clearing the inspected target calls SetContext with a null context and keeps the host tools visible. Repeated clear, selection and switching maintain a single inspection hook without updating targets. The bundled hook-lifetime guard lets former targets release their deferred hooks after debugger shutdown."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API bool SetContext(Context* context)",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerClearSurvivesTargetUnloadAndHostTeardown",
+      "scope": "After target document unload, clearing and selecting the target restores inspection. The bundled debugger guard handles the released hook. Host disposal invalidates the managed debugger, and the former target can update and host a replacement."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "TypedDeclarationParsingPreservesVariablesAndSessionRegistrations",
+      "scope": "Native typed declaration parsing preserves unresolved longhand and shorthand references and their placeholders. The binding resolves custom session IDs, propagates managed parser errors for both entry points and succeeds on a later valid custom shorthand."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "TypedDeclarationParsingRejectsInvalidIdsAndValues",
+      "scope": "Native parsing rejects invalid width and margin declarations. The binding also rejects invalid or unregistered typed IDs and returns an empty result for each failed operation."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "DisposingASharedModelInvalidatesLuaAliasesAndRetainedNestedProxies",
+      "scope": "Disposing the managed owner removes the shared native model. The Lua adapter invalidates retained root and nested aliases. Calling Lua CloseDataModel by the old name after managed disposal preserves a new native model with that name."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnDataModelDestroy(Context* context, const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "DisposingASharedModelInvalidatesLuaAliasesAndRetainedNestedProxies",
+      "scope": "The Lua adapter uses the native destroy notification to invalidate both alias stores. Retained root and nested proxies reject subsequent reads and writes, including after Lua collection."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const",
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaCloseUsesTheOwningContextWhenModelNamesMatch",
+      "scope": "Lua close removes the model from the selected native context, and native name snapshots confirm the other context retains its same-named model. The Lua adapter isolates aliases by context and invalidates the surviving alias when its context is disposed."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindEventCallback(const String& name, DataEventFunc event_func)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NativeBindingsUseTheMainInterpreterWhileTheOpeningCoroutineIsSuspended",
+      "scope": "A native data event invokes the Lua callback while the opener coroutine remains suspended. The Lua adapter runs the native callback and RML data-binding reads on the main interpreter and preserves subsequent coroutine writes."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "UnorderedMap<String, DataModelConstructor> GetDataModels() const",
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaTableMetamethodsCanCloseDirectAccessButNotAnActiveNativeEvaluation",
+      "scope": "A direct Lua read can remove its native model through a table metamethod. The Lua adapter rejects removal during native binding evaluation, and the native name snapshot contains the surviving model."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerShutdownToleratesAnAlreadyClosedHostHook",
+      "scope": "When the host is also the inspection target, closing its hook immediately before debugger shutdown leaves no loaded debugger documents or explicit debugger instancers. A replacement can initialize on that host."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API void SetVisible(bool visibility)",
+        "RMLUIDEBUGGER_API bool IsVisible()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerVisibilityIsInactiveAfterTheHostClosesItsMenu",
+      "scope": "After a visible host menu closes, visibility reads return false and writes are harmless before and after the host update. Reinitialization restores normal visibility."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API bool SetContext(Context* context)",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerRestoresApplicationFactoriesWithoutUpdatingTheInspectionTarget",
+      "scope": "Debugger shutdown restores all five native tag registrations to application factories, and a distinct inspection target updates only when requested by the caller."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerInitializationRollsBackWhenAManagedCallbackFails",
+      "scope": "An exception raised by a managed element notification leaves the host with no debugger documents. A second initialization succeeds after the binding shuts down the first native generation."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerDisposalStaysCommittedWhenAHostUpdateCallbackFails",
+      "scope": "The binding reports the managed update exception from debugger shutdown and retains the successfully disposed state. A second disposal is harmless and a fresh debugger can initialize."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerLogSurvivesExternalBeaconClose",
+      "scope": "After the host closes and releases the log beacon, warning logging, log controls, shutdown and reinitialization remain available."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool SetContext(Context* context)",
+        "RMLUIDEBUGGER_API bool IsVisible()",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "DebuggerDetachesTargetListenersWhenTheHostClosesInfo",
+      "scope": "Closing and releasing the host info document while inspecting a separate target removes the debugger tools and their target listeners. Target click delivery continues before and after the debugger is replaced."
+    },
+    {
+      "header": "Debugger/Debugger.h",
+      "signatures": [
+        "RMLUIDEBUGGER_API bool Initialise(Context* host_context)",
+        "RMLUIDEBUGGER_API void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "DebuggerMenuUnloadCanLogWhileAnotherDebuggerDocumentIsBeingDestroyed",
+      "scope": "When the host destroys the log or data explorer, the menu's synchronous Lua unload listener can log a warning. Application logging, shutdown and debugger reinitialization still work after the host update."
     }
   ]
 }

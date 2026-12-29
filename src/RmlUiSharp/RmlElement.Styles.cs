@@ -27,6 +27,31 @@ public sealed partial class RmlUi
         properties = transfer.Properties.AsReadOnly();
         return parsed;
     }
+
+    /// <summary>Parses an RCSS longhand by its registered property ID and snapshots the resulting declaration.</summary>
+    /// <param name="id">A built-in or session-registered longhand ID.</param>
+    /// <param name="value">Value in RCSS syntax. Variable references remain unresolved.</param>
+    /// <param name="properties">Parsed properties, or an empty list if parsing failed.</param>
+    /// <returns>Whether RmlUi accepted the declaration.</returns>
+    public bool TryParsePropertyDeclaration(RmlPropertyId id, string value, out IReadOnlyList<RmlStyleProperty> properties) =>
+        TryParseDeclarationById((int)id, false, value, out properties);
+
+    /// <summary>Parses an RCSS shorthand by its registered shorthand ID and snapshots the resulting declarations.</summary>
+    /// <param name="id">A built-in or session-registered shorthand ID.</param>
+    /// <param name="value">Value in RCSS syntax.</param>
+    /// <param name="properties">Parsed longhands or an empty list if parsing failed. Variable shorthands include the original expression and longhand placeholders.</param>
+    /// <returns>Whether RmlUi accepted the declaration.</returns>
+    public bool TryParseShorthandDeclaration(RmlShorthandId id, string value, out IReadOnlyList<RmlStyleProperty> properties) =>
+        TryParseDeclarationById((int)id, true, value, out properties);
+
+    private bool TryParseDeclarationById(int id, bool shorthand, string value, out IReadOnlyList<RmlStyleProperty> properties)
+    {
+        Guard();
+        using var transfer = new StyleTransfer();
+        var parsed = Check(Native.ParsePropertyDeclarationId(id, shorthand, Text(value), transfer.Destination)) != 0;
+        properties = transfer.Properties.AsReadOnly();
+        return parsed;
+    }
 }
 
 public sealed partial class RmlElement

@@ -4,6 +4,15 @@
 #include <limits>
 
 namespace sharp {
+inline bool parse_declaration_by_id(const Rml::PropertySpecification& specification, Rml::PropertyDictionary& properties,
+                                    int id, bool shorthand, const Rml::String& value) {
+    if (shorthand)
+        return id > 0 && id < int(Rml::ShorthandId::MaxNumIds) &&
+               specification.ParseShorthandDeclaration(properties, Rml::ShorthandId(id), value);
+    return id > 0 && id < int(Rml::PropertyId::MaxNumIds) &&
+           specification.ParsePropertyDeclaration(properties, Rml::PropertyId(id), value);
+}
+
 class PropertyDictionaries {
     struct Entry {
         Rml::PropertyDictionary properties;
@@ -98,15 +107,7 @@ public:
 
     int64_t prepare_parse_id(int64_t id, int key, bool shorthand, const Rml::String& value) {
         auto result = dictionaries.at(id);
-        const auto& specification = result.specification();
-        if (shorthand) {
-            if (key <= 0 || key >= int(Rml::ShorthandId::MaxNumIds) ||
-                !specification.ParseShorthandDeclaration(result.properties, Rml::ShorthandId(key), value))
-                return 0;
-        } else if (key <= 0 || key >= int(Rml::PropertyId::MaxNumIds) ||
-                   !specification.ParsePropertyDeclaration(result.properties, Rml::PropertyId(key), value)) {
-            return 0;
-        }
+        if (!parse_declaration_by_id(result.specification(), result.properties, key, shorthand, value)) return 0;
         return store(std::move(result));
     }
 

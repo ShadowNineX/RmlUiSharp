@@ -52,13 +52,13 @@ The free function `MakeLiteralIntVariable`, native definition constructors, poin
 
 ## ../Debugger/Debugger.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Debugger/Debugger.h) and [RmlDebugger](../src/RmlUiSharp/RmlDebugger.cs). The debugger requires its optional native component.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Debugger/Debugger.h) and [RmlDebugger](../src/RmlUiSharp/RmlDebugger.cs). The debugger's native module is bundled with the core runtimes.
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Initialise`, `Shutdown` | Partial through `RmlDebugger.Initialize` and `Dispose`. The managed wrapper checks lifetime and shuts down with the host context or session. |
-| `SetContext` | Available through `SetContext`, with managed session and context validation. |
-| `SetVisible`, `IsVisible` | Available through the `IsVisible` property. The getter reflects computed visibility after the host context updates. |
+| `Initialise`, `Shutdown` | Partial through `RmlDebugger.Initialize` and `Dispose`. The managed wrapper checks lifetime and shuts down with the host context or session. If a managed callback fails after native initialization, the wrapper closes that generation before reporting the failure. |
+| `SetContext` | Available through `SetContext`, with managed session and context validation. `ClearContext()` passes a null target to the [pinned debugger](https://github.com/mikke89/RmlUi/blob/6.3/Source/Debugger/DebuggerPlugin.cpp) and removes the inspection hook while keeping the host tools open. It leaves the target's next update to the caller. |
+| `SetVisible`, `IsVisible` | Available through the `IsVisible` property. The getter reflects computed visibility after the host context updates. If the host unloads the menu, reads return false and writes have no effect. Dispose and reinitialize the debugger to recreate its tools. |
 
 ## Verification limits
 

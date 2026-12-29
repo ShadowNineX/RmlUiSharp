@@ -166,6 +166,312 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void DisposingASharedModelInvalidatesLuaAliasesAndRetainedNestedProxies()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-shared-lifetime", 200, 80);
+        using var original = context.CreateDataModel("shared").Bind("managed_title", "original");
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-shared-lifetime']
+            local first = assert(context:OpenDataModel('shared', { outer = { inner = { value = 'old' } } }))
+            nested_model_proxy = first.outer.inner
+            lua_model_alias = assert(context:OpenDataModel('shared', { caption = 'old' }))
+            """);
+
+        original.Dispose();
+        using var replacement = context.CreateDataModel("shared").Bind("managed_title", "replacement");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-shared-lifetime']
+            context:CloseDataModel('shared')
+            collectgarbage('collect')
+
+            local function assert_closed(ok, message)
+                assert(not ok and string.find(message, 'DataModel closed', 1, true))
+            end
+            assert_closed(pcall(function() return lua_model_alias.caption end))
+            assert_closed(pcall(function() lua_model_alias.caption = 'changed' end))
+            assert_closed(pcall(function() return nested_model_proxy.value end))
+            assert_closed(pcall(function() nested_model_proxy.value = 'changed' end))
+            lua_model_alias = nil
+            nested_model_proxy = nil
+            collectgarbage('collect')
+            """);
+
+        Assert.Same(replacement, context.GetDataModel("shared"));
+        Assert.Equal("replacement", replacement.GetString("managed_title"));
+    }
+
+    [Fact]
+    public void LuaCloseUsesTheOwningContextWhenModelNamesMatch()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var first = ui.CreateContext("lua-first-model", 200, 80);
+        using var second = ui.CreateContext("lua-second-model", 200, 80);
+
+        ui.ExecuteLua("""
+            local first = rmlui.contexts['lua-first-model']
+            local second = rmlui.contexts['lua-second-model']
+            local first_model = assert(first:OpenDataModel('shared', { value = 'first' }))
+            local second_model = assert(second:OpenDataModel('shared', { value = 'second' }))
+            first:CloseDataModel('shared')
+            first:CloseDataModel('shared')
+            assert(not pcall(function() return first_model.value end))
+            assert(second_model.value == 'second')
+            second_model.value = 'retained'
+            assert(second_model.value == 'retained')
+            surviving_lua_model = second_model
+            """);
+
+        Assert.Empty(first.GetDataModelNames());
+        Assert.Equal("shared", Assert.Single(second.GetDataModelNames()));
+
+        second.Dispose();
+        ui.ExecuteLua("assert(not pcall(function() return surviving_lua_model.value end))");
+    }
+
+    [Fact]
+    public void LuaModelAccessUsesTheCurrentCoroutineStack()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-coroutine-model", 200, 80);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-coroutine-model']
+            local main = assert(context:OpenDataModel('main', { value = 'main', parts = { leaf = { flag = false } } }))
+            local ok, from_coroutine = coroutine.resume(coroutine.create(function()
+                assert(main.value == 'main')
+                main.value = 'changed'
+                main.extra = 'created'
+                assert(main.parts.leaf.flag == false)
+                main.parts.leaf.flag = true
+                main.parts.leaf.other = 'from coroutine'
+                return assert(context:OpenDataModel('sub', { value = 'sub', parts = { leaf = { flag = true } } }))
+            end))
+            assert(ok, from_coroutine)
+            collectgarbage('collect')
+
+            assert(main.value == 'changed' and main.extra == 'created')
+            assert(main.parts.leaf.flag and main.parts.leaf.other == 'from coroutine')
+            assert(from_coroutine.value == 'sub')
+            from_coroutine.value = 'from main'
+            from_coroutine.parts.leaf.flag = false
+            assert(from_coroutine.value == 'from main' and from_coroutine.parts.leaf.flag == false)
+            """);
+    }
+
+    [Fact]
+    public void NativeBindingsUseTheMainInterpreterWhileTheOpeningCoroutineIsSuspended()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-suspended-opener", 200, 80);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-suspended-opener']
+            local main = coroutine.running()
+            native_callback_count = 0
+            opening_thread = coroutine.create(function()
+                local model = assert(context:OpenDataModel('suspended', {
+                    items = { nested = setmetatable({}, { __index = function()
+                        assert(coroutine.running() == main)
+                        return 'from main'
+                    end }) },
+                    press = function()
+                        assert(coroutine.running() == main)
+                        native_callback_count = native_callback_count + 1
+                    end
+                }))
+                coroutine.yield()
+                model.items.nested.value = 'resumed'
+            end)
+            local ok, error = coroutine.resume(opening_thread)
+            assert(ok, error)
+            assert(coroutine.status(opening_thread) == 'suspended')
+            """);
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="suspended">
+                <p id="output">{{items.nested.value}}</p>
+                <button id="action" data-event-click="press()">Press</button>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("from main", document["output"].TextContent);
+
+        document["action"].Click();
+        ui.ExecuteLua("""
+            assert(native_callback_count == 1)
+            assert(coroutine.status(opening_thread) == 'suspended')
+            local ok, error = coroutine.resume(opening_thread)
+            assert(ok, error)
+            assert(coroutine.status(opening_thread) == 'dead')
+            """);
+        context.Update();
+        Assert.Equal("resumed", document["output"].TextContent);
+    }
+
+    [Fact]
+    public void OwnedInterpreterFinalizersRejectModelOperationsAfterNativeContextsClose()
+    {
+        var log = new Log();
+        using (var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build())
+        using (ui.CreateContext("lua-owner-shutdown", 200, 80))
+        {
+            ui.ExecuteLua("""
+                local context = rmlui.contexts['lua-owner-shutdown']
+                local function finalize()
+                    local closed, close_error = pcall(function() context:CloseDataModel('missing') end)
+                    local opened, open_error = pcall(function() context:OpenDataModel('late', {}) end)
+                    local function rejected(ok, error)
+                        return not ok and string.find(error, 'interpreter is no longer active', 1, true)
+                    end
+                    if rejected(closed, close_error) and rejected(opened, open_error) then
+                        Log.Message(Log.logtype.info, 'Owned Lua finalizer rejected model operations')
+                    end
+                end
+                if type(newproxy) == 'function' then
+                    owned_shutdown_finalizer = newproxy(true)
+                    getmetatable(owned_shutdown_finalizer).__gc = finalize
+                else
+                    owned_shutdown_finalizer = setmetatable({}, { __gc = finalize })
+                end
+                """);
+        }
+
+        Assert.Contains("Owned Lua finalizer rejected model operations", log.Messages);
+    }
+
+    [Fact]
+    public void FinalizersInADetachedHostInterpreterCannotChangeTheNextSessionModels()
+    {
+        using var previous = RmlLuaState.Create();
+        using (var first = RmlUi.CreateBuilder().WithLua(previous).Build())
+        using (first.CreateContext("lua-host-session", 200, 80))
+        {
+            first.ExecuteLua("""
+                local context = rmlui.contexts['lua-host-session']
+                assert(context:OpenDataModel('shared', { title = 'previous' }))
+                local function finalize()
+                    local closed, close_error = pcall(function() context:CloseDataModel('shared') end)
+                    local opened, open_error = pcall(function() context:OpenDataModel('foreign', {}) end)
+                    assert(not closed and string.find(close_error, 'interpreter is no longer active', 1, true))
+                    assert(not opened and string.find(open_error, 'interpreter is no longer active', 1, true))
+                    Log.Message(Log.logtype.info, 'Detached Lua finalizer rejected model operations')
+                end
+                if type(newproxy) == 'function' then
+                    old_state_finalizer = newproxy(true)
+                    getmetatable(old_state_finalizer).__gc = finalize
+                else
+                    old_state_finalizer = setmetatable({}, { __gc = finalize })
+                end
+                """);
+        }
+
+        var log = new Log();
+        using var next = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build();
+        using var context = next.CreateContext("lua-host-session", 200, 80);
+        next.ExecuteLua("""
+            local context = rmlui.contexts['lua-host-session']
+            current_alias = assert(context:OpenDataModel('shared', { title = 'next' }))
+            """);
+
+        previous.Dispose();
+
+        Assert.Contains("Detached Lua finalizer rejected model operations", log.Messages);
+        Assert.Equal("shared", Assert.Single(context.GetDataModelNames()));
+        next.ExecuteLua("assert(current_alias.title == 'next')");
+    }
+
+    [Fact]
+    public void LuaNilAssignmentsKeepRootAndNestedValueReferencesDistinct()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-nil-value-refs", 200, 80);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-nil-value-refs']
+            local root = assert(context:OpenDataModel('root', { first = 1 }))
+            root.first = nil
+            root.second = 2
+            assert(root.first == nil and root.second == 2)
+            root.first = 3
+            assert(root.first == 3 and root.second == 2)
+
+            local tables = assert(context:OpenDataModel('tables', { tree = {} }))
+            local nested = tables.tree
+            nested.first = 'first'
+            nested.first = nil
+            nested.second = 'second'
+            assert(nested.first == nil and nested.second == 'second')
+            nested.first = 'restored'
+            assert(nested.first == 'restored' and nested.second == 'second')
+            """);
+    }
+
+    [Fact]
+    public void LuaRejectsTableProxyAssignmentsAcrossStoresBeforeChangingTheDestination()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-proxy-stores", 200, 80);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-proxy-stores']
+            local first = assert(context:OpenDataModel('shared', { left = { value = 'left' } }))
+            local second = assert(context:OpenDataModel('shared', { right = { value = 'right', child = { value = 'child' } } }))
+            local other = assert(context:OpenDataModel('other', { separate = { value = 'other' } }))
+
+            local function assert_foreign(ok, message)
+                assert(not ok and string.find(message, 'another Lua data model', 1, true))
+            end
+            assert_foreign(pcall(function() second.right = first.left end))
+            assert_foreign(pcall(function() second.extra = first.left end))
+            assert_foreign(pcall(function() second.right.child = other.separate end))
+            assert_foreign(pcall(function() context:OpenDataModel('invalid', { foreign = first.left }) end))
+            assert(second.right.value == 'right' and second.right.child.value == 'child' and second.extra == nil)
+
+            second.extra = second.right.child
+            assert(second.extra.value == 'child')
+            """);
+
+        Assert.Null(context.GetDataModel("invalid"));
+        Assert.DoesNotContain("invalid", context.GetDataModelNames());
+    }
+
+    [Fact]
+    public void LuaTableMetamethodsCanCloseDirectAccessButNotAnActiveNativeEvaluation()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-reentrant-model", 200, 80);
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-reentrant-model']
+            local direct = assert(context:OpenDataModel('direct', { items = setmetatable({}, {
+                __index = function()
+                    context:CloseDataModel('direct')
+                    return 'closed while reading'
+                end
+            }) }))
+            local ok, error = pcall(function() return direct.items.missing end)
+            assert(not ok and string.find(error, 'DataModel closed', 1, true))
+
+            native_alias = assert(context:OpenDataModel('native', { items = setmetatable({}, {
+                __index = function()
+                    local ok, error = pcall(function() context:CloseDataModel('native') end)
+                    assert(not ok and string.find(error, 'while RmlUi is evaluating', 1, true))
+                    return 'still live'
+                end
+            }) }))
+            """);
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="native"><p id="output">{{items.missing}}</p></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("still live", document["output"].TextContent);
+        Assert.Equal("native", Assert.Single(context.GetDataModelNames()));
+    }
+
+    [Fact]
     public void ManagedObjectsExposeOnlyTheRegisteredMembersAndKeepAliasesAfterReplacement()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -793,6 +1099,37 @@ public sealed class LuaTests
     {
         public List<string> Messages { get; } = [];
         public bool? LogMessage(RmlLogType type, string message) { Messages.Add(message); return true; }
+    }
+
+    [Theory]
+    [InlineData("rmlui-debug-log")]
+    [InlineData("rmlui-debug-data-models")]
+    public void DebuggerMenuUnloadCanLogWhileAnotherDebuggerDocumentIsBeingDestroyed(string documentId)
+    {
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(log).WithLua().Build();
+        using var host = ui.CreateContext("debug-host", 640, 480);
+        using var debugger = RmlDebugger.Initialize(host);
+        ui.ExecuteLua("""
+            local menu = assert(rmlui.contexts['debug-host'].documents['rmlui-debug-menu'])
+            menu:AddEventListener('unload', function()
+                Log.Message(Log.logtype.warning, 'during debugger menu unload')
+            end)
+            """);
+
+        var document = Assert.IsType<RmlDocument>(host.GetDocument(documentId));
+        document.Close();
+        Assert.DoesNotContain("during debugger menu unload", log.Messages);
+        host.Update();
+        Assert.Contains("during debugger menu unload", log.Messages);
+        Assert.Null(host.GetDocument("rmlui-debug-menu"));
+        ui.LogMessage(RmlLogType.Warning, "after external debugger close");
+        Assert.Contains("after external debugger close", log.Messages);
+
+        debugger.Dispose();
+        Assert.Equal(0, host.DocumentCount);
+        using var replacement = RmlDebugger.Initialize(host);
+        Assert.NotNull(host.GetDocument(documentId));
     }
 
     [Fact]

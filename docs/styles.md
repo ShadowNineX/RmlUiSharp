@@ -39,7 +39,7 @@ if (ui.TryParsePropertyDeclaration("margin", "4px 8px", out var margins))
 }
 ```
 
-Unknown names and invalid declarations return false with an empty list. A custom property such as `--spacing` stores its expression. If a shorthand contains `var()`, RmlUi returns the shorthand expression and placeholders for the dependent properties. To inspect the final value, apply the declaration with `SetStyle`, update the context, then read the expanded property with `GetStyleProperty`. Use `GetLocalStyleProperty` to see the unresolved expression.
+Pass a registered `RmlPropertyId` to `TryParsePropertyDeclaration`, or a registered `RmlShorthandId` to `TryParseShorthandDeclaration`, to parse by ID. Unknown names, unknown IDs and invalid declarations return false with an empty list. A custom property such as `--spacing` stores its expression. If a shorthand contains `var()`, RmlUi returns the shorthand expression and placeholders for the dependent properties. To inspect the final value, apply the declaration with `SetStyle`, update the context, then read the expanded property with `GetStyleProperty`. Use `GetLocalStyleProperty` to see the unresolved expression.
 
 ## Work with a native property dictionary
 
