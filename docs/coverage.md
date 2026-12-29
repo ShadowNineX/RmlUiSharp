@@ -81,6 +81,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] [Pinned vector math and matrix construction](value-inventory.md#matrix4h), including native shear composition and the managed renderer's row-vector layout.
 - [x] [Local property dictionaries](effect-inventory.md#propertyspecificationh), including transactional parsing, local defaults, pending declarations, and native formatting.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
+- [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
+- [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
 - [x] MonoGame DesktopGL advanced effects and pixel tests on Windows x64 and macOS arm64. See [MonoGame support](monogame.md#offscreen-layers-and-filters) for the qualified host target and effect behavior.

@@ -87,7 +87,7 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 **Partial**
 
-`RmlUi.FormatVariant(value)` runs the native conversion to a string on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` still handles attribute conversion and fallback. General `Convert` and `FromString` remain gaps.
+`RmlUi.FormatVariant(value)` uses the native `Convert` rules behind `ToString` on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` handles attribute conversion and fallback. General `Convert` and `FromString` remain gaps.
 
 ## TypeConverter.inl
 

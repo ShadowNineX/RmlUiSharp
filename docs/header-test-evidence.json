@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "59f1b0a992c7a331b1e0ca90a3a66b7a7b4e6092",
+    "sourceRevision": "6835206f03db680843945ae9d96f054cbf3fb9a4",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v38.log",
-    "result": "Windows x64 passed all 2,174 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Core and Lua Native AOT consumers passed on both frameworks. Sonda passed with 98.4% changed-code line coverage.",
-    "platformQualification": "ABI 22 revision 59f1b0a passed 2,100 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 21 revision 8d59716 passed all five hosted RID jobs and Sonda in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52411926230."
+    "log": "artifacts/verify-swarm-v39.log",
+    "result": "Windows x64 passed all 2,200 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Core and Lua Native AOT consumers passed on both frameworks. Sonda passed with 98.8% changed-code line coverage.",
+    "platformQualification": "ABI 23 revision 6835206 passed 2,126 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 21 revision 8d59716 passed all five hosted RID jobs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52411926230."
   },
   "entries": [
     {
@@ -2900,6 +2900,151 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback",
       "scope": "Writing Vector2f, Colourb and Colourf globals creates native Lua userdata with the expected metatables and components. Replacing a vector leaves the old Lua alias independently usable. Reading those userdata through the variant API returns no value, and the managed operations preserve the Lua stack depth."
+    },
+    {
+      "header": "Core/Variant.h",
+      "signatures": [
+        "bool GetInto(T& value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules",
+      "scope": "The session converts temporary variants into native strings without creating a context or element. The test checks scalar widths, character handling, rounding, empty text and Unicode."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const bool& src, String& dest)",
+        "static bool Convert(const byte& src, String& dest)",
+        "static bool Convert(const char& src, String& dest)",
+        "static bool Convert(const int& src, String& dest)",
+        "static bool Convert(const unsigned int& src, String& dest)",
+        "static bool Convert(const type& src, String& dest) \\"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules",
+      "scope": "Boolean, byte, ASCII char, signed and unsigned 32-bit values and both floating-point representations use native text rules. The 64-bit checks use the platform typedefs for int64_t and uint64_t."
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const SourceType& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules",
+      "scope": "Vector2f, Vector3f, Vector4f and Colourf use the shared vector converter, including ordered, comma-separated components and trimmed decimal fractions."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const Colourb& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules",
+      "scope": "Opaque colors omit alpha. Translucent colors retain it. Both use lowercase two-digit hex channels."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const BoxShadowList& src, String& dest)",
+        "RMLUICORE_API static bool Convert(const ColorStopList& src, String& dest)",
+        "RMLUICORE_API static bool Convert(const Unit& src, String& dest)",
+        "inline String ToString(const T& value, String default_value = String())"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits",
+      "scope": "The two list converters use native ToString for components. Checks cover unpremultiplication, optional and omitted units, ordered shadows, inset, multiple stops and empty lists."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetRootElement()",
+        "void SetDimensions(Vector2i dimensions)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
+      "testMethod": "ReadsNativeRootIdentityAndLiveViewportBounds",
+      "scope": "The read-only synthetic root preserves managed identity within a live context and reports updated viewport dimensions after resize and update. Recreating a context with the same name yields a distinct root, and the previous view rejects access after disposal."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "float GetAbsoluteLeft()",
+        "float GetAbsoluteTop()",
+        "const String& GetId() const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const",
+        "float GetOffsetHeight()",
+        "float GetOffsetWidth()",
+        "const String& GetTagName() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
+      "testMethod": "ReadsNativeRootIdentityAndLiveViewportBounds",
+      "scope": "The synthetic root reports the native tag, the context name as its ID, an empty child count and bounds that match the viewport before and after resize."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "ElementDocument* GetDocument(int index)",
+        "void UnloadAllDocuments()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
+      "testMethod": "TraversesDocumentsInNativeOrderAndTracksTheirLifetimes",
+      "scope": "Child lookup returns the tracked document in native index order, including a hidden document. Reordering or unloading documents updates traversal immediately."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "int GetNumChildren(bool include_non_dom_elements = false) const",
+        "Element* QuerySelector(const String& selector)",
+        "void QuerySelectorAll(ElementList& elements, const String& selector)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
+      "testMethod": "TraversesDocumentsInNativeOrderAndTracksTheirLifetimes",
+      "scope": "The read-only root counts direct document children and matches descendants across documents in native order. Matches retain their own document lifetime, and ordinary document traversal remains scoped to its document."
+    },
+    {
+      "header": "Core/Log.h",
+      "signatures": [
+        "static void Message(Type type, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "MessageDeliversEachSeverityAndTreatsPercentSequencesAsText",
+      "scope": "Each supported native severity reaches the registered logger. The binding supplies the Unicode message as literal text, preserving percent signs and printf-like sequences."
+    },
+    {
+      "header": "Core/Log.h",
+      "signatures": [
+        "static void ParseError(const String& filename, int line_number, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(3, 4)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "ParseErrorDeliversNativeFileAndLinePrefix",
+      "scope": "Parse diagnostics use native Error severity and include the Unicode file name and positive or zero line number. A negative line number omits the line field. Percent sequences remain literal."
+    },
+    {
+      "header": "Core/Log.h",
+      "signatures": [
+        "static void Message(Type type, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3)",
+        "static void ParseError(const String& filename, int line_number, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(3, 4)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "NativeCapacityIncludesParsePrefixAndMaySplitUtf8",
+      "scope": "The native output limit includes the parse prefix. Boundary-length messages retain the expected bytes, and the managed logger decodes a split UTF-8 sequence as the replacement character."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual bool LogMessage(Log::Type type, const String& message)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "CallbackExceptionPropagatesAndDoesNotPoisonNextLog",
+      "scope": "The managed system logger exception propagates from both native logging entry points with its identity intact. A later call reaches the same logger successfully."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetRootElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootElementTests.cs",
+      "testMethod": "SearchesNestedNativeDocumentElementsThroughTheirLoadedDocument",
+      "scope": "Selectors resolve an attached nested native document element and its child through the containing loaded document. Literal ID and ordinary parent lookups continue to work. Closing that document invalidates the element wrappers."
     }
   ]
 }
