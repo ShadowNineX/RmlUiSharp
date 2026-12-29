@@ -29,6 +29,7 @@ public sealed record RmlSprite(string SheetName, string ImageSource, string Defi
 
 /// <summary>A read-only view of a compiled RmlUi stylesheet.</summary>
 /// <remarks>Document and container views resolve their current stylesheet on each access and require their owner to remain alive.
+/// A container view throws <see cref="RmlException"/> while its owner is uncompiled after a reload.
 /// Returned rule and property objects are managed snapshots. Use <see cref="Combine"/> to create an independently owned stylesheet.</remarks>
 public class RmlStyleSheet
 {

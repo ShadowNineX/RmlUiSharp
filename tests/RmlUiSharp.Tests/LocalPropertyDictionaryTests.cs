@@ -165,10 +165,14 @@ public sealed class LocalPropertyDictionaryTests
 
         Assert.Throws<RmlException>(() => target.Import(source, 10));
         Assert.Throws<RmlException>(() => target.Merge(source));
+        Assert.Throws<RmlException>(() => target.CopyFrom(source, "gap"));
+        Assert.Throws<RmlException>(() => target.CopyFrom(source, "--missing"));
         // Public local and global wrappers have distinct types. Exercise the shared native guard directly.
         var localHandle = GetBackingDictionary(target);
         Assert.Throws<RmlException>(() => global.Import(localHandle));
         Assert.Throws<RmlException>(() => localHandle.Merge(global));
+        Assert.Throws<RmlException>(() => global.CopyFrom(localHandle, "inset"));
+        Assert.Throws<RmlException>(() => localHandle.CopyFrom(global, "width"));
         Assert.Equal("inset: 2px", target.Format());
         Assert.Equal("gap: 4px;extent: 6px", source.Format());
         Assert.Equal("width: 19px", global.Format());
@@ -187,6 +191,8 @@ public sealed class LocalPropertyDictionaryTests
         using var target = brightness.CreatePropertyDictionary();
         using var source = contrast.CreatePropertyDictionary();
         Assert.True(source.TryParseDeclaration(id, "0.5"));
+        Assert.True(target.CopyFrom(source, "value"));
+        Assert.Equal(source.Get("value"), target.Get("value"));
         target.Import(source, 10).Merge(source, 12);
         var property = Assert.Single(target.Snapshot().Properties).Value;
         Assert.Equal(new RmlNumericValue(0.5f, RmlUnit.Number), property.NumericValue);
@@ -195,6 +201,64 @@ public sealed class LocalPropertyDictionaryTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_dictionary")]
     private static extern ref RmlPropertyDictionary GetBackingDictionary(RmlLocalPropertyDictionary dictionary);
+
+    [Fact]
+    public void NamedEntriesObeyLocalLookupCopyAndRemovalRules()
+    {
+        using var ui = RmlUi.Create();
+        var specification = ui.CreatePropertySpecification("named-entries")
+            .RegisterProperty(3, "width", "2px", "length")
+            .RegisterProperty(5, "color", "blue", "color")
+            .RegisterShorthand(254, "paint", ["color"], RmlShorthandType.RecursiveRepeat);
+        using var target = specification.View.CreatePropertyDictionary();
+        using var source = specification.View.CreatePropertyDictionary();
+        Assert.True(target.TryParseDeclaration("width", "4px"));
+        Assert.True(target.TryParseDeclaration("--Tone", "blue"));
+        target.Import(target, 100);
+
+        Assert.True(source.TryParseDeclaration("width", "8px"));
+        Assert.True(source.TryParseDeclaration("--Tone", "red"));
+        Assert.True(source.TryParseDeclaration("--tone", "green"));
+        Assert.True(source.TryParseDeclaration("paint", "var(--Tone)"));
+        var sourceInfo = new RmlPropertySource("style/paint.rcss", 12, ".paint");
+        Assert.Same(source, source.SetSource(sourceInfo));
+
+        var width = Assert.IsType<RmlStyleProperty>(source.Get("width"));
+        Assert.Equal("", width.Name);
+        Assert.Equal(new RmlNumericValue(8, RmlUnit.Px), width.NumericValue);
+        Assert.Equal(sourceInfo, width.Source);
+        Assert.Equal("--Tone", source.Get("--Tone")?.Name);
+        Assert.Equal("var(--Tone)", source.Get("paint")?.Value);
+        Assert.Equal("", source.Get("paint")?.Name);
+        Assert.Null(source.Get("height"));
+        Assert.Null(source.Get("--TONE"));
+        Assert.True(target.CopyFrom(source, "width"));
+        Assert.Equal(width, target.Get("width"));
+        Assert.True(target.CopyFrom(source, "--Tone"));
+        Assert.Equal("red", target.Get("--Tone")?.Value);
+        Assert.Equal(sourceInfo, target.Get("--Tone")?.Source);
+        Assert.Null(target.Get("--tone"));
+        Assert.True(target.CopyFrom(source, "paint"));
+        Assert.Equal(sourceInfo, target.Get("paint")?.Source);
+        Assert.Null(target.Get("color"));
+        Assert.True(target.CopyFrom(source, "color"));
+        Assert.Equal(RmlUnit.ShorthandPlaceholder, target.Get("color")?.Unit);
+
+        Assert.True(target.Remove("paint"));
+        Assert.False(target.Remove("paint"));
+        Assert.Null(target.Get("paint"));
+        Assert.Equal(RmlUnit.ShorthandPlaceholder, target.Get("color")?.Unit);
+        Assert.True(target.Remove("color"));
+        Assert.True(source.Remove("--Tone"));
+        Assert.Equal("green", source.Get("--tone")?.Value);
+        Assert.False(target.CopyFrom(source, "--Tone"));
+        Assert.Equal("red", target.Get("--Tone")?.Value);
+        Assert.True(target.Remove("--Tone"));
+        Assert.True(target.Remove("width"));
+        Assert.False(target.Remove("width"));
+        Assert.True(target.IsEmpty);
+        Assert.Equal(width, source.Get("width"));
+    }
 
     [Fact]
     public void BuiltInEffectDictionariesUseTheirOwnLocalSpecification()

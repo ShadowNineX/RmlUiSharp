@@ -80,4 +80,20 @@ function(sharp_guard_rmlui_numbers source_core output_core)
     string(REPLACE "return Math::Max(width, 0);" "return int(std::clamp<long long>(width, 0, INT_MAX));" face "${face}")
     sharp_write_guarded_rmlui_source("${output_core}/FontEngineDefault/FontFaceHandleDefault.cpp" "${face}"
         "fe0e07e01a03c5edbba49b9e0d724e4ff3a5e44bd0a41c68d0b7d7c00b8180f3")
+
+    # RCSS source metadata and diagnostics use signed int line numbers. Keep
+    # parsing beyond INT_MAX while retaining the last representable line.
+    sharp_read_pinned_rmlui_source("${source_core}/StyleSheetParser.cpp"
+        "c047b32e50566db6c98a2562c46a44e8e8765567e6fdf204f436b0a96610ae78" sheet)
+    string(REPLACE "#include <algorithm>" "#include <algorithm>\n#include <climits>" sheet "${sheet}")
+    set(line_increment [=[if (parse_buffer[parse_buffer_pos] == '\n')
+				line_number++;]=])
+    set(guarded_line_increment [=[if (parse_buffer[parse_buffer_pos] == '\n')
+			{
+				if (line_number < INT_MAX)
+					line_number++;
+			}]=])
+    string(REPLACE "${line_increment}" "${guarded_line_increment}" sheet "${sheet}")
+    sharp_write_guarded_rmlui_source("${output_core}/StyleSheetParser.cpp" "${sheet}"
+        "e4bc2e36273819913bbb1753c97305e636fedc6494e12d52e5fea2fb4c755774")
 endfunction()

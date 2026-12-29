@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 24;
+    private readonly ulong _abiVersion = 25;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -371,6 +371,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public nuint Count;
         public int Id, Phase, Interruptible, Propagating, Immediate;
         public float X, Y;
+        public long TargetHandle, CurrentHandle;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -584,7 +585,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 Host.Detach(token);
                 return 0;
             }
-            return (int)Host.Receive(token, Snapshot(data));
+            return (int)Host.Receive(token, Snapshot(data), data->TargetHandle, data->CurrentHandle);
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

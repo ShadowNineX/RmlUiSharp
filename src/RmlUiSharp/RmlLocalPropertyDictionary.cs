@@ -49,6 +49,26 @@ public sealed class RmlLocalPropertyDictionary : IDisposable
         return this;
     }
 
+    /// <summary>Gets a snapshot of a named local longhand, pending shorthand or custom property, or null if absent.</summary>
+    /// <remarks>Longhand and shorthand snapshots have empty names. Custom property names are case-sensitive.</remarks>
+    public RmlStyleProperty? Get(string name) => _dictionary.Get(name);
+
+    /// <summary>Removes the named entry and reports whether it existed.</summary>
+    /// <remarks>Removing a pending shorthand removes its expression. Its longhand placeholders remain in the dictionary.</remarks>
+    public bool Remove(string name) => _dictionary.Remove(name);
+
+    /// <summary>Copies a single named entry, overwriting an existing entry regardless of specificity.</summary>
+    /// <param name="source">A dictionary for the same native specification in this session.</param>
+    /// <param name="name">Name of a local longhand, pending shorthand or custom property.</param>
+    /// <returns>Whether the source had an entry with this name.</returns>
+    /// <remarks>Copying a pending shorthand copies its expression. Copy any longhand placeholders separately.</remarks>
+    /// <exception cref="RmlException">The dictionaries belong to different specifications.</exception>
+    public bool CopyFrom(RmlLocalPropertyDictionary source, string name)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return _dictionary.CopyFrom(source._dictionary, name);
+    }
+
     /// <summary>Copies longhands, including placeholders, custom properties and pending shorthands.</summary>
     /// <remarks>Longhand and shorthand snapshots have empty names. Custom properties retain their names.</remarks>
     public RmlLocalPropertySnapshot Snapshot()
@@ -99,6 +119,14 @@ public sealed class RmlLocalPropertyDictionary : IDisposable
     {
         ArgumentNullException.ThrowIfNull(source);
         _dictionary.Merge(source._dictionary, specificityOffset);
+        return this;
+    }
+
+    /// <summary>Replaces the source information on every entry with the supplied metadata.</summary>
+    /// <returns>This dictionary.</returns>
+    public RmlLocalPropertyDictionary SetSource(RmlPropertySource source)
+    {
+        _dictionary.SetSource(source);
         return this;
     }
 

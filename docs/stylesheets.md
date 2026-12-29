@@ -1,6 +1,6 @@
 # Loading and inspecting stylesheets
 
-Load an RCSS container from a path, `FileInfo`, stream, string, or UTF-8 bytes. Stream and memory overloads accept an optional source URL and `beginLineNumber`, which defaults to 1 and is used in source metadata. A supplied stream is borrowed, read from its current position, and left open. RmlUi rejects an empty stylesheet. A missing file or an empty source raises `RmlException`.
+Load an RCSS container from a path, `FileInfo`, stream, string, or UTF-8 bytes. Stream and memory overloads accept an optional source URL and `beginLineNumber`, which defaults to 1 and is used in source metadata and diagnostics. Native line numbers stay at `int.MaxValue` once they reach that limit, and parsing continues. A supplied stream is borrowed, read from its current position, and left open. RmlUi rejects an empty stylesheet. A missing file or an empty source raises `RmlException`.
 
 ```csharp
 using var baseSheet = ui.LoadStyleSheetFromMemory(
@@ -14,6 +14,19 @@ Console.WriteLine(document["box"].Bounds.Width); // 45
 ```
 
 `Combine` creates an owned container and leaves its inputs intact, including when an input has already been compiled. `Merge` changes its receiver and requires that receiver to be uncompiled. Later rules take precedence where selectors have equal specificity. `SetStyleSheetContainer` copies the container into the document, so disposing or changing the original does not change the document's copy. `GetStyleSheetContainer` returns a separately owned copy, or null when the document has none. Dispose each owned container when finished.
+
+## Reload a container
+
+Use `Reload(stream)` or `ReloadFromMemory` with RCSS text or UTF-8 bytes to replace an owned container's rules. The load uses the same stream ownership, source URL and starting line conventions as the original load. If parsing fails or a load callback throws, the container keeps its previous rules and compilation. A successful reload returns the previous contents as an independently owned container. Dispose it on the session thread. Disposal can invoke release callbacks for those rules.
+
+```csharp
+using var previous = combined.ReloadFromMemory("#box { display:block; width:60px; height:10px; }");
+combined.UpdateCompiledStyleSheet(context);
+document.SetStyleSheetContainer(combined);
+context.Update();
+```
+
+The replacement starts uncompiled. While it is uncompiled, `GetCompiledStyleSheet` returns null, and already obtained views of the container throw `RmlException` when queried. The same views follow the replacement after `UpdateCompiledStyleSheet`. Documents that previously copied the container keep their own rules until a container is installed again.
 
 ## Compile and inspect
 

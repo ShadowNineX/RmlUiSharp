@@ -80,7 +80,11 @@ bool accepted = document["button"].DispatchEvent("selection",
 
 `Intercept` runs synchronously. Read the event snapshot and return a propagation decision without calling back into RmlUi. `Stop` completes listeners on the current level. `StopImmediate` stops those listeners too. RmlUi ignores cancellation on noninterruptible events. Earlier deferred listeners still receive their snapshots.
 
+Use `SubscribeWithElements` on a context or element when a deferred handler needs the actual target or current element, including elements without an ID. The callback receives the event snapshot and an `RmlEventElements` value. Each endpoint exposes either a document `Element` or the read-only `ContextRoot`. The current DOM determines whether an endpoint is available when the callback starts. Earlier deferred handlers can attach or remove an element, or unload its document. A returned element follows its document's lifetime rules.
+
 `TargetId` identifies the original target. `CurrentTargetId` identifies the element whose listener received the event. The snapshot includes `Phase`, `Id`, propagation flags, unprojected mouse coordinates and a read-only parameter dictionary. For simple string events, use `DispatchEvent("selection", "Pilot")` and read `e.Value` without a dictionary lookup.
+
+When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach their deferred handlers.
 
 Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double` and `System.Numerics.Vector2`, `Vector3` and `Vector4`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. A snapshot stays valid after the document is closed.
 

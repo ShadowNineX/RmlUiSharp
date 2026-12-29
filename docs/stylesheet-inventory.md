@@ -10,7 +10,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `LoadStyleSheetContainer` | Partial through `RmlUi.LoadStyleSheet` path, file and stream overloads and `LoadStyleSheetFromMemory` string and UTF-8 overloads. Stream and memory overloads accept `beginLineNumber` with a default of 1. Each call creates a new owned container. Reloading an existing container and raw stream pointers remain outside this API. |
+| `LoadStyleSheetContainer` | Partial through `RmlUi.LoadStyleSheet` path, file and stream overloads and `LoadStyleSheetFromMemory` string and UTF-8 overloads. Stream and memory overloads accept `beginLineNumber` with a default of 1. The session methods create owned containers. `RmlStyleSheetContainer.Reload` and `ReloadFromMemory` replace an existing container's contents after a successful load and return the previous contents to the caller for disposal. Raw stream pointers remain outside the API. |
 | `UpdateCompiledStyleSheet`, `GetCompiledStyleSheet` | Partial through same-named container methods. Compilation uses a context and can invalidate the previous compiled sheet. The returned `RmlStyleSheet` is a live view that resolves the current native sheet on each access. |
 | `CombineStyleSheetContainer`, `MergeStyleSheetContainer` | Partial as `Combine` and `Merge`. `Merge` requires an uncompiled receiving container. The managed wrapper controls container ownership and disposal. Document `GetStyleSheetContainer` and `SetStyleSheetContainer` use copies. |
 

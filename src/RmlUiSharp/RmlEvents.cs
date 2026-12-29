@@ -77,7 +77,7 @@ public sealed partial class RmlElement
         Ui.Listen(Id, "", eventType, handler, capture);
 
     /// <summary>Dispatches named variant parameters, including decoration lists, then runs deferred handlers.</summary>
-    /// <returns>True when the event propagated without cancellation.</returns>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
     [OverloadResolutionPriority(-1)]
     public bool DispatchEvent(string type, Parameters parameters)
     {

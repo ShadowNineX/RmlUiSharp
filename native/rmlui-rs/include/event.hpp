@@ -116,6 +116,7 @@ struct EventData {
     size_t count;
     int id, phase, interruptible, propagating, immediate;
     float x, y;
+    int64_t target_handle, current_handle;
 };
 
 inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments) {
@@ -126,14 +127,15 @@ inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments
 }
 
 template<typename Callback>
-inline int visit_event(Rml::Event& e, Callback callback) {
+inline int visit_event(Rml::Event& e, Callback callback, int64_t target_handle = 0, int64_t current_handle = 0) {
     const auto value = e.GetParameter<Rml::String>("value", "");
     const auto parameters = named_values(e.GetParameters());
     auto pos = e.GetUnprojectedMouseScreenPos();
     const auto* current = e.GetCurrentElement();
     EventData data{e.GetType().c_str(), e.GetTargetElement()->GetId().c_str(), current ? current->GetId().c_str() : "",
                    value.c_str(), parameters.data(), parameters.size(), int(e.GetId()), int(e.GetPhase()),
-                   e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y};
+                   e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y,
+                   target_handle, current_handle};
     return callback(&data);
 }
 } // namespace sharp

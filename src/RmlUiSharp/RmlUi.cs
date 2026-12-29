@@ -177,7 +177,7 @@ public sealed partial class RmlUi : IDisposable
     }
 
     private readonly Dictionary<ulong, EventListener> _handlers = [];
-    private readonly Queue<(ulong Token, RmlEvent Event)> _events = [];
+    private readonly Queue<(ulong Token, RmlEvent Event, long Target, long Current)> _events = [];
     private int _checkedEventCount;
     private bool _discardUncheckedEvents;
     private ulong _nextToken;
@@ -479,7 +479,16 @@ public sealed partial class RmlUi : IDisposable
         return Native.ReadOutput();
     }
 
-    private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept);
+    private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
+        Action<RmlEvent, long, long>? DeferredWithElements = null);
+
+    internal IDisposable ListenWithElements(long id, RmlContext context, string type,
+        Action<RmlEvent, RmlEventElements> handler, bool capture)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return ListenCore(id, context.Name, type,
+            new(null, null, (e, target, current) => handler(e, context.ResolveEventElements(target, current))), capture);
+    }
 
     internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture)
     {
@@ -496,7 +505,10 @@ public sealed partial class RmlUi : IDisposable
     private IDisposable ListenCore(long id, string owner, string type, EventListener handler, bool capture)
     {
         var token = checked(++_nextToken);
-        Check(Native.Listen(id, owner, Name(type), token, capture));
+        type = Name(type);
+        Check(handler.DeferredWithElements is null
+            ? Native.Listen(id, owner, type, token, capture)
+            : Native.ListenWithElements(id, owner, type, token, capture));
         _handlers.Add(token, handler);
         return new Subscription(this, token);
     }
@@ -515,14 +527,14 @@ public sealed partial class RmlUi : IDisposable
 
     internal void Detach(ulong token) => _handlers.Remove(token);
 
-    internal RmlEventPropagation Receive(ulong token, RmlEvent e)
+    internal RmlEventPropagation Receive(ulong token, RmlEvent e, long target, long current)
     {
         if (_handlers.TryGetValue(token, out var handler) && handler.Intercept is { } intercept)
         {
             var result = intercept(e);
             return Enum.IsDefined(result) ? result : throw new InvalidOperationException("Invalid propagation choice.");
         }
-        _events.Enqueue((token, e));
+        _events.Enqueue((token, e, target, current));
         return RmlEventPropagation.Continue;
     }
 
@@ -539,7 +551,11 @@ public sealed partial class RmlUi : IDisposable
             while (_events.TryDequeue(out var pending))
             {
                 if (_checkedEventCount > 0) _checkedEventCount--;
-                if (_handlers.TryGetValue(pending.Token, out var handler))
+                if (!_handlers.TryGetValue(pending.Token, out var handler))
+                    continue;
+                if (handler.DeferredWithElements is { } withElements)
+                    withElements(pending.Event, pending.Target, pending.Current);
+                else
                     handler.Deferred?.Invoke(pending.Event);
             }
         }

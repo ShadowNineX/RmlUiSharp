@@ -99,6 +99,10 @@ using (var overrides = localSpecification.View.CreatePropertyDictionary())
     if (values[3].NumericValue != new RmlNumericValue(9, RmlUnit.Px) ||
         values[12].NumericValue != new RmlNumericValue(6, RmlUnit.Px))
         throw new InvalidOperationException("The packaged local property dictionary did not preserve its value and default.");
+    overrides.SetSource(new("smoke.rcss", 12, "smoke"));
+    if (!declarations.CopyFrom(overrides, "thickness") || declarations.Get("thickness")?.Source?.LineNumber != 12 ||
+        !declarations.Remove("thickness") || declarations.Get("thickness") is not null)
+        throw new InvalidOperationException("The packaged local property dictionary did not preserve named entries.");
 }
 using (var declarations = ui.CreatePropertyDictionary())
 using (var defaults = ui.CreatePropertyDictionary())
@@ -125,6 +129,12 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     var probe = customDocument["probe"];
     if (context.RootElement.Query("#probe")?.ElementId != "probe")
         throw new InvalidOperationException("The packaged context root did not find a document descendant.");
+    ui.RegisterEventType("smoke-resolve-elements", true, true);
+    RmlEventElements endpoints = default;
+    using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (_, elements) => endpoints = elements, capture: true);
+    if (!probe.DispatchEvent("smoke-resolve-elements") || endpoints.Target.Element?.ElementId != "probe" ||
+        !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
+        throw new InvalidOperationException("The packaged event listener did not resolve its endpoints.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
     var textNode = customDocument.CreateTextNode("Before");
@@ -218,10 +228,11 @@ using (var view = context.LoadViewFromMemory("""
     if (projected.Phase != RmlEventPhase.None || projected.UnprojectedMousePosition != new Vector2(2, 3))
         throw new InvalidOperationException("The packaged event projection lost the original screen coordinates.");
     using var sheet = ui.LoadStyleSheetFromMemory("#ready { height: 18px; }"u8, "menu.rcss");
+    using var originalSheet = sheet.ReloadFromMemory("#ready { height: 19px; }"u8, "menu-reload.rcss");
     view.Document.SetStyleSheetContainer(sheet);
     context.Update();
-    if (view.Document.GetStyleSheet()?.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(18, RmlUnit.Px))
-        throw new InvalidOperationException("The package did not load and match a stylesheet.");
+    if (view.Document.GetStyleSheet()?.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(19, RmlUnit.Px))
+        throw new InvalidOperationException("The package did not reload and match a stylesheet.");
     if (!ui.IsStructuralDataView("for") || ui.GetFilterSpecification("brightness")?.GetPropertyId("value") is null)
         throw new InvalidOperationException("The package could not inspect the factory registry.");
     var ease = new RmlTween(static t => t * t);

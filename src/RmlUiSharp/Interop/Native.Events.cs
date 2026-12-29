@@ -4,6 +4,13 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [LibraryImport(Library, EntryPoint = "rml_listen_with_elements", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ListenWithElements(long id, string owner, string kind, ulong token,
+        [MarshalAs(UnmanagedType.U1)] bool capture);
+
+    [LibraryImport(Library, EntryPoint = "rml_event_element_document", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long EventElementDocument(string name, long id);
+
     [LibraryImport(Library, EntryPoint = "rml_default_scroll", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DefaultScroll(string name, int behavior, float speed);
 

@@ -3157,6 +3157,163 @@
       "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
       "testMethod": "AliasedEffectsComposeUsingTheSameNativeSpecification",
       "scope": "Brightness and contrast share a native specification. Import transfers a parsed value at the requested specificity, and merge applies its offset to the source specificity before comparing with the destination."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "EventPhase GetPhase() const",
+        "Element* GetTargetElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventElementTests.cs",
+      "testMethod": "ResolvesAnonymousTargetsAndCurrentElementsInTheCorrectDocument",
+      "scope": "Native capture and bubble callbacks project the target and current element even when IDs are empty. The managed context capture exposes a read-only context root, and anonymous element mutations affect only the originating document. Each projected view follows its owner lifetime."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "Element* GetTargetElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventElementTests.cs",
+      "testMethod": "ResolvesNestedDocumentElementsThroughTheirLoadedDocument",
+      "scope": "Target and current element handles for nested body markup resolve through the loaded document and become unavailable when it closes."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "Element* GetTargetElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventElementTests.cs",
+      "testMethod": "ReportsUnavailableTargetsWhenEarlierDeferredHandlersRemoveThem",
+      "scope": "The managed deferred projection returns no target after an earlier handler replaces the element or closes its document. The context-root current target remains available."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetCurrentElement() const",
+        "Element* GetTargetElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventElementTests.cs",
+      "testMethod": "ResolvesAnEndpointAttachedByAnEarlierDeferredHandler",
+      "scope": "An event identifies the same live target and current element after an earlier deferred listener attaches the previously detached element."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "const PropertyDefinition* GetProperty(const String& property_name) const",
+        "const ShorthandDefinition* GetShorthand(const String& shorthand_name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "NamedEntriesObeyLocalLookupCopyAndRemovalRules",
+      "scope": "Name resolution uses the local specification for registered properties and pending shorthands. An unknown local name yields no entry, and custom names remain case-sensitive."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "const Property* GetCustomProperty(const String& name) const",
+        "const Property* GetProperty(PropertyId id) const",
+        "const Property* GetVarShorthand(ShorthandId id) const",
+        "bool RemoveCustomProperty(const String& name)",
+        "void RemoveProperty(PropertyId id)",
+        "bool RemoveVarShorthand(ShorthandId id)",
+        "void SetCustomProperty(String name, Property property)",
+        "void SetProperty(PropertyId id, const Property& property)",
+        "void SetSourceOfAllProperties(const SharedPtr<const PropertySource>& property_source)",
+        "void SetVarShorthand(ShorthandId id, Property property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "NamedEntriesObeyLocalLookupCopyAndRemovalRules",
+      "scope": "Named reads, copies and removals preserve the three entry kinds and source metadata. The managed copy overwrites a single entry while preserving its source specificity. A shorthand entry and its longhand placeholder copy and remove independently."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "const Property* GetProperty(PropertyId id) const",
+        "void SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "AliasedEffectsComposeUsingTheSameNativeSpecification",
+      "scope": "Named copy resolves the shared local property ID for brightness and contrast, and the readback matches the source entry before import and merge."
+    },
+    {
+      "header": "Core/StyleSheetContainer.h",
+      "signatures": [
+        "StyleSheet* GetCompiledStyleSheet()",
+        "bool LoadStyleSheetContainer(Stream* stream, int begin_line_number = 1)",
+        "bool UpdateCompiledStyleSheet(const Context* context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ReloadReplacesRulesAndLiveViewsFollowTheNewCompilation",
+      "scope": "The binding loads replacement rules from the borrowed stream position and retains the supplied source and starting line. Managed reload returns the previous compiled container and exposes the new rules after recompilation."
+    },
+    {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "const Keyframes* GetKeyframes(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ReloadReplacesRulesAndLiveViewsFollowTheNewCompilation",
+      "scope": "After recompilation, the live managed view resolves the replacement keyframes. The prior container still resolves the old keyframes, and the previously returned managed keyframe snapshot remains readable."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void SetStyleSheetContainer(SharedPtr<StyleSheetContainer> style_sheet)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ReloadReplacesRulesAndLiveViewsFollowTheNewCompilation",
+      "scope": "The binding assigns independent container copies to the two documents. The first retains the old rule and the later assignment applies the reloaded width and source metadata."
+    },
+    {
+      "header": "Core/StyleSheetContainer.h",
+      "signatures": [
+        "StyleSheet* GetCompiledStyleSheet()",
+        "bool LoadStyleSheetContainer(Stream* stream, int begin_line_number = 1)",
+        "bool UpdateCompiledStyleSheet(const Context* context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "FailedReloadPreservesCompilationAndRules",
+      "scope": "The managed reload preserves the existing rules and compilation after a stream exception or empty source failure. A later successful load returns the previous compilation in a separately disposable container."
+    },
+    {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "SharedPtr<const ElementDefinition> GetElementDefinition(const Element* element) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "FailedReloadPreservesCompilationAndRules",
+      "scope": "After reload failures the compiled stylesheet still provides the original width rule for the checked element."
+    },
+    {
+      "header": "Core/FontEffectInstancer.h",
+      "signatures": [
+        "virtual SharedPtr<FontEffect> InstanceFontEffect(const String& name, const PropertyDictionary& properties) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFontEffectTests.cs",
+      "testMethod": "ThrowingEffectReleaseLeavesDictionaryDisposed",
+      "scope": "Parsing a font-effect declaration creates the effect through the native instancer. When dictionary disposal releases the effect, the binding propagates the managed release exception and marks the dictionary disposed. Repeated disposal does not release the effect again."
+    },
+    {
+      "header": "Core/FontEffectInstancer.h",
+      "signatures": [
+        "virtual SharedPtr<FontEffect> InstanceFontEffect(const String& name, const PropertyDictionary& properties) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFontEffectTests.cs",
+      "testMethod": "ReloadPreservesOldContentsOnParseCallbackFailureAndDefersTheirRelease",
+      "scope": "The managed instancer exception during replacement parsing propagates while the old effect stays live. A successful reload transfers the old effect to the returned container, whose disposal propagates the managed release exception exactly once."
+    },
+    {
+      "header": "Core/StyleSheetContainer.h",
+      "signatures": [
+        "StyleSheet* GetCompiledStyleSheet()",
+        "bool LoadStyleSheetContainer(Stream* stream, int begin_line_number = 1)",
+        "bool UpdateCompiledStyleSheet(const Context* context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFontEffectTests.cs",
+      "testMethod": "ReloadPreservesOldContentsOnParseCallbackFailureAndDefersTheirRelease",
+      "scope": "The binding preserves the compiled container when a font-effect callback fails. Reloading valid replacement rules returns the previous compilation, and the new container can still compile after disposal of the prior container reports a callback exception."
     }
   ]
 }

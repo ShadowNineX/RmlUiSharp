@@ -113,7 +113,7 @@ public sealed partial class RmlUi
 public sealed partial class RmlElement
 {
     /// <summary>Dispatches a named event with an optional string value, then drains managed listeners.</summary>
-    /// <returns>True when the native event propagated without cancellation.</returns>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
     public bool DispatchEvent(string type, string? value = null)
     {
         var result = Ui.Check(Native.DispatchEvent(Id, RmlUi.Name(type), RmlUi.Text(value ?? ""), value is not null));

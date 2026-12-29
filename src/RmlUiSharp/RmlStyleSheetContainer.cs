@@ -40,6 +40,51 @@ public sealed class RmlStyleSheetContainer : IDisposable
         return this;
     }
 
+    /// <summary>Replaces this container's rules with UTF-8 RCSS read from the stream's current position.</summary>
+    /// <remarks>The stream is borrowed. The replacement is uncompiled. A failed load preserves the current rules and compilation.</remarks>
+    /// <param name="stream">Readable input stream.</param>
+    /// <param name="sourceUrl">Base URL for diagnostics and relative resources. Overrides an <see cref="RmlMemoryStream"/> source URL or <see cref="FileStream"/> name when supplied.</param>
+    /// <param name="beginLineNumber">The source line number for the first line.</param>
+    /// <returns>The previous container contents, including any compiled sheet. Dispose the returned container on its session thread.</returns>
+    public RmlStyleSheetContainer Reload(Stream stream, string? sourceUrl = null, int beginLineNumber = 1)
+    {
+        GetHandle(_owner);
+        return ExchangeContents(_owner.LoadStyleSheet(stream, sourceUrl, beginLineNumber));
+    }
+
+    /// <summary>Replaces this container's rules with an RCSS string using an optional source URL and starting line number.</summary>
+    /// <remarks>The replacement is uncompiled. A failed load preserves the current rules and compilation.</remarks>
+    /// <returns>The previous container contents, including any compiled sheet. Dispose the returned container on its session thread.</returns>
+    public RmlStyleSheetContainer ReloadFromMemory(string rcss, string? sourceUrl = null, int beginLineNumber = 1)
+    {
+        GetHandle(_owner);
+        return ExchangeContents(_owner.LoadStyleSheetFromMemory(rcss, sourceUrl, beginLineNumber));
+    }
+
+    /// <summary>Replaces this container's rules with UTF-8 RCSS without retaining the supplied buffer.</summary>
+    /// <remarks>The replacement is uncompiled. A failed load preserves the current rules and compilation.</remarks>
+    /// <returns>The previous container contents, including any compiled sheet. Dispose the returned container on its session thread.</returns>
+    public RmlStyleSheetContainer ReloadFromMemory(ReadOnlySpan<byte> rcss, string? sourceUrl = null, int beginLineNumber = 1)
+    {
+        GetHandle(_owner);
+        return ExchangeContents(_owner.LoadStyleSheetFromMemory(rcss, sourceUrl, beginLineNumber));
+    }
+
+    /// <summary>Replaces this container's rules with a slice of UTF-8 RCSS stored in managed memory.</summary>
+    /// <remarks>The replacement is uncompiled. A failed load preserves the current rules and compilation.</remarks>
+    /// <returns>The previous container contents, including any compiled sheet. Dispose the returned container on its session thread.</returns>
+    [OverloadResolutionPriority(-1)]
+    public RmlStyleSheetContainer ReloadFromMemory(ReadOnlyMemory<byte> rcss, string? sourceUrl = null, int beginLineNumber = 1) =>
+        ReloadFromMemory(rcss.Span, sourceUrl, beginLineNumber);
+
+    private RmlStyleSheetContainer ExchangeContents(RmlStyleSheetContainer loaded)
+    {
+        // Loading has checked native and callback failures. Release of the previous
+        // rules can also invoke user callbacks, so return ownership without releasing them here.
+        (_handle, loaded._handle) = (loaded._handle, _handle);
+        return loaded;
+    }
+
     /// <summary>Updates the compiled sheet for the context's current dimensions, density and theme.</summary>
     /// <returns>Whether the active compiled sheet changed.</returns>
     public bool UpdateCompiledStyleSheet(RmlContext context)
@@ -58,12 +103,10 @@ public sealed class RmlStyleSheetContainer : IDisposable
     public void Dispose()
     {
         if (_handle == 0) return;
-        if (!_owner.IsDisposed)
-        {
-            _owner.Guard();
-            _owner.Check(Native.ReleaseStyleSheetContainer(_handle));
-        }
+        if (!_owner.IsDisposed) _owner.Guard();
+        var handle = _handle;
         _handle = 0;
+        if (!_owner.IsDisposed) _owner.Check(Native.ReleaseStyleSheetContainer(handle));
     }
 }
 

@@ -75,6 +75,44 @@ public sealed class StyleSheetContainerTests
         Assert.True(fresh.UpdateCompiledStyleSheet(large));
     }
 
+    [Theory]
+    [InlineData(int.MaxValue - 1)]
+    [InlineData(int.MaxValue)]
+    public void SourceLinesStayAtTheNativeLimitAcrossMemoryAndStreamLoads(int beginLineNumber)
+    {
+        const string sourceUrl = "assets/line-limit.rcss";
+        // Cross the parser's 4092-byte buffer inside a comment, then continue with a valid rule.
+        var rules = BaseSheet + "\r\n/*" + new string('x', 4100)
+            + "\n*/\n#second { display:block; width:45px; height:10px; }\r\n}";
+        var diagnostics = new StyleDiagnostics();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(diagnostics).Build();
+        using var context = ui.CreateContext("sheet-line-limit", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><div id='box'/><div id='second'/></body></rml>").Show();
+        var bytes = Encoding.UTF8.GetBytes(rules);
+        using var stream = RmlMemoryStream.FromReadOnly(bytes, sourceUrl);
+        using var text = ui.LoadStyleSheetFromMemory(rules, sourceUrl, beginLineNumber);
+        using var span = ui.LoadStyleSheetFromMemory(bytes.AsSpan(), sourceUrl, beginLineNumber);
+        using var streamed = ui.LoadStyleSheet(stream, beginLineNumber: beginLineNumber);
+
+        Assert.True(stream.CanRead);
+        foreach (var sheet in new[] { text, span, streamed })
+        {
+            document.SetStyleSheetContainer(sheet);
+            context.Update();
+            Assert.Equal(20, document["box"].Bounds.Width);
+            Assert.Equal(45, document["second"].Bounds.Width);
+            Assert.Equal(beginLineNumber, document["box"].GetLocalStyleProperty("width")!.Source!.LineNumber);
+            var source = document["second"].GetLocalStyleProperty("width")!.Source!;
+            Assert.EndsWith(sourceUrl, source.Path);
+            Assert.Equal(int.MaxValue, source.LineNumber);
+        }
+
+        Assert.Equal(3, diagnostics.Messages.Count(message =>
+            message.Contains("Invalid character '}'", StringComparison.Ordinal)
+            && message.Contains("assets/line-limit.rcss:2147483647.", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void MemoryAndStreamsPreserveSourceMetadataAndBorrowStreams()
     {
@@ -110,6 +148,69 @@ public sealed class StyleSheetContainerTests
             Assert.EndsWith(path, source.Path);
             Assert.Equal(17, source.LineNumber);
         }
+    }
+
+    [Fact]
+    public void ReloadReplacesRulesAndLiveViewsFollowTheNewCompilation()
+    {
+        const string oldKeyframes = "@keyframes before { from { opacity:0; } to { opacity:1; } }";
+        const string newRules = "#box { display:block; width:45px; height:10px; } "
+            + "@keyframes after { from { opacity:0; } to { opacity:1; } }";
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("sheet-reload", 100, 100);
+        using var originalDocument = context.LoadDocumentFromMemory(Document).Show();
+        using var updatedDocument = context.LoadDocumentFromMemory(Document).Show();
+        using var container = ui.LoadStyleSheetFromMemory(BaseSheet + oldKeyframes);
+        originalDocument.SetStyleSheetContainer(container);
+        Assert.True(container.UpdateCompiledStyleSheet(context));
+        var view = Assert.IsType<RmlStyleSheet>(container.GetCompiledStyleSheet());
+        var snapshot = Assert.IsType<RmlKeyframes>(view.GetKeyframes("before"));
+
+        var bytes = Encoding.UTF8.GetBytes("skip" + newRules);
+        using var stream = RmlMemoryStream.FromReadOnly(bytes, "assets/reloaded.rcss");
+        stream.Position = 4;
+        using var previous = container.Reload(stream, beginLineNumber: 17);
+        Assert.True(stream.CanRead);
+        Assert.NotNull(previous.GetCompiledStyleSheet()?.GetKeyframes("before"));
+        Assert.Null(container.GetCompiledStyleSheet());
+        Assert.Throws<RmlException>(() => view.GetKeyframes("before"));
+        Assert.True(container.UpdateCompiledStyleSheet(context));
+        Assert.Null(view.GetKeyframes("before"));
+        Assert.NotNull(view.GetKeyframes("after"));
+        Assert.Equal(2, snapshot.Blocks.Count);
+
+        updatedDocument.SetStyleSheetContainer(container);
+        context.Update();
+        Assert.Equal(20, originalDocument["box"].Bounds.Width);
+        Assert.Equal(45, updatedDocument["box"].Bounds.Width);
+        var source = updatedDocument["box"].GetLocalStyleProperty("width")!.Source;
+        Assert.NotNull(source);
+        Assert.EndsWith("assets/reloaded.rcss", source.Path);
+        Assert.Equal(17, source.LineNumber);
+    }
+
+    [Fact]
+    public void FailedReloadPreservesCompilationAndRules()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("sheet-reload-failure", 100, 100);
+        using var document = context.LoadDocumentFromMemory(Document).Show();
+        using var container = ui.LoadStyleSheetFromMemory(BaseSheet);
+        Assert.True(container.UpdateCompiledStyleSheet(context));
+        var view = Assert.IsType<RmlStyleSheet>(container.GetCompiledStyleSheet());
+
+        using var failing = new FailingStream();
+        Assert.Same(failing.Error, Assert.Throws<IOException>(() => container.Reload(failing)));
+        Assert.True(failing.CanRead);
+        Assert.Throws<RmlException>(() => container.ReloadFromMemory(ReadOnlyMemory<byte>.Empty));
+        Assert.False(container.UpdateCompiledStyleSheet(context));
+        Assert.Contains(view.GetElementProperties(document["box"]),
+            property => property.Name == "width" && property.NumericValue.Number == 20);
+
+        using var previous = container.ReloadFromMemory("#box { width:45px; }");
+        Assert.NotNull(previous.GetCompiledStyleSheet());
+        previous.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => previous.ReloadFromMemory(BaseSheet));
     }
 
     [Fact]
@@ -262,6 +363,17 @@ public sealed class StyleSheetContainerTests
         old.Dispose();
         current.UpdateCompiledStyleSheet(context);
         Assert.NotNull(current.GetCompiledStyleSheet());
+    }
+
+    private sealed class StyleDiagnostics : IRmlSystemInterface
+    {
+        public List<string> Messages { get; } = [];
+
+        public bool? LogMessage(RmlLogType type, string message)
+        {
+            Messages.Add(message);
+            return true;
+        }
     }
 
     private sealed class ShortReads(byte[] bytes) : MemoryStream(bytes)

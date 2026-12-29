@@ -42,6 +42,7 @@
 #include <array>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <type_traits>
 
@@ -49,20 +50,23 @@ namespace sharp {
 
 inline std::string str(rust::Str s) { return std::string(s.data(), s.size()); }
 
+class Engine;
+
 class Listener final : public Rml::EventListener {
     const Callbacks& cb;
     uint64_t id;
+    Engine& engine;
+    std::optional<Rml::ObserverPtr<Rml::Element>> endpoint_root;
 public:
     Rml::Element* element;
     std::string type;
     bool capture;
-    Listener(const Callbacks& cb, uint64_t id, Rml::Element* element, std::string type, bool capture)
-        : cb(cb), id(id), element(element), type(std::move(type)), capture(capture) {}
-    void ProcessEvent(Rml::Event& e) override {
-        const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); });
-        if (action == 1) e.StopPropagation();
-        if (action == 2) e.StopImmediatePropagation();
+    Listener(const Callbacks& cb, uint64_t id, Engine& engine, Rml::Element* element, std::string type,
+             bool capture, Rml::Element* endpoint_root_element)
+        : cb(cb), id(id), engine(engine), element(element), type(std::move(type)), capture(capture) {
+        if (endpoint_root_element) endpoint_root.emplace(endpoint_root_element->GetObserverPtr());
     }
+    void ProcessEvent(Rml::Event& e) override;
     void OnDetach(Rml::Element*) override {
         element = nullptr;
         cb.event(id, nullptr);
@@ -70,7 +74,9 @@ public:
 };
 
 class Engine {
+    friend class Listener;
     Callbacks cb;
+    bool shutting_down = false;
     // RmlUi keys its render managers by interface address. The adapters must stay
     // stable through shutdown even after the last context using one has gone.
     struct Backend {
@@ -238,6 +244,7 @@ public:
         return tree.take(id, node(id), parent);
     }
     void shutdown() {
+        shutting_down = true;
         sheets.compiled.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
@@ -426,22 +433,19 @@ public:
         auto* result = ctx.GetElementAtPoint({x, y}, ignore, root);
         return result && result->GetOwnerDocument() ? remember(result) : 0;
     }
+    int64_t event_element_document(rust::Str name, int64_t id) {
+        auto& ctx = context(name);
+        const auto it = nodes.find(id);
+        if (it == nodes.end() || !it->second) return 0;
+        return remember(attached_event_document(ctx, *it->second.get()));
+    }
     int64_t element_document(rust::Str name, int64_t id) {
         auto& ctx = context(name);
         auto& element = node(id);
         if (auto* doc = element.GetOwnerDocument(); doc && element.GetContext() == &ctx)
             return remember(doc);
         // A nested document element owns itself but has no context. Resolve it through the attached outer document.
-        auto* child = &element;
-        auto* root = ctx.GetRootElement();
-        while (auto* parent = child->GetParentNode()) {
-            if (parent == root) {
-                if (auto* doc = child->GetOwnerDocument(); doc && doc->GetContext() == &ctx)
-                    return remember(doc);
-                break;
-            }
-            child = parent;
-        }
+        if (auto* doc = attached_event_document(ctx, element)) return remember(doc);
         throw std::runtime_error("The element is not attached to this context.");
     }
     void register_renderer(int id) {
@@ -1479,7 +1483,7 @@ public:
     }
     void property_dictionary_clear(int64_t id) { property_dictionaries.clear_entries(id); }
     void property_dictionary_source(int64_t id, rust::Str path, int32_t line, rust::Str rule) {
-        property_dictionaries.global_at(id).SetSourceOfAllProperties(Rml::MakeShared<Rml::PropertySource>(str(path), line, str(rule)));
+        property_dictionaries.set_source(id, Rml::MakeShared<Rml::PropertySource>(str(path), line, str(rule)));
     }
     rust::String dispatcher_summary(int64_t id) { return node(id).GetEventDispatcherSummary(); }
     void set_element_id(int64_t id, rust::Str value) { node(id).SetId(str(value)); }
@@ -2071,11 +2075,42 @@ public:
         if (doc.GetContext() != &ctx) throw std::runtime_error("The document belongs to another context.");
         ctx.UnfocusDocument(&doc);
     }
-    void listen(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
-        auto& el = id ? node(id) : *context(owner).GetRootElement();
+private:
+    static Rml::ElementDocument* attached_event_document(Rml::Context& ctx, Rml::Element& element) {
+        auto* root = ctx.GetRootElement();
+        auto* doc = element.GetOwnerDocument();
+        // An unloaded document keeps its context pointer until native cleanup.
+        if (doc && doc->GetParentNode() == root) return doc;
+
+        auto* child = &element;
+        while (auto* parent = child->GetParentNode()) {
+            if (parent == root) {
+                doc = child->GetOwnerDocument();
+                return doc && doc->GetContext() == &ctx ? doc : nullptr;
+            }
+            child = parent;
+        }
+        return nullptr;
+    }
+    int64_t event_element_handle(Rml::Element* root, Rml::Element* element) {
+        constexpr int64_t context_root_handle = -1;
+        if (element == root) return context_root_handle;
+        return remember(element);
+    }
+    void add_listener(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture, bool with_elements) {
+        auto* root = (!id || with_elements) ? context(owner).GetRootElement() : nullptr;
+        auto& el = id ? node(id) : *root;
         auto& listener = listeners[token];
-        listener = std::make_unique<Listener>(cb, token, &el, str(type), capture);
+        listener = std::make_unique<Listener>(cb, token, *this, &el, str(type), capture,
+            with_elements ? root : nullptr);
         el.AddEventListener(listener->type, listener.get(), capture);
+    }
+public:
+    void listen(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
+        add_listener(id, owner, type, token, capture, false);
+    }
+    void listen_with_elements(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
+        add_listener(id, owner, type, token, capture, true);
     }
     void unlisten(uint64_t token) {
         auto it = listeners.find(token);
@@ -2088,8 +2123,22 @@ public:
     }
 };
 
+inline void Listener::ProcessEvent(Rml::Event& e) {
+    int64_t target = 0;
+    int64_t current = 0;
+    // Context destruction can dispatch unload events while the core context map is being cleared.
+    if (auto* root = endpoint_root ? endpoint_root->get() : nullptr; root && !engine.shutting_down) {
+        target = engine.event_element_handle(root, e.GetTargetElement());
+        current = engine.event_element_handle(root, e.GetCurrentElement());
+    }
+
+    const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); }, target, current);
+    if (action == 1) e.StopPropagation();
+    if (action == 2) e.StopImmediatePropagation();
+}
+
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 24)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 25)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

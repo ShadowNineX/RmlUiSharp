@@ -1311,6 +1311,7 @@ mod ffi {
             root: i64,
         ) -> Result<i64>;
         fn element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
+        fn event_element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
         fn request_update(self: Pin<&mut Engine>, name: &str, delay: f64) -> Result<()>;
         fn touch(
             self: Pin<&mut Engine>,
@@ -1446,6 +1447,14 @@ mod ffi {
             release: usize,
         ) -> Result<()>;
         fn listen(
+            self: Pin<&mut Engine>,
+            id: i64,
+            owner: &str,
+            kind: &str,
+            token: u64,
+            capture: bool,
+        ) -> Result<()>;
+        fn listen_with_elements(
             self: Pin<&mut Engine>,
             id: i64,
             owner: &str,
@@ -2965,6 +2974,7 @@ export!(context_root_element(name: str));
 export!(context_element(name: str, focus: bool));
 export!(element_at_point(name: str, x: f32, y: f32, ignore: i64, root: i64));
 export!(element_document(name: str, id: i64));
+export!(event_element_document(name: str, id: i64));
 export!(request_update(name: str, delay: f64));
 export!(relative(id: i64, relation: i32, index: i32));
 export!(closest(id: i64, selector: str));
@@ -3035,6 +3045,7 @@ export!(register_inline_event_instancer(create: usize, notify: usize, process: u
 export!(register_context_instancer(create: usize, release: usize));
 export!(register_event_instancer(create: usize, release: usize));
 export!(listen(id: i64, owner: str, kind: str, token: u64, capture: bool));
+export!(listen_with_elements(id: i64, owner: str, kind: str, token: u64, capture: bool));
 export!(unlisten(token: u64));
 
 #[unsafe(no_mangle)]

@@ -59,6 +59,33 @@ public sealed class CustomFontEffectTests
     }
 
     [Fact]
+    public void ReloadPreservesOldContentsOnParseCallbackFailureAndDefersTheirRelease()
+    {
+        using var ui = RmlUi.Create();
+        var releaseError = new InvalidOperationException("effect release");
+        var loadError = new InvalidOperationException("effect load");
+        var effect = new Effect(false, () => throw releaseError);
+        ui.RegisterFontEffectInstancer("reload-effect", [new("amount", "2px", "length")], properties =>
+            properties["amount"].NumericValue.Number == 2 ? effect : throw loadError);
+        using var context = ui.CreateContext("sheet-effect-reload", 100, 100);
+        using var container = ui.LoadStyleSheetFromMemory("body { font-effect: reload-effect(2px); width:20px; }");
+        Assert.True(container.UpdateCompiledStyleSheet(context));
+
+        Assert.Same(loadError, Assert.Throws<InvalidOperationException>(
+            () => container.ReloadFromMemory("body { font-effect: reload-effect(3px); width:45px; }")));
+        Assert.False(container.UpdateCompiledStyleSheet(context));
+        Assert.Equal(0, effect.Releases);
+
+        using var previous = container.ReloadFromMemory("body { width:60px; }");
+        Assert.NotNull(previous.GetCompiledStyleSheet());
+        Assert.Equal(0, effect.Releases);
+        Assert.Same(releaseError, Assert.Throws<InvalidOperationException>(previous.Dispose));
+        Assert.Throws<ObjectDisposedException>(() => previous.GetCompiledStyleSheet());
+        Assert.Equal(1, effect.Releases);
+        Assert.True(container.UpdateCompiledStyleSheet(context));
+    }
+
+    [Fact]
     public void RegistrationIsAtomicAndSessionScoped()
     {
         using (var ui = RmlUi.Create())
