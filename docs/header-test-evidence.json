@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "7ce08fd1842b99d381c0e2432269cc9463ad922b",
+    "sourceRevision": "b988b334b235979a065201cdcf7c36a355d4744a",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v51.log",
-    "result": "ABI 33 passed 2,802 managed tests with zero skips, 16 Rust tests, and 16 isolated package checks on Windows x64. The original clean-consumer fixture used unsupported easing syntax. All four clean JIT consumers and all four Native AOT consumers passed when rerun against the same packages with the corrected fixture at 3aa38a2. Core and Lua XML summaries passed inspection on both TFMs. Sonda passed at 9c4d8b8 with 97.5% changed-line coverage.",
-    "platformQualification": "ABI 33 passed 2,728 managed tests with 74 device skips, 16 Rust tests, and 16 isolated package checks on Linux x64 under WSL. All four Linux JIT consumers passed after rerunning the corrected fixture against the same packages. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 24 revision 1c041c5 passed the five hosted RID jobs, Sonda, and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52423833355. ABI 25 passed the five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; Sonda and combined packaging were pending at this checkpoint."
+    "log": "artifacts/verify-swarm-v52.log",
+    "result": "ABI 34 passed 2,872 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. The clean consumers exercise custom Flex shorthand expansion, registered scalar collections, and retained draws using an explicit cached texture. Core XML summaries passed inspection for both TFMs. Sonda passed with 96.3% changed-line coverage.",
+    "platformQualification": "ABI 34 passed 2,798 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed the five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; its hosted Sonda and combined packaging remained pending at this checkpoint."
   },
   "entries": [
     {
@@ -125,6 +125,24 @@
       "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
       "testMethod": "AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown",
       "scope": "Authored transitions copy RmlUi's canonical sine-in and linear-out labels and map their built-in curves without retaining native tween storage."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
+      "scope": "A constructed transition longhand applies through the retained native property setter and preserves every typed entry after disposal of the source property."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
+      "scope": "Native definition formatting emits listed entries using their canonical built-in tween labels and omits the negative delay. None formats as none while the typed payload retains mode and timing."
     },
     {
       "header": "Core/StyleSheetSpecification.h",
