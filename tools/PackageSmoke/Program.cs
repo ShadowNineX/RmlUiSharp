@@ -31,7 +31,8 @@ if (!ui.TryParsePropertyDeclaration("transition", "width 1s linear-out", out var
     transitionProperties is not [{ Value: RmlComputedTransitionList { Entries.Count: 1 } }])
     throw new InvalidOperationException("The packaged style parser did not return an owned authored transition.");
 if (!ui.TryParsePropertyDeclaration("animation", "Pulse 1s linear-out", out var animationProperties) ||
-    animationProperties is not [{ Value: IReadOnlyList<RmlComputedAnimation> [{ Name: "Pulse" }] }])
+    animationProperties.Count != 1 || animationProperties[0].Value is not IReadOnlyList<RmlComputedAnimation> animations ||
+    animations.Count != 1 || animations[0].Name != "Pulse")
     throw new InvalidOperationException("The packaged style parser did not return an owned authored animation.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
