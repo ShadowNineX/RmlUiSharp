@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "6881296b844c0143070f59aeb496645ba98ad8d9",
+    "sourceRevision": "30938efe3976aca9a415ae4c0f8d46f73a5c1a54",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v53.log",
-    "result": "ABI 35 passed 2,930 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers exercise the native convolution filter and typed transition application. Core and Lua XML summaries passed inspection on both TFMs. Sonda passed with 97.5% changed-line coverage.",
-    "platformQualification": "ABI 35 passed 2,856 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed the five hosted RID jobs and Sonda at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; combined hosted packaging was queued when this evidence was recorded."
+    "log": "artifacts/verify-swarm-v54.log",
+    "result": "ABI 36 passed 2,972 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. Four Windows Native AOT consumers passed, including Lua. Clean consumers create and apply typed animations. Package smoke validates the animation API summaries on both TFMs. Sonda passed with 95.4% changed-line coverage.",
+    "platformQualification": "ABI 36 passed 2,898 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 25 passed the five hosted RID jobs and Sonda at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980; combined hosted packaging was queued when this evidence was recorded."
   },
   "entries": [
     {
