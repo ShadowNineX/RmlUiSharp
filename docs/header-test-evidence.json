@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "a0446efbe1dd70290659abc17dc60df08c699f2a",
+    "sourceRevision": "f3c5f68825b2e6308518e7aa6cad58afda8edf1e",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v44.log",
-    "result": "ABI 27 passed 2,402 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Both the core and SVG packages include the new API summaries for both TFMs. The clean consumers exercise retained clip masks and compiled shader draws. Sonda passed with 96.2% changed-line coverage.",
-    "platformQualification": "ABI 27 passed 2,328 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 23 revision d9fe382 passed all five hosted RID jobs and Sonda in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52418607315. ABI 27 has local Windows and Linux x64 qualification."
+    "log": "artifacts/verify-swarm-v45.log",
+    "result": "ABI 28 passed 2,556 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Both TFMs include XML summaries for the new core APIs. The clean Lua consumers exercise native retirement of model and table aliases. Sonda passed with 96.1% changed-line coverage.",
+    "platformQualification": "ABI 28 passed 2,482 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 23 revision d9fe382 passed all five hosted RID jobs, Sonda, and aggregate packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52418607315. ABI 28 has local Windows and Linux x64 qualification."
   },
   "entries": [
     {
