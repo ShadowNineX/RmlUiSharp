@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "08c1a2e4ad6ac2ee6f7a5f4f6694627cdbddcbf9",
+    "sourceRevision": "59f1b0a992c7a331b1e0ca90a3a66b7a7b4e6092",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v37.log",
-    "result": "Windows x64 passed all 2,106 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. The core and Lua Native AOT consumers passed on both frameworks. After a test-only change at 507f9d2, 40 targeted tests and Sonda passed, with 99.1% changed-code line coverage.",
-    "platformQualification": "ABI 21 revision 08c1a2e passed 2,032 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 19 revision 9f4dc30 passed all five hosted RID jobs, Sonda, and combined packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52391258815."
+    "log": "artifacts/verify-swarm-v38.log",
+    "result": "Windows x64 passed all 2,174 managed tests, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Core and Lua Native AOT consumers passed on both frameworks. Sonda passed with 98.4% changed-code line coverage.",
+    "platformQualification": "ABI 22 revision 59f1b0a passed 2,100 managed tests with 74 skips on Linux x64 under WSL, along with 16 Rust tests, 16 isolated package checks, and four clean JIT consumers. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. The earlier ABI 21 revision 8d59716 passed all five hosted RID jobs and Sonda in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52411926230."
   },
   "entries": [
     {
@@ -872,6 +872,15 @@
       "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
       "testMethod": "NativeTransformCanApplyCurrentAndAncestorCssMatrices",
       "scope": "Drawing can switch between resolved CSS transforms on the current element and its ancestor. Submitted geometry receives the selected transform, and rendering restores the renderer state."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "static XMLNodeHandler* GetNodeHandler(const String& tag)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "LooksUpExplicitNativeAndManagedHandlersWithinTheirSession",
+      "scope": "Explicit native registrations are distinguished from fallback tags, and managed registrations return the original callbacks. Lookup uses the registration case rules, preserves identity after a rejected duplicate, and respects session disposal and registry reinitialization."
     },
     {
       "header": "Core/XMLParser.h",
@@ -2723,6 +2732,174 @@
       "testFile": "tests/RmlUiSharp.Tests/TextLineTests.cs",
       "testMethod": "InvalidReceiversOffsetsAndWidthsFailWithoutChangingLayout",
       "scope": "Managed raw text access rejects non-text elements. Text replacement rejects null and embedded NUL and preserves the original text."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "static const ThisType FromColumnMajor(const ComponentType* components) noexcept",
+        "static const ThisType FromColumns(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept",
+        "static const ThisType FromRowMajor(const ComponentType* components) noexcept",
+        "static const ThisType FromRows(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns",
+      "scope": "Rows, columns and 16-component buffers build equivalent managed renderer matrices and map the checked basis vectors. Copying produces the corresponding native layout, preserves the destination tail and rejects spans shorter than 16 components."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "inline ConstColumn GetColumn(int i) const noexcept",
+        "inline ConstRow GetRow(int i) const noexcept",
+        "inline void SetColumn(int i, const VectorType& vec) noexcept",
+        "inline void SetRow(int i, const VectorType& vec) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "MatrixRowAndColumnReplacementsPreserveTheOriginalValue",
+      "scope": "Reads follow native row and column coordinates. Managed replacements affect the chosen row or column in the result and preserve the original value. The checked invalid indices throw."
+    },
+    {
+      "header": "Core/Unit.h",
+      "signatures": [
+        "inline bool Any(Units units)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/UnitMaskTests.cs",
+      "testMethod": "UnitMasksUseThePinnedBitPatterns",
+      "scope": "The eight named composite masks match the pinned enum bit values and each reports at least one set bit."
+    },
+    {
+      "header": "Core/Unit.h",
+      "signatures": [
+        "inline bool Any(Units units)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/UnitMaskTests.cs",
+      "testMethod": "UnitMasksMatchByIntersectionAndParserValuesRequireOneUnit",
+      "scope": "Bitwise intersections retain the matching length units. An empty intersection and the unknown unit have no bits set. The managed numeric parser value rejects combined units."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)",
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "FreeTypeDistinguishesMissingFacesFromEmptyRunsAndRemeasuresAfterRelease",
+      "scope": "The bundled FreeType engine distinguishes an unavailable face from a zero-advance empty run with metrics. Case-insensitive family matching, previous-character kerning and letter spacing work without a UI context."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseFontResources()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "FreeTypeDistinguishesMissingFacesFromEmptyRunsAndRemeasuresAfterRelease",
+      "scope": "Releasing font resources allows a later measurement to reacquire the face and return the same advance and metrics."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "FreeTypeBoundsExtremeAdvancesAfterAddingGlyphWidths",
+      "scope": "The bundled FreeType advance saturates at Int32.MaxValue when glyph widths push an extreme positive spacing above the range. Extreme negative spacing yields zero."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)",
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "CustomEngineReceivesFaceAndShapingInputsAndReturnsCopiedMetrics",
+      "scope": "The custom engine receives the normalized family, requested style, weight and size, Unicode run and previous scalar, language, direction, kerning and letter spacing. Face lookup failure skips metrics and advance. Empty input and explicit automatic weight reach the engine, and the earlier measurement retains its copied metrics."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)",
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "CallbackFailuresPropagateAndLeaveTheNextMeasurementUsable",
+      "scope": "Exceptions from face resolution, metrics or advance callbacks retain their identity. A subsequent measurement succeeds after removing the failing callback behavior."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value) const",
+        "String PropertiesToString(const PropertyDictionary& dictionary, bool include_name, char delimiter) const",
+        "void SetPropertyDefaults(PropertyDictionary& dictionary) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "FillsLiveLocalDefaultsAndFormatsWithLocalNamesInIdOrder",
+      "scope": "A dictionary uses the live local specification for ID and name parsing, recognizes case-sensitive custom properties and rejects an unregistered global name. Default insertion fills the later registered longhand and preserves its authored sibling. Formatting follows local ID order with configurable names and delimiter."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void Clear()",
+        "bool Empty() const",
+        "const UnorderedMap<String, Property>& GetCustomProperties() const",
+        "int GetNumProperties() const",
+        "const PropertyMap& GetProperties() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "FillsLiveLocalDefaultsAndFormatsWithLocalNamesInIdOrder",
+      "scope": "Counts and snapshots expose local longhands, including the authored value and the default, with separate custom-property values. Clearing empties the dictionary, and the previous snapshot survives session disposal."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, PropertyId property_id, const String& property_value) const",
+        "bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value) const",
+        "bool ParseShorthandDeclaration(PropertyDictionary& dictionary, ShorthandId shorthand_id, const String& property_value) const",
+        "void SetPropertyDefaults(PropertyDictionary& dictionary) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "RollsBackPartialShorthandsAndParserExceptionsAndPreservesPendingEntries",
+      "scope": "The managed dictionary rolls back a partially parsed shorthand and a parser exception. Named and numeric shorthand parsing retain unresolved variable declarations, and inserting defaults preserves their placeholders."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "const PropertyMap& GetProperties() const",
+        "const UnorderedMap<ShorthandId, Property>& GetVarShorthands() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "RollsBackPartialShorthandsAndParserExceptionsAndPreservesPendingEntries",
+      "scope": "The snapshot separates longhand placeholders from unresolved shorthand values at the registered IDs and remains readable after dictionary disposal."
+    },
+    {
+      "header": "Core/PropertySpecification.h",
+      "signatures": [
+        "void SetPropertyDefaults(PropertyDictionary& dictionary) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "BuiltInEffectDictionariesUseTheirOwnLocalSpecification",
+      "scope": "Brightness and grayscale dictionaries use separate built-in filter specifications, yielding different defaults for the same local property ID."
+    },
+    {
+      "header": "Core/EffectSpecification.h",
+      "signatures": [
+        "const PropertySpecification& GetPropertySpecification() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "BuiltInEffectDictionariesUseTheirOwnLocalSpecification",
+      "scope": "Each built-in filter resolves its own property specification, and the dictionary exposes the default it defines for the shared local ID."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API GetVariant(lua_State* L, int index, Variant* variant)",
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback",
+      "scope": "Writing Vector2f, Colourb and Colourf globals creates native Lua userdata with the expected metatables and components. Replacing a vector leaves the old Lua alias independently usable. Reading those userdata through the variant API returns no value, and the managed operations preserve the Lua stack depth."
     }
   ]
 }

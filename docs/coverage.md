@@ -61,6 +61,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Managed native filter instancers, native length resolution, overflow extension and renderer-owned compiled handles, including typed named filter parameters for opt-in managed renderers.
 - [x] Managed native font effect registration, shared and unique glyph textures, metrics and bounded atlas rows; verified FreeType and Skia outline pixels.
 - [x] Replacement font engines can evaluate native glyph effects and supply generated glyph atlases with per-render-manager caching and resource release. Regression tests cover multiline geometry and retry after callback failure.
+- [x] [Font measurement without a document](fonts.md#measure-a-run), with copied metrics, explicit shaping hints, previous-scalar kerning, and tests for FreeType and custom engines.
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
 - [x] Typed authoring for RmlUi's transform primitives and native property application.
@@ -71,12 +72,14 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Managed access to native data variable addresses, including current array indices, scalar definitions and writable leaves. See [data binding](data-binding.md) for conversion and lifetime behavior.
 - [x] Element style inspection and owned copies of inline declarations, stylesheet decorator instancing, and manager-owned callback textures. See [styles](styles.md) and the [graphics inventory](graphics-inventory.md).
 - [x] Registered native child handlers and owned XML parser snapshots, with explicit tag handlers taking precedence. See the [extension inventory](extension-inventory.md).
+- [x] Explicit XML handler lookup and Lua vector and color userdata writes with native lifetime handling. See the [extension inventory](extension-inventory.md).
 - [x] Managed script associations for custom elements and reflection-free Lua property and method schemas. See the [extension inventory](extension-inventory.md) and [Lua guide](lua.md).
 - [x] Scoped clip masks, layer captures, scripted alpha masks, and reusable native geometry for custom drawing. Recorder tests exercise lifetime and routing. A Skia pixel test checks the alpha mask result. See the [rendering guide](rendering.md).
 - [x] Scoped custom backdrop filters with separate read and write clipping. Recorder and Skia pixel tests cover two-pass compositing and clip restoration. See the [rendering guide](rendering.md#composite-a-filtered-backdrop).
 - [x] Native document header processing, guarded template cycles, and RML entity handling, splitting, ASCII case operations, decimal zero trimming and UTF-8 offsets and seeking.
 - [x] [Math and pixel-grid helpers](value-inventory.md#mathh), including distinct midpoint rules and native random functions.
 - [x] [Pinned vector math and matrix construction](value-inventory.md#matrix4h), including native shear composition and the managed renderer's row-vector layout.
+- [x] [Local property dictionaries](effect-inventory.md#propertyspecificationh), including transactional parsing, local defaults, pending declarations, and native formatting.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
