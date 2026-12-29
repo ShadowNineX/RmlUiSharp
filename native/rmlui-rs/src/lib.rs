@@ -272,6 +272,13 @@ mod ffi {
             vertices: &[u8],
             indices: &[i32],
         ) -> Result<i64>;
+        fn replace_manager_geometry(
+            self: Pin<&mut Engine>,
+            id: i64,
+            geometry: i64,
+            vertices: &[u8],
+            indices: &[i32],
+        ) -> Result<()>;
         fn release_manager_geometry(self: Pin<&mut Engine>, id: i64, geometry: i64) -> Result<()>;
         fn snapshot_textures(self: Pin<&mut Engine>) -> Result<i64>;
         fn texture_source(self: Pin<&mut Engine>, index: i32) -> Result<String>;
@@ -407,6 +414,12 @@ mod ffi {
             source: usize,
             interruptible: bool,
             bubbles: bool,
+        ) -> Result<bool>;
+        fn dispatch_parameters_by_id(
+            self: Pin<&mut Engine>,
+            id: i64,
+            event_id: i32,
+            source: usize,
         ) -> Result<bool>;
         fn project_event(
             self: Pin<&mut Engine>,
@@ -1327,6 +1340,12 @@ mod ffi {
             visitor: usize,
         ) -> Result<()>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn model_bind_int_constant(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            value: i32,
+        ) -> Result<()>;
         fn model_bind(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2457,6 +2476,29 @@ export!(compile_manager_filter(context_name: str, id: i64, name: str, source: us
 export!(release_manager_filter(id: i64, filter: i64));
 export!(compile_manager_shader(context_name: str, id: i64, name: str, source: usize));
 export!(release_manager_shader(id: i64, shader: i64));
+unsafe fn with_manager_mesh_buffers(
+    vertices: *const u8,
+    vertex_length: usize,
+    indices: *const i32,
+    index_count: usize,
+    use_mesh: impl FnOnce(&[u8], &[i32]) -> Result<i64, String>,
+) -> Result<i64, String> {
+    if vertices.is_null()
+        || vertex_length == 0
+        || vertex_length > isize::MAX as usize
+        || indices.is_null()
+        || !indices.is_aligned()
+        || index_count == 0
+        || index_count > isize::MAX as usize / std::mem::size_of::<i32>()
+    {
+        return Err("Invalid native mesh buffers".into());
+    }
+    // SAFETY: the managed callers pin both spans until the synchronous native copies return.
+    let vertices = unsafe { std::slice::from_raw_parts(vertices, vertex_length) };
+    let indices = unsafe { std::slice::from_raw_parts(indices, index_count) };
+    use_mesh(vertices, indices)
+}
+
 #[unsafe(no_mangle)]
 unsafe extern "C" fn rml_make_manager_geometry(
     name: *const c_char,
@@ -2467,22 +2509,39 @@ unsafe extern "C" fn rml_make_manager_geometry(
     index_count: usize,
 ) -> i64 {
     with_engine(|engine| {
-        if vertices.is_null()
-            || vertex_length == 0
-            || vertex_length > isize::MAX as usize
-            || indices.is_null()
-            || !indices.is_aligned()
-            || index_count == 0
-            || index_count > isize::MAX as usize / std::mem::size_of::<i32>()
-        {
-            return Err("Invalid native mesh buffers".into());
+        let use_mesh = |vertices: &[u8], indices: &[i32]| {
+            engine
+                .make_manager_geometry(unsafe { utf8(name)? }, id, vertices, indices)
+                .map_err(|e| e.to_string())
+        };
+        unsafe {
+            with_manager_mesh_buffers(vertices, vertex_length, indices, index_count, use_mesh)
         }
-        // SAFETY: the managed caller pins both spans until the synchronous native copies return.
-        let vertices = unsafe { std::slice::from_raw_parts(vertices, vertex_length) };
-        let indices = unsafe { std::slice::from_raw_parts(indices, index_count) };
-        engine
-            .make_manager_geometry(unsafe { utf8(name)? }, id, vertices, indices)
-            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_replace_manager_geometry(
+    id: i64,
+    geometry: i64,
+    vertices: *const u8,
+    vertex_length: usize,
+    indices: *const i32,
+    index_count: usize,
+) -> i64 {
+    with_engine(|engine| unsafe {
+        with_manager_mesh_buffers(
+            vertices,
+            vertex_length,
+            indices,
+            index_count,
+            |vertices, indices| {
+                engine
+                    .replace_manager_geometry(id, geometry, vertices, indices)
+                    .map(|()| 0)
+                    .map_err(|e| e.to_string())
+            },
+        )
     })
 }
 
@@ -2538,6 +2597,7 @@ export!(default_scroll(name: str, behavior: i32, speed: f32));
 export!(scroll_into_view(id: i64, vertical: i32, horizontal: i32, behavior: i32, parentage: i32));
 export!(scroll_to(id: i64, x: f32, y: f32, behavior: i32));
 export!(unfocus_document(name: str, id: i64));
+export!(dispatch_parameters_by_id(id: i64, event_id: i32, source: usize));
 export!(dispatch_parameters(id: i64, kind: str, source: usize));
 export!(
     dispatch_parameters_with_flags(
@@ -3068,6 +3128,7 @@ export!(model_create_allow_missing(context_name: str, name: str));
 export!(snapshot_data_model_names(context_name: str, destination: usize, visitor: usize));
 export!(model_remove(id: i64));
 export!(model_bind(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
+export!(model_bind_int_constant(id: i64, name: str, value: i32));
 export!(model_set(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
 export!(model_text(id: i64, name: str));
 export!(model_bool(id: i64, name: str));

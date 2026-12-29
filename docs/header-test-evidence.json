@@ -1195,6 +1195,25 @@
       "scope": "A bound struct exposes its member names and scalar definitions. A writable member changes the managed backing object and RML after update. A read-only member rejects a write."
     },
     {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "IntConstantsKeepTheirNativeTypeAndRejectWrites",
+      "scope": "The constructor binds read-only native integer literals created by MakeLiteralIntVariable. Reads preserve signed 32-bit endpoints, and duplicate or invalid names leave existing storage intact."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "IntConstantsKeepTheirNativeTypeAndRejectWrites",
+      "scope": "Reads from native literal definitions return INT variants and produce the same numeric text in RML. The native definition rejects writes and the model remains clean until explicitly dirtied."
+    },
+    {
       "header": "Core/DataVariable.h",
       "signatures": [
         "DataVariable Child(const DataAddressEntry& address) const",
@@ -4301,6 +4320,43 @@
       "testFile": "tests/RmlUiSharp.Tests/VariantParsingTests.cs",
       "testMethod": "ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax",
       "scope": "The floating-color binding uses the native comma splitter with checked numeric fields. A four-component numeric list parses, while a hexadecimal byte color does not supply enough floating components."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "T GetParameter(const String& key, const T& default_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventBooleanParameterTests.cs",
+      "testMethod": "BooleanLookupMatchesNativeFocusDefaultActionAndSurvivesDisposal",
+      "scope": "Boolean specialization only. Managed lookup matches the native focus-visible default action for Boolean, numeric, text and unsupported variants, and remains usable after the document closes."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool DispatchEvent(EventId id, const Dictionary& parameters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventIdDispatchTests.cs",
+      "testMethod": "DispatchesTypedParametersByRegisteredIdAndRejectsUnregisteredIds",
+      "scope": "Native dispatch uses the registered event ID and a typed dictionary. Tests cover propagation, cancellation and rejection of invalid or unregistered IDs before narrowing."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Geometry MakeGeometry(Mesh&& mesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReplacingMeshPreservesSharedGeometryAndReleasesOnlyItsOldCompilation",
+      "scope": "Replacing a mesh keeps its geometry identity alive on a sibling context after the creating context closes. Only the replaced renderer handle is released and recompiled. Manager retirement rejects another replacement."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "Mesh Release(ReleaseMode mode = ReleaseMode::ReturnMesh)",
+        "void Render(Vector2f translation, Texture texture = {}, const CompiledShader& shader = {}) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReleaseCallbackFailureReportsTheErrorAfterPublishingTheReplacement",
+      "scope": "The previous geometry releases during replacement. A managed exception from that callback reaches the caller after publication, and the same geometry draws the replacement vertices, indices and file texture on its next draw."
     }
   ]
 }

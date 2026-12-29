@@ -43,6 +43,15 @@ void check_mouse_parameters(const Rml::Dictionary& parameters) {
 
 } // namespace
 
+Rml::EventId checked_event_id(int id) {
+    if (id > 0 && id < int(Rml::EventId::MaxNumIds)) {
+        const auto event_id = static_cast<Rml::EventId>(id);
+        if (Rml::EventSpecificationInterface::Get(event_id).id == event_id)
+            return event_id;
+    }
+    throw std::invalid_argument("The event ID is not registered in this session.");
+}
+
 Rml::EventPtr instance_projected_event(Rml::Element& target, Rml::Element* current, const Rml::String& type,
     const Rml::Dictionary& parameters, int phase) {
     const auto* doc = target.GetOwnerDocument();

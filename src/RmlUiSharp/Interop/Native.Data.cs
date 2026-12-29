@@ -14,6 +14,8 @@ internal static unsafe partial class Native
     internal static partial long ModelRemove(long id);
     [LibraryImport(Library, EntryPoint = "rml_model_bind", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ModelBind(long id, string name, int kind, string text, double number, [MarshalAs(UnmanagedType.U1)] bool boolean);
+    [LibraryImport(Library, EntryPoint = "rml_model_bind_int_constant", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelBindIntConstant(long id, string name, int value);
     [LibraryImport(Library, EntryPoint = "rml_model_set", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ModelSet(long id, string name, int kind, string text, double number, [MarshalAs(UnmanagedType.U1)] bool boolean);
     [LibraryImport(Library, EntryPoint = "rml_model_text", StringMarshalling = StringMarshalling.Utf8)]

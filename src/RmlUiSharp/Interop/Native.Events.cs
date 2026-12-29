@@ -27,6 +27,9 @@ internal static partial class Native
     internal static partial long DispatchParametersWithFlags(long id, string kind, nuint source,
         [MarshalAs(UnmanagedType.U1)] bool interruptible, [MarshalAs(UnmanagedType.U1)] bool bubbles);
 
+    [LibraryImport(Library, EntryPoint = "rml_dispatch_parameters_by_id")]
+    internal static partial long DispatchParametersById(long id, int eventId, nuint source);
+
     [LibraryImport(Library, EntryPoint = "rml_dispatch_parameters", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DispatchParameters(long id, string kind, nuint source);
 }

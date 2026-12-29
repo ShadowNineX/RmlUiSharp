@@ -48,7 +48,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | `AddMember` | Partial through typed nested `RmlStructure<T>` schemas and generated attributed schemas. Changing an existing native definition remains open. |
 | `GetDefinition` | Partial through `RmlDataVariable.GetDefinition`, which uses the native accessor and copies the definition's kind and reflected members. The returned snapshot remains valid when the binding changes or the model is disposed. |
 
-The free function `MakeLiteralIntVariable`, native definition constructors, pointer and member definition templates are not exposed as direct managed equivalents. The check does not inventory free functions in this header. [DataTypes.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) defines native callbacks, addresses and pointer traits rather than a corresponding managed registry API. Managed callback signatures and snapshots differ from those native aliases.
+The [native `RMLUICORE_API DataVariable MakeLiteralIntVariable(int value)`](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataVariable.h#L67) is used by `BindIntConstant` to bind a read-only native integer. Native definition constructors and pointer and member definition templates remain unavailable as direct managed equivalents. The check does not inventory free functions in this header. [DataTypes.h](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) defines native callbacks, addresses and pointer traits rather than a corresponding managed registry API. Managed callback signatures and snapshots differ from those native aliases.
 
 ## ../Debugger/Debugger.h
 

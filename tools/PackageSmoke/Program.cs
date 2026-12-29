@@ -189,18 +189,23 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
         throw new InvalidOperationException("The packaged context root did not find a document descendant.");
     if (customDocument.Root.GetChildSnapshot(0) is not { ElementId: "probe", IsDomChild: true })
         throw new InvalidOperationException("The packaged child snapshot did not identify a DOM child.");
-    ui.RegisterEventType("smoke-resolve-elements", true, true);
+    var eventId = ui.RegisterEventType("smoke-resolve-elements", true, true);
     RmlEventElements endpoints = default;
     var interruptible = true;
+    var payload = false;
     using var rootListener = context.SubscribeWithElements("smoke-resolve-elements", (e, elements) =>
     {
         interruptible = e.IsInterruptible;
+        payload = e.GetParameter("payload");
         endpoints = elements;
     }, capture: true);
     if (!probe.DispatchEvent("smoke-resolve-elements", new Dictionary<string, object?>(), interruptible: false, bubbles: false) ||
         interruptible || endpoints.Target.Element?.ElementId != "probe" ||
         !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
         throw new InvalidOperationException("The packaged event listener did not preserve dispatch options and endpoints.");
+    if (!probe.DispatchEvent(eventId, new Dictionary<string, object?> { ["payload"] = "TrUe" }) ||
+        !interruptible || !payload)
+        throw new InvalidOperationException("The packaged event listener did not preserve ID dispatch or Boolean conversion.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
     var textNode = customDocument.CreateTextNode("Before");
@@ -308,6 +313,11 @@ using (var view = context.LoadViewFromMemory("""
         throw new InvalidOperationException("The packaged computed style did not report native width.");
     if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
         throw new InvalidOperationException("The package did not expose native layout and animation.");
+}
+using (var constants = context.CreateDataModel("constants").BindIntConstant("limit", int.MinValue))
+{
+    if (!constants.Variable("limit").TryGetValue(out var limit) || limit is not int.MinValue)
+        throw new InvalidOperationException("The packaged integer constant did not retain its native type.");
 }
 using (var tree = context.CreateDataModel("workspace").BindStructure("workspace", new Menu(), schema => schema
     .Collection("players", value => value.Players, row => row
@@ -504,6 +514,15 @@ static void SmokeCompiledEffects(RmlUi session, SmokeRenderer effectsRenderer)
         if (effectsRenderer.CompiledMaskDraws <= priorMaskDraws || effectsRenderer.CompiledShaderDraws <= priorShaderDraws ||
             effectsRenderer.LiveGeometries != 1 || effectsRenderer.ClipMaskEnabled)
             throw new InvalidOperationException("The packaged compiled effects did not draw with one retained mask or restore the clip state.");
+        var priorReleases = effectsRenderer.ReleasedGeometries;
+        mask.ReplaceMesh(new(
+            [new(new(0, 0), new(0, 255, 0)), new(new(16, 0), new(0, 255, 0)), new(new(0, 16), new(0, 255, 0))],
+            [0, 1, 2], "?smoke-compiled-texture"));
+        if (effectsRenderer.ReleasedGeometries != priorReleases + 1 || effectsRenderer.LiveGeometries != 0)
+            throw new InvalidOperationException("The packaged replacement did not release its previous geometry.");
+        effectsContext.Render();
+        if (effectsRenderer.LiveGeometries != 1)
+            throw new InvalidOperationException("The packaged replacement did not compile on the next retained draw.");
     }
     if (effectsRenderer.CompiledShaderActive || effectsRenderer.LiveGeometries != 0)
         throw new InvalidOperationException("The packaged compiled effects did not release their shader and retained geometry.");

@@ -612,8 +612,7 @@ public:
         texture_sources = Rml::GetTextureSourceList();
         return int64_t(texture_sources.size());
     }
-    int64_t make_manager_geometry(rust::Str name, int64_t id, rust::Slice<const uint8_t> vertex_bytes,
-                                  rust::Slice<const int32_t> indices) {
+    static Rml::Mesh copy_manager_mesh(rust::Slice<const uint8_t> vertex_bytes, rust::Slice<const int32_t> indices) {
         // The managed layout is already shared with the synchronous renderer callbacks.
         static_assert(std::is_trivially_copyable_v<Rml::Vertex>);
         const size_t count = vertex_bytes.size() / sizeof(Rml::Vertex);
@@ -625,7 +624,16 @@ public:
         mesh.vertices.resize(count);
         std::memcpy(mesh.vertices.data(), vertex_bytes.data(), vertex_bytes.size());
         mesh.indices.assign(indices.begin(), indices.end());
+        return mesh;
+    }
+    int64_t make_manager_geometry(rust::Str name, int64_t id, rust::Slice<const uint8_t> vertex_bytes,
+                                  rust::Slice<const int32_t> indices) {
+        auto mesh = copy_manager_mesh(vertex_bytes, indices);
         return render_manager_identities.make_geometry(context(name).GetRenderManager(), id, std::move(mesh));
+    }
+    void replace_manager_geometry(int64_t id, int64_t geometry, rust::Slice<const uint8_t> vertex_bytes,
+                                  rust::Slice<const int32_t> indices) {
+        render_manager_identities.replace_geometry(id, geometry, copy_manager_mesh(vertex_bytes, indices));
     }
     void release_manager_geometry(int64_t id, int64_t geometry) {
         render_manager_identities.release_geometry(id, geometry);
@@ -802,6 +810,9 @@ public:
     }
     void model_bind(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
         model(id).bind(str(name), kind, str(text), number, boolean);
+    }
+    void model_bind_int_constant(int64_t id, rust::Str name, int32_t value) {
+        model(id).bind_int_constant(str(name), value);
     }
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
@@ -2213,6 +2224,11 @@ public:
         const auto parameters = read_event_parameters(source);
         return node(id).DispatchEvent(str(type), parameters, interruptible, bubbles);
     }
+    bool dispatch_parameters_by_id(int64_t id, int32_t event_id, size_t source) {
+        const auto type = checked_event_id(event_id);
+        const auto parameters = read_event_parameters(source);
+        return node(id).DispatchEvent(type, parameters);
+    }
     void project_event(int64_t id, int64_t current, rust::Str type, int phase, size_t source, size_t destination, size_t visitor) {
         Rml::Dictionary parameters;
         if (!visitor || !cb.read_dictionary(source, &parameters, VariantData::insert))
@@ -2300,7 +2316,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 31)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 32)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

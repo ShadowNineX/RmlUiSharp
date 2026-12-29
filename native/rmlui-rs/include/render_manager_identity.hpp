@@ -252,6 +252,19 @@ public:
         return geometry_id;
     }
 
+    void replace_geometry(int64_t manager_id, int64_t geometry_id, Rml::Mesh mesh) {
+        for (auto& [manager, entry] : managers) {
+            if (entry.id != manager_id) continue;
+            auto& current = entry.geometries.at(geometry_id);
+            auto replacement = manager->MakeGeometry(std::move(mesh));
+            if (!replacement) throw std::runtime_error("RmlUi rejected the replacement mesh.");
+            // Publish the replacement before releasing the old renderer resource.
+            std::swap(current, replacement);
+            return;
+        }
+        throw std::invalid_argument("The geometry's render manager is no longer available.");
+    }
+
     void release_geometry(int64_t manager_id, int64_t geometry_id) {
         for (auto& pair : managers) {
             if (pair.second.id == manager_id) {

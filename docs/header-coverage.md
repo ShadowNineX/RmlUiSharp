@@ -10,11 +10,11 @@ Each detected spelling can link to matching inventory entries by repository path
 
 Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review.
 
-The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed and authored transforms, native instancers, XML and document headers, scalar data models, text utilities, URL editing, byte colors, property dictionaries, sprite sheets and manual layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records a Windows x64 pass on .NET 10 and 11 and lists the prior macOS arm64 compositor qualification. Unlisted declarations carry no catalog assessment.
+The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed and authored transforms, native instancers, XML and document headers, scalar data models, text utilities, URL editing, byte colors, property dictionaries, sprite sheets and manual layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records the tested source revision and platform qualification. Unlisted declarations carry no catalog assessment.
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**587 spellings** have at least one linked behavioral test. **690 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**590 spellings** have at least one linked behavioral test. **687 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -58,14 +58,14 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 2 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 58 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 59 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 11 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
 | `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 5 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 10 / 13 |
-| `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 13 / 15 |
+| `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 14 / 15 |
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
 | `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
@@ -77,7 +77,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/FontEngineInterface.h` | 10 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
 | `Core/FontGlyph.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/FontMetrics.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 3 |
+| `Core/Geometry.h` | 3 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 3 |
 | `Core/Header.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/ID.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Input.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |

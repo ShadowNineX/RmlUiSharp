@@ -49,6 +49,41 @@ public readonly partial record struct RmlEvent
     public Vector2 UnprojectedMousePosition { get; init; }
     /// <summary>Gets a snapshot of named values. Engine-owned handles and unsupported types appear as null.</summary>
     public Parameters Parameters { get; init; } = ReadOnlyDictionary<string, object?>.Empty;
+
+    /// <summary>Reads a Boolean parameter from the owned event snapshot using RmlUi's Boolean conversion rules.</summary>
+    /// <param name="key">The case-sensitive parameter name.</param>
+    /// <param name="defaultValue">The value returned when the parameter is missing or cannot convert to Boolean.</param>
+    /// <remarks>Booleans are copied, 32- and 64-bit integers and floating-point values compare to zero,
+    /// and strings accept 0, 1, true and false with ASCII case folding. This lookup is available during callbacks
+    /// and after the document closes.</remarks>
+    public bool GetParameter(string key, bool defaultValue = false)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        if (Parameters is null || !Parameters.TryGetValue(key, out var value)) return defaultValue;
+
+        return value switch
+        {
+            bool flag => flag,
+            int number => number != 0,
+            uint number => number != 0,
+            long number => number != 0,
+            ulong number => number != 0,
+            float number => number != 0,
+            double number => number != 0,
+            string text => ReadBooleanParameter(text, defaultValue),
+            _ => defaultValue
+        };
+    }
+
+    private static bool ReadBooleanParameter(string text, bool defaultValue)
+    {
+        foreach (var character in text)
+            if (!char.IsAscii(character)) return defaultValue;
+
+        if (text == "1" || text.Equals("true", StringComparison.OrdinalIgnoreCase)) return true;
+        if (text == "0" || text.Equals("false", StringComparison.OrdinalIgnoreCase)) return false;
+        return defaultValue;
+    }
 }
 
 public sealed partial class RmlContext
@@ -90,6 +125,21 @@ public sealed partial class RmlElement
     /// <remarks>The registered event type supplies the native default-action phases.</remarks>
     public bool DispatchEvent(string type, Parameters parameters, bool interruptible, bool bubbles = true) =>
         DispatchEventCore(type, parameters, interruptible, bubbles);
+
+    /// <summary>Dispatches named variant parameters using an event ID registered in the current session.</summary>
+    /// <param name="eventId">An ID from <see cref="RmlEvent.Id"/> or <see cref="RmlUi.RegisterEventType"/>.</param>
+    /// <param name="parameters">The named variant parameters to pass with the event.</param>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    /// <exception cref="RmlException">The event ID is invalid or unregistered.</exception>
+    [OverloadResolutionPriority(-2)]
+    public bool DispatchEvent(int eventId, Parameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        using var source = new GCHandle<Parameters>(parameters);
+        var result = Ui.Check(Native.DispatchParametersById(Id, eventId, (nuint)GCHandle<Parameters>.ToIntPtr(source)));
+        Ui.DispatchEvents();
+        return result != 0;
+    }
 
     private bool DispatchEventCore(string type, Parameters parameters, bool? interruptible, bool bubbles)
     {

@@ -302,6 +302,8 @@ internal sealed class Row<T>
 ```
 
 The model must be defined in the assembly that selects it, so different consumers cannot register competing schemas for the same type. The generator substitutes the closed type arguments before checking the graph and emits ordinary typed accessors. Select a generic base class separately if its declared properties supply a nested schema inherited by another model. Unselected forms, private generic models inaccessible from an assembly-level initializer, and unsupported member types require explicit schemas.
+Use `model.BindIntConstant("threshold", 900)` to expose a read-only 32-bit integer in RML. Read it through `model.Variable("threshold").TryGetValue(out var value)` to receive an `int` with its exact value. Variable writes to an integer constant are rejected.
+
 ## Inspect native variables
 
 Call `model.GetVariableKinds()` to discover the root variables bound to a model and whether each is a scalar, array, or structure. The read-only snapshot leaves values unevaluated and stays valid after the model is disposed. Event callbacks belong to a separate native registry.

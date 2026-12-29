@@ -40,6 +40,49 @@ public sealed class DataVariableTests
     }
 
     [Fact]
+    public void IntConstantsKeepTheirNativeTypeAndRejectWrites()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-int-constants", 200, 150);
+        using var model = context.CreateDataModel("model")
+            .BindIntConstant("lowest", int.MinValue)
+            .BindIntConstant("highest", int.MaxValue)
+            .Bind("mutable", 3);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><p id="output">{{lowest}} {{highest}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        var lowest = model.Variable("lowest");
+        var highest = model.Variable("highest");
+        Assert.True(lowest.TryGetValue(out var minimum));
+        Assert.Equal(int.MinValue, Assert.IsType<int>(minimum));
+        Assert.True(highest.TryGetValue(out var maximum));
+        Assert.Equal(int.MaxValue, Assert.IsType<int>(maximum));
+        Assert.Equal("-2147483648 2147483647", document["output"].TextContent);
+        Assert.Equal(RmlDataVariableKind.Scalar, model.GetVariableKinds()["lowest"]);
+
+        Assert.False(lowest.TrySetValue(42));
+        Assert.False(model.IsDirty("lowest"));
+        Assert.Throws<RmlException>(() => model.BindIntConstant("lowest", 0));
+        Assert.Throws<RmlException>(() => model.Bind("highest", 0));
+        Assert.Throws<RmlException>(() => model.BindIntConstant("mutable", 0));
+        Assert.Throws<RmlException>(() => model.BindIntConstant("invalid name", 0));
+        Assert.DoesNotContain("invalid name", model.GetVariableKinds().Keys);
+        Assert.True(lowest.TryGetValue(out var retained));
+        Assert.Equal(int.MinValue, Assert.IsType<int>(retained));
+
+        model.DirtyVariable("lowest");
+        Assert.True(model.IsDirty("lowest"));
+        context.Update();
+        Assert.False(model.IsDirty("lowest"));
+        Assert.Equal("-2147483648 2147483647", document["output"].TextContent);
+
+        model.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => lowest.TryGetValue(out _));
+    }
+
+    [Fact]
     public void ReadsNativeShapesAndUpdatesWritableVariables()
     {
         using var ui = RmlUi.Create();

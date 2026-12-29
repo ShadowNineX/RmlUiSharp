@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace sharp {
@@ -122,6 +123,7 @@ struct DataModel {
     Rml::DataModelHandle handle;
     DataValueDefinition value_definition;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
+    std::unordered_set<std::string> int_constants;
     std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
@@ -132,7 +134,22 @@ struct DataModel {
         : native_context(&owner), context_name(std::move(context)), model_name(std::move(name)),
           constructor(model), handle(model.GetModelHandle()) {}
 
-    bool contains(const std::string& name) const { return values.count(name) || arrays.count(name) || trees.count(name) || registered_scalars.count(name); }
+    bool contains(const std::string& name) const {
+        return values.count(name) || arrays.count(name) || trees.count(name) ||
+            registered_scalars.count(name) || int_constants.count(name);
+    }
+
+    void bind_int_constant(const std::string& name, int32_t value) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto entry = int_constants.emplace(name).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, Rml::MakeLiteralIntVariable(value)))
+                throw std::runtime_error("Could not bind integer constant: " + name);
+        } catch (...) {
+            int_constants.erase(entry);
+            throw;
+        }
+    }
 
     void bind_scalar(const std::string& name, RegisteredScalarDefinition& definition, int64_t token, bool writable) {
         if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);

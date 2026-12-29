@@ -40,8 +40,8 @@ public sealed class RmlGeometry : IDisposable
     /// <summary>Gets the reference to the manager that made this geometry.</summary>
     public RmlRenderManager Manager { get; }
 
-    /// <summary>Gets the immutable managed description used to create the native mesh.</summary>
-    public RmlElementGeometry Mesh { get; }
+    /// <summary>Gets the immutable managed description of the current native mesh.</summary>
+    public RmlElementGeometry Mesh { get; private set; }
 
     internal void SetId(long id) => _id = id;
 
@@ -50,6 +50,28 @@ public sealed class RmlGeometry : IDisposable
         ObjectDisposedException.ThrowIf(_id == 0 || _ui.IsDisposed, this);
         if (!ReferenceEquals(ui, _ui)) throw new ArgumentException("The geometry belongs to another RmlUi session.");
         return (_managerId, _id);
+    }
+
+    /// <summary>Replaces the mesh and releases its old compiled renderer resource.</summary>
+    /// <param name="mesh">An immutable mesh description copied into native storage.</param>
+    /// <remarks>Call on the session thread outside a render callback. Existing references keep drawing this geometry.
+    /// The replacement compiles on its first draw. A renderer exception during release of the old handle can be
+    /// reported after the replacement has committed and <see cref="Mesh"/> has changed.</remarks>
+    // Both spans remain pinned until the native copy is complete.
+    public unsafe void ReplaceMesh(RmlElementGeometry mesh) // sonda-ignore: cs/unsafe-code
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var (manager, geometry) = GetDrawingIdentity(_ui);
+        _ui.Guard();
+        var vertices = MemoryMarshal.AsBytes(mesh.Vertices);
+        long status;
+        fixed (byte* v = vertices)
+        fixed (int* i = mesh.Indices)
+            status = Native.ReplaceManagerGeometry(manager, geometry, v, (nuint)vertices.Length, i, (nuint)mesh.Indices.Length);
+
+        // Native publication precedes the renderer release callback and its possible managed error.
+        if (status >= 0) Mesh = mesh;
+        _ui.Check(status);
     }
 
     /// <summary>Releases the native geometry and its compiled renderer resource. Call outside the render callback.</summary>

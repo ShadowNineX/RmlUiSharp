@@ -178,11 +178,84 @@ public sealed class ManagerGeometryTests
         Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
     }
 
+    [Fact]
+    public void ReplacingMeshPreservesSharedGeometryAndReleasesOnlyItsOldCompilation()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var origin = ui.CreateContext("replace-origin", 120, 80);
+        using var sibling = ui.CreateContext("replace-sibling", 120, 80, renderer);
+        var manager = origin.GetRenderManager();
+        var initial = new RmlElementGeometry(Triangle, [0, 1, 2]);
+        var updated = new RmlElementGeometry(ReplacementTriangle, [0, 2, 1]);
+        using var geometry = manager.MakeGeometry(initial);
+        using var unrelated = manager.MakeGeometry(initial);
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw =>
+        {
+            Assert.Throws<InvalidOperationException>(() => geometry.ReplaceMesh(updated));
+            draw.Draw(geometry);
+            draw.Draw(unrelated);
+        }));
+        using var document = sibling.LoadDocumentFromMemory(Markup).Show();
+        sibling.Update().Render();
+        origin.Dispose();
+        ui.ReleaseRenderManagers();
+
+        geometry.ReplaceMesh(updated);
+
+        Assert.Same(updated, geometry.Mesh);
+        Assert.Equal(2, renderer.Compiles);
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+        sibling.Render();
+        Assert.Equal(3, renderer.Compiles);
+        Assert.Equal(new nuint[] { 51, 52, 53, 52 }, renderer.Meshes);
+        Assert.Equal(ReplacementTriangle, renderer.LastVertices);
+        Assert.Equal([0, 2, 1], renderer.LastIndices);
+
+        sibling.Dispose();
+        ui.ReleaseRenderManagers();
+        Assert.Throws<RmlException>(() => geometry.ReplaceMesh(initial));
+        Assert.Same(updated, geometry.Mesh);
+        Assert.Equal(new nuint[] { 51, 52, 53 }, renderer.ReleasedGeometry.Order());
+    }
+
+    [Fact]
+    public void ReleaseCallbackFailureReportsTheErrorAfterPublishingTheReplacement()
+    {
+        var renderer = new Recorder();
+        var paths = new Paths();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(paths).Build();
+        using var context = ui.CreateContext("replace-release-error", 120, 80);
+        var updated = new RmlElementGeometry(ReplacementTriangle, [0, 2, 1], "after.tga");
+        using var geometry = context.GetRenderManager().MakeGeometry(new(Triangle, [0, 1, 2], "before.tga"));
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw => draw.Draw(geometry)));
+        using var document = context.LoadDocumentFromMemory(Markup, "view.rml").Show();
+        context.Update().Render();
+
+        var error = new InvalidOperationException("The renderer could not release the old geometry.");
+        renderer.NextGeometryReleaseError = error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => geometry.ReplaceMesh(updated)));
+        Assert.Same(updated, geometry.Mesh);
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+
+        context.Render();
+        Assert.Equal(new nuint[] { 51, 52 }, renderer.Meshes);
+        Assert.Equal(ReplacementTriangle, renderer.LastVertices);
+        Assert.Equal([0, 2, 1], renderer.LastIndices);
+        Assert.Equal(new[] { "view.rml/before.tga", "view.rml/after.tga" }, renderer.Loads);
+        Assert.Equal(new nuint[] { 71, 72 }, renderer.Textures);
+        geometry.Dispose();
+        Assert.Equal(new nuint[] { 51, 52 }, renderer.ReleasedGeometry);
+    }
+
     private const string Markup = """
         <rml><head/><body><manager-mesh style="display:block;width:20px;height:20px"/></body></rml>
         """;
     private static readonly RmlVertex[] Triangle =
         [new(new(0, 0), new(255, 0, 0)), new(new(16, 0), new(255, 0, 0)), new(new(0, 16), new(255, 0, 0))];
+
+    private static readonly RmlVertex[] ReplacementTriangle =
+        [new(new(0, 0), new(0, 255, 0)), new(new(8, 0), new(0, 255, 0)), new(new(0, 8), new(0, 255, 0))];
 
     private delegate void DrawCallback(RmlElementRenderContext context);
     private sealed class Behavior(DrawCallback draw) : IRmlCustomElement
@@ -209,6 +282,7 @@ public sealed class ManagerGeometryTests
     private sealed class Recorder : IRmlCompiledGeometryRenderer, IRmlShaderParameterRenderer
     {
         public int Compiles { get; private set; }
+        public Exception? NextGeometryReleaseError { get; set; }
         public RmlVertex[] LastVertices { get; private set; } = [];
         public int[] LastIndices { get; private set; } = [];
         public List<string> Loads { get; } = [];
@@ -236,7 +310,15 @@ public sealed class ManagerGeometryTests
             Textures.Add(texture);
             Translations.Add(translation);
         }
-        public void ReleaseGeometry(nuint geometry) => ReleasedGeometry.Add(geometry);
+        public void ReleaseGeometry(nuint geometry)
+        {
+            ReleasedGeometry.Add(geometry);
+            if (NextGeometryReleaseError is { } error)
+            {
+                NextGeometryReleaseError = null;
+                throw error;
+            }
+        }
         public nuint CompileShaderWithParameters(string name, RmlShaderParameters projected, IReadOnlyDictionary<string, object?> parameters) => 99;
         public void RenderShader(nuint shader, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation,
             nuint texture, double elapsedTime)

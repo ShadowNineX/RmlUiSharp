@@ -44,6 +44,15 @@ public sealed partial class RmlDataModel : IDisposable
     public RmlDataModel Bind(string name, double value) => Change(true, name, 1, "", Finite(value), false);
     /// <summary>Binds a Boolean variable to this model.</summary>
     public RmlDataModel Bind(string name, bool value) => Change(true, name, 2, "", 0, value);
+    /// <summary>Binds a read-only native 32-bit integer to this model.</summary>
+    /// <remarks>Read the value through <see cref="Variable(string)"/> to retain its native integer type.</remarks>
+    public RmlDataModel BindIntConstant(string name, int value)
+    {
+        Guard();
+        _context.Ui.Check(Native.ModelBindIntConstant(_id, RmlUi.Name(name), value));
+        return this;
+    }
+
     /// <summary>Sets a string variable and marks it dirty for the next update.</summary>
     public RmlDataModel Set(string name, string value) => Change(false, name, 0, RmlUi.Text(value), 0, false);
     /// <summary>Sets a numeric variable and marks it dirty for the next update.</summary>
