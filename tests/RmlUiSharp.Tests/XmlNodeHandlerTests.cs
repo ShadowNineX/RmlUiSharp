@@ -6,6 +6,37 @@ namespace RmlUiSharp.Tests;
 public sealed class XmlNodeHandlerTests
 {
     [Fact]
+    public void LooksUpExplicitNativeAndManagedHandlersWithinTheirSession()
+    {
+        var handler = new RmlXmlNodeHandler();
+        var ui = RmlUi.Create();
+        using (ui)
+        {
+            Assert.True(ui.TryGetXmlNodeHandler("HeAd", out var native));
+            Assert.Null(native);
+            Assert.False(ui.TryGetXmlNodeHandler("div", out var fallback));
+            Assert.Null(fallback);
+            Assert.False(ui.TryGetXmlNodeHandler("lookup-probe", out var missing));
+            Assert.Null(missing);
+            Assert.Throws<ArgumentException>(() => ui.TryGetXmlNodeHandler("", out _));
+
+            ui.RegisterXmlNodeHandler("Lookup-Probe", handler);
+            Assert.True(ui.TryGetXmlNodeHandler("LOOKUP-PROBE", out var managed));
+            Assert.Same(handler, managed);
+            Assert.Throws<RmlException>(() => ui.RegisterXmlNodeHandler("lookup-probe", new()));
+            Assert.True(ui.TryGetXmlNodeHandler("lookup-probe", out managed));
+            Assert.Same(handler, managed);
+        }
+
+        Assert.Throws<ObjectDisposedException>(() => ui.TryGetXmlNodeHandler("lookup-probe", out _));
+        using var next = RmlUi.Create();
+        Assert.False(next.TryGetXmlNodeHandler("lookup-probe", out var retired));
+        Assert.Null(retired);
+        Assert.True(next.TryGetXmlNodeHandler("HEAD", out var reinitialized));
+        Assert.Null(reinitialized);
+    }
+
+    [Fact]
     public void OpeningSelectorUsesOwnedSnapshotAndSelectsNativeChildHandlersPerElement()
     {
         using var ui = RmlUi.Create();

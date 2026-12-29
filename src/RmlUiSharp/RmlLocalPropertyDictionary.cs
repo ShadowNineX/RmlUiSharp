@@ -1,0 +1,86 @@
+using System.Collections.ObjectModel;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>An owned snapshot of the declarations in a local property dictionary.</summary>
+/// <param name="Properties">Longhands keyed by local ID, including pending variable shorthand placeholders.</param>
+/// <param name="CustomProperties">Custom properties keyed by their case-sensitive RCSS names.</param>
+/// <param name="VariableShorthands">Original variable expressions keyed by their local shorthand IDs.</param>
+public sealed record RmlLocalPropertySnapshot(IReadOnlyDictionary<byte, RmlStyleProperty> Properties,
+    IReadOnlyDictionary<string, RmlStyleProperty> CustomProperties, IReadOnlyDictionary<byte, RmlStyleProperty> VariableShorthands);
+
+/// <summary>A mutable native dictionary bound to one local RCSS property specification.</summary>
+/// <remarks>Use the dictionary on the owner session's thread. Its snapshots can outlive the session.</remarks>
+public sealed class RmlLocalPropertyDictionary : IDisposable
+{
+    private readonly RmlUi _owner;
+    private readonly RmlPropertyDictionary _dictionary;
+
+    internal RmlLocalPropertyDictionary(RmlUi owner, long handle)
+    {
+        _owner = owner;
+        _dictionary = new(owner, handle);
+    }
+
+    /// <summary>Gets the number of longhand entries, including pending shorthand placeholders.</summary>
+    public int PropertyCount => _dictionary.PropertyCount;
+
+    /// <summary>Gets whether the dictionary contains no entries of any kind.</summary>
+    public bool IsEmpty => _dictionary.IsEmpty;
+
+    /// <summary>Parses and stores a named local longhand, shorthand or RCSS custom property.</summary>
+    /// <returns>False for unknown names or rejected values. Failed parses preserve the dictionary.</returns>
+    public bool TryParseDeclaration(string name, string value) => _dictionary.TryParseDeclaration(name, value);
+
+    /// <summary>Parses and stores a longhand by its local property ID.</summary>
+    /// <returns>False for unknown IDs or rejected values. Failed parses preserve the dictionary.</returns>
+    public bool TryParseDeclaration(byte id, string value) => _dictionary.TryParseById(id, false, value);
+
+    /// <summary>Parses and stores a shorthand by its local ID, including pending variable expressions.</summary>
+    /// <returns>False for unknown IDs or rejected values. Failed parses preserve the dictionary.</returns>
+    public bool TryParseShorthand(byte id, string value) => _dictionary.TryParseById(id, true, value);
+
+    /// <summary>Fills missing longhands from the current local specification.</summary>
+    /// <returns>This dictionary with existing entries preserved.</returns>
+    public RmlLocalPropertyDictionary SetPropertyDefaults()
+    {
+        _dictionary.SetPropertyDefaults();
+        return this;
+    }
+
+    /// <summary>Copies longhands, including placeholders, custom properties and pending shorthands.</summary>
+    /// <remarks>Longhand and shorthand snapshots have empty names. Custom properties retain their names.</remarks>
+    public RmlLocalPropertySnapshot Snapshot()
+    {
+        var handle = _dictionary.GetHandle(_owner);
+        using var properties = new StyleTransfer();
+        using var custom = new StyleTransfer();
+        using var shorthands = new StyleTransfer();
+        _owner.Check(Native.LocalPropertyDictionarySnapshot(handle, properties.Destination, custom.Destination,
+            shorthands.Destination, out var ids, out var shorthandIds));
+
+        var customProperties = custom.Properties.ToDictionary(property => property.Name, StringComparer.Ordinal);
+        var count = shorthands.Properties.Count;
+        if (count > 254) throw new RmlException("Invalid local shorthand metadata returned by RmlUi.");
+        var variableShorthands = new Dictionary<byte, RmlStyleProperty>(count);
+        for (int i = 0; i < count; i++) variableShorthands.Add(shorthandIds[i], shorthands.Properties[i]);
+        return new(RmlEffectSpecification.ReadProperties(properties, ids),
+            new ReadOnlyDictionary<string, RmlStyleProperty>(customProperties),
+            new ReadOnlyDictionary<byte, RmlStyleProperty>(variableShorthands));
+    }
+
+    /// <summary>Formats longhand entries in native property ID order.</summary>
+    /// <param name="includeNames">Whether to prefix each value with its local property name and a colon.</param>
+    /// <param name="delimiter">A non-NUL ASCII character to place between entries.</param>
+    /// <returns>Native property text with no trailing delimiter, or an empty string if no longhand entries exist.</returns>
+    /// <remarks>Custom properties and pending shorthand expressions can be read through <see cref="Snapshot"/>.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The delimiter is NUL or outside ASCII.</exception>
+    public string Format(bool includeNames = true, char delimiter = ';') => _dictionary.Format(includeNames, delimiter);
+
+    /// <summary>Clears every property, custom property and pending shorthand.</summary>
+    public void Clear() => _dictionary.Clear();
+
+    /// <summary>Releases the native dictionary. Session shutdown also releases remaining dictionaries.</summary>
+    public void Dispose() => _dictionary.Dispose();
+}

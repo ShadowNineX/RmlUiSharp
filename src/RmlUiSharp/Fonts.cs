@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
+using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
@@ -72,6 +73,19 @@ public readonly record struct RmlFontSource(string? Path, int FaceIndex, string?
 /// <param name="HasEllipsis">Whether an ellipsis glyph is available.</param>
 public readonly record struct RmlFontMetrics(int Size, float Ascent, float Descent, float LineSpacing,
     float XHeight, float UnderlinePosition, float UnderlineThickness, bool HasEllipsis = false);
+
+/// <summary>Shaping hints for measuring one run with the active font engine.</summary>
+/// <param name="Language">Language tag, or null or empty when unspecified.</param>
+/// <param name="Direction">Text direction.</param>
+/// <param name="Kerning">Kerning mode.</param>
+/// <param name="LetterSpacing">Additional spacing in pixels per glyph.</param>
+public readonly record struct RmlTextShapingContext(string? Language = null, RmlDirection Direction = RmlDirection.Auto,
+    RmlKerning Kerning = RmlKerning.Auto, float LetterSpacing = 0);
+
+/// <summary>Snapshot of one measured run, independent of the font engine's caches.</summary>
+/// <param name="Metrics">Metrics of the resolved face in pixels.</param>
+/// <param name="Advance">Horizontal advance in pixels, including kerning and letter spacing.</param>
+public readonly record struct RmlTextMeasurement(RmlFontMetrics Metrics, int Advance);
 
 /// <summary>Describes one font effect used while generating glyph geometry.</summary>
 /// <param name="Fingerprint">Native hash of the effect type and properties used to generate geometry and texture data.</param>
@@ -232,6 +246,40 @@ public sealed class RmlGlyphTexture
 
 public sealed partial class RmlUi
 {
+    /// <summary>Resolves a font and measures one text run without a context, document or renderer.</summary>
+    /// <param name="text">Text to measure as a single run, without wrapping or whitespace processing.</param>
+    /// <param name="family">Family name. RmlUi lowercases ASCII letters before face lookup.</param>
+    /// <param name="size">Positive font size in pixels. The bundled engine supports this query up to 4096 pixels.</param>
+    /// <param name="measurement">Copied metrics and advance, or the default value when the face is unavailable.</param>
+    /// <param name="style">Requested font slant.</param>
+    /// <param name="weight">Requested font weight from 1 through 1000, or <see cref="RmlFontWeight.Auto"/>.</param>
+    /// <param name="shaping">Language, direction, kerning and spacing for this run.</param>
+    /// <param name="previousCharacter">Preceding Unicode scalar for kerning, or null at the start of a run.</param>
+    /// <returns>True when a face was resolved, including for a zero advance.</returns>
+    public bool TryMeasureText(string text, string family, int size, out RmlTextMeasurement measurement,
+        RmlFontStyle style = RmlFontStyle.Normal, RmlFontWeight weight = RmlFontWeight.Normal,
+        RmlTextShapingContext shaping = default, Rune? previousCharacter = null)
+    {
+        Guard();
+        Text(text);
+        Name(family);
+        string language = Text(shaping.Language ?? "", nameof(shaping));
+        // The bundled engine eagerly rasterizes the ASCII set when opening a size.
+        if (size < 1 || (FontEngine is null && size > 4096)) throw new ArgumentOutOfRangeException(nameof(size));
+        if (!Enum.IsDefined(style)) throw new ArgumentOutOfRangeException(nameof(style));
+        if ((uint)weight > 1000) throw new ArgumentOutOfRangeException(nameof(weight));
+        if (!Enum.IsDefined(shaping.Direction) || !Enum.IsDefined(shaping.Kerning))
+            throw new ArgumentOutOfRangeException(nameof(shaping));
+        if (!float.IsFinite(shaping.LetterSpacing))
+            throw new ArgumentOutOfRangeException(nameof(shaping));
+
+        var found = Check(Native.MeasureText(text, family, size, (int)style, (int)weight, language,
+            (int)shaping.Direction, (int)shaping.Kerning, shaping.LetterSpacing, (uint)(previousCharacter?.Value ?? 0),
+            out var metrics, out var advance)) != 0;
+        measurement = found ? new(metrics.ToManaged(), advance) : default;
+        return found;
+    }
+
     private readonly Dictionary<ulong, Func<IRmlRenderBackend, RmlTexture>> _fontTextureFactories = [];
 
     internal IRmlRenderBackend? FontRenderer(int id) => id < 0 ? null : _renderers[id];

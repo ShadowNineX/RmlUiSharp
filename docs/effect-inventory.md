@@ -71,7 +71,10 @@ var spec = ui.CreatePropertySpecification("outline-options")
     .RegisterProperty("extent", "2px", "length")
     .RegisterProperty("tone", "white", "color")
     .RegisterShorthand("outline", ["extent", "tone"], RmlShorthandType.FallThrough);
-spec.View.TryParseDeclaration("outline", "4px blue", out var declaration);
+using var declarations = spec.View.CreatePropertyDictionary();
+declarations.TryParseDeclaration("outline", "4px blue");
+declarations.SetPropertyDefaults();
+var snapshot = declarations.Snapshot();
 ```
 
 Independent specifications accept explicit numeric IDs using overloads with the ID first. Longhand IDs range from 1 to 127 and shorthand IDs range from 1 to 254. Each declaration kind automatically allocates the lowest free ID when omitted, even when explicit IDs leave gaps. An ID is stable for the session once registered. `SetRelativeTarget(id, target)` changes a local longhand's reference target and leaves existing snapshots unchanged.
@@ -82,10 +85,10 @@ Independent specifications accept explicit numeric IDs using overloads with the 
 | `GetProperty` | Available through global and local property definition snapshots by name or ID. Local definitions include the property flags, relative target, and parsed default. |
 | `GetRegisteredProperties`, `GetRegisteredInheritedProperties`, `GetRegisteredPropertiesForcingLayout` | Available through the three registered property list methods on the global session and the local effect view. |
 | `GetShorthand` | Available through global and local shorthand definitions by name or ID, with each direct item and its flags in declaration order. Use the local view's `GetShorthandUnderlyingProperties` to collect the distinct longhand IDs beneath nested shorthand items. Native local definitions contain IDs without reverse-name lookup. |
-| `ParsePropertyDeclaration` | Available through `TryParseDeclaration` by name or local property ID. Its snapshot includes local properties, named custom properties, and pending variable shorthand declarations with local placeholders. `TryParsePropertyDeclaration` returns only the local longhand entries. For global declarations, the corresponding overload on `RmlPropertyDictionary` updates an existing dictionary. Effect-local output dictionaries remain open. |
-| `ParseShorthandDeclaration` | Available by name through `TryParseDeclaration` or by local ID through `TryParseShorthand`. Both preserve the original expression and local longhand placeholders for a variable shorthand. `TryParseShorthandDeclaration` returns only the local longhand entries. For global declarations, the corresponding overload on `RmlPropertyDictionary` updates an existing dictionary. Effect-local output dictionaries remain open. |
-| `SetPropertyDefaults` | Partial. `RmlPropertyDictionary.SetPropertyDefaults` fills missing global longhands using the current session's registered definitions. Effect-local defaults are available as snapshots through `RmlEffectSpecification.GetDefaultValues`. |
-| `PropertiesToString` | Available for global declarations through `RmlPropertyDictionary.Format`, with optional names and a non-NUL ASCII delimiter. The pinned formatter uses the ordinary property map and orders it by property ID. Arbitrary effect-local dictionaries remain open. |
+| `ParsePropertyDeclaration` | `RmlEffectSpecification.TryParseDeclaration` snapshots a single local declaration. `RmlLocalPropertyDictionary.TryParseDeclaration` stores repeated declarations by name or local longhand ID. An unsuccessful parse leaves existing entries intact. |
+| `ParseShorthandDeclaration` | Use `TryParseDeclaration` by name or `TryParseShorthand` by local ID. `RmlLocalPropertyDictionary.Snapshot` includes pending variable expressions by shorthand ID and their placeholders by longhand ID. |
+| `SetPropertyDefaults` | Both `RmlPropertyDictionary` and `RmlLocalPropertyDictionary` fill missing longhands from their current specifications. `RmlEffectSpecification.GetDefaultValues` snapshots local defaults directly. |
+| `PropertiesToString` | `Format` on either dictionary uses the native longhand map and orders it by property ID, with optional property names and a non-NUL ASCII delimiter. |
 
 ## PropertyDictionary.h
 

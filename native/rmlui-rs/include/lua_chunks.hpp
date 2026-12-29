@@ -9,12 +9,13 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <new>
 
 namespace sharp_lua {
 // Lua 5.5 limits fixed-result calls to 250 results. Use the same limit for every supported ABI.
 constexpr int max_result_count = 250;
 
-enum Kind : int { Nil, Boolean, Integer, Number, String, Index };
+enum Kind : int { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF };
 
 struct Value {
     const char* text = nullptr;
@@ -108,6 +109,28 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
     case Nil: return true;
     case Boolean: variant = value.integer != 0; return true;
     case Number: variant = value.number; return true;
+    // The global writer borrows the byte span only until these components have been copied.
+    case Vector2: {
+        float xy[2];
+        if (!value.text || value.length != sizeof(xy)) return false;
+        std::memcpy(xy, value.text, sizeof(xy));
+        variant = Rml::Vector2f(xy[0], xy[1]);
+        return true;
+    }
+    case Color: {
+        Rml::byte rgba[4];
+        if (!value.text || value.length != sizeof(rgba)) return false;
+        std::memcpy(rgba, value.text, sizeof(rgba));
+        variant = Rml::Colourb(rgba[0], rgba[1], rgba[2], rgba[3]);
+        return true;
+    }
+    case ColorF: {
+        float rgba[4];
+        if (!value.text || value.length != sizeof(rgba)) return false;
+        std::memcpy(rgba, value.text, sizeof(rgba));
+        variant = Rml::Colourf(rgba[0], rgba[1], rgba[2], rgba[3]);
+        return true;
+    }
     case String:
         if (!value.text) return false;
         variant = Rml::String(value.text, value.length);
@@ -124,6 +147,45 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
     }
 }
 
+// RmlUi 6.3 PushVariant allocates the C++ copy before LuaType::push can fail with
+// a Lua longjmp. Prepare the same owned userdata with a null slot first. gc_T
+// ignores null slots, including when setup or the final allocation fails.
+template <typename T>
+inline bool push_owned_value(lua_State* state, const T& value) {
+    using Binding = Rml::Lua::LuaType<T>;
+    auto** slot = static_cast<T**>(lua_newuserdata(state, sizeof(T*)));
+    *slot = nullptr;
+    luaL_getmetatable(state, Rml::Lua::GetTClassName<T>());
+    if (!lua_istable(state, -1)) return false;
+    lua_pushliteral(state, "__gc");
+    lua_rawget(state, -2);
+    if (lua_tocfunction(state, -1) != &Binding::gc_T) return false;
+    lua_pop(state, 1);
+    lua_setmetatable(state, -2);
+
+    // gc_T keys its reuse marker by the userdata slot address. Clear stale entries.
+    char key[32];
+    Binding::tostring(key, sizeof(key), slot);
+    luaL_newmetatable(state, "DO NOT TRASH");
+    if (!lua_istable(state, -1)) return false;
+    lua_pushstring(state, key);
+    lua_pushnil(state);
+    lua_rawset(state, -3);
+    lua_pop(state, 1);
+
+    *slot = new T(value);
+    return true;
+}
+
+inline bool push_global_variant(lua_State* state, const Rml::Variant& value) {
+    switch (value.GetType()) {
+    case Rml::Variant::VECTOR2: return push_owned_value(state, value.GetReference<Rml::Vector2f>());
+    case Rml::Variant::COLOURB: return push_owned_value(state, value.GetReference<Rml::Colourb>());
+    case Rml::Variant::COLOURF: return push_owned_value(state, value.GetReference<Rml::Colourf>());
+    default: Rml::Lua::PushVariant(state, &value); return true;
+    }
+}
+
 inline int access_global(lua_State* state, Request& request) {
 #if LUA_VERSION_NUM == 501
     lua_pushvalue(state, LUA_GLOBALSINDEX);
@@ -132,8 +194,11 @@ inline int access_global(lua_State* state, Request& request) {
 #endif
     lua_pushstring(state, request.name);
     if (request.action == Action::SetGlobal) {
-        if (request.variant) Rml::Lua::PushVariant(state, request.variant);
-        else Rml::Lua::PushIndex(state, request.index);
+        if (request.variant) {
+            try {
+                if (!push_global_variant(state, *request.variant)) return 0;
+            } catch (const std::bad_alloc&) { return 0; }
+        } else Rml::Lua::PushIndex(state, request.index);
         lua_rawset(state, -3);
         request.complete = true;
         return 0;

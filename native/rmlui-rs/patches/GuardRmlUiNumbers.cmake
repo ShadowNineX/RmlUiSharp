@@ -65,4 +65,19 @@ function(sharp_guard_rmlui_numbers source_core output_core)
         "0852141711c8b8e39d6038fb9183d766d3ed148db85a1784efb3bde9237552f4")
     sharp_write_guarded_rmlui_source("${output_core}/ElementEffects.cpp" "${effects}"
         "92f0787aff032fc9a235dc3e2ec8c1d01b435da7ca1f9b2a11c115c57b5fa454")
+
+    # A glyph's advance and kerning are font-dependent. Widen all three additions in
+    # GetStringWidth and bound the subtotal after each glyph, even for long runs.
+    sharp_read_pinned_rmlui_source("${source_core}/FontEngineDefault/FontFaceHandleDefault.cpp"
+        "ba935cc21d8484d7c2a67057bdef89e13562b970b639fedf995d6cde7b55c332" face)
+    string(REPLACE "#include <numeric>" "#include <climits>\n#include <cmath>\n#include <numeric>" face "${face}")
+    set(width_setup [=[const double spacing = text_shaping_context.letter_spacing;
+	const int letter_spacing = std::isfinite(spacing) ? int(std::clamp(spacing, double(INT_MIN), double(INT_MAX))) : 0;
+	long long width = 0;]=])
+    string(REPLACE "int width = 0;" "${width_setup}" face "${face}")
+    string(REPLACE "\t\twidth += (int)text_shaping_context.letter_spacing;"
+        "\t\twidth = std::clamp<long long>(width + letter_spacing, INT_MIN, INT_MAX);" face "${face}")
+    string(REPLACE "return Math::Max(width, 0);" "return int(std::clamp<long long>(width, 0, INT_MAX));" face "${face}")
+    sharp_write_guarded_rmlui_source("${output_core}/FontEngineDefault/FontFaceHandleDefault.cpp" "${face}"
+        "fe0e07e01a03c5edbba49b9e0d724e4ff3a5e44bd0a41c68d0b7d7c00b8180f3")
 endfunction()

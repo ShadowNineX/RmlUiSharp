@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace RmlUiSharp.Extensions.Tests;
 
 [Collection("RmlUi")]
@@ -254,6 +256,64 @@ public sealed class LuaTests
         Assert.Null(ui.GetLuaGlobalVariant("active"));
         Assert.Throws<ArgumentException>(() => ui.SetLuaGlobalVariant("unsupported", new object()));
         Assert.Throws<ArgumentException>(() => ui.GetLuaGlobalVariant("bad\0name"));
+    }
+
+    [Fact]
+    public void NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        var offset = new Vector2(-1.25f, 4.5f);
+        ui.SetLuaGlobalVariant("offset", offset)
+            .SetLuaGlobalVariant("tint", new RmlColor(255, 0, 192, 17))
+            .SetLuaGlobalVariant("linear", new RmlColorF(0.125f, 0.25f, 0.5f, 0.75f));
+        ui.ExecuteLua("""
+            assert(getmetatable(offset) == Vector2f and offset.x == -1.25 and offset.y == 4.5)
+            assert(getmetatable(tint) == Colourb and tint.red == 255 and tint.green == 0 and tint.blue == 192 and tint.alpha == 17)
+            assert(getmetatable(linear) == Colourf and linear.red == 0.125 and linear.green == 0.25 and linear.blue == 0.5 and linear.alpha == 0.75)
+            previous = offset
+            previous.x = 8
+            """);
+        Assert.Null(ui.GetLuaGlobalVariant("offset"));
+        Assert.Null(ui.GetLuaGlobalVariant("tint"));
+        Assert.Null(ui.GetLuaGlobalVariant("linear"));
+        ui.SetLuaGlobalVariant("offset", offset);
+        ui.ExecuteLua("collectgarbage('collect'); assert(previous.x == 8 and offset.x == -1.25)");
+
+        Assert.Throws<ArgumentException>(() => ui.SetLuaGlobalVariant("offset", Vector3.One));
+        using var chunk = ui.CompileLua("return offset");
+        Assert.Throws<ArgumentException>(() => chunk.Invoke([offset], 1));
+        Assert.Throws<RmlException>(() => chunk.Invoke([], 1));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void GlobalVectorWriteRequiresTheNativeFinalizerBeforeTakingOwnership()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.ExecuteLua("""
+            offset = 'unchanged'
+            local registry = debug.getregistry()
+            savedVectorType = registry.Vector2f
+            registry.Vector2f = {}
+            """);
+        try
+        {
+            Assert.Throws<RmlException>(() => ui.SetLuaGlobalVariant("offset", Vector2.One));
+            Assert.Equal(depth, state.StackDepth);
+        }
+        finally
+        {
+            ui.ExecuteLua("debug.getregistry().Vector2f = savedVectorType; savedVectorType = nil");
+        }
+
+        ui.ExecuteLua("collectgarbage('collect'); assert(offset == 'unchanged')");
+        ui.SetLuaGlobalVariant("offset", Vector2.One);
+        ui.ExecuteLua("assert(offset.x == 1 and offset.y == 1); offset = nil; collectgarbage('collect')");
+        Assert.Equal(depth, state.StackDepth);
     }
 
     [Fact]

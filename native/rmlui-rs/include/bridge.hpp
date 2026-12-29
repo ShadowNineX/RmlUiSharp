@@ -550,6 +550,27 @@ public:
     }
     void release_fonts() { Rml::ReleaseFontResources(); }
 
+    bool measure_text(rust::Str text, rust::Str family, int size, int style, int weight, rust::Str language,
+                      int direction, int kerning, float spacing, uint32_t previous, Metrics* metrics, int* advance) {
+        *metrics = {};
+        *advance = 0;
+        auto* engine = Rml::GetFontEngineInterface();
+        if (size > 4096 && engine != &fonts) throw std::out_of_range("The bundled font engine supports measurement up to 4096 pixels.");
+        const auto face = engine->GetFontFaceHandle(Rml::StringUtilities::ToLower(str(family)),
+            Rml::Style::FontStyle(style), Rml::Style::FontWeight(weight), size);
+        if (!face) return false;
+
+        // TextShapingContext borrows its language. Copy the engine-owned metrics before the next callback.
+        const auto tag = str(language);
+        const Rml::TextShapingContext shaping{tag, Rml::Style::Direction(direction), Rml::Style::FontKerning(kerning), spacing};
+        const auto value = engine->GetFontMetrics(face);
+        *metrics = {value.size, value.ascent, value.descent, value.line_spacing, value.x_height,
+                    value.underline_position, value.underline_thickness, value.has_ellipsis};
+        *advance = engine->GetStringWidth(face, Rml::StringView(text.data(), text.data() + text.size()), shaping,
+                                          Rml::Character(previous));
+        return true;
+    }
+
     void load_font_stream(size_t handle, rust::Str family, int style, int weight, bool fallback, int index) {
         const auto size = files.Length(handle);
         if (!size)
@@ -1317,7 +1338,7 @@ public:
         if (property) send_property(cb.write_style_property, destination, canonical_name, *property);
     }
     void copy_element_inline_styles(int64_t id, int64_t dictionary) {
-        property_dictionaries.at(dictionary) = inline_style_dictionary(node(id));
+        property_dictionaries.global_at(dictionary) = inline_style_dictionary(node(id));
     }
     bool element_style_is_dirty(int64_t id) { return any_style_properties_dirty(node(id)); }
     void resolve_element_relative_length(int64_t id, float number, int unit, int target, float& result) {
@@ -1360,9 +1381,14 @@ public:
         return true;
     }
     int64_t property_dictionary_create() { return property_dictionaries.create(); }
+    int64_t local_property_dictionary_create(int32_t kind, rust::Str name) {
+        const auto* specification = effect_specification(kind, str(name));
+        if (!specification) throw std::invalid_argument("Unknown local property specification.");
+        return property_dictionaries.create(specification);
+    }
     void property_dictionary_release(int64_t id) { property_dictionaries.release(id); }
-    int64_t property_dictionary_count(int64_t id) { return property_dictionaries.at(id).GetNumProperties(); }
-    bool property_dictionary_empty(int64_t id) { return property_dictionaries.at(id).Empty(); }
+    int64_t property_dictionary_count(int64_t id) { return property_dictionaries.count(id); }
+    bool property_dictionary_empty(int64_t id) { return property_dictionaries.empty(id); }
     int64_t property_dictionary_prepare_parse(int64_t id, rust::Str name, rust::Str value) {
         return property_dictionaries.prepare_parse(id, str(name), str(value));
     }
@@ -1375,7 +1401,7 @@ public:
     int64_t property_dictionary_retain_property(int64_t id, int property, size_t destination) {
         const auto* definition = property_definition(property);
         if (!definition) return 0;
-        const auto* value = property_dictionaries.at(id).GetProperty(Rml::PropertyId(property));
+        const auto* value = property_dictionaries.global_at(id).GetProperty(Rml::PropertyId(property));
         if (!value || value->unit == Rml::Unit::VAR_EXPRESSION || value->unit == Rml::Unit::SHORTHAND_PLACEHOLDER) return 0;
         auto copy = *value;
         copy.definition = definition;
@@ -1385,7 +1411,7 @@ public:
         auto& element = node(id);
         // The public native Element API can copy ordinary properties, but cannot copy
         // raw custom variables or pending shorthand entries. Reject these before mutation.
-        const auto properties = property_dictionaries.at(dictionary);
+        const auto properties = property_dictionaries.global_at(dictionary);
         if (!properties.GetCustomProperties().empty() || !properties.GetVarShorthands().empty())
             throw std::invalid_argument("Style dictionary contains custom properties or unresolved shorthands.");
         for (const auto& [key, value] : properties.GetProperties()) {
@@ -1405,11 +1431,23 @@ public:
         return property_dictionaries.copy(target, source, str(name));
     }
     void property_dictionary_snapshot(int64_t id, size_t destination) {
-        send_dictionary(cb.write_style_property, destination, property_dictionaries.at(id));
+        send_dictionary(cb.write_style_property, destination, property_dictionaries.global_at(id));
+    }
+    void local_property_dictionary_snapshot(int64_t id, size_t properties, size_t custom, size_t shorthands,
+                                            PropertyIds& ids, std::array<uint8_t, 255>& shorthand_ids) {
+        const auto& dictionary = property_dictionaries.local_at(id);
+        send_effect_properties(cb.write_style_property, properties, dictionary, ids);
+        for (const auto& [name, property] : dictionary.GetCustomProperties())
+            send_property(cb.write_style_property, custom, name, property);
+        size_t index = 0;
+        for (const auto& [key, property] : dictionary.GetVarShorthands()) {
+            shorthand_ids.at(index++) = uint8_t(key);
+            send_property(cb.write_style_property, shorthands, "", property);
+        }
     }
     rust::String property_dictionary_format(int64_t id, bool include_names, uint8_t delimiter) {
         if (delimiter == 0 || delimiter > 127) throw std::invalid_argument("Expected a non-NUL ASCII property delimiter.");
-        return Specification::GetPropertySpecification().PropertiesToString(property_dictionaries.at(id), include_names, char(delimiter));
+        return property_dictionaries.format(id, include_names, char(delimiter));
     }
     void property_dictionary_import(int64_t target, int64_t source, int32_t specificity) {
         property_dictionaries.import(target, source, specificity);
@@ -1417,9 +1455,9 @@ public:
     void property_dictionary_merge(int64_t target, int64_t source, int32_t offset) {
         property_dictionaries.merge(target, source, offset);
     }
-    void property_dictionary_clear(int64_t id) { property_dictionaries.at(id).Clear(); }
+    void property_dictionary_clear(int64_t id) { property_dictionaries.clear_entries(id); }
     void property_dictionary_source(int64_t id, rust::Str path, int32_t line, rust::Str rule) {
-        property_dictionaries.at(id).SetSourceOfAllProperties(Rml::MakeShared<Rml::PropertySource>(str(path), line, str(rule)));
+        property_dictionaries.global_at(id).SetSourceOfAllProperties(Rml::MakeShared<Rml::PropertySource>(str(path), line, str(rule)));
     }
     rust::String dispatcher_summary(int64_t id) { return node(id).GetEventDispatcherSummary(); }
     void set_element_id(int64_t id, rust::Str value) { node(id).SetId(str(value)); }
@@ -1645,6 +1683,9 @@ public:
         return visit_rml_xml(files, handle, source, cdata_tags, inner_xml_attributes, destination, visitor);
     }
     void register_xml_cdata_tag(rust::Str tag) { register_persistent_xml_cdata_tag(tag); }
+    bool get_xml_node_handler(rust::Str tag, size_t& managed_token) {
+        return get_registered_xml_node_handler(tag, managed_token);
+    }
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
     }
@@ -1994,7 +2035,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 21)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 22)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

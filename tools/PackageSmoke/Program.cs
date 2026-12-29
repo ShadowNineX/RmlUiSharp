@@ -18,6 +18,8 @@ builder.WithSvg().WithLottie();
 builder.WithLua();
 #endif
 using var ui = builder.Build();
+if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
+    throw new InvalidOperationException("The packaged font engine unexpectedly resolved an unregistered face.");
 #if SMOKE_LUA
 using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
 {
@@ -26,6 +28,10 @@ using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "p
 }
 var luaState = ui.GetLuaState();
 var stackDepth = luaState.StackDepth;
+ui.SetLuaGlobalVariant("offset", new Vector2(1.5f, -2))
+    .SetLuaGlobalVariant("tint", new RmlColor(255, 0, 128, 64))
+    .SetLuaGlobalVariant("linear", new RmlColorF(0, 0.25f, 0.5f));
+ui.ExecuteLua("assert(offset.x == 1.5 and offset.y == -2 and tint.alpha == 64 and linear.green == 0.25)");
 ui.SetLuaGlobalIndex("selected", 1);
 if (ui.GetLuaGlobalIndex("selected") != 1 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua helpers did not preserve the active interpreter stack.");
@@ -60,6 +66,22 @@ using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(back
 }
 if (renderer.ReleasedTextures != 1)
     throw new InvalidOperationException("The packaged callback texture did not release its renderer handle.");
+var xmlHandler = new RmlXmlNodeHandler();
+ui.RegisterXmlNodeHandler("smoke-node", xmlHandler);
+if (!ui.TryGetXmlNodeHandler("SMOKE-NODE", out var registeredHandler) || !ReferenceEquals(registeredHandler, xmlHandler))
+    throw new InvalidOperationException("The packaged XML handler lookup did not return the registered callbacks.");
+var localSpecification = ui.CreatePropertySpecification("smoke-options")
+    .RegisterProperty(3, "thickness", "2px", "length")
+    .RegisterProperty(12, "radius", "6px", "length");
+using (var declarations = localSpecification.View.CreatePropertyDictionary())
+{
+    if (!declarations.TryParseDeclaration(3, "9px"))
+        throw new InvalidOperationException("The packaged local property dictionary did not parse a local ID.");
+    var values = declarations.SetPropertyDefaults().Snapshot().Properties;
+    if (values[3].NumericValue != new RmlNumericValue(9, RmlUnit.Px) ||
+        values[12].NumericValue != new RmlNumericValue(6, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged local property dictionary did not preserve its value and default.");
+}
 using (var declarations = ui.CreatePropertyDictionary())
 using (var defaults = ui.CreatePropertyDictionary())
 {

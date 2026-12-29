@@ -21,8 +21,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | --- | --- |
 | `Initialize`, `Shutdown`, `ReleaseFontResources` | Available as same-named lifecycle callbacks. |
 | `LoadFontFace` | Partial. The three native path and memory overloads route to one callback using `RmlFontSource` and a temporary byte span. A memory source must be copied if retained. |
-| `GetFontFaceHandle`, `PrepareFontEffects`, `GetFontMetrics`, `GetVersion` | Partial as `ResolveFace`, `PrepareEffects`, `GetMetrics`, `GetVersion`. Handles are implementation-owned values, and effect data uses managed summaries. |
-| `GetStringWidth`, `GenerateString` | Available through `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. The writer measures and rasterizes native effects on caller-supplied glyph bitmaps. Meshes support source names, generated atlases, renderer handle transfers, and active layer captures per render manager. Raw native manager and mesh handles remain private. |
+| `GetFontFaceHandle`, `PrepareFontEffects`, `GetFontMetrics`, `GetVersion` | Partial as `ResolveFace`, `PrepareEffects`, `GetMetrics`, `GetVersion`. `RmlUi.TryMeasureText` also resolves a face and copies its metrics outside document layout. Handles are implementation-owned values, and effect data uses managed summaries. |
+| `GetStringWidth`, `GenerateString` | Available through `MeasureText` and `GenerateText`, with `RmlTextRun`, `RmlTextStyle` and a synchronous `RmlMeshWriter`. `RmlUi.TryMeasureText` invokes the active engine with explicit shaping inputs and an optional preceding scalar. The writer measures and rasterizes native effects on caller-supplied glyph bitmaps. Meshes support source names, generated atlases, renderer handle transfers, and active layer captures per render manager. Raw native manager and mesh handles remain private. |
 
 ## RenderInterface.h
 

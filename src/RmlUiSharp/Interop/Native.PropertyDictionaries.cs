@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.Interop;
@@ -6,6 +7,18 @@ internal static partial class Native
 {
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_create")]
     internal static partial long PropertyDictionaryCreate();
+
+    [InlineArray(255)]
+    internal struct LocalShorthandIds
+    {
+        private byte _first;
+    }
+
+    [LibraryImport(Library, EntryPoint = "rml_local_property_dictionary_create", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long LocalPropertyDictionaryCreate(int kind, string name);
+    [LibraryImport(Library, EntryPoint = "rml_local_property_dictionary_snapshot")]
+    internal static partial long LocalPropertyDictionarySnapshot(long id, nuint properties, nuint custom, nuint shorthands,
+        out PropertyIds ids, out LocalShorthandIds shorthandIds);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_release")]
     internal static partial long PropertyDictionaryRelease(long id);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_count")]

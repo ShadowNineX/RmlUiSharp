@@ -5,7 +5,15 @@
 
 namespace sharp {
 class PropertyDictionaries {
-    std::unordered_map<int64_t, Rml::PropertyDictionary> dictionaries;
+    struct Entry {
+        Rml::PropertyDictionary properties;
+        const Rml::PropertySpecification* local_specification;
+
+        const Rml::PropertySpecification& specification() const {
+            return local_specification ? *local_specification : Specification::GetPropertySpecification();
+        }
+    };
+    std::unordered_map<int64_t, Entry> dictionaries;
     int64_t next = 0;
 
     static const Rml::Property* find(const Rml::PropertyDictionary& dictionary, const Rml::String& name) {
@@ -15,7 +23,7 @@ class PropertyDictionaries {
         return shorthand != Rml::ShorthandId::Invalid ? dictionary.GetVarShorthand(shorthand) : dictionary.GetCustomProperty(name);
     }
 
-    int64_t store(Rml::PropertyDictionary dictionary) {
+    int64_t store(Entry dictionary) {
         if (next == (std::numeric_limits<int64_t>::max)()) throw std::overflow_error("No property dictionary handles remain.");
         dictionaries.emplace(++next, std::move(dictionary));
         return next;
@@ -35,54 +43,82 @@ class PropertyDictionaries {
     }
 
 public:
-    Rml::PropertyDictionary& at(int64_t id) { return dictionaries.at(id); }
+    Rml::PropertyDictionary& global_at(int64_t id) {
+        auto& entry = dictionaries.at(id);
+        if (entry.local_specification) throw std::invalid_argument("Expected a global property dictionary.");
+        return entry.properties;
+    }
+
+    const Rml::PropertyDictionary& local_at(int64_t id) const {
+        const auto& entry = dictionaries.at(id);
+        if (!entry.local_specification) throw std::invalid_argument("Expected a local property dictionary.");
+        return entry.properties;
+    }
+
     void clear() { dictionaries.clear(); }
-    int64_t create() { return store({}); }
+    int64_t create(const Rml::PropertySpecification* local_specification = nullptr) {
+        return store({{}, local_specification});
+    }
     void release(int64_t id) { dictionaries.erase(id); }
+    int64_t count(int64_t id) const { return dictionaries.at(id).properties.GetNumProperties(); }
+    bool empty(int64_t id) const { return dictionaries.at(id).properties.Empty(); }
+    void clear_entries(int64_t id) { dictionaries.at(id).properties.Clear(); }
 
     int64_t prepare_parse(int64_t id, const Rml::String& name, const Rml::String& value) {
-        auto result = at(id);
-        if (!Specification::ParsePropertyDeclaration(result, name, value)) return 0;
+        auto result = dictionaries.at(id);
+        if (!result.specification().ParsePropertyDeclaration(result.properties, name, value)) return 0;
         return store(std::move(result));
     }
 
     int64_t prepare_parse_id(int64_t id, int key, bool shorthand, const Rml::String& value) {
-        const auto& specification = Specification::GetPropertySpecification();
-        auto result = at(id);
+        auto result = dictionaries.at(id);
+        const auto& specification = result.specification();
         if (shorthand) {
-            if (!shorthand_definition(key) || !specification.ParseShorthandDeclaration(result, Rml::ShorthandId(key), value))
+            if (key <= 0 || key >= int(Rml::ShorthandId::MaxNumIds) ||
+                !specification.ParseShorthandDeclaration(result.properties, Rml::ShorthandId(key), value))
                 return 0;
-        } else if (!property_definition(key) || !specification.ParsePropertyDeclaration(result, Rml::PropertyId(key), value)) {
+        } else if (key <= 0 || key >= int(Rml::PropertyId::MaxNumIds) ||
+                   !specification.ParsePropertyDeclaration(result.properties, Rml::PropertyId(key), value)) {
             return 0;
         }
         return store(std::move(result));
     }
 
     void set_defaults(int64_t id) {
-        auto& current = at(id);
-        auto result = current;
-        Specification::GetPropertySpecification().SetPropertyDefaults(result);
-        current = std::move(result);
+        auto& current = dictionaries.at(id);
+        auto result = current.properties;
+        current.specification().SetPropertyDefaults(result);
+        current.properties = std::move(result);
+    }
+
+    Rml::String format(int64_t id, bool include_names, char delimiter) const {
+        const auto& entry = dictionaries.at(id);
+        return entry.specification().PropertiesToString(entry.properties, include_names, delimiter);
     }
 
     void replace(int64_t target, int64_t source) {
-        if (target != source) at(target) = std::move(at(source));
+        if (target == source) return;
+        auto& current = dictionaries.at(target);
+        auto& incoming = dictionaries.at(source);
+        if (current.local_specification != incoming.local_specification)
+            throw std::invalid_argument("Property dictionaries belong to different specifications.");
+        current.properties = std::move(incoming.properties);
     }
 
     void set(int64_t target, const Rml::Property& property) {
-        auto& current = at(target);
+        auto& current = global_at(target);
         auto result = current;
         result.SetProperty(property.definition->GetId(), property);
         current = std::move(result);
     }
 
     void read(int64_t target, const Rml::String& name, WriteProperty write, uintptr_t destination) {
-        const auto* value = find(at(target), name);
+        const auto* value = find(global_at(target), name);
         if (value) send_property(write, destination, name, *value);
     }
 
     bool remove(int64_t target, const Rml::String& name) {
-        auto& dictionary = at(target);
+        auto& dictionary = global_at(target);
         auto id = Specification::GetPropertyId(name);
         if (id != Rml::PropertyId::Invalid) {
             if (!dictionary.GetProperty(id)) return false;
@@ -94,9 +130,9 @@ public:
     }
 
     bool copy(int64_t target, int64_t source, const Rml::String& name) {
-        const auto* entry = find(at(source), name);
+        auto& current = global_at(target);
+        const auto* entry = find(global_at(source), name);
         if (!entry) return false;
-        auto& current = at(target);
         auto result = current;
         auto id = Specification::GetPropertyId(name);
         auto shorthand = Specification::GetShorthandId(name);
@@ -108,16 +144,16 @@ public:
     }
 
     void import(int64_t target, int64_t source, int specificity) {
-        auto& current = at(target);
+        auto& current = global_at(target);
         auto result = current;
-        result.Import(at(source), specificity);
+        result.Import(global_at(source), specificity);
         current = std::move(result);
     }
 
     void merge(int64_t target, int64_t source, int specificity_offset) {
-        const auto& incoming = at(source);
+        const auto& incoming = global_at(source);
         validate_offset(incoming, specificity_offset);
-        auto& current = at(target);
+        auto& current = global_at(target);
         auto result = current;
         result.Merge(incoming, specificity_offset);
         current = std::move(result);

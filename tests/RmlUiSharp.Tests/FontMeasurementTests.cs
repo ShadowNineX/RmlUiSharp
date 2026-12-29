@@ -1,0 +1,163 @@
+using System.Text;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class FontMeasurementTests
+{
+    [Fact]
+    public void FreeTypeDistinguishesMissingFacesFromEmptyRunsAndRemeasuresAfterRelease()
+    {
+        using var ui = RmlUi.Create();
+        Assert.False(ui.TryMeasureText("AV", "Deck", 24, out var missing));
+        Assert.Equal(default(RmlTextMeasurement), missing);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("AV", "Deck", 4097, out _));
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "Deck");
+        Assert.False(ui.TryMeasureText("AV", "Deck", 24, out _, RmlFontStyle.Italic));
+        Assert.True(ui.TryMeasureText("", "DECK", 24, out var empty));
+        Assert.Equal(0, empty.Advance);
+        Assert.Equal(24, empty.Metrics.Size);
+        Assert.True(empty.Metrics.Ascent > 0);
+        Assert.True(empty.Metrics.LineSpacing > 0);
+
+        Assert.True(ui.TryMeasureText("AV", "Deck", 24, out var pair));
+        Assert.True(pair.Advance > 0);
+        Assert.Equal(empty.Metrics, pair.Metrics);
+        Assert.True(ui.TryMeasureText("A", "Deck", 24, out var first));
+        Assert.True(ui.TryMeasureText("V", "Deck", 24, out var last, previousCharacter: new Rune('A')));
+        Assert.Equal(pair.Advance, first.Advance + last.Advance);
+        Assert.True(ui.TryMeasureText("AV", "Deck", 24, out var spaced, shaping: new(LetterSpacing: 2.5f)));
+        Assert.Equal(pair.Advance + 4, spaced.Advance);
+
+        ui.ReleaseFontResources();
+        Assert.True(ui.TryMeasureText("AV", "deck", 24, out var repeated));
+        Assert.Equal(pair, repeated);
+        Assert.Equal(0, ui.ContextCount);
+    }
+
+    [Fact]
+    public void FreeTypeBoundsExtremeAdvancesAfterAddingGlyphWidths()
+    {
+        using var ui = RmlUi.Create();
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "deck");
+        const float spacing = 2_147_483_520f;
+        Assert.True(ui.TryMeasureText("W", "deck", 256, out var glyph, weight: RmlFontWeight.Auto));
+        Assert.True(glyph.Advance > int.MaxValue - (int)spacing);
+        Assert.True(ui.TryMeasureText("W", "deck", 256, out var wide, shaping: new(LetterSpacing: spacing)));
+        Assert.Equal(int.MaxValue, wide.Advance);
+        Assert.True(ui.TryMeasureText("W", "deck", 256, out var clamped, shaping: new(LetterSpacing: float.MaxValue)));
+        Assert.Equal(int.MaxValue, clamped.Advance);
+        Assert.True(ui.TryMeasureText("WW", "deck", 256, out var narrow, shaping: new(LetterSpacing: -spacing)));
+        Assert.Equal(0, narrow.Advance);
+    }
+
+    [Fact]
+    public void CustomEngineReceivesFaceAndShapingInputsAndReturnsCopiedMetrics()
+    {
+        var engine = new Probe();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        Assert.False(ui.TryMeasureText("x", "missing", 13, out var missing));
+        Assert.Equal(default(RmlTextMeasurement), missing);
+        Assert.Equal(0, engine.MetricsCalls);
+        Assert.Equal(0, engine.MeasureCalls);
+
+        var shaping = new RmlTextShapingContext("ar-EG", RmlDirection.RightToLeft, RmlKerning.None, -0.75f);
+        Assert.True(ui.TryMeasureText("ب🚀", "Deck", 17, out var result, RmlFontStyle.Italic,
+            (RmlFontWeight)625, shaping, new Rune(0x1f680)));
+        Assert.Equal(("deck", RmlFontStyle.Italic, (RmlFontWeight)625, 17), engine.Request);
+        Assert.Equal(new RmlTextRun(71, "ب🚀", "ar-EG", RmlDirection.RightToLeft, RmlKerning.None, -0.75f), engine.Run);
+        Assert.Equal(0x1f680, engine.Previous);
+        Assert.Equal(1, engine.MetricsCalls);
+        Assert.Equal(1, engine.MeasureCalls);
+
+        Assert.True(ui.TryMeasureText("", "deck", 18, out var empty));
+        Assert.Equal(("deck", RmlFontStyle.Normal, RmlFontWeight.Normal, 18), engine.Request);
+        Assert.Equal(new RmlTextRun(71, "", "", RmlDirection.Auto, RmlKerning.Auto, 0), engine.Run);
+        Assert.Equal(0, engine.Previous);
+        Assert.Equal(0, empty.Advance);
+        Assert.Equal(18, empty.Metrics.Size);
+        Assert.True(ui.TryMeasureText("x", "deck", 8192, out _, weight: RmlFontWeight.Auto,
+            shaping: new(LetterSpacing: float.MaxValue)));
+        Assert.Equal(RmlFontWeight.Auto, engine.Request.Weight);
+        Assert.Equal(8192, engine.Request.Size);
+        Assert.Equal(float.MaxValue, engine.Run.LetterSpacing);
+        Assert.Equal(new RmlTextMeasurement(new(17, 12.5f, 4, 20, 7, -2, 1.25f, true), 42), result);
+        Assert.Equal(0, ui.ContextCount);
+    }
+
+    [Theory]
+    [InlineData(nameof(IRmlFontEngine.ResolveFace))]
+    [InlineData(nameof(IRmlFontEngine.GetMetrics))]
+    [InlineData(nameof(IRmlFontEngine.MeasureText))]
+    public void CallbackFailuresPropagateAndLeaveTheNextMeasurementUsable(string callback)
+    {
+        var engine = new Probe { FailAt = callback };
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        var error = Assert.Throws<InvalidOperationException>(() => ui.TryMeasureText("abc", "deck", 17, out _));
+        Assert.Same(engine.Error, error);
+        engine.FailAt = null;
+        Assert.True(ui.TryMeasureText("abc", "deck", 17, out var result));
+        Assert.Equal(42, result.Advance);
+    }
+
+    [Fact]
+    public void InvalidRequestsFailBeforeFaceLookup()
+    {
+        var engine = new Probe();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        Assert.Throws<ArgumentNullException>(() => ui.TryMeasureText(null!, "deck", 16, out _));
+        Assert.Throws<ArgumentException>(() => ui.TryMeasureText("a\0b", "deck", 16, out _));
+        Assert.Throws<ArgumentException>(() => ui.TryMeasureText("x", " ", 16, out _));
+        Assert.Throws<ArgumentException>(() => ui.TryMeasureText("x", "d\0k", 16, out _));
+        Assert.Throws<ArgumentException>(() => ui.TryMeasureText("x", "deck", 16, out _, shaping: new("e\0n")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 0, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", -1, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, (RmlFontStyle)2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, weight: (RmlFontWeight)(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, weight: (RmlFontWeight)1001));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, shaping: new(Direction: (RmlDirection)3)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, shaping: new(Kerning: (RmlKerning)3)));
+        foreach (float spacing in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            Assert.Throws<ArgumentOutOfRangeException>(() => ui.TryMeasureText("x", "deck", 16, out _, shaping: new(LetterSpacing: spacing)));
+        Assert.Equal(0, engine.ResolveCalls);
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => ui.TryMeasureText("x", "deck", 16, out _));
+    }
+
+    private sealed class Probe : IRmlFontEngine
+    {
+        public string? FailAt;
+        public readonly InvalidOperationException Error = new("Measurement failed.");
+        public (string Family, RmlFontStyle Style, RmlFontWeight Weight, int Size) Request;
+        public RmlTextRun Run;
+        public int Previous, ResolveCalls, MetricsCalls, MeasureCalls;
+
+        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size)
+        {
+            ResolveCalls++;
+            if (FailAt == nameof(ResolveFace)) throw Error;
+            Request = (family, style, weight, size);
+            return family == "missing" ? 0u : 71u;
+        }
+
+        public RmlFontMetrics GetMetrics(nuint face)
+        {
+            MetricsCalls++;
+            if (FailAt == nameof(GetMetrics)) throw Error;
+            if (face != 71) throw new InvalidOperationException("Unexpected face.");
+            return new(Request.Size, 12.5f, 4, 20, 7, -2, 1.25f, true);
+        }
+
+        public int MeasureText(in RmlTextRun run, int previousCharacter)
+        {
+            MeasureCalls++;
+            if (FailAt == nameof(MeasureText)) throw Error;
+            Run = run;
+            Previous = previousCharacter;
+            return run.Text.Length == 0 ? 0 : 42;
+        }
+
+        public int GenerateText(in RmlTextRun run, in RmlTextStyle style, RmlMeshWriter meshes) =>
+            throw new InvalidOperationException("Measuring a run must not draw it.");
+    }
+}

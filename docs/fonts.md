@@ -22,6 +22,21 @@ RmlUi [requires memory fonts to survive shutdown](https://github.com/mikke89/Rml
 
 Omit `family` to use the face metadata with the default engine. Supply a family name when overriding style. Set `faceIndex` for a collection, `weight` to select a weight, and `fallback: true` for missing characters. Use the same family in RCSS, for example `body { font-family: Inter; font-size: 16px; }`. The renderer must support generated textures for FreeType glyph atlases. `ReleaseFontResources()` clears font caches and retains the registered faces.
 
+## Measure a run
+
+Use `TryMeasureText` on the session's thread to measure a single run before creating a context or document. It uses the active font engine. The returned metrics and advance remain valid after releasing font resources.
+
+```csharp
+ui.LoadFont("assets/Inter-Regular.ttf", "Inter");
+var shaping = new RmlTextShapingContext("en", RmlDirection.LeftToRight, RmlKerning.Normal, 1);
+if (ui.TryMeasureText("Flight", "Inter", 18, out var run, shaping: shaping))
+    Console.WriteLine($"{run.Advance} px wide, {run.Metrics.LineSpacing} px between baselines");
+```
+
+Family lookup uses RmlUi's ASCII lowercase conversion. Request a weight from 1 to 1000 or `RmlFontWeight.Auto` and a positive size. The bundled engine accepts sizes up to 4096 pixels for this query. Custom engines receive the full requested size and any finite letter spacing. A missing face returns `false` and a default result. An empty run with a resolved face still returns metrics. Font engine exceptions propagate to the caller.
+
+Pass `previousCharacter` as a `System.Text.Rune` to kern against the preceding run. Omitting it passes zero. Shaping support depends on the engine. Bundled FreeType truncates spacing to whole pixels and clamps the running advance to the signed 32-bit range after each glyph. A negative final width becomes zero. For an element's computed font and shaping settings, use `element.MeasureText(text)`.
+
 ## Custom engine
 
 `WithFontEngine` replaces the default engine for the entire session. The engine owns its face and effect handles, with zero meaning no match. `LoadFontFace` receives either a path or borrowed bytes. Copy bytes that must outlive the callback. For debugger text, load the normal and italic faces supplied from memory under the `rmlui-debugger-font` family. `ResolveFace` supplies a handle for a family, style, weight and size. Provide matching metrics, measurement and geometry. Each call to `GenerateText` supplies one line. The line's text color is premultiplied and already includes opacity. Apply the separate opacity to font effects when generating their meshes.

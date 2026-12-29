@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -258,9 +259,11 @@ public static partial class LuaExtensions
             }
         }
 
-        /// <summary>Writes a scalar RmlUi variant to a named global in this session's Lua interpreter.</summary>
+        /// <summary>Writes an RmlUi variant to a named global in this session's Lua interpreter.</summary>
         /// <param name="name">The exact global name.</param>
-        /// <param name="value">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, or <see cref="double"/>.</param>
+        /// <param name="value">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, <see cref="double"/>,
+        /// <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</param>
+        /// <remarks>Lua owns a copy of each vector or color. Reading that userdata with <c>GetLuaGlobalVariant</c> returns null.</remarks>
         /// <returns>This session.</returns>
         /// <exception cref="ArgumentException">The name or managed value type is unsupported.</exception>
         /// <exception cref="RmlException">The interpreter could not represent the value or complete the write.</exception>
@@ -412,7 +415,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     private static partial int GetGlobal(string name, byte readIndex, nint destination,
         delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
 
-    private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index }
+    private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF }
 
     private enum HostOperation { Read, Write, Call, Collect, Shutdown }
 
@@ -528,9 +531,30 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     internal static int WriteGlobalVariant(string name, object? value)
     {
+        switch (value)
+        {
+            case Vector2 vector:
+                return WriteComponents<float>(name, LuaValueKind.Vector2, [vector.X, vector.Y]);
+            case RmlColor color:
+                return WriteComponents<byte>(name, LuaValueKind.Color, [color.Red, color.Green, color.Blue, color.Alpha]);
+            case RmlColorF colorF:
+                return WriteComponents<float>(name, LuaValueKind.ColorF, [colorF.Red, colorF.Green, colorF.Blue, colorF.Alpha]);
+        }
+
         var wire = MakeArgument(value);
         try { return SetGlobal(name, in wire); }
         finally { if (wire.Text != 0) Marshal.FreeCoTaskMem(wire.Text); }
+    }
+
+    private static int WriteComponents<T>(string name, LuaValueKind kind, ReadOnlySpan<T> components) where T : unmanaged
+    {
+        // The global setter copies the borrowed bytes synchronously. Only scalar strings use CoTaskMem.
+        var bytes = MemoryMarshal.AsBytes(components);
+        fixed (byte* data = bytes)
+        {
+            var wire = new LuaWireValue { Kind = kind, Text = (nint)data, Length = (nuint)bytes.Length };
+            return SetGlobal(name, in wire);
+        }
     }
 
     internal static int WriteGlobalIndex(string name, int value)

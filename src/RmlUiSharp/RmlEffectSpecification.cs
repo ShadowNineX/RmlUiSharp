@@ -262,6 +262,16 @@ public sealed class RmlEffectSpecification
         return true;
     }
 
+    /// <summary>Creates an empty native dictionary whose declarations use this specification.</summary>
+    /// <remarks>The returned dictionary belongs to the current session. Dispose it when finished.</remarks>
+    public RmlLocalPropertyDictionary CreatePropertyDictionary()
+    {
+        _ui.Guard();
+        var handle = _ui.Check(Native.LocalPropertyDictionaryCreate(_kind, _name));
+        try { return new(_ui, handle); }
+        catch { _ui.DiscardPropertyDictionary(handle); throw; }
+    }
+
     /// <summary>Returns a snapshot of the specification's default values keyed by local property ID.</summary>
     public IReadOnlyDictionary<byte, RmlStyleProperty> GetDefaultValues()
     {

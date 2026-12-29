@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 21;
+    private readonly ulong _abiVersion = 22;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -326,7 +326,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private readonly struct FontMetrics(RmlFontMetrics metrics)
+    internal readonly struct FontMetrics(RmlFontMetrics metrics)
     {
         public readonly int Size = metrics.Size;
         public readonly float Ascent = metrics.Ascent;
@@ -336,6 +336,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public readonly float UnderlinePosition = metrics.UnderlinePosition;
         public readonly float UnderlineThickness = metrics.UnderlineThickness;
         public readonly int HasEllipsis = metrics.HasEllipsis ? 1 : 0;
+
+        internal RmlFontMetrics ToManaged() =>
+            new(Size, Ascent, Descent, LineSpacing, XHeight, UnderlinePosition, UnderlineThickness, HasEllipsis != 0);
     }
 
     [StructLayout(LayoutKind.Sequential)]

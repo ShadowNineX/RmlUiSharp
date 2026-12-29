@@ -148,6 +148,18 @@ public sealed partial class RmlUi
         return this;
     }
 
+    /// <summary>Looks up an explicit tag in the current session's native XML node handler registry.</summary>
+    /// <param name="tag">The tag name, compared without ASCII case distinctions.</param>
+    /// <param name="managedHandler">The registered managed callbacks, or null for a native handler or a missing tag.</param>
+    /// <returns>True if the tag has an explicit handler. False if the parser would use fallback handling.</returns>
+    public bool TryGetXmlNodeHandler(string tag, out RmlXmlNodeHandler? managedHandler)
+    {
+        Guard();
+        bool found = Check(Native.GetXmlNodeHandler(Name(tag), out nuint token)) != 0;
+        managedHandler = token == 0 ? null : _xmlNodeHandlers[token];
+        return found;
+    }
+
     internal RmlXmlNodeHandler? GetManagedXmlNodeHandler(nuint token) =>
         _callbackError is null ? _xmlNodeHandlers.GetValueOrDefault(token) : null;
 

@@ -38,20 +38,18 @@ public sealed class RmlPropertyDictionary : IDisposable
     /// <param name="id">A built-in or session-registered property ID.</param>
     /// <param name="value">RCSS declaration value without the property name.</param>
     /// <returns>False for unknown IDs or rejected values. Failed parses preserve the dictionary.</returns>
-    public bool TryParseDeclaration(RmlPropertyId id, string value)
-    {
-        var target = GetHandle(_owner);
-        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)id, false, RmlUi.Text(value)));
-    }
+    public bool TryParseDeclaration(RmlPropertyId id, string value) => TryParseById((int)id, false, value);
 
     /// <summary>Expands a global shorthand by ID into this dictionary in a single operation.</summary>
     /// <param name="shorthand">A built-in or session-registered shorthand ID.</param>
     /// <param name="value">RCSS value to expand, including any variable references.</param>
     /// <returns>False for unknown IDs or rejected values. Failed parses preserve all longhands.</returns>
-    public bool TryParseShorthand(RmlShorthandId shorthand, string value)
+    public bool TryParseShorthand(RmlShorthandId shorthand, string value) => TryParseById((int)shorthand, true, value);
+
+    internal bool TryParseById(int id, bool shorthand, string value)
     {
         var target = GetHandle(_owner);
-        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, (int)shorthand, true, RmlUi.Text(value)));
+        return CommitParse(target, Native.PropertyDictionaryPrepareParseId(target, id, shorthand, RmlUi.Text(value)));
     }
 
     /// <summary>Fills missing longhands from the current global specification, including registered defaults.</summary>

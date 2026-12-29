@@ -81,6 +81,8 @@ public:
 
     ~ManagedXmlNodeHandler() override { visit(token, nullptr); }
 
+    uintptr_t Token() const noexcept { return token; }
+
     Rml::Element* ElementStart(Rml::XMLParser* parser, const Rml::String& name, const Rml::XMLAttributes& attributes) override {
         auto* parent = parser->GetParseFrame()->element;
         if (!parent) return nullptr;
@@ -158,6 +160,13 @@ private:
         return VisitNode(node, selection);
     }
 };
+
+inline bool get_registered_xml_node_handler(rust::Str tag, size_t& managed_token) {
+    auto* handler = Rml::XMLParser::GetNodeHandler(Rml::StringUtilities::ToLower(Rml::String(tag.data(), tag.size())));
+    const auto* managed = dynamic_cast<const ManagedXmlNodeHandler*>(handler);
+    managed_token = managed ? managed->Token() : 0;
+    return handler != nullptr;
+}
 
 inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false,
                                               Rml::String child_handler = {}, size_t start_visitor = 0) {

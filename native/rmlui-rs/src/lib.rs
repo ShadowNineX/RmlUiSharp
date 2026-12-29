@@ -15,6 +15,7 @@ mod ffi {
         include!("math_utilities.hpp");
         type Engine;
         type Callbacks;
+        type Metrics;
         // The visitor and its destination are borrowed for this call only.
         unsafe fn generate_mesh(
             kind: u8,
@@ -44,6 +45,21 @@ mod ffi {
             custom_fonts: bool,
         ) -> Result<UniquePtr<Engine>>;
         fn shutdown(self: Pin<&mut Engine>) -> Result<()>;
+        unsafe fn measure_text(
+            self: Pin<&mut Engine>,
+            text: &str,
+            family: &str,
+            size: i32,
+            style: i32,
+            weight: i32,
+            language: &str,
+            direction: i32,
+            kerning: i32,
+            spacing: f32,
+            previous: u32,
+            metrics: *mut Metrics,
+            advance: *mut i32,
+        ) -> Result<bool>;
         fn load_font(
             self: Pin<&mut Engine>,
             path: &str,
@@ -128,6 +144,11 @@ mod ffi {
             visitor: usize,
         ) -> Result<bool>;
         fn register_xml_cdata_tag(self: Pin<&mut Engine>, tag: &str) -> Result<()>;
+        fn get_xml_node_handler(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            managed_token: &mut usize,
+        ) -> Result<bool>;
         fn register_xml_node_handler(
             self: Pin<&mut Engine>,
             tag: &str,
@@ -557,6 +578,11 @@ mod ffi {
             destination: usize,
         ) -> Result<()>;
         fn property_dictionary_create(self: Pin<&mut Engine>) -> Result<i64>;
+        fn local_property_dictionary_create(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            name: &str,
+        ) -> Result<i64>;
         fn property_dictionary_release(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn property_dictionary_count(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn property_dictionary_empty(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
@@ -609,6 +635,15 @@ mod ffi {
             self: Pin<&mut Engine>,
             id: i64,
             destination: usize,
+        ) -> Result<()>;
+        fn local_property_dictionary_snapshot(
+            self: Pin<&mut Engine>,
+            id: i64,
+            properties: usize,
+            custom: usize,
+            shorthands: usize,
+            ids: &mut [u8; 128],
+            shorthand_ids: &mut [u8; 255],
         ) -> Result<()>;
         fn property_dictionary_format(
             self: Pin<&mut Engine>,
@@ -1749,6 +1784,50 @@ unsafe extern "C" fn rml_load_stream(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn rml_measure_text(
+    text: *const c_char,
+    family: *const c_char,
+    size: i32,
+    style: i32,
+    weight: i32,
+    language: *const c_char,
+    direction: i32,
+    kerning: i32,
+    spacing: f32,
+    previous: u32,
+    metrics: *mut ffi::Metrics,
+    advance: *mut i32,
+) -> i64 {
+    with_engine(|engine| {
+        let text = unsafe { utf8(text)? };
+        let family = unsafe { utf8(family)? };
+        let language = unsafe { utf8(language)? };
+        if metrics.is_null()
+            || advance.is_null()
+            || family.trim().is_empty()
+            || size <= 0
+            || !(0..=1).contains(&style)
+            || !(0..=1000).contains(&weight)
+            || !(0..=2).contains(&direction)
+            || !(0..=2).contains(&kerning)
+            || !spacing.is_finite()
+            || char::from_u32(previous).is_none()
+        {
+            return Err("Invalid text measurement arguments".into());
+        }
+        // The two outputs are borrowed from the managed caller for this call only.
+        unsafe {
+            engine.measure_text(
+                text, family, size, style, weight, language, direction, kerning, spacing, previous,
+                metrics, advance,
+            )
+        }
+        .map(i64::from)
+        .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn rml_load_font(
     path: *const c_char,
     data: *const u8,
@@ -2121,9 +2200,11 @@ macro_rules! export {
     (@ty shorthand_metadata) => { &mut [i32; 2] };
     (@ty shorthand_entry) => { &mut [u8; 4] };
     (@ty property_ids) => { &mut [u8; 128] };
+    (@ty shorthand_ids) => { &mut [u8; 255] };
     (@ty sprite_info) => { &mut [f32; 5] };
     (@ty out_int) => { &mut i32 };
     (@ty out_float) => { &mut f32 };
+    (@ty out_usize) => { &mut usize };
     (@ty str) => { *const c_char };
     (@ty bool) => { u8 };
     (@ty $t:ident) => { $t };
@@ -2168,6 +2249,7 @@ export!(
     )
 );
 export!(register_xml_cdata_tag(tag: str));
+export!(get_xml_node_handler(tag: str, managed_token: out_usize));
 export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
 export!(register_xml_node_handler_with_context(tag: str, token: usize, visitor: usize));
 export!(
@@ -2476,6 +2558,7 @@ export!(element_style_is_dirty(id: i64));
 export!(local_style_properties(id: i64, destination: usize));
 export!(iterate_local_properties(id: i64, filter: i64, destination: usize));
 export!(property_dictionary_create());
+export!(local_property_dictionary_create(kind: i32, name: str));
 export!(property_dictionary_release(id: i64));
 export!(property_dictionary_count(id: i64));
 export!(property_dictionary_empty(id: i64));
@@ -2490,6 +2573,16 @@ export!(property_dictionary_read(id: i64, name: str, destination: usize));
 export!(property_dictionary_remove(id: i64, name: str));
 export!(property_dictionary_copy(target: i64, source: i64, name: str));
 export!(property_dictionary_snapshot(id: i64, destination: usize));
+export!(
+    local_property_dictionary_snapshot(
+        id: i64,
+        properties: usize,
+        custom: usize,
+        shorthands: usize,
+        ids: property_ids,
+        shorthand_keys: shorthand_ids,
+    )
+);
 export!(property_dictionary_format(id: i64, include_names: bool, delimiter: u8));
 export!(property_dictionary_import(target: i64, source: i64, specificity: i32));
 export!(property_dictionary_merge(target: i64, source: i64, offset: i32));

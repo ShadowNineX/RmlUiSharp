@@ -70,6 +70,11 @@ internal static unsafe partial class Native
     internal static partial long LoadFont(string path, byte* data, nuint length, string family, int style, int weight,
         [MarshalAs(UnmanagedType.U1)] bool fallback, int index);
 
+    [LibraryImport(Library, EntryPoint = "rml_measure_text", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long MeasureText(string text, string family, int size, int style, int weight,
+        string language, int direction, int kerning, float spacing, uint previous,
+        out Callbacks.FontMetrics metrics, out int advance);
+
     [LibraryImport(Library, EntryPoint = "rml_query_all", StringMarshalling = StringMarshalling.Utf8)]
     private static partial long QueryAll(long id, string selector, int mode, out long* matches);
 
