@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "486bcd6efe0b637fb48fcd3fb96ce4bb6db30836",
+    "sourceRevision": "b06f994393d8433c8b20fa7453a99d78b3c8cffa",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v46.log",
-    "result": "ABI 29 passed 2,628 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. The clean consumer tests standalone parser output and retired Lua context access. Sonda passed with 98.7% changed-line coverage.",
-    "platformQualification": "After the fixture-only path fix at d53d20c, ABI 29 passed 2,554 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. A Windows fixture-target check also copied both pinned fonts after the fix. ABI 24 revision 1c041c5 passed all five hosted RID jobs and Sonda in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52423833355."
+    "log": "artifacts/verify-swarm-v48.log",
+    "result": "ABI 30 passed 2,642 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. Clean consumers exercise native form preview, retained mask lists and eager extension loading. Core, SVG and Lottie packages include the new XML summaries on both TFMs. Sonda passed with 97.0% changed-line coverage.",
+    "platformQualification": "ABI 30 passed 2,568 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 24 revision 1c041c5 passed all five hosted RID jobs, Sonda, and aggregate packaging in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52423833355. ABI 30 has local Windows and Linux x64 qualification."
   },
   "entries": [
     {
