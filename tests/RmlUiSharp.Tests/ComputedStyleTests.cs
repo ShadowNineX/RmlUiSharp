@@ -137,6 +137,81 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
+    public void ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("constructed-transitions", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'></div></body></rml>").Show();
+        var box = document["box"];
+        var mixed = new RmlTween(RmlTweenCurve.Quadratic, RmlTweenCurve.Sine);
+        var entries = new[]
+        {
+            new RmlTransition(RmlPropertyId.Opacity, .5f, -.25f, mixed, .5f),
+            new RmlTransition(RmlPropertyId.Width, 2, .5f, new RmlTween()),
+        };
+        using var property = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties, entries);
+        entries[0] = default;
+
+        Assert.Equal(RmlPropertyId.Transition, property.Id);
+        Assert.Equal(RmlUnit.Transition, property.Value.Unit);
+        Assert.Equal(("opacity quadratic-in-sine-out 0.5s 0.5, width linear-out 2s 0.5s", true),
+            property.GetDefinitionValue());
+        box.SetStyle(property);
+        property.Dispose();
+
+        var copied = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+        Assert.Equal(RmlComputedTransitionMode.ListedProperties, copied.Mode);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Opacity, .5f, -.25f,
+            new("quadratic-in-sine-out", mixed), .5f), copied.Entries[0]);
+        Assert.Equal(new RmlComputedTransition(RmlPropertyId.Width, 2, .5f,
+            new("linear-out", new RmlTween()), 0), copied.Entries[1]);
+        Assert.Throws<ObjectDisposedException>(() => box.SetStyle(property));
+
+        using var all = ui.CreateTransitionProperty(RmlComputedTransitionMode.All,
+            [new(RmlPropertyId.Invalid, 1, 0, new RmlTween())]);
+        box.SetStyle(all);
+        var allSnapshot = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+        Assert.Equal(RmlComputedTransitionMode.All, allSnapshot.Mode);
+        Assert.Equal(RmlPropertyId.Invalid, Assert.Single(allSnapshot.Entries).PropertyId);
+
+        using var none = ui.CreateTransitionProperty(RmlComputedTransitionMode.None, []);
+        box.SetStyle(none);
+        var noneSnapshot = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+        Assert.Equal(RmlComputedTransitionMode.None, noneSnapshot.Mode);
+        Assert.Empty(noneSnapshot.Entries);
+        Assert.Equal(("none", true), none.GetDefinitionValue());
+    }
+
+    [Fact]
+    public void TransitionConstructionRejectsCallbacksAndInvalidNativeInputs()
+    {
+        using var ui = RmlUi.Create();
+        var valid = new RmlTransition(RmlPropertyId.Opacity, 1, 0, new RmlTween());
+        var callbackInvoked = false;
+        var callback = new RmlTween(t => { callbackInvoked = true; return t; });
+
+        Assert.Throws<NotSupportedException>(() => ui.CreateTransitionProperty(
+            RmlComputedTransitionMode.ListedProperties, [valid with { Tween = callback }]));
+        Assert.False(callbackInvoked);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ui.CreateTransitionProperty((RmlComputedTransitionMode)99, []));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.None, [valid]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.All, []));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.All, [valid]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties, []));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+            [valid with { PropertyId = (RmlPropertyId)255 }]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+            [valid with { DurationSeconds = float.NaN }]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+            [valid with { DelaySeconds = float.PositiveInfinity }]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+            [valid with { ReverseAdjustmentFactor = 1.01f }]));
+
+        using var property = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties, [valid]);
+        Assert.Equal(RmlPropertyId.Transition, property.Id);
+    }
+
+    [Fact]
     public void AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown()
     {
         using var ui = RmlUi.Create();

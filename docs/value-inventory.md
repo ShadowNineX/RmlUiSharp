@@ -115,6 +115,8 @@ Integer conversion reads a decimal prefix with optional leading whitespace and s
 
 `ANIMATIONLIST` reads from authored `RmlStyleProperty.Value` return an owned read-only list of `RmlComputedAnimation` entries. The entries retain native name, source order, duration, signed delay, iteration count, alternate and paused flags, and the canonical tween label. The `none` declaration produces a typed empty list. These snapshots are for inspection. Animation declarations preserve native float rounding for valid iteration counts and reject non-finite or out-of-range counts before integer conversion.
 
+`RmlUi.CreateTransitionProperty` constructs a session-owned native transition longhand from built-in tweens. Apply it with `SetStyle(RmlParsedProperty)` to retain the exact typed settings. `GetDefinitionValue()` uses the pinned native formatter, which omits negative delays and may not round-trip all-mode or mixed-curve settings. The typed snapshot retains those fields.
+
 ## Variant.inl
 
 The inline `GetInto` dispatch is exercised by `RmlUi.FormatVariant` for string output. The template implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set`, including enum handling, are not separately bound.

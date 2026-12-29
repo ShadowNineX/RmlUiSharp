@@ -163,9 +163,11 @@ public sealed partial class RmlUi
         {
             RegisterEffectSchema("decorator", schema, shorthand, (ptr, count) => Check(withResources
                 ? Native.RegisterDecoratorInstancerWithResources(name, token, ptr, count, shorthand,
-                    Callbacks.DecoratorCreateWithResourcesCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateWithResourcesCallback)
+                    Callbacks.DecoratorCreateWithResourcesCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateWithResourcesCallback,
+                    Callbacks.DecoratorRenderCallback)
                 : Native.RegisterDecoratorInstancer(name, token, ptr, count, shorthand,
-                    Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback)));
+                    Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback,
+                    Callbacks.DecoratorRenderCallback)));
         }
         catch
         {

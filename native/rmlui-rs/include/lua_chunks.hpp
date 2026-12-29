@@ -113,7 +113,7 @@ inline bool make_variant(const Value& value, Rml::Variant& variant) {
     case Nil: return true;
     case Boolean: variant = value.integer != 0; return true;
     case Number: variant = value.number; return true;
-    // Global and chunk inputs borrow the component span only until this copy.
+    // The managed component span is borrowed only until this copy.
     case Vector2: {
         float xy[2];
         if (!value.text || value.length != sizeof(xy)) return false;
@@ -193,7 +193,7 @@ inline bool push_variant(lua_State* state, const Rml::Variant& value) {
     }
 }
 
-inline bool push_chunk_argument(lua_State* state, const Value& value, Rml::Variant& scratch) {
+inline bool push_managed_value(lua_State* state, const Value& value, Rml::Variant& scratch) {
     if (value.kind != Vector2 && value.kind != Color && value.kind != ColorF)
         return push_value(state, value);
     try {
@@ -316,7 +316,7 @@ inline int dispatch(lua_State* state) {
     lua_rawgeti(state, 2, request.reference);
     if (!lua_isfunction(state, -1)) return luaL_error(state, "The compiled Lua chunk no longer exists.");
     for (int i = 0; i < request.argument_count; ++i)
-        if (!push_chunk_argument(state, request.arguments[i], *request.variant))
+        if (!push_managed_value(state, request.arguments[i], *request.variant))
             return luaL_error(state, "The Lua argument is not representable by this interpreter.");
     lua_call(state, request.argument_count, request.result_count); // Protected by the outer call in run().
     for (int i = 0; i < request.result_count; ++i) {

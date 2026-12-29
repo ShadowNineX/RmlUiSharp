@@ -37,6 +37,10 @@ if (!ui.TryParsePropertyDeclaration("animation", "Pulse 1s linear-out", out var 
 ui.RegisterStyleShorthand("smoke-flex", ["flex-grow", "flex-shrink", "flex-basis"], RmlShorthandType.Flex);
 if (!ui.TryParsePropertyDeclaration("smoke-flex", "2 3 4px", out var flexProperties) || flexProperties.Count != 3)
     throw new InvalidOperationException("The packaged style parser did not expand the custom Flex shorthand.");
+var alpha = new byte[1];
+new RmlConvolutionFilter(0, [0.5f]).Run([40], (1, 1), RmlGlyphBitmapFormat.A8, alpha, (1, 1), 1, RmlGlyphBitmapFormat.A8);
+if (alpha[0] != 20)
+    throw new InvalidOperationException("The packaged convolution filter did not write the expected alpha.");
 if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUnit.Percent)) != "12.5%")
     throw new InvalidOperationException("The packaged native formatter lost a numeric unit.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
@@ -200,6 +204,11 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     if (customDocument.Title != "Packaged header" || customDocument.SourceUrl != "package-smoke.rml")
         throw new InvalidOperationException("The packaged document did not process its header.");
     var probe = customDocument["probe"];
+    using var transition = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+        [new(RmlPropertyId.Opacity, 1, -0.5f, new RmlTween())]);
+    probe.SetStyle(transition);
+    if (probe.GetLocalStyleProperty("transition")?.Value is not RmlComputedTransitionList { Entries.Count: 1 })
+        throw new InvalidOperationException("The packaged transition property did not apply through the normal style path.");
     if (context.RootElement.Query("#probe")?.ElementId != "probe")
         throw new InvalidOperationException("The packaged context root did not find a document descendant.");
     if (customDocument.Root.GetChildSnapshot(0) is not { ElementId: "probe", IsDomChild: true })

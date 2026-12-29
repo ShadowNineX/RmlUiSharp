@@ -4,6 +4,7 @@
 #include "flex_shorthand.hpp"
 #include "styles.hpp"
 #include <Core/PropertyShorthandDefinition.h>
+#include <RmlUi/Core/Animation.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/StringUtilities.h>
 #include <algorithm>
@@ -24,6 +25,59 @@ static_assert(size_t(Rml::PropertyId::MaxNumIds) == std::tuple_size_v<PropertyId
 inline const Rml::PropertyDefinition* property_definition(int id) {
     if (id <= 0 || id >= int(Rml::PropertyId::MaxNumIds)) return nullptr;
     return Specification::GetProperty(Rml::PropertyId(id));
+}
+
+// Counted wire entries for built-in easing only. No tween callback address can cross here.
+struct TransitionAuthoringEntry {
+    int32_t property_id;
+    float duration, delay, reverse_adjustment_factor;
+    int32_t incoming, outgoing;
+};
+
+static_assert(sizeof(TransitionAuthoringEntry) == 24);
+
+enum class TransitionAuthoringMode : int32_t { None, All, ListedProperties };
+
+inline Rml::Property make_transition_property(TransitionAuthoringMode mode, const TransitionAuthoringEntry* entries, size_t count) {
+    if (count != 0 && !entries) throw std::invalid_argument("Missing transition entries.");
+    switch (mode) {
+    case TransitionAuthoringMode::None:
+        if (count != 0) throw std::invalid_argument("A none transition must have no entries.");
+        break;
+    case TransitionAuthoringMode::All:
+        if (count != 1 || entries[0].property_id != int32_t(Rml::PropertyId::Invalid))
+            throw std::invalid_argument("An all transition needs one entry without a target property.");
+        break;
+    case TransitionAuthoringMode::ListedProperties:
+        if (count == 0) throw std::invalid_argument("A listed transition needs at least one entry.");
+        break;
+    default:
+        throw std::invalid_argument("Unknown transition mode.");
+    }
+
+    Rml::TransitionList list(mode == TransitionAuthoringMode::None, mode == TransitionAuthoringMode::All, {});
+    list.transitions.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+        const auto& entry = entries[i];
+        if (mode == TransitionAuthoringMode::ListedProperties && !property_definition(entry.property_id))
+            throw std::invalid_argument("A listed transition's target property must be registered.");
+        if (!std::isfinite(entry.duration) || entry.duration <= 0 || !std::isfinite(entry.delay) ||
+            !std::isfinite(entry.reverse_adjustment_factor) || entry.reverse_adjustment_factor < 0 ||
+            entry.reverse_adjustment_factor > 1)
+            throw std::invalid_argument("Invalid transition timing or reversal factor.");
+        if (entry.incoming == Rml::Tween::Callback || entry.outgoing == Rml::Tween::Callback)
+            throw std::invalid_argument("Transition properties only accept built-in tweens.");
+        list.transitions.push_back({Rml::PropertyId(entry.property_id), make_tween(entry.incoming, entry.outgoing, 0),
+            entry.duration, entry.delay, entry.reverse_adjustment_factor});
+    }
+
+    Rml::Property property;
+    property.value = std::move(list);
+    property.unit = Rml::Unit::TRANSITION;
+    property.definition = Specification::GetProperty(Rml::PropertyId::Transition);
+    if (!property.definition) throw std::runtime_error("The transition property is not registered.");
+    property.parser_index = property.definition->GetDefaultValue()->parser_index;
+    return property;
 }
 
 inline const Rml::ShorthandDefinition* shorthand_definition(int id) {

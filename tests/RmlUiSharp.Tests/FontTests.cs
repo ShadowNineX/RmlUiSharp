@@ -17,6 +17,44 @@ public sealed class FontTests
         """;
 
     [Fact]
+    public void RcssFontFaceLoadsEachDeclaredPathFromADocumentRelativeStyleSheet()
+    {
+        var sheet = """
+            @font-face {
+                font-family: demo;
+                src: "fonts/first.ttf", "fonts/second.ttf";
+                font-style: italic;
+                font-weight: bold;
+                -rmlui-face-index: 2;
+                -rmlui-fallback-face: true;
+            }
+            body { font-family: demo; font-style: italic; font-weight: bold; font-size: 18px; }
+            """u8.ToArray();
+        var opened = new List<string>();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).WithFileInterface(path =>
+        {
+            opened.Add(path);
+            return path == "views/styles/fonts.rcss" ? new MemoryStream(sheet) : null;
+        }).Build();
+        using var context = ui.CreateContext("rcss-font-face", 300, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><link type="text/rcss" href="styles/fonts.rcss"/></head>
+            <body>Airship</body></rml>
+            """, "views/panel.rml").Show();
+        context.Update();
+
+        // RmlUi resolves the link against the document and forwards each font path as declared.
+        Assert.Equal(["views/styles/fonts.rcss"], opened);
+        Assert.Equal([
+            new("fonts/first.ttf", 2, "demo", RmlFontStyle.Italic, RmlFontWeight.Bold, true),
+            new("fonts/second.ttf", 2, "demo", RmlFontStyle.Italic, RmlFontWeight.Bold, true)
+        ], engine.Sources);
+        Assert.Empty(engine.Bytes);
+        Assert.Contains(("demo", RmlFontStyle.Italic, RmlFontWeight.Bold, 18), engine.FaceRequests);
+    }
+
+    [Fact]
     public void FreeTypeRendersFromCopiedBytesAndReleasesAtlas()
     {
         var renderer = new RecordingRenderer();

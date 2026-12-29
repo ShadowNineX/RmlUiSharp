@@ -147,7 +147,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetMethodTable`, `GetAttrTable`, `SetAttrTable` | Partial through `RmlLuaObject<T>.Method` and `Property`. These define explicit managed members on host userdata. Lua registration tables and native specialization remain private. |
+| `GetMethodTable`, `GetAttrTable`, `SetAttrTable` | Partial through `RmlLuaObject<T>.Method` and `Property`. These define explicit managed members on host userdata. Methods and getters can return scalars or owned copies of vectors and colors. Method arguments and setter inputs remain scalar. Lua registration tables and native specialization remain private. |
 | `GetTClassName`, `ExtraInit` | Partial. The Lua packages register RmlUi's built-in classes under their native names and initialize inherited members. Managed objects use an explicit property and method schema. Native C++ template specialization remains a native extension point. |
 | `Register`, `push`, `check`, `thunk`, `tostring`, `gc_T`, `tostring_T`, `eq_T`, `index`, `newindex`, `_regfunctions` | Partial through `BindLuaObject` and `RmlLuaObject<T>`. Userdata holds an opaque registration. Managed methods and property access run through checked Lua metamethods, with reference identity and cleanup at garbage collection or shutdown. Native template types, custom inheritance, direct stack access, Lua constructor functions and raw C callbacks remain open. |
 

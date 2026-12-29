@@ -21,6 +21,42 @@ public sealed partial class RmlDataModel
         return this;
     }
 
+    /// <summary>Binds a root array of scalar lists for indexed expressions and nested <c>data-for</c>.</summary>
+    /// <typeparam name="T">A string, Boolean, integer, single or double.</typeparam>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="lists">The outer list. Null inner lists appear empty.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Each inner list has its own size. Writable inner lists accept assignments to scalar entries.
+    /// Observable membership changes reach RML on the next context update. For other collections, call
+    /// <see cref="DirtyVariable"/> after changing membership or values.</remarks>
+    public RmlDataModel BindLists<T>(string name, IReadOnlyList<IReadOnlyList<T>?> lists)
+    {
+        Guard();
+        name = RmlUi.Name(name);
+        ArgumentNullException.ThrowIfNull(lists);
+        int kind = RmlProperty.ScalarKind<T>();
+
+        var tree = new RmlDataTree();
+        var outer = new TreeArrayLayout<IReadOnlyList<IReadOnlyList<T>?>, IReadOnlyList<T>?>(static items => items);
+        var inner = new TreeArrayLayout<IReadOnlyList<T>?, T>(static items => items);
+        var root = outer.CreateDefinition();
+        var row = inner.CreateDefinition();
+        row.Children.Add(("", TreeDefinition.Scalar(kind, inner.Read, inner.Write)));
+        root.Children.Add(("", row));
+        tree.OnDispose(outer.Clear);
+        tree.OnDispose(inner.Clear);
+        tree.Configure(root, refresh =>
+        {
+            var entries = outer.Stage([lists], refresh);
+            var rows = new IReadOnlyList<T>?[entries.Count];
+            for (int i = 0; i < rows.Length; i++)
+                rows[i] = entries[i].Value;
+            inner.Stage(rows, refresh);
+        });
+        AttachProperty(RmlProperty.FromTree(name, tree, ""));
+        return this;
+    }
+
     /// <summary>Binds an RML array whose items use a scalar definition registered in this context.</summary>
     /// <typeparam name="T">The registered managed scalar type.</typeparam>
     /// <param name="name">Name of the RML variable.</param>

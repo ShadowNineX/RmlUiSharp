@@ -406,18 +406,20 @@ public:
         catch (...) { element_instancers.erase(entry.first); throw; }
     }
     void register_decorator_instancer(rust::Str name, int64_t token, size_t props, size_t count, int32_t shorthand,
-        size_t create, size_t release, size_t generate) {
+        size_t create, size_t release, size_t generate, size_t render) {
         DecoratorCallbacks callbacks{reinterpret_cast<decltype(DecoratorCallbacks::create)>(create),
             reinterpret_cast<decltype(DecoratorCallbacks::release)>(release),
             reinterpret_cast<decltype(DecoratorCallbacks::generate)>(generate)};
+        callbacks.render = reinterpret_cast<decltype(DecoratorCallbacks::render)>(render);
         register_decorator_instancer_common(name, token, props, count, shorthand, callbacks);
     }
     void register_decorator_instancer_with_resources(rust::Str name, int64_t token, size_t props, size_t count,
-        int32_t shorthand, size_t create, size_t release, size_t generate) {
+        int32_t shorthand, size_t create, size_t release, size_t generate, size_t render) {
         DecoratorCallbacks callbacks{};
         callbacks.release = reinterpret_cast<decltype(DecoratorCallbacks::release)>(release);
         callbacks.create_with_resources = reinterpret_cast<decltype(DecoratorCallbacks::create_with_resources)>(create);
         callbacks.generate_with_resources = reinterpret_cast<decltype(DecoratorCallbacks::generate_with_resources)>(generate);
+        callbacks.render = reinterpret_cast<decltype(DecoratorCallbacks::render)>(render);
         register_decorator_instancer_common(name, token, props, count, shorthand, callbacks);
     }
 private:
@@ -1463,6 +1465,11 @@ public:
         auto primitives = make_transform_primitives(reinterpret_cast<const TransformPrimitiveData*>(input), count);
         return parsed_properties.retain(Rml::Transform::MakeProperty(std::move(primitives)), cb.write_style_property, destination);
     }
+    int64_t create_transition_property(int32_t mode, size_t input, size_t count, size_t destination) {
+        auto property = make_transition_property(static_cast<TransitionAuthoringMode>(mode),
+            reinterpret_cast<const TransitionAuthoringEntry*>(input), count);
+        return parsed_properties.retain(std::move(property), cb.write_style_property, destination);
+    }
     int64_t parse_property(int id, rust::Str text, size_t destination) {
         return parsed_properties.parse(id, text, cb.write_style_property, destination);
     }
@@ -2332,7 +2339,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 34)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 35)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

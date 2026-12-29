@@ -23,7 +23,7 @@ public readonly record struct RmlEventElements(RmlContextElement Target, RmlCont
 
 public sealed partial class RmlContext
 {
-    private const long ContextRootHandle = -1;
+    internal const long ContextRootHandle = -1;
 
     /// <summary>Listens at the context root with live references to the event's target and current element.</summary>
     /// <remarks>The callback runs after native dispatch. Removed or unloaded endpoints may be unavailable.</remarks>

@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
@@ -15,6 +16,16 @@ internal unsafe struct DecoratorManagerOperations // sonda-ignore: cs/unsafe-cod
     public delegate* unmanaged[Cdecl]<nint, byte*, nuint, byte*, nuint, int*, int*, int> TextureDimensions;
 }
 
+// Native operations table borrowed only during an opted-in decorator render callback.
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct DecoratorRenderOperations // sonda-ignore: cs/unsafe-code
+{
+    public delegate* unmanaged[Cdecl]<nint, Matrix4x4*, void> ReadTransform;
+    public delegate* unmanaged[Cdecl]<nint, Matrix4x4*, int> SetTransform;
+    public delegate* unmanaged[Cdecl]<nint, int, int, int, int, int> IntersectScissor;
+    public delegate* unmanaged[Cdecl]<nint, int, float, float, int> Draw;
+}
+
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     internal static nuint DecoratorCreateCallback => (nuint)(delegate* unmanaged[Cdecl]<long, nint,
@@ -27,6 +38,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         nint, LookupDecoratorResource, DecoratorManagerOperations*, long>)&CreateDecoratorWithResources;
     internal static nuint DecoratorGenerateWithResourcesCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, float,
         nint, SubmitDecoratorMesh, SubmitTexturedDecoratorMesh, ReadDecoratorTextureSize, int>)&GenerateDecoratorWithResources;
+    internal static nuint DecoratorRenderCallback => (nuint)(delegate* unmanaged[Cdecl]<long, RmlBoxArea, float, float, double, nuint,
+        nint, DecoratorRenderOperations*, void>)&RenderDecorator;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateDecorator(long factory, nint view,
@@ -73,9 +86,23 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             var instance = Host.GetCustomDecorator(token);
             instance.Decorator.GenerateGeometry(new(area, new(width, height), opacity, writer, add,
                 addTexture == null ? null : instance.Owner, addTexture, textureSize));
-            return initialFailure == Host.CallbackFailureVersion ? 1 : 0;
+            if (initialFailure != Host.CallbackFailureVersion) return 0;
+            return instance.Decorator is RmlCustomDecoratorExtensions.RenderedDecorator ? 2 : 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void RenderDecorator(long token, RmlBoxArea area, float width, float height, double elapsedTime, nuint meshCount,
+        nint writer, DecoratorRenderOperations* operations)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var decorator = (RmlCustomDecoratorExtensions.RenderedDecorator)Host.GetCustomDecorator(token).Decorator;
+            decorator.Draw(new(area, new(width, height), elapsedTime, checked((int)meshCount), writer, operations, Host));
+        }
+        catch (Exception ex) { Host.Capture(ex); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

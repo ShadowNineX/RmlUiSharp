@@ -1,13 +1,18 @@
 #pragma once
 
-// Included inside sharp_lua after the scalar wire helpers.
+// Included inside sharp_lua after the wire conversion helpers.
 enum class HostOperation { Read, Write, Call, Collect, Shutdown };
 using HostInvoke = int (*)(int64_t, HostOperation, const char*, size_t, const Value*, int, Value*);
 using HostFree = void (*)(const char*);
 
+struct HostEmission {
+    const Value& value;
+    Rml::Variant scratch;
+};
+
 inline thread_local HostInvoke host_invoke = nullptr;
 inline thread_local HostFree host_free = nullptr;
-inline thread_local const Value* host_result = nullptr;
+inline thread_local HostEmission* host_result = nullptr;
 inline char host_object_meta_key;
 constexpr uint64_t host_object_tag = UINT64_C(0xb875ad16cc43b7b9);
 constexpr int host_argument_limit = 32;
@@ -50,7 +55,7 @@ inline int64_t get_host_object(lua_State* state, int index) {
 }
 
 inline int emit_host_value(lua_State* state) {
-    if (!host_result || !push_value(state, *host_result))
+    if (!host_result || !push_managed_value(state, host_result->value, host_result->scratch))
         return luaL_error(state, "The managed result cannot be represented in this Lua runtime.");
     return 1;
 }
@@ -74,10 +79,16 @@ inline int call_host(lua_State* state, int64_t id, HostOperation operation, int 
     Value result;
     const int outcome = host_invoke(id, operation, name, name_length, arguments, count, &result);
     if (outcome == 1) {
-        const auto* previous = host_result;
-        host_result = &result;
-        const int error = lua_pcall(state, 0, 1, 0);
-        host_result = previous;
+        int error;
+        {
+            // Keep the Variant outside the protected emitter. Destroy it and release
+            // the managed bytes before lua_error can jump out of this callback.
+            HostEmission emission{result, {}};
+            auto* previous = host_result;
+            host_result = &emission;
+            error = lua_pcall(state, 0, 1, 0);
+            host_result = previous;
+        }
         if (result.text) release_result(result.text);
         if (error != 0) return lua_error(state);
         return operation == HostOperation::Write ? 0 : 1;

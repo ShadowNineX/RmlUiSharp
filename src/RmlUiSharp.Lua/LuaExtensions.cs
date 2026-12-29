@@ -103,7 +103,7 @@ public sealed class RmlLuaChunk : IDisposable
 /// <typeparam name="T">The type of the object bound to Lua.</typeparam>
 /// <param name="instance">The object associated with the Lua userdata.</param>
 /// <param name="arguments">A borrowed span of nil, Boolean, number and string values.</param>
-/// <returns>A scalar Lua value or null for nil.</returns>
+/// <returns>A scalar, <see cref="Vector2"/>, <see cref="RmlColor"/>, <see cref="RmlColorF"/> or null for nil.</returns>
 public delegate object? RmlLuaObjectMethod<T>(T instance, ReadOnlySpan<object?> arguments) where T : class;
 
 /// <summary>Defines the named members that Lua can access on a managed object.</summary>
@@ -116,7 +116,7 @@ public sealed class RmlLuaObject<T> where T : class
 
     /// <summary>Adds a readable property with an optional setter.</summary>
     /// <param name="name">The property name used in Lua.</param>
-    /// <param name="get">Reads a scalar value from the object.</param>
+    /// <param name="get">Returns a scalar, <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</param>
     /// <param name="set">Applies a Lua scalar assignment, or null for a read-only property.</param>
     /// <returns>This schema.</returns>
     public RmlLuaObject<T> Property(string name, Func<T, object?> get, Action<T, object?>? set = null)
@@ -215,8 +215,10 @@ public static partial class LuaExtensions
         /// <returns>This session.</returns>
         /// <remarks>Lua also retains the object through aliases or a stored method. The association ends at
         /// garbage collection or session shutdown. Callbacks run on the session thread and cannot re-enter RmlUi.
-        /// Methods use colon syntax and accept up to 32 scalar arguments. Values are nil, Boolean, string, int,
-        /// long or double. Lua 5.3 and later pass Lua integers as long. Earlier versions pass numbers as double.
+        /// Methods use colon syntax and accept up to 32 scalar arguments. Setters also take scalar values.
+        /// Lua 5.3 and later pass Lua integers as long. Earlier versions pass numbers as double.
+        /// Methods and getters may return null, Boolean, string, int, long, double, <see cref="Vector2"/>,
+        /// <see cref="RmlColor"/> or <see cref="RmlColorF"/>. Lua owns a fresh copy of each vector and color.
         /// A managed callback exception still reaches the outer managed caller if Lua catches its error with <c>pcall</c>.</remarks>
         public RmlUi BindLuaObject<T>(string name, T instance, RmlLuaObject<T> schema) where T : class
         {
@@ -544,7 +546,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
             var values = new object?[count];
             for (int i = 0; i < count; i++) values[i] = ReadWire(arguments + i);
             int status = binding.Invoke(operation, Marshal.PtrToStringUTF8((nint)name, checked((int)length))!, values, out var value);
-            if (status == 1) *result = MakeArgument(value);
+            if (status == 1) *result = MakeValueForLua(value);
             return status;
         }
         catch (Exception ex) { ui?.Capture(ex); return -1; }
@@ -616,7 +618,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         using var destination = new GCHandle<object?[]>(values);
         try
         {
-            for (int i = 0; i < arguments.Length; i++) wire[i] = MakeChunkArgument(arguments[i]);
+            for (int i = 0; i < arguments.Length; i++) wire[i] = MakeValueForLua(arguments[i]);
             int status;
             fixed (LuaWireValue* input = wire)
                 status = CallChunk(reference, input, wire.Length, resultCount, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);
@@ -628,7 +630,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         }
     }
 
-    private static LuaWireValue MakeChunkArgument(object? value) => value switch
+    private static LuaWireValue MakeValueForLua(object? value) => value switch
     {
         Vector2 v => CopyComponents<float>(LuaValueKind.Vector2, [v.X, v.Y]),
         RmlColor c => CopyComponents<byte>(LuaValueKind.Color, [c.Red, c.Green, c.Blue, c.Alpha]),
@@ -638,7 +640,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     private static LuaWireValue CopyComponents<T>(LuaValueKind kind, ReadOnlySpan<T> components) where T : unmanaged
     {
-        // InvokeChunk frees these buffers alongside strings, even if a later argument fails.
+        // InvokeChunk and FreeHostResult release component buffers just like UTF-8 strings.
         var bytes = MemoryMarshal.AsBytes(components);
         var data = Marshal.AllocCoTaskMem(bytes.Length);
         bytes.CopyTo(new Span<byte>((void*)data, bytes.Length));

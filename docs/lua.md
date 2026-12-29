@@ -102,7 +102,9 @@ ui.BindLuaObject("pilot", player, schema);
 ui.ExecuteLua("pilot.name = 'Miles'; assert(pilot:greet() == 'Hello Miles')");
 ```
 
-Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Methods and property access use scalar values and cannot re-enter RmlUi. Methods accept up to 32 arguments.
+Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Callbacks cannot re-enter RmlUi. Methods accept up to 32 scalar arguments and setters accept one scalar value.
+
+Methods and getters can return a scalar, `System.Numerics.Vector2`, `RmlColor` or `RmlColorF`. Each vector or color becomes a fresh Lua-owned `Vector2f`, `Colourb` or `Colourf`. A script can edit or retain that copy after releasing the managed object. A later property read or method call gets a new copy.
 
 `SetLuaGlobalIndex` and `GetLuaGlobalIndex` use the upstream zero-based to one-based conversion. They support minus one in C# as the no-selection value, represented by zero in Lua. The getter accepts whole numeric values in the range from zero through `int.MaxValue`. Use these methods on the session thread. Each call restores the interpreter stack on return, including conversion failures.
 

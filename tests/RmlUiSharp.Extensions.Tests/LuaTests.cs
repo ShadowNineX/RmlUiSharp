@@ -788,6 +788,66 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ManagedMethodsAndGettersReturnIndependentLuaOwnedVectorsAndColors()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.BindLuaObject("player", new HostPlayer("Pilot"), new RmlLuaObject<HostPlayer>()
+            .Property("offset", _ => new Vector2(-1.25f, 4.5f))
+            .Property("name", player => player.Name, (player, value) => player.Name = (string)value!)
+            .Method("tint", (_, _) => new RmlColor(255, 0, 192, 17))
+            .Method("linear", (_, _) => new RmlColorF(0.125f, 0.25f, 0.5f, 0.75f)));
+        ui.ExecuteLua("""
+            offset, tint, linear = player.offset, player:tint(), player:linear()
+            assert(getmetatable(offset) == Vector2f and offset.x == -1.25 and offset.y == 4.5)
+            assert(getmetatable(tint) == Colourb and tint.red == 255 and tint.green == 0 and tint.blue == 192 and tint.alpha == 17)
+            assert(getmetatable(linear) == Colourf and linear.red == 0.125 and linear.green == 0.25 and linear.blue == 0.5 and linear.alpha == 0.75)
+            offset.x, tint.red, linear.alpha = 8, 3, 0.5
+            assert(player.offset.x == -1.25 and player:tint().red == 255 and player:linear().alpha == 0.75)
+            assert(not pcall(function() player.name = offset end))
+            assert(not pcall(function() player:tint(linear) end))
+            assert(player.name == 'Pilot')
+            player = nil
+            """);
+        ui.ExecuteLua("""
+            collectgarbage('collect')
+            assert(offset.x == 8 and tint.red == 3 and linear.alpha == 0.5)
+            offset, tint, linear = nil, nil, nil
+            collectgarbage('collect')
+            """);
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void ManagedResultsRecoverFromMissingFinalizersAndPreserveCallbackExceptions()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        var failure = new InvalidOperationException("Managed method failed.");
+        ui.BindLuaObject("player", new HostPlayer("Pilot"), new RmlLuaObject<HostPlayer>()
+            .Property("tint", _ => new RmlColor(1, 2, 3, 4))
+            .Method("fail", (_, _) => throw failure)
+            .Method("unsupported", (_, _) => Vector3.One));
+        ui.ExecuteLua("local r = debug.getregistry(); original_color = r.Colourb; r.Colourb = {}");
+        try
+        {
+            Assert.Throws<RmlException>(() => ui.ExecuteLua("local ignored = player.tint"));
+            Assert.Equal(depth, state.StackDepth);
+        }
+        finally
+        {
+            ui.ExecuteLua("debug.getregistry().Colourb = original_color; original_color = nil");
+        }
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() =>
+            ui.ExecuteLua("assert(not pcall(function() player:fail() end))")));
+        Assert.Throws<ArgumentException>(() => ui.ExecuteLua("player:unsupported()"));
+        ui.ExecuteLua("collectgarbage('collect'); assert(player.tint.alpha == 4)");
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void ManagedObjectErrorsLeaveTheLuaStackUsableAndEnforceReentryRules()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

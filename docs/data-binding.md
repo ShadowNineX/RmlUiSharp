@@ -145,6 +145,17 @@ public sealed partial class Player
 - Each distinct object that implements `INotifyPropertyChanged` gets one subscription per bound collection. Removing its last occurrence detaches it on the next update. Disposing the model detaches all subscriptions. Use `ObservableCollection<T>` to observe list changes. You can also bind a plain list or array and call `DirtyVariable` after changing its membership.
 - A null list is empty. Individual rows must be non-null reference objects. Use a closed row class with public, marked scalar properties. For nested lists and object-valued members use the fluent schema below; the attributed row shortcut remains scalar-only.
 
+## Arrays of scalar lists
+
+`BindLists` binds a root collection of scalar lists. Each row has its own size, including zero for null rows. RML can read `scores[1][0]` and `scores[1].size`, and write scalar entries in mutable rows. A writable array or list can also be edited through `model.Variable("scores").At(1).At(0)`.
+
+```csharp
+IReadOnlyList<int>?[] scores = [new[] { 4, 8 }, new[] { 12 }, null];
+model.BindLists("scores", scores);
+```
+
+Observable outer and inner collections refresh on the next context update. Call `DirtyVariable("scores")` after changing a plain array or list from C#.
+
 ## Nested structures and collections
 
 For hierarchical models, declare an explicit typed schema instead of flattening your C# objects or using reflection. A root structure uses `BindStructure`; a root collection of structures uses `BindStructures`. Both expose native RML addresses and accept the same schema builder.

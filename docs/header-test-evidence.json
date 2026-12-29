@@ -127,6 +127,24 @@
       "scope": "Authored transitions copy RmlUi's canonical sine-in and linear-out labels and map their built-in curves without retaining native tween storage."
     },
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
+      "scope": "A constructed transition longhand applies through the retained native property setter and preserves every typed entry after disposal of the source property."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting",
+      "scope": "Native definition formatting emits listed entries using their canonical built-in tween labels and omits the negative delay. None formats as none while the typed payload retains mode and timing."
+    },
+    {
       "header": "Core/StyleSheetSpecification.h",
       "signatures": [
         "static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)"
@@ -4699,6 +4717,168 @@
       "testFile": "tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs",
       "testMethod": "ThrowingNotificationUnsubscribeDoesNotSkipOtherScalarBindings",
       "scope": "A throwing notification unsubscribe reaches the caller after managed collection binding cleanup. Other subscriptions are removed and the native model name can be reused."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ManagedMethodsAndGettersReturnIndependentLuaOwnedVectorsAndColors",
+      "scope": "Managed Lua getters and methods use the binding's owned equivalent of the native variant writer for Vector2f, Colourb and Colourf. Mutating a retained result leaves later copies intact. The values outlive the managed receiver's Lua reference while setters and method inputs still reject userdata."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ManagedResultsRecoverFromMissingFinalizersAndPreserveCallbackExceptions",
+      "scope": "A missing native Colourb finalizer rejects a managed getter result. Restoring the metatable permits the next copy. A managed exception caught by Lua still reaches the outer managed caller unchanged, unsupported results fail and the stack returns to its initial depth."
+    },
+    {
+      "header": "Core/Decorator.h",
+      "signatures": [
+        "virtual DecoratorDataHandle GenerateElementData(Element* element, BoxArea paint_area) const = 0",
+        "virtual void ReleaseElementData(DecoratorDataHandle element_data) const = 0",
+        "virtual void RenderElement(Element* element, DecoratorDataHandle element_data) const = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorFrameTests.cs",
+      "testMethod": "FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay",
+      "scope": "An opted-in render callback receives native paint-box metadata and time and renders one retained compiled mesh through changing transforms over two frames. Default native replay follows with its original transform and scissor, and both retained meshes release with their decorators."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const",
+        "void StopImmediatePropagation()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "AnonymousEndpointIdentityControlsSynchronousPropagation",
+      "scope": "Managed interception reads native endpoint identity at capture, target and bubble, distinguishes anonymous elements and root, compares pre-existing aliases, rejects native reentry, and branches on exact target identity to stop propagation."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "DetachedTargetsStillHaveIdentityDuringTheirOwnCallback",
+      "scope": "While a detached element remains live, the synchronous handler can match it by native identity at target delivery."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "ReportsUnavailableEndpointHandlesDuringSessionShutdown",
+      "scope": "An unload capture checks unavailable handles after native shutdown starts while retaining the copied event ID."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)",
+        "DataVariableType Type() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/JaggedScalarListTests.cs",
+      "testMethod": "JaggedListsExposeNativeSizesAndWriteOnlyMutableCells",
+      "scope": "Both levels use native array addresses and row-specific sizes. A null row appears empty. Consecutive indices and nested RML data-for resolve the scalar cells, and assignment updates a writable cell while the read-only row rejects writes."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/JaggedScalarListTests.cs",
+      "testMethod": "JaggedListsRefreshBothObservableLevelsAndDetachRemovedRows",
+      "scope": "The binding refreshes native root and row sizes after observable membership changes. A previously captured index resolves the newly moved row. Removing and disposing bindings detaches the corresponding observers and makes the old managed address unavailable."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual bool LoadFontFace(const String& file_name, int face_index, const String& family, Style::FontStyle style, Style::FontWeight weight, bool fallback_face)",
+        "virtual FontFaceHandle GetFontFaceHandle(const String& family, Style::FontStyle style, Style::FontWeight weight, int size)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "RcssFontFaceLoadsEachDeclaredPathFromADocumentRelativeStyleSheet",
+      "scope": "RmlUi 6.3 resolves a linked stylesheet against the source document. The RCSS @font-face parser forwards both literal font paths in order with explicit family, style, weight, fallback and face index. Managed face resolution sees the style and size from the rule for the body."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API bool LoadFontFace(const String& file_path, const String& family, Style::FontStyle style, Style::FontWeight weight = Style::FontWeight::Auto, bool fallback_face = false, int face_index = 0)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "RcssFontFaceLoadsEachDeclaredPathFromADocumentRelativeStyleSheet",
+      "scope": "RmlUi 6.3 resolves a linked stylesheet against the source document. The RCSS @font-face parser forwards both literal font paths in order with explicit family, style, weight, fallback and face index. Managed face resolution sees the style and size from the rule for the body."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool IsPseudoClassSet(const String& pseudo_class) const",
+        "bool Matches(const String& selector)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "TextInputsStylePlaceholdersWithoutChangingTheControlValue",
+      "scope": "Text input and textarea set :placeholder-shown only when the value is empty and the placeholder is nonempty. The test checks the actual value, selector match, pseudo-class flag and computed opacity after filling, clearing, removing and restoring hints."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlInput.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetValue(const String& value) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "TextInputsStylePlaceholdersWithoutChangingTheControlValue",
+      "scope": "Text input and textarea set :placeholder-shown only when the value is empty and the placeholder is nonempty. The test checks the actual value, selector match, pseudo-class flag and computed opacity after filling, clearing, removing and restoring hints."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlTextArea.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetValue(const String& value) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "TextInputsStylePlaceholdersWithoutChangingTheControlValue",
+      "scope": "Text input and textarea set :placeholder-shown only when the value is empty and the placeholder is nonempty. The test checks the actual value, selector match, pseudo-class flag and computed opacity after filling, clearing, removing and restoring hints."
+    },
+    {
+      "header": "Core/ConvolutionFilter.h",
+      "signatures": [
+        "bool Initialise(Vector2i kernel_radii, FilterOperation operation)",
+        "void Run(byte* destination, Vector2i destination_dimensions, int destination_stride, ColorFormat destination_color_format, const byte* source, Vector2i source_dimensions, Vector2i source_offset, ColorFormat source_color_format) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ConvolutionFilterTests.cs",
+      "testMethod": "SumUsesTheOwnedAsymmetricKernelAndTransparentEdges",
+      "scope": "A rectangular kernel runs native Sum with zero padding and preserves a copied coefficient array and the source buffer."
+    },
+    {
+      "header": "Core/ConvolutionFilter.h",
+      "signatures": [
+        "bool Initialise(int kernel_radius, FilterOperation operation)",
+        "void Run(byte* destination, Vector2i destination_dimensions, int destination_stride, ColorFormat destination_color_format, const byte* source, Vector2i source_dimensions, Vector2i source_offset, ColorFormat source_color_format) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ConvolutionFilterTests.cs",
+      "testMethod": "DilationUsesTheSourceOffsetAndWritesOnlyStridedDestinationAlpha",
+      "scope": "A square kernel runs native Dilation with a displaced source. RGBA output preserves RGB and all row padding."
+    },
+    {
+      "header": "Core/ConvolutionFilter.h",
+      "signatures": [
+        "void Run(byte* destination, Vector2i destination_dimensions, int destination_stride, ColorFormat destination_color_format, const byte* source, Vector2i source_dimensions, Vector2i source_offset, ColorFormat source_color_format) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ConvolutionFilterTests.cs",
+      "testMethod": "RgbaToAlphaUsesTheSignedNegativeSourceOffset",
+      "scope": "A negative horizontal offset advances the sample origin and leaves an out-of-bounds destination pixel transparent. RGBA input writes to A8 output."
     }
   ]
 }

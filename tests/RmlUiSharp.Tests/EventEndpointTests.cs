@@ -1,0 +1,128 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class EventEndpointTests
+{
+    [Fact]
+    public void AnonymousEndpointIdentityControlsSynchronousPropagation()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("capture", 160, 100);
+        using var other = ui.CreateContext("other", 160, 100);
+        const string markup = "<rml><body><div><button/><button/></div></body></rml>";
+        using var document = context.LoadDocumentFromMemory(markup);
+        using var foreign = other.LoadDocumentFromMemory(markup);
+        var parent = document.Query("div")!;
+        var allowed = parent.GetChild(0)!;
+        var blocked = parent.GetChild(1)!;
+        var alias = document.Query("button")!;
+        var otherElement = foreign.Query("button")!;
+        var captures = 0;
+        var atParentCount = 0;
+        var atTargetCount = 0;
+        using var capture = context.InterceptWithEndpoints("selection", (e, endpoints) =>
+        {
+            captures++;
+            Assert.Equal(RmlEventPhase.Capture, e.Phase);
+            Assert.True(endpoints.Target.IsAvailable);
+            Assert.False(endpoints.Target.IsContextRoot);
+            Assert.Empty(endpoints.Target.ElementId);
+            Assert.True(endpoints.CurrentTarget.IsContextRoot);
+            Assert.Equal("capture", endpoints.CurrentTarget.ElementId);
+            Assert.False(endpoints.CurrentTarget.Matches(parent));
+            Assert.False(endpoints.Target.Matches(otherElement));
+            Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            if (endpoints.Target.Matches(alias))
+                return RmlEventPropagation.Continue;
+            Assert.True(endpoints.Target.Matches(blocked));
+            return RmlEventPropagation.StopImmediate;
+        }, capture: true);
+        using var atParent = parent.InterceptWithEndpoints("selection", (e, endpoints) =>
+        {
+            atParentCount++;
+            Assert.Equal(RmlEventPhase.Bubble, e.Phase);
+            Assert.True(endpoints.Target.Matches(allowed));
+            Assert.True(endpoints.CurrentTarget.Matches(parent));
+            return RmlEventPropagation.Continue;
+        });
+        using var atTarget = allowed.InterceptWithEndpoints("selection", (e, endpoints) =>
+        {
+            atTargetCount++;
+            Assert.Equal(RmlEventPhase.Target, e.Phase);
+            Assert.True(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            Assert.True(endpoints.CurrentTarget.Matches(alias));
+            Assert.Throws<InvalidOperationException>(() => allowed.TagName);
+            return RmlEventPropagation.Continue;
+        });
+
+        Assert.True(allowed.DispatchEvent("selection"));
+        Assert.False(blocked.DispatchEvent("selection"));
+        Assert.Equal(2, captures);
+        Assert.Equal(1, atParentCount);
+        Assert.Equal(1, atTargetCount);
+    }
+
+    [Fact]
+    public void DetachedTargetsStillHaveIdentityDuringTheirOwnCallback()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("detached", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var detached = document.CreateElement("button");
+        var observed = false;
+        using var listener = detached.InterceptWithEndpoints("selection", (_, endpoints) =>
+        {
+            observed = true;
+            Assert.True(endpoints.Target.Matches(detached));
+            Assert.True(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            return RmlEventPropagation.Continue;
+        });
+
+        Assert.True(detached.DispatchEvent("selection"));
+        Assert.True(observed);
+        detached.ReleaseDetached();
+    }
+
+    [Fact]
+    public void ReportsUnavailableEndpointHandlesDuringSessionShutdown()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("closing", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body id='menu'/></rml>");
+        var root = document.Root;
+        var observed = false;
+        using var listener = context.InterceptWithEndpoints("unload", (e, endpoints) =>
+        {
+            observed = true;
+            Assert.Equal("menu", e.TargetId);
+            Assert.False(endpoints.Target.IsAvailable);
+            Assert.False(endpoints.CurrentTarget.IsAvailable);
+            Assert.False(endpoints.CurrentTarget.IsContextRoot);
+            Assert.False(endpoints.Target.Matches(root));
+            Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            return RmlEventPropagation.Continue;
+        }, capture: true);
+
+        ui.Dispose();
+        Assert.True(observed);
+    }
+
+    [Fact]
+    public void HandlerFailuresAndInvalidPropagationReturnToTheDispatchCaller()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("failures", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><button/></body></rml>");
+        var button = document.Query("button")!;
+        var failure = new ArgumentException("endpoint callback failed");
+        using (button.InterceptWithEndpoints("selection", (_, _) => throw failure))
+            Assert.Same(failure, Assert.Throws<ArgumentException>(() => button.DispatchEvent("selection")));
+        using (button.InterceptWithEndpoints("selection", (_, _) => (RmlEventPropagation)42))
+            Assert.Throws<InvalidOperationException>(() => button.DispatchEvent("selection"));
+
+        Assert.True(button.DispatchEvent("selection"));
+    }
+}

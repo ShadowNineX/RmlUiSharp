@@ -482,7 +482,8 @@ public sealed partial class RmlUi : IDisposable
     }
 
     private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
-        Action<RmlEvent, long, long>? DeferredWithElements = null);
+        Action<RmlEvent, long, long>? DeferredWithElements = null,
+        Func<RmlEvent, long, long, RmlEventPropagation>? InterceptWithEndpoints = null);
 
     internal IDisposable ListenWithElements(long id, RmlContext context, string type,
         Action<RmlEvent, RmlEventElements> handler, bool capture)
@@ -490,6 +491,14 @@ public sealed partial class RmlUi : IDisposable
         ArgumentNullException.ThrowIfNull(handler);
         return ListenCore(id, context.Name, type,
             new(null, null, (e, target, current) => handler(e, context.ResolveEventElements(target, current))), capture);
+    }
+
+    internal IDisposable InterceptWithEndpoints(long id, RmlContext context, string type,
+        RmlEventEndpointHandler handler, bool capture)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return ListenCore(id, context.Name, type,
+            new(null, null, InterceptWithEndpoints: (e, target, current) => handler(e, new(context, e, target, current))), capture);
     }
 
     internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture)
@@ -508,9 +517,9 @@ public sealed partial class RmlUi : IDisposable
     {
         var token = checked(++_nextToken);
         type = Name(type);
-        Check(handler.DeferredWithElements is null
-            ? Native.Listen(id, owner, type, token, capture)
-            : Native.ListenWithElements(id, owner, type, token, capture));
+        Check(handler.DeferredWithElements is not null || handler.InterceptWithEndpoints is not null
+            ? Native.ListenWithElements(id, owner, type, token, capture)
+            : Native.Listen(id, owner, type, token, capture));
         _handlers.Add(token, handler);
         return new Subscription(this, token);
     }
@@ -531,14 +540,19 @@ public sealed partial class RmlUi : IDisposable
 
     internal RmlEventPropagation Receive(ulong token, RmlEvent e, long target, long current)
     {
-        if (_handlers.TryGetValue(token, out var handler) && handler.Intercept is { } intercept)
+        if (_handlers.TryGetValue(token, out var handler))
         {
-            var result = intercept(e);
-            return Enum.IsDefined(result) ? result : throw new InvalidOperationException("Invalid propagation choice.");
+            if (handler.InterceptWithEndpoints is { } withEndpoints)
+                return CheckPropagation(withEndpoints(e, target, current));
+            if (handler.Intercept is { } intercept)
+                return CheckPropagation(intercept(e));
         }
         _events.Enqueue((token, e, target, current));
         return RmlEventPropagation.Continue;
     }
+
+    private static RmlEventPropagation CheckPropagation(RmlEventPropagation result) =>
+        Enum.IsDefined(result) ? result : throw new InvalidOperationException("Invalid propagation choice.");
 
     /// <summary>Runs queued event handlers after native dispatch has ended.</summary>
     /// <remarks>Handlers run synchronously on the creating thread and may edit the DOM.</remarks>

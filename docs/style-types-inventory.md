@@ -23,7 +23,13 @@ The named native getters below map to computed snapshots, resolved values or fla
 
 ## ConvolutionFilter.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ConvolutionFilter.h). `Initialise` and `Run` are gaps as direct managed convolution-kernel operations, including both initialization overloads. Native `FilterOperation`, kernel indexing and bitmap buffer ownership are also unexposed. Renderer filter callbacks are a separate feature and do not expose this font-effect helper.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ConvolutionFilter.h).
+
+| Upstream function names | Status and managed mapping |
+| --- | --- |
+| `Initialise`, `Run` | Partial through `RmlConvolutionFilter` square and rectangular kernel constructors and the synchronous `Run` method. Coefficients must be finite and nonnegative. Native Sum and Dilation accept a packed A8 or RGBA8 source, a strided destination, and signed source offsets. Transparent edges, destination RGB and row padding follow native behavior. |
+
+Managed callers supply coefficients at construction. Native kernel row pointers stay inside the synchronous call. The native byte conversion assumes nonnegative opacity, so signed kernels are outside the managed contract.
 
 ## DataTypes.h
 

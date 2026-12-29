@@ -13,6 +13,24 @@ mod ffi {
     unsafe extern "C++" {
         include!("bridge.hpp");
         include!("math_utilities.hpp");
+        include!("convolution_filter.hpp");
+        fn run_convolution_filter(
+            kernel: &[f32],
+            radius_x: i32,
+            radius_y: i32,
+            operation: i32,
+            source: &[u8],
+            source_width: i32,
+            source_height: i32,
+            source_format: i32,
+            destination: &mut [u8],
+            destination_width: i32,
+            destination_height: i32,
+            destination_stride: i32,
+            destination_format: i32,
+            offset_x: i32,
+            offset_y: i32,
+        ) -> Result<()>;
         type Engine;
         type Callbacks;
         type Metrics;
@@ -842,6 +860,7 @@ mod ffi {
             create: usize,
             release: usize,
             generate: usize,
+            render: usize,
         ) -> Result<()>;
         fn register_decorator_instancer_with_resources(
             self: Pin<&mut Engine>,
@@ -853,6 +872,7 @@ mod ffi {
             create: usize,
             release: usize,
             generate: usize,
+            render: usize,
         ) -> Result<()>;
         fn register_filter_instancer(
             self: Pin<&mut Engine>,
@@ -971,6 +991,13 @@ mod ffi {
         fn shorthand_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
         fn create_transform_property(
             self: Pin<&mut Engine>,
+            input: usize,
+            count: usize,
+            destination: usize,
+        ) -> Result<i64>;
+        fn create_transition_property(
+            self: Pin<&mut Engine>,
+            mode: i32,
             input: usize,
             count: usize,
             destination: usize,
@@ -1632,6 +1659,105 @@ fn with_engine(f: impl FnOnce(Pin<&mut ffi::Engine>) -> ResultCode) -> i64 {
 #[unsafe(no_mangle)]
 extern "C" fn rml_output() -> *const c_char {
     OUTPUT.with_borrow(|value| value.as_ptr())
+}
+
+fn spans_overlap(start: usize, length: usize, other_start: usize, other_length: usize) -> bool {
+    if length == 0 || other_length == 0 {
+        return false;
+    }
+    if start <= other_start {
+        other_start - start < length
+    } else {
+        start - other_start < other_length
+    }
+}
+
+#[allow(clippy::too_many_arguments)] // The spans and pixel layouts describe a single synchronous native run.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_run_convolution_filter(
+    kernel: *const f32,
+    kernel_length: usize,
+    radius_x: i32,
+    radius_y: i32,
+    operation: i32,
+    source: *const u8,
+    source_length: usize,
+    source_width: i32,
+    source_height: i32,
+    source_format: i32,
+    destination: *mut u8,
+    destination_length: usize,
+    destination_width: i32,
+    destination_height: i32,
+    destination_stride: i32,
+    destination_format: i32,
+    offset_x: i32,
+    offset_y: i32,
+) -> i64 {
+    boundary(|| {
+        let kernel_bytes = kernel_length
+            .checked_mul(size_of::<f32>())
+            .ok_or("Invalid convolution kernel length")?;
+        if kernel.is_null()
+            || !kernel.is_aligned()
+            || kernel_bytes > isize::MAX as usize
+            || source_length > isize::MAX as usize
+            || destination_length > isize::MAX as usize
+            || (source_length != 0 && source.is_null())
+            || (destination_length != 0 && destination.is_null())
+            || (kernel as usize).checked_add(kernel_bytes).is_none()
+            || (source as usize).checked_add(source_length).is_none()
+            || (destination as usize)
+                .checked_add(destination_length)
+                .is_none()
+            || spans_overlap(
+                source as usize,
+                source_length,
+                destination as usize,
+                destination_length,
+            )
+            || spans_overlap(
+                kernel as usize,
+                kernel_bytes,
+                destination as usize,
+                destination_length,
+            )
+        {
+            return Err("Invalid or overlapping convolution buffers".into());
+        }
+
+        // LibraryImport pins the managed spans until the synchronous run completes.
+        let kernel = unsafe { std::slice::from_raw_parts(kernel, kernel_length) };
+        let source = if source_length == 0 {
+            &[]
+        } else {
+            unsafe { std::slice::from_raw_parts(source, source_length) }
+        };
+        let destination = if destination_length == 0 {
+            &mut []
+        } else {
+            unsafe { std::slice::from_raw_parts_mut(destination, destination_length) }
+        };
+        ffi::run_convolution_filter(
+            kernel,
+            radius_x,
+            radius_y,
+            operation,
+            source,
+            source_width,
+            source_height,
+            source_format,
+            destination,
+            destination_width,
+            destination_height,
+            destination_stride,
+            destination_format,
+            offset_x,
+            offset_y,
+        )
+        .map(|_| 0)
+        .map_err(|error| error.to_string())
+    })
 }
 
 #[unsafe(no_mangle)]
@@ -2922,6 +3048,7 @@ export!(
         create: usize,
         release: usize,
         generate: usize,
+        render: usize,
     )
 );
 export!(
@@ -2934,6 +3061,7 @@ export!(
         create: usize,
         release: usize,
         generate: usize,
+        render: usize,
     )
 );
 export!(
@@ -3027,6 +3155,7 @@ export!(shorthand_id(name: str));
 export!(property_name(id: i32));
 export!(shorthand_name(id: i32));
 export!(create_transform_property(input: usize, count: usize, destination: usize));
+export!(create_transition_property(mode: i32, input: usize, count: usize, destination: usize));
 export!(parse_property(id: i32, text: str, destination: usize));
 export!(property_definition_value(handle: i64, converted: out_int));
 export!(release_property(handle: i64));
@@ -3527,7 +3656,7 @@ mod tests {
             -1
         );
         assert_eq!(
-            unsafe { register_decorator_instancer(name, 1, 0, 0, 0, 0, 0, 0) },
+            unsafe { register_decorator_instancer(name, 1, 0, 0, 0, 0, 0, 0, 0) },
             -1
         );
         assert_eq!(

@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**598 spellings** have at least one linked behavioral test. **679 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**612 spellings** have at least one linked behavioral test. **665 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -46,8 +46,8 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/ComputedValues.h` | 101 checked · [style-types-inventory.md](style-types-inventory.md) | 3 / 183 |
 | `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 34 / 56 |
 | `Core/ContextInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
-| `Core/ConvolutionFilter.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 3 |
-| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 10 / 30 |
+| `Core/ConvolutionFilter.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 3 / 3 |
+| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 11 / 30 |
 | `Core/DataModelHandle.h` | 14 checked · [api-inventory.md](api-inventory.md), [data-inventory.md](data-inventory.md) | 10 / 15 |
 | `Core/DataStructHandle.h` | 1 checked · [data-inventory.md](data-inventory.md) | 1 / 3 |
 | `Core/DataTypeRegister.h` | 5 checked · [data-inventory.md](data-inventory.md) | 3 / 5 |
@@ -55,10 +55,10 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/DataVariable.h` | 8 checked · [data-inventory.md](data-inventory.md) | 8 / 17 |
 | `Core/Debug.h` | 1 checked · [foundation-inventory.md](foundation-inventory.md) | 1 / 1 |
 | `Core/DecorationTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 2 / 7 |
+| `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 5 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 59 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 61 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 11 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
@@ -126,7 +126,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 1 / 2 |
-| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 6 / 22 |
+| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 7 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 21 / 27 |
@@ -164,9 +164,9 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | --- | --- | ---: |
 | `Core/Elements/ElementForm.h` | 1 checked · [control-inventory.md](control-inventory.md) | 1 / 1 |
 | `Core/Elements/ElementFormControl.h` | 7 checked · [control-inventory.md](control-inventory.md) | 4 / 7 |
-| `Core/Elements/ElementFormControlInput.h` | 7 checked · [control-inventory.md](control-inventory.md) | 0 / 7 |
+| `Core/Elements/ElementFormControlInput.h` | 7 checked · [control-inventory.md](control-inventory.md) | 2 / 7 |
 | `Core/Elements/ElementFormControlSelect.h` | 13 checked · [control-inventory.md](control-inventory.md) | 0 / 14 |
-| `Core/Elements/ElementFormControlTextArea.h` | 15 checked · [control-inventory.md](control-inventory.md) | 0 / 15 |
+| `Core/Elements/ElementFormControlTextArea.h` | 15 checked · [control-inventory.md](control-inventory.md) | 2 / 15 |
 | `Core/Elements/ElementProgress.h` | 5 checked · [control-inventory.md](control-inventory.md) | 0 / 5 |
 | `Core/Elements/ElementTabSet.h` | 7 checked · [control-inventory.md](control-inventory.md) | 1 / 9 |
 

@@ -53,6 +53,43 @@ public sealed class InputAndDomTests
     }
 
     [Fact]
+    public void TextInputsStylePlaceholdersWithoutChangingTheControlValue()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("placeholders", 300, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                input:placeholder-shown, textarea:placeholder-shown { opacity: 0.5; }
+            </style></head><body>
+                <input id="field" type="text" placeholder="Find"/>
+                <textarea id="notes" placeholder="Write"></textarea>
+            </body></rml>
+            """).Show();
+
+        foreach (var field in new[] { document["field"], document["notes"] })
+        {
+            AssertField(field, "", true);
+            field.SetValue("content");
+            AssertField(field, "content", false);
+            field.SetValue("");
+            AssertField(field, "", true);
+            field.RemoveAttribute("placeholder");
+            AssertField(field, "", false);
+            field.SetAttribute("placeholder", "New hint");
+            AssertField(field, "", true);
+        }
+
+        void AssertField(RmlElement field, string value, bool showing)
+        {
+            context.Update();
+            Assert.Equal(value, field.Value);
+            Assert.Equal(showing, field.HasPseudoClass("placeholder-shown"));
+            Assert.Equal(showing, field.Matches(":placeholder-shown"));
+            Assert.Equal(showing ? 0.5f : 1f, field.GetComputedStyle().Opacity);
+        }
+    }
+
+    [Fact]
     public void KeyboardPointerAndTouchReachFocusedElementsAndEventsCanBeUnsubscribed()
     {
         using var ui = RmlUi.Create();

@@ -1,0 +1,128 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
+
+namespace RmlUiSharp;
+
+/// <summary>Draws a decorator during a native paint pass with a temporary render context.</summary>
+/// <param name="context">The scoped decorator drawing context.</param>
+public delegate void RmlDecoratorRenderCallback(scoped RmlDecoratorRenderContext context);
+
+/// <summary>Configures per-frame rendering for a custom decorator.</summary>
+public static class RmlCustomDecoratorExtensions
+{
+    /// <summary>Uses the callback to draw the decorator's retained meshes each frame.</summary>
+    /// <param name="decorator">Decorator supplying the retained meshes and release callback.</param>
+    /// <param name="draw">Frame callback that chooses which meshes to draw and their drawing state.</param>
+    /// <returns>A decorator to return from either decorator factory API.</returns>
+    /// <remarks>Generate at least one mesh to receive the frame callback. Use
+    /// <see cref="RmlDecoratorRenderContext.DrawRetainedGeometry"/> to replay all generated meshes.</remarks>
+    public static IRmlCustomDecorator WithRenderCallback(this IRmlCustomDecorator decorator, RmlDecoratorRenderCallback draw)
+    {
+        ArgumentNullException.ThrowIfNull(decorator);
+        ArgumentNullException.ThrowIfNull(draw);
+        var generator = decorator is RenderedDecorator existing ? existing.Generator : decorator;
+        return new RenderedDecorator(generator, draw);
+    }
+
+    internal sealed class RenderedDecorator(IRmlCustomDecorator generator, RmlDecoratorRenderCallback draw) : IRmlCustomDecorator
+    {
+        internal IRmlCustomDecorator Generator { get; } = generator;
+        public void GenerateGeometry(RmlDecoratorGeometryContext context) => Generator.GenerateGeometry(context);
+        public void OnRelease() => Generator.OnRelease();
+        internal void Draw(scoped RmlDecoratorRenderContext context) => draw(context);
+    }
+}
+
+/// <summary>Scoped drawing state and retained meshes for a decorator frame callback.</summary>
+/// <remarks>The meshes remain owned by the native decorator. Scissor and transform changes are restored
+/// when the callback returns. Use this context for draw operations inside the callback.</remarks>
+public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/unsafe-code
+{
+    private readonly nint _writer;
+    private readonly DecoratorRenderOperations* _operations;
+    private readonly RmlUi _owner;
+
+    internal RmlDecoratorRenderContext(RmlBoxArea area, Vector2 size, double elapsedTime, int meshCount, nint writer,
+        DecoratorRenderOperations* operations, RmlUi owner)
+    {
+        (Area, Size, ElapsedTime, MeshCount) = (area, size, elapsedTime, meshCount);
+        _writer = writer;
+        _operations = operations;
+        _owner = owner;
+    }
+
+    /// <summary>Gets the paint box used to generate the retained meshes.</summary>
+    public RmlBoxArea Area { get; }
+    /// <summary>Gets the dimensions supplied to the geometry generator.</summary>
+    public Vector2 Size { get; }
+    /// <summary>Gets the native system clock at this draw, in seconds.</summary>
+    public double ElapsedTime { get; }
+    /// <summary>Gets the number of retained meshes in generation order.</summary>
+    public int MeshCount { get; }
+
+    /// <summary>Gets the current transform for the decorator draw.</summary>
+    public Matrix4x4 Transform
+    {
+        get
+        {
+            Guard();
+            Matrix4x4 matrix = default;
+            _operations->ReadTransform(_writer, &matrix);
+            return matrix;
+        }
+    }
+
+    /// <summary>Sets the finite transform applied to subsequent retained draws.</summary>
+    /// <returns>This drawing context.</returns>
+    public RmlDecoratorRenderContext SetTransform(Matrix4x4 transform)
+    {
+        Guard();
+        foreach (float component in MemoryMarshal.CreateReadOnlySpan(ref transform.M11, 16))
+            if (!float.IsFinite(component)) throw new ArgumentOutOfRangeException(nameof(transform));
+        uint initialFailure = _owner.CallbackFailureVersion;
+        Check(_operations->SetTransform(_writer, &transform), initialFailure);
+        return this;
+    }
+
+    /// <summary>Intersects the existing scissor with a viewport-relative pixel rectangle.</summary>
+    /// <returns>This drawing context.</returns>
+    public RmlDecoratorRenderContext IntersectScissor(RmlClip region)
+    {
+        Guard();
+        if (region.Width < 0 || region.Height < 0) throw new ArgumentOutOfRangeException(nameof(region));
+        uint initialFailure = _owner.CallbackFailureVersion;
+        Check(_operations->IntersectScissor(_writer, region.X, region.Y, region.Width, region.Height), initialFailure);
+        return this;
+    }
+
+    /// <summary>Draws every retained mesh, offset from its generated paint-box position.</summary>
+    public void DrawRetainedGeometry(Vector2 offset = default) => Draw(-1, offset);
+
+    /// <summary>Draws one retained mesh by its zero-based generation index.</summary>
+    public void DrawRetainedMesh(int index, Vector2 offset = default)
+    {
+        Guard();
+        if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));
+        Draw(index, offset);
+    }
+
+    private void Draw(int index, Vector2 offset)
+    {
+        Guard();
+        if (!float.IsFinite(offset.X) || !float.IsFinite(offset.Y)) throw new ArgumentOutOfRangeException(nameof(offset));
+        uint initialFailure = _owner.CallbackFailureVersion;
+        Check(_operations->Draw(_writer, index, offset.X, offset.Y), initialFailure);
+    }
+
+    private void Guard()
+    {
+        if (_writer == 0) throw new InvalidOperationException("The decorator render context is available only during its callback.");
+    }
+
+    private void Check(int status, uint initialFailure)
+    {
+        if (status == 0 || initialFailure != _owner.CallbackFailureVersion)
+            throw new RmlException("RmlUi could not update or draw the retained decorator.");
+    }
+}
