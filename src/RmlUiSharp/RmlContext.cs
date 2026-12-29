@@ -20,11 +20,21 @@ public sealed partial class RmlContext : IDisposable
 
     /// <summary>Creates a named data model owned by this context.</summary>
     /// <remarks>Bind variables before loading documents that reference the model.</remarks>
-    public RmlDataModel CreateDataModel(string name)
+    public RmlDataModel CreateDataModel(string name) => CreateDataModel(name, allowMissingVariables: false);
+
+    /// <summary>Creates a named data model owned by this context.</summary>
+    /// <param name="name">The name documents use in their data-model attribute.</param>
+    /// <param name="allowMissingVariables">Whether views can reference variables that will be bound later.</param>
+    /// <remarks>
+    /// Create the model before loading documents that reference it. With <paramref name="allowMissingVariables"/>
+    /// enabled, unresolved view reads use native defaults without missing-variable warnings.
+    /// Bind the variable and call <see cref="RmlDataModel.DirtyVariable"/> before updating the context.
+    /// </remarks>
+    public RmlDataModel CreateDataModel(string name, bool allowMissingVariables)
     {
         Guard();
         name = RmlUi.Name(name);
-        var id = Native.ModelCreate(Name, name);
+        var id = allowMissingVariables ? Native.ModelCreateAllowMissing(Name, name) : Native.ModelCreate(Name, name);
         try
         {
             Ui.Check(id);

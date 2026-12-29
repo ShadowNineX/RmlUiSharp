@@ -47,6 +47,94 @@ public sealed class DataModelTests
     }
 
     [Fact]
+    public void OptInReadsMissingVariablesSilentlyAndRefreshesAfterBindingAndDirtying()
+    {
+        var logger = new RecordingLogger();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        using var context = ui.CreateContext("data", 320, 240);
+        using var registrar = context.CreateDataModel("registrar")
+            .RegisterTransform("decorate", values => $"[{values[0]}]");
+        using var model = context.CreateDataModel("late", allowMissingVariables: true).Bind("known", "ready");
+
+        Assert.Same(model, context.GetDataModel("late"));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="late">
+                <p id="known">{{known | decorate}}</p>
+                <p id="output">{{late_value}}</p>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.Equal("[ready]", document["known"].TextContent);
+        Assert.Equal("", document["output"].TextContent);
+        Assert.DoesNotContain(logger.Messages, entry =>
+            entry.Type == RmlLogType.Warning && entry.Message.Contains("late_value", StringComparison.Ordinal));
+
+        model.Bind("late_value", "resolved");
+        context.Update();
+        Assert.Equal("", document["output"].TextContent);
+
+        model.DirtyVariable("late_value");
+        context.Update();
+        Assert.Equal("resolved", document["output"].TextContent);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DefaultAndExplicitFalseWarnAndDoNotRefreshRejectedViews(bool useExplicitOption)
+    {
+        var logger = new RecordingLogger();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        using var context = ui.CreateContext("data", 320, 240);
+        using var model = useExplicitOption
+            ? context.CreateDataModel("late", allowMissingVariables: false)
+            : context.CreateDataModel("late");
+        using var document = context.LoadDocumentFromMemory(LateBindingDocument).Show();
+        context.Update();
+
+        Assert.Contains((RmlLogType.Warning, "Could not find variable name 'late_value' in data model."), logger.Messages);
+        model.Bind("late_value", "resolved").DirtyVariable("late_value");
+        context.Update();
+        Assert.DoesNotContain("resolved", document["output"].TextContent);
+
+        using var reloaded = context.LoadDocumentFromMemory(LateBindingDocument).Show();
+        context.Update();
+        Assert.Equal("resolved", reloaded["output"].TextContent);
+    }
+
+    [Fact]
+    public void OptInStillRequiresCreatingTheModelBeforeLoadingTheDocument()
+    {
+        var logger = new RecordingLogger();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        using var context = ui.CreateContext("data", 320, 240);
+        using var document = context.LoadDocumentFromMemory(LateBindingDocument).Show();
+
+        Assert.Contains(logger.Messages, entry =>
+            entry.Type == RmlLogType.Error &&
+            entry.Message.StartsWith("Could not locate data model 'late' in element ", StringComparison.Ordinal));
+
+        using var model = context.CreateDataModel("late", allowMissingVariables: true)
+            .Bind("late_value", "resolved").DirtyVariable("late_value");
+        context.Update();
+        Assert.DoesNotContain("resolved", document["output"].TextContent);
+    }
+
+    private const string LateBindingDocument = "<rml><body data-model='late'><p id='output'>{{late_value}}</p></body></rml>";
+
+    private sealed class RecordingLogger : IRmlSystemInterface
+    {
+        public List<(RmlLogType Type, string Message)> Messages { get; } = [];
+
+        public bool? LogMessage(RmlLogType type, string message)
+        {
+            Messages.Add((type, message));
+            return true;
+        }
+    }
+
+    [Fact]
     public void ControlInputUpdatesBoundValueAndRemovalInvalidatesOwner()
     {
         using var ui = RmlUi.Create();

@@ -38,11 +38,11 @@ public sealed partial class RmlDataModel : IDisposable
         return value;
     }
 
-    /// <summary>Binds a string variable before loading a document.</summary>
+    /// <summary>Binds a string variable to this model.</summary>
     public RmlDataModel Bind(string name, string value) => Change(true, name, 0, RmlUi.Text(value), 0, false);
-    /// <summary>Binds a numeric variable before loading a document.</summary>
+    /// <summary>Binds a numeric variable to this model.</summary>
     public RmlDataModel Bind(string name, double value) => Change(true, name, 1, "", Finite(value), false);
-    /// <summary>Binds a Boolean variable before loading a document.</summary>
+    /// <summary>Binds a Boolean variable to this model.</summary>
     public RmlDataModel Bind(string name, bool value) => Change(true, name, 2, "", 0, value);
     /// <summary>Sets a string variable and marks it dirty for the next update.</summary>
     public RmlDataModel Set(string name, string value) => Change(false, name, 0, RmlUi.Text(value), 0, false);

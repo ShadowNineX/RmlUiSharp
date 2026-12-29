@@ -21,6 +21,8 @@ using var ui = builder.Build();
 ui.LogMessage(RmlLogType.Info, "Packaged RmlUi diagnostic.");
 if (ui.FormatVariant(new Vector2(1.25f, -2)) != "1.25, -2")
     throw new InvalidOperationException("The packaged variant converter did not format a vector.");
+if (!ui.TryParseVariant("1.25px, -2", out Vector2 parsedVector) || parsedVector != new Vector2(1.25f, -2))
+    throw new InvalidOperationException("The packaged variant converter did not parse a vector.");
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
     throw new InvalidOperationException("The packaged font engine unexpectedly resolved an unregistered face.");
 #if SMOKE_LUA
@@ -55,6 +57,18 @@ using (customValue)
     if (customValue.Value.NumericValue != new RmlNumericValue(16, RmlUnit.Px))
         throw new InvalidOperationException("The packaged RCSS parser did not return the expected value.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
+using (var late = context.CreateDataModel("late", allowMissingVariables: true))
+using (var document = context.LoadDocumentFromMemory(
+    "<rml><body data-model='late'><p id='caption'>{{caption}}</p></body></rml>").Show())
+{
+    context.Update();
+    if (document["caption"].TextContent.Length != 0)
+        throw new InvalidOperationException("The packaged data model did not allow an initially missing variable.");
+    late.Bind("caption", "Ready").DirtyVariable("caption");
+    context.Update();
+    if (document["caption"].TextContent != "Ready")
+        throw new InvalidOperationException("The packaged data model did not update a late-bound variable.");
+}
 using (var callbackTexture = context.GetRenderManager().MakeCallbackTexture(backend =>
 {
     if (!ReferenceEquals(renderer, backend))
@@ -77,10 +91,11 @@ var localSpecification = ui.CreatePropertySpecification("smoke-options")
     .RegisterProperty(3, "thickness", "2px", "length")
     .RegisterProperty(12, "radius", "6px", "length");
 using (var declarations = localSpecification.View.CreatePropertyDictionary())
+using (var overrides = localSpecification.View.CreatePropertyDictionary())
 {
-    if (!declarations.TryParseDeclaration(3, "9px"))
+    if (!overrides.TryParseDeclaration(3, "9px"))
         throw new InvalidOperationException("The packaged local property dictionary did not parse a local ID.");
-    var values = declarations.SetPropertyDefaults().Snapshot().Properties;
+    var values = declarations.SetPropertyDefaults().Merge(overrides, 1).Snapshot().Properties;
     if (values[3].NumericValue != new RmlNumericValue(9, RmlUnit.Px) ||
         values[12].NumericValue != new RmlNumericValue(6, RmlUnit.Px))
         throw new InvalidOperationException("The packaged local property dictionary did not preserve its value and default.");

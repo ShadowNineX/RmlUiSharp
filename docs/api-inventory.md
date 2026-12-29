@@ -42,7 +42,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetTextInputHandler` | Available as `TextInputHandler`, including session fallback. |
 | `GetRenderManager` | Available through `RmlContext.GetRenderManager`, which returns a context-checked manager identity and supports file texture lookup. |
 | `SetInstancer` | Partial. `RmlUi.RegisterContextInstancer` lets the pinned native factory associate its managed-backed instancer with newly created contexts. Existing contexts retain their original instancer. |
-| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. The registry does not include Lua-created models. Custom type registries and native creation options remain open. |
+| `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. `CreateDataModel(name, allowMissingVariables: true)` enables late variable binding with the context's default type registry. The managed model registry does not include Lua-created models. Supplying a custom native type registry remains open. |
 | `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
 
 ## ElementDocument.h

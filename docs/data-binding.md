@@ -36,6 +36,25 @@ Use `context.LoadView("menu.rml", player)` for a path, `context.LoadView(stream,
 
 `context.GetDataModel(name)` finds a C#-created model, and `context.GetDataModels()` returns a snapshot keyed by name. `context.RemoveDataModel(name)` disposes the model and returns whether it existed. Dispose a view as well if its model was removed separately, so its document and event subscriptions are released. These registry methods only track models created through the C# context API. Lua and other native extensions can create models directly; those models are not returned or removed by these methods.
 
+## Bind variables after loading a document
+
+Create a model before loading any document that names it in `data-model`. By default, RmlUi warns when a view references an unbound variable. After binding the variable, reload the document to initialize a view that failed to resolve it.
+
+When values arrive after the document loads, create the model with `allowMissingVariables: true`. Views read native defaults while a variable is missing. For example, `{{caption}}` starts as empty text without a missing-variable warning. Bind the variable, mark it dirty and update the context to refresh those views.
+
+```csharp
+using var model = context.CreateDataModel("panel", allowMissingVariables: true);
+using var document = context.LoadDocumentFromMemory("""
+    <rml><body data-model="panel"><p>{{caption}}</p></body></rml>
+    """).Show();
+context.Update();
+
+model.Bind("caption", "Ready").DirtyVariable("caption");
+context.Update();
+```
+
+Wait until a variable is bound before writing to it from RML.
+
 ## Property conventions
 
 - Only public instance properties marked with `[RmlBind]` are exposed. A name such as `DisplayName` becomes `display_name`. Pass an explicit alias to override it.

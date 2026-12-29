@@ -6,6 +6,35 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlUi
 {
+    /// <summary>Parses text with RmlUi's Boolean or floating-point conversion rules and checked numeric ranges.</summary>
+    /// <typeparam name="T">bool, float, double, Vector2, Vector3, Vector4 or RmlColorF.</typeparam>
+    /// <param name="text">Text to convert on the session thread.</param>
+    /// <param name="value">The converted value on success, otherwise the default value of T.</param>
+    /// <returns>False for invalid Boolean text, too few components, overflow, or a nonfinite value.</returns>
+    /// <remarks>Floating-point conversion accepts a numeric prefix and returns zero for nonnumeric text.
+    /// Vectors and floating-point colors consume only the required comma-separated fields.</remarks>
+    /// <exception cref="ArgumentNullException">Text is null.</exception>
+    /// <exception cref="ArgumentException">Text contains NUL or malformed UTF-16.</exception>
+    /// <exception cref="NotSupportedException">The destination type is unsupported.</exception>
+    public bool TryParseVariant<T>(string text, out T value) where T : struct
+    {
+        Guard();
+        Utf8Text(text);
+        int kind = typeof(T) == typeof(bool) ? 'B' :
+            typeof(T) == typeof(float) ? 'f' :
+            typeof(T) == typeof(double) ? 'd' :
+            typeof(T) == typeof(Vector2) ? '2' :
+            typeof(T) == typeof(Vector3) ? '3' :
+            typeof(T) == typeof(Vector4) ? '4' :
+            typeof(T) == typeof(RmlColorF) ? 'g' :
+            throw new NotSupportedException($"Unsupported variant parsing destination {typeof(T)}.");
+        var transfer = new AttributeTransfer();
+        using var handle = new GCHandle<AttributeTransfer>(transfer);
+        bool success = Check(Native.ParseVariant(text, kind, (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle))) != 0;
+        value = success ? (T)transfer.Value! : default;
+        return success;
+    }
+
     /// <summary>Formats a managed value using RmlUi's native variant converter without creating an element.</summary>
     /// <param name="value">A Boolean, byte, ASCII sbyte (1–127), signed or unsigned 32-bit or 64-bit integer,
     /// float, double, string, Vector2, Vector3, Vector4, RmlColor, RmlColorF, RmlColorStopList or RmlBoxShadowList.</param>

@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -69,6 +71,130 @@ public sealed class LocalPropertyDictionaryTests
         Assert.Throws<ObjectDisposedException>(() => dictionary.TryParseShorthand(2, "9px"));
         Assert.Equal(2, snapshot.VariableShorthands.Count);
     }
+
+    [Fact]
+    public void ImportAndMergeCompareSpecificityAcrossAllLocalEntryKinds()
+    {
+        using var ui = RmlUi.Create();
+        var specification = ui.CreatePropertySpecification("blend-options")
+            .RegisterProperty(3, "extent", "2px", "length")
+            .RegisterProperty(5, "color", "blue", "color")
+            .RegisterShorthand(254, "paint", ["color"], RmlShorthandType.RecursiveRepeat);
+        using var first = specification.View.CreatePropertyDictionary();
+        using var incoming = specification.View.CreatePropertyDictionary();
+        using var target = specification.View.CreatePropertyDictionary();
+        Assert.True(first.TryParseDeclaration(3, "4px"));
+        Assert.True(first.TryParseDeclaration("--tone", "blue"));
+        Assert.True(first.TryParseShorthand(254, "var(--original)"));
+        Assert.True(incoming.TryParseDeclaration(3, "7px"));
+        Assert.True(incoming.TryParseDeclaration("--tone", "red"));
+        Assert.True(incoming.TryParseShorthand(254, "var(--incoming)"));
+
+        Assert.Same(target, target.Import(first, 10).Import(incoming, 0).Merge(incoming, 10));
+        var beforeTie = target.Snapshot();
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), beforeTie.Properties[3].NumericValue);
+        Assert.Equal("blue", beforeTie.CustomProperties["--tone"].Value);
+        Assert.Equal("var(--original)", beforeTie.VariableShorthands[254].Value);
+
+        target.Merge(incoming, 11);
+        var afterTie = target.Snapshot();
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Px), afterTie.Properties[3].NumericValue);
+        Assert.Equal(RmlUnit.ShorthandPlaceholder, afterTie.Properties[5].Unit);
+        Assert.Equal("red", afterTie.CustomProperties["--tone"].Value);
+        Assert.Equal("var(--incoming)", afterTie.VariableShorthands[254].Value);
+        AssertSpecificity(afterTie, 10);
+
+        target.Merge(target, 2).Merge(target, -1);
+        AssertSpecificity(target.Snapshot(), 12);
+        AssertSpecificity(incoming.Snapshot(), -1);
+
+        static void AssertSpecificity(RmlLocalPropertySnapshot snapshot, int expected)
+        {
+            Assert.All(snapshot.Properties.Values, property => Assert.Equal(expected, property.Specificity));
+            Assert.Equal(expected, snapshot.CustomProperties["--tone"].Specificity);
+            Assert.Equal(expected, snapshot.VariableShorthands[254].Specificity);
+        }
+    }
+
+    [Theory]
+    [InlineData("extent", "8px")]
+    [InlineData("--tone", "red")]
+    [InlineData("paint", "var(--tone)")]
+    public void MergeRejectsOverflowInEachLocalEntryMap(string name, string value)
+    {
+        using var ui = RmlUi.Create();
+        var specification = ui.CreatePropertySpecification("paint-options")
+            .RegisterProperty(3, "extent", "2px", "length")
+            .RegisterProperty(5, "color", "blue", "color")
+            .RegisterShorthand(254, "paint", ["color"], RmlShorthandType.RecursiveRepeat);
+        using var source = specification.View.CreatePropertyDictionary();
+        using var target = specification.View.CreatePropertyDictionary();
+        Assert.True(target.TryParseDeclaration(3, "4px"));
+        Assert.True(source.TryParseDeclaration(name, value));
+        Assert.Throws<RmlException>(() => target.Merge(source, int.MinValue));
+        source.Import(source, int.MaxValue);
+
+        if (name == "paint")
+        {
+            Assert.True(source.TryParseDeclaration(5, "red"));
+            var snapshot = source.Snapshot();
+            Assert.Equal(-1, snapshot.Properties[5].Specificity);
+            Assert.Equal(int.MaxValue, snapshot.VariableShorthands[254].Specificity);
+        }
+
+        Assert.Throws<RmlException>(() => target.Merge(source, 1));
+        var result = target.Snapshot();
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), Assert.Single(result.Properties).Value.NumericValue);
+        Assert.Empty(result.CustomProperties);
+        Assert.Empty(result.VariableShorthands);
+    }
+
+    [Fact]
+    public void CompositionRejectsOtherSpecificationsAndTheGlobalScope()
+    {
+        using var ui = RmlUi.Create();
+        var targetSpecification = ui.CreatePropertySpecification("inset-options")
+            .RegisterProperty(3, "inset", "2px", "length");
+        var sourceSpecification = ui.CreatePropertySpecification("gutter-options")
+            .RegisterProperty(3, "gap", "4px", "length")
+            .RegisterProperty(7, "extent", "6px", "length");
+        using var target = targetSpecification.View.CreatePropertyDictionary().SetPropertyDefaults();
+        using var source = sourceSpecification.View.CreatePropertyDictionary().SetPropertyDefaults();
+        using var global = ui.CreatePropertyDictionary();
+        Assert.True(global.TryParseDeclaration("width", "19px"));
+
+        Assert.Throws<RmlException>(() => target.Import(source, 10));
+        Assert.Throws<RmlException>(() => target.Merge(source));
+        // Public local and global wrappers have distinct types. Exercise the shared native guard directly.
+        var localHandle = GetBackingDictionary(target);
+        Assert.Throws<RmlException>(() => global.Import(localHandle));
+        Assert.Throws<RmlException>(() => localHandle.Merge(global));
+        Assert.Equal("inset: 2px", target.Format());
+        Assert.Equal("gap: 4px;extent: 6px", source.Format());
+        Assert.Equal("width: 19px", global.Format());
+
+        source.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => target.Import(source));
+    }
+
+    [Fact]
+    public void AliasedEffectsComposeUsingTheSameNativeSpecification()
+    {
+        using var ui = RmlUi.Create();
+        var brightness = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification("brightness"));
+        var contrast = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification("contrast"));
+        var id = Assert.IsType<byte>(brightness.GetPropertyId("value"));
+        using var target = brightness.CreatePropertyDictionary();
+        using var source = contrast.CreatePropertyDictionary();
+        Assert.True(source.TryParseDeclaration(id, "0.5"));
+        target.Import(source, 10).Merge(source, 12);
+        var property = Assert.Single(target.Snapshot().Properties).Value;
+        Assert.Equal(new RmlNumericValue(0.5f, RmlUnit.Number), property.NumericValue);
+        Assert.Equal(11, property.Specificity);
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_dictionary")]
+    private static extern ref RmlPropertyDictionary GetBackingDictionary(RmlLocalPropertyDictionary dictionary);
 
     [Fact]
     public void BuiltInEffectDictionariesUseTheirOwnLocalSpecification()

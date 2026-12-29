@@ -520,6 +520,12 @@ mod ffi {
             key: bool,
         ) -> Result<bool>;
         fn format_variant(self: Pin<&mut Engine>, transfer: usize) -> Result<String>;
+        fn parse_variant(
+            self: Pin<&mut Engine>,
+            text: &str,
+            kind: i32,
+            transfer: usize,
+        ) -> Result<bool>;
         fn typed_attribute(
             self: Pin<&mut Engine>,
             id: i64,
@@ -1250,6 +1256,11 @@ mod ffi {
             view: usize,
         ) -> Result<()>;
         fn model_create(self: Pin<&mut Engine>, context_name: &str, name: &str) -> Result<i64>;
+        fn model_create_allow_missing(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            name: &str,
+        ) -> Result<i64>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn model_bind(
             self: Pin<&mut Engine>,
@@ -2547,6 +2558,7 @@ unsafe extern "C" fn rml_animate_property(
     })
 }
 export!(format_variant(transfer: usize));
+export!(parse_variant(text: str, kind: i32, transfer: usize));
 export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
 export!(get_attributes(id: i64, destination: usize));
 export!(set_attributes(id: i64, source: usize));
@@ -2931,6 +2943,7 @@ export!(
     )
 );
 export!(model_create(context_name: str, name: str));
+export!(model_create_allow_missing(context_name: str, name: str));
 export!(model_remove(id: i64));
 export!(model_bind(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
 export!(model_set(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));

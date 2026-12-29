@@ -29,6 +29,13 @@ class PropertyDictionaries {
         return next;
     }
 
+    Rml::PropertyDictionary& matching_properties(int64_t target, const Entry& source) {
+        auto& current = dictionaries.at(target);
+        if (current.local_specification != source.local_specification)
+            throw std::invalid_argument("Property dictionaries belong to different specifications.");
+        return current.properties;
+    }
+
     static void validate_offset(const Rml::PropertyDictionary& source, int offset) {
         const auto check = [offset](const auto& map) {
             for (const auto& pair : map) {
@@ -98,11 +105,9 @@ public:
 
     void replace(int64_t target, int64_t source) {
         if (target == source) return;
-        auto& current = dictionaries.at(target);
         auto& incoming = dictionaries.at(source);
-        if (current.local_specification != incoming.local_specification)
-            throw std::invalid_argument("Property dictionaries belong to different specifications.");
-        current.properties = std::move(incoming.properties);
+        auto& current = matching_properties(target, incoming);
+        current = std::move(incoming.properties);
     }
 
     void set(int64_t target, const Rml::Property& property) {
@@ -144,18 +149,19 @@ public:
     }
 
     void import(int64_t target, int64_t source, int specificity) {
-        auto& current = global_at(target);
+        const auto& incoming = dictionaries.at(source);
+        auto& current = matching_properties(target, incoming);
         auto result = current;
-        result.Import(global_at(source), specificity);
+        result.Import(incoming.properties, specificity);
         current = std::move(result);
     }
 
     void merge(int64_t target, int64_t source, int specificity_offset) {
-        const auto& incoming = global_at(source);
-        validate_offset(incoming, specificity_offset);
-        auto& current = global_at(target);
+        const auto& incoming = dictionaries.at(source);
+        auto& current = matching_properties(target, incoming);
+        validate_offset(incoming.properties, specificity_offset);
         auto result = current;
-        result.Merge(incoming, specificity_offset);
+        result.Merge(incoming.properties, specificity_offset);
         current = std::move(result);
     }
 };

@@ -87,11 +87,15 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 **Partial**
 
-`RmlUi.FormatVariant(value)` uses the native `Convert` rules behind `ToString` on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` handles attribute conversion and fallback. General `Convert` and `FromString` remain gaps.
+`RmlUi.FormatVariant(value)` uses the native `Convert` rules behind `ToString` on the session thread. No context or document is needed. It accepts Boolean, byte, ASCII sbyte (1–127), signed and unsigned 32-bit and 64-bit integers, finite float and double, strings, finite Vector2/3/4 and RmlColorF, RmlColor, RmlColorStopList and RmlBoxShadowList. It rejects null, embedded NUL, malformed UTF-16 and unsupported types. Typed `RmlElement.GetAttribute<T>` handles attribute conversion and fallback.
+
+[`RmlUi.TryParseVariant<T>`](../src/RmlUiSharp/RmlUi.Variants.cs) uses native `FromString` conversion rules for bool, float, double, Vector2/3/4 and RmlColorF. It returns false with a default result on conversion or range failure. Embedded NUL and malformed UTF-16 throw. Integer and byte parsing remain excluded because the pinned `sscanf` conversions do not check overflow. The byte-color parser also casts unbounded numeric input to integer channels.
 
 ## TypeConverter.inl
 
-[Formatting tests](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs) cover native `Convert` rules for decimal integers, Boolean 1/0, single-byte characters, three-decimal floating-point rounding with trailing zeros removed, comma-separated vectors and floating-point colors, and lowercase hex byte colors. List formatting uses native `ToString` for component values, including conversion from premultiplied color and omission of absent units. Numeric parsing, arbitrary source and destination pairs, pointers and opaque resources remain outside this API.
+[Formatting tests](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs) cover native `Convert` rules for decimal integers, Boolean 1/0, single-byte characters, three-decimal floating-point rounding with trailing zeros removed, comma-separated vectors and floating-point colors, and lowercase hex byte colors. List formatting uses native `ToString` for component values, including conversion from premultiplied color and omission of absent units. Arbitrary source and destination pairs, pointers and opaque resources remain outside this API.
+
+[Parsing tests](../tests/RmlUiSharp.Tests/VariantParsingTests.cs) distinguish Boolean failure from a valid false value. Boolean input accepts 1, 0 and case-insensitive true or false without trimming. Floating-point conversion preserves RmlUi's numeric prefix and returns zero for nonnumeric text. Vectors and float colors use the same comma splitting and ignore extra fields. The bridge reads with `strtod` to distinguish overflow from finite underflow and to check magnitudes before converting to the requested precision.
 
 ## Variant.h
 

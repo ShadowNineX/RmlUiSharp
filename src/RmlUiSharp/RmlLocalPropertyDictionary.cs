@@ -78,6 +78,30 @@ public sealed class RmlLocalPropertyDictionary : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The delimiter is NUL or outside ASCII.</exception>
     public string Format(bool includeNames = true, char delimiter = ';') => _dictionary.Format(includeNames, delimiter);
 
+    /// <summary>Imports entries that have at least the specificity of a conflicting entry.</summary>
+    /// <param name="source">A dictionary for the same native specification in this session.</param>
+    /// <param name="specificity">A positive override for incoming specificity, or a nonpositive value to keep the original specificity.</param>
+    /// <returns>This dictionary.</returns>
+    /// <exception cref="RmlException">The dictionaries belong to different specifications.</exception>
+    public RmlLocalPropertyDictionary Import(RmlLocalPropertyDictionary source, int specificity = -1)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _dictionary.Import(source._dictionary, specificity);
+        return this;
+    }
+
+    /// <summary>Merges entries after adding the specified offset to incoming specificity.</summary>
+    /// <param name="source">A dictionary for the same native specification in this session.</param>
+    /// <param name="specificityOffset">A signed offset added to incoming specificity before comparison.</param>
+    /// <returns>This dictionary.</returns>
+    /// <exception cref="RmlException">The dictionaries belong to different specifications or the offset would overflow.</exception>
+    public RmlLocalPropertyDictionary Merge(RmlLocalPropertyDictionary source, int specificityOffset = 0)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _dictionary.Merge(source._dictionary, specificityOffset);
+        return this;
+    }
+
     /// <summary>Clears every property, custom property and pending shorthand.</summary>
     public void Clear() => _dictionary.Clear();
 

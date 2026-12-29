@@ -100,7 +100,7 @@ Independent specifications accept explicit numeric IDs using overloads with the 
 | `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Available by name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Native values remain session-owned and reads return snapshots. |
 | `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available by shorthand name or `RmlShorthandId` through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Copies preserve unresolved expressions without reparsing. |
 | `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Available through `IsEmpty`, `PropertyCount`, and `Snapshot`. Snapshots include all three categories and do not expose mutable native maps. |
-| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Available through `Import`, `Merge`, `Clear`, and `SetSource`. Preserve pinned specificity comparison and equal-specificity replacement, with validation for offsets that would overflow. |
+| `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Both dictionary types support `Import`, `Merge`, and `Clear`. Local composition requires the same native specification, including when two effect names share one specification. Equal incoming specificity wins, and an overflowing merge offset leaves the target unchanged. The global dictionary also supports `SetSource`. |
 
 ## Spritesheet.h
 

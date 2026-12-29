@@ -26,6 +26,7 @@
 #include "font_effect_instancer.hpp"
 #include "computed_styles.hpp"
 #include <iterator>
+#include "variant_parsing.hpp"
 #include "attributes.hpp"
 #include "boxes.hpp"
 #include "mesh_utilities.hpp"
@@ -687,8 +688,14 @@ public:
     }
 
     int64_t model_create(rust::Str context_name, rust::Str name) {
+        return create_data_model(context_name, name, false);
+    }
+    int64_t model_create_allow_missing(rust::Str context_name, rust::Str name) {
+        return create_data_model(context_name, name, true);
+    }
+    int64_t create_data_model(rust::Str context_name, rust::Str name, bool allow_missing_variables) {
         auto& ctx = context(context_name);
-        auto created = ctx.CreateDataModel(str(name));
+        auto created = ctx.CreateDataModel(str(name), nullptr, allow_missing_variables);
         if (!created) throw std::runtime_error("Could not create data model: " + str(name));
         try {
             auto item = std::make_unique<DataModel>(str(context_name), str(name), created);
@@ -1972,6 +1979,14 @@ public:
             throw std::runtime_error("Could not format the variant as text.");
         return text;
     }
+    bool parse_variant(rust::Str text, int kind, size_t transfer) {
+        Rml::Variant result;
+        if (!parse_variant_text(str(text), kind, result)) return false;
+        const auto data = VariantData::from(result, nullptr);
+        if (!cb.write_values(transfer, &data, 1))
+            throw std::runtime_error("Could not return the parsed variant.");
+        return true;
+    }
     void typed_attribute(int64_t id, rust::Str name, size_t transfer, bool write) {
         auto& element = node(id);
         Rml::Variant input;
@@ -2074,7 +2089,7 @@ public:
 };
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 23)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 24)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

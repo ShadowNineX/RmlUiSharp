@@ -24,6 +24,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_format_variant")]
     internal static partial long FormatVariant(nuint transfer);
 
+    [LibraryImport(Library, EntryPoint = "rml_parse_variant", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ParseVariant(string text, int kind, nuint transfer);
+
     [LibraryImport(Library, EntryPoint = "rml_typed_attribute", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long TypedAttribute(long id, string name, nuint transfer, [MarshalAs(UnmanagedType.U1)] bool write);
 
