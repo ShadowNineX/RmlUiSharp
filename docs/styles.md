@@ -41,6 +41,8 @@ if (ui.TryParsePropertyDeclaration("margin", "4px 8px", out var margins))
 
 Pass a registered `RmlPropertyId` to `TryParsePropertyDeclaration`, or a registered `RmlShorthandId` to `TryParseShorthandDeclaration`, to parse by ID. Unknown names, unknown IDs and invalid declarations return false with an empty list. A custom property such as `--spacing` stores its expression. If a shorthand contains `var()`, RmlUi returns the shorthand expression and placeholders for the dependent properties. To inspect the final value, apply the declaration with `SetStyle`, update the context, then read the expanded property with `GetStyleProperty`. Use `GetLocalStyleProperty` to see the unresolved expression.
 
+Parsed `decorator` and `mask-image` values provide read-only lists of `RmlDecoratorDeclaration` snapshots. Parsed `filter` and `backdrop-filter` values provide `RmlFilterDeclaration` lists. The lists keep native declaration order and hold copied properties keyed by the applicable effect specification's local IDs. Named decorator references preserve their authored name and paint area. Read the named rule's properties separately through the stylesheet. The lists support up to 64 nested effect levels and stay available after style replacement or session disposal.
+
 ## Work with a native property dictionary
 
 Use a session-owned `RmlPropertyDictionary` to collect declarations before inspecting or merging them. A failed parse leaves the existing dictionary unchanged. Parsed values and their property definitions stay native until you take a managed snapshot.

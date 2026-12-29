@@ -68,6 +68,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Generated attributed nested object and collection schemas in public and supported private scopes and selected closed generic forms, typed two-way edits, notifications, root replacement and AOT consumer.
 - [x] Reusable context-scoped typed structure registry, nested schema reuse, cycle protection, and independent model ownership.
 - [x] Context-scoped native scalar registrations with managed typed accessors and a packaged consumer.
+- [x] Writable arrays and lists of value-type rows, including registered scalar members and full-row replacement.
+- [x] Detached, programmatically constructed structural binding hosts for native `data-for` and managed structural views.
 - [ ] Remaining native data-definition types, schema scopes and broader variants.
 - [x] Managed custom element instancers with native ownership, retained and immediate geometry, clipping, textures, and lifecycle, attribute, property, pseudo-class, child and default-action callbacks.
 - [x] Managed listener instancing for inline event attributes, with synchronous propagation control and attach/detach observations.
@@ -80,6 +82,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Replacement font engines can evaluate native glyph effects and supply generated glyph atlases with per-render-manager caching and resource release. Regression tests cover multiline geometry and retry after callback failure.
 - [x] Native glyph effects can write directly into a strided atlas rectangle. Tests cover padding preservation and cleanup after an effect callback fails.
 - [x] [Font measurement without a document](fonts.md#measure-a-run), with copied metrics, explicit shaping hints, previous-scalar kerning, and tests for FreeType and custom engines.
+- [x] Custom font face versions refresh fallback glyph textures without replacing the face handle. Non-finite custom metrics are rejected before reaching native layout.
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
 - [x] Typed authoring for RmlUi's transform primitives and native property application.
@@ -100,6 +103,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] [Local property dictionaries](effect-inventory.md#propertyspecificationh), including transactional parsing, local defaults, pending declarations, and native formatting.
 - [x] Same-specification local dictionary import and merge, across ordinary properties, custom properties, and pending shorthands.
 - [x] Named local dictionary lookup, copy, removal and source metadata for longhands, custom properties and pending shorthands.
+- [x] Local dictionary lookup, copy and removal by longhand or pending shorthand ID. Authored decorator and filter declarations have ordered argument snapshots.
 - [x] Stylesheet reload with preserved compiled contents on failure, explicit ownership of displaced rules, and recompilable live views.
 - [x] [Late data-model bindings](data-binding.md#bind-variables-after-loading-a-document) and [checked variant parsing](value-inventory.md#typeconverterh) for Boolean, floating-point, vector, and floating-point color values.
 - [x] Native data-model name and variable-kind snapshots, checked integral variant parsing, and native numeric unit formatting.
@@ -117,6 +121,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Standalone registered parser invocation and guarded color channels shared across direct colors, stops and shadows.
 - [x] Lua model alias and table-proxy retirement across contexts and shutdown, with stable references after assigning `nil`.
 - [x] Lua context and document-collection wrappers detect a closed context and remain distinct from later replacements.
+- [x] Lua document, element and control wrappers and their live-access proxies check native lifetime. Registered Lua tag instancers stay owned through replacement and session shutdown.
 - [x] Debugger detachment while keeping host tools open, factory restoration, and managed callback failure cleanup.
 - [x] Parsed document headers can be replayed after the source document closes. Replay preserves resolved links and skips empty unavailable links.
 - [x] Offscreen-only layer capture with restoration of the enclosing target after success or callback failure.
@@ -124,14 +129,17 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Custom font ellipsis shaping with whole UTF-8 scalars, native suffix choice, and abbreviated geometry reuse.
 - [x] Owned native form submission values that can be inspected before dispatch.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
+- [x] Typed owned event parameter reads with checked numeric conversions and exact vector, color and decoration-list types.
 - [x] Per-dispatch event flags that preserve registered settings and native default actions.
 - [x] Byte-color variants use the pinned RCSS converter. Floating-point colors retain their separate native component syntax.
 - [x] Lua listeners resolve the owner's document on every dispatch, including retained elements between detach and reattach.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
+- [x] Cross-document import of native progress elements recreates each fill and preserves the source's value, maximum and direction.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
 - [x] MonoGame DesktopGL advanced effects and pixel tests on Windows x64 and macOS arm64. See [MonoGame support](monogame.md#offscreen-layers-and-filters) for the qualified host target and effect behavior.
 - [x] Opt-in SDL GPU stencil clip masks, layers, texture and mask capture, filters, gradients and the creation shader. Windows device tests cover both SDL Direct3D 12 and Vulkan. Direct3D 11 built-in filter and host-state pixel tests pass on WARP.
+- [x] OpenGL 3 readback on Windows covers a gradient processed by a color filter and its unfiltered redraw.
 - [ ] Qualify other MonoGame backends and complete remaining renderer-specific gaps. Establish physical-device qualification separately from build coverage.
 - [ ] Cross-platform behavioral qualification for all supported RIDs and both TFMs, including package consumers, Native AOT, and explicit handling of skipped device tests. Audit overloads independently of declaration-name coverage.
 

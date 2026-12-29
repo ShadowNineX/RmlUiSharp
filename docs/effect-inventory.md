@@ -24,7 +24,7 @@ The native invalid decorator-data handle constant and protected decorator textur
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `CompileFilter` | Partial through `IRmlCustomFilter.Compile`, which delegates to the native render manager with built-in `RmlFilterParameters` or a named dictionary created by `RmlCustomFilterPlan.FromParameters`. Opt-in managed renderers receive the named values through `IRmlFilterParameterRenderer`. Engine-owned variant objects stay in native RmlUi. |
+| `CompileFilter` | Partial through `IRmlCustomFilter.Compile`, which delegates to the native render manager with built-in `RmlFilterParameters` or a named dictionary created by `RmlCustomFilterPlan.FromParameters`. Opt-in managed renderers receive the named values through `IRmlFilterParameterRenderer`. `RmlFilterContext.ResolveNumericValue` resolves typed RCSS values with the active element's metrics and a caller-supplied base for numbers and percentages. Engine-owned variant objects stay in native RmlUi. |
 | `ExtendInkOverflow`, `InstanceFilter` | Available through `RmlUi.RegisterFilterInstancer`, parsed named property snapshots and `IRmlCustomFilter.ExtendInkOverflow`. The native pipeline owns compiled handles and uses overflow only for ordinary filters. |
 
 ## FontEffect.h
@@ -96,9 +96,9 @@ Independent specifications accept explicit numeric IDs using overloads with the 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. `TryGetParsedProperty` returns an independent native copy of a concrete longhand for reuse in styles or animations. `TryParseDeclaration`, `Get`, `Remove` and `CopyFrom` also accept the registered `RmlPropertyId`. Local dictionaries support single-entry `Get`, `Remove` and `CopyFrom` by name. |
+| `SetProperty`, `RemoveProperty`, `GetProperty` | Available through `RmlPropertyDictionary.Set`, `Remove`, `Get`, and `CopyFrom`. `Set` retains an independent copy of the parsed ordinary property. `TryGetParsedProperty` returns an independent native copy of a concrete longhand for reuse in styles or animations. `TryParseDeclaration`, `Get`, `Remove` and `CopyFrom` also accept the registered `RmlPropertyId`. Local dictionaries support single-entry `Get`, `Remove` and `CopyFrom` by name or local longhand ID. |
 | `SetCustomProperty`, `RemoveCustomProperty`, `GetCustomProperty` | Available in both dictionary types by case-sensitive name through `TryParseDeclaration`, `CopyFrom`, `Remove`, and `Get`. Reads return owned snapshots. |
-| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available in both dictionary types by name. Global dictionaries also accept `RmlShorthandId`. Copying or removing a named pending shorthand operates on its expression. Its longhand placeholders are separate entries. |
+| `SetVarShorthand`, `RemoveVarShorthand`, `GetVarShorthand` | Available in both dictionary types by name. Global dictionaries also accept `RmlShorthandId`. Local dictionaries use `GetVariableShorthand`, `RemoveVariableShorthand` and `CopyVariableShorthandFrom` for their shorthand IDs. Copying or removing a pending shorthand operates on its expression. Its longhand placeholders are separate entries. |
 | `Empty`, `GetNumProperties`, `GetProperties`, `GetCustomProperties`, `GetVarShorthands` | Available through `IsEmpty`, `PropertyCount`, and `Snapshot`. Snapshots include all three categories and do not expose mutable native maps. |
 | `Import`, `Merge`, `Clear`, `SetSourceOfAllProperties` | Available through `Import`, `Merge`, `Clear`, and `SetSource` in both dictionary types. Local composition requires the same native specification, including when two effect names share it. Equal incoming specificity wins, and an overflowing merge offset leaves the target unchanged. |
 

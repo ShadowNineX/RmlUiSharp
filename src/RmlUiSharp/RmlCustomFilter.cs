@@ -40,13 +40,13 @@ public readonly record struct RmlFilterInsets(float Left, float Top, float Right
     }
 }
 
-/// <summary>Borrowed native context for resolving CSS lengths against the filtered element.</summary>
+/// <summary>Borrowed native context for resolving typed RCSS values against the filtered element.</summary>
 // The borrowed native element and resolver cannot escape the synchronous ref-struct callback.
 public readonly unsafe ref struct RmlFilterContext // sonda-ignore: cs/unsafe-code
 {
     private readonly nint _element;
-    private readonly delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float> _resolve;
-    internal RmlFilterContext(Vector2 size, nint element, delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float> resolve)
+    private readonly delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float> _resolve;
+    internal RmlFilterContext(Vector2 size, nint element, delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float> resolve)
     {
         Size = size;
         _element = element;
@@ -61,8 +61,23 @@ public readonly unsafe ref struct RmlFilterContext // sonda-ignore: cs/unsafe-co
         if (value.Unit is not (RmlUnit.Px or RmlUnit.Dp or RmlUnit.Vw or RmlUnit.Vh or RmlUnit.Em or RmlUnit.Rem or
             RmlUnit.Inch or RmlUnit.Cm or RmlUnit.Mm or RmlUnit.Pt or RmlUnit.Pc))
             throw new ArgumentException("Expected a CSS length unit.", nameof(value));
+        return Resolve(value, 0);
+    }
+
+    /// <summary>Resolves an RCSS number, percentage, length or angle using the filtered element's native metrics.</summary>
+    /// <param name="value">The value to resolve.</param>
+    /// <param name="baseValue">The amount scaled by a unitless number or percentage, such as a dimension from <see cref="Size"/>.</param>
+    public float ResolveNumericValue(RmlNumericValue value, float baseValue)
+    {
+        value.Validate();
+        if (!float.IsFinite(baseValue)) throw new ArgumentOutOfRangeException(nameof(baseValue));
+        return Resolve(value, baseValue);
+    }
+
+    private float Resolve(RmlNumericValue value, float baseValue)
+    {
         if (_element == 0 || _resolve == null) throw new InvalidOperationException("No native filter context is active.");
-        return _resolve(_element, value.Number, value.Unit);
+        return _resolve(_element, value.Number, value.Unit, baseValue);
     }
 }
 

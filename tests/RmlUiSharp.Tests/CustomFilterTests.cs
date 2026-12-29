@@ -78,6 +78,49 @@ public sealed class CustomFilterTests
         Assert.Equal(renderer.Handles.Order(), renderer.Released.Order());
     }
 
+    [Theory]
+    [InlineData("25%", RmlUnit.Percent, 4f, 3f)]
+    [InlineData("0.5", RmlUnit.Number, 8f, 6f)]
+    public void FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions(string declaration, RmlUnit unit,
+        float expectedSigma, float expectedOverflow)
+    {
+        var renderer = new FilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        RelativeFilter? filter = null;
+        ui.RegisterFilterInstancer("relative-blur", [new("radius", "2px", "number_length_percent")], values =>
+        {
+            var radius = values["radius"].NumericValue;
+            Assert.Equal(unit, radius.Unit);
+            return filter = new RelativeFilter(radius);
+        });
+        using var context = ui.CreateContext("relative-filter", 80, 80);
+        using var document = context.LoadDocumentFromMemory($$"""
+            <rml><head><style>body{margin:0;} #box {display:block; position:absolute; left:20px; top:20px;
+            width:16px;height:12px;background-color:red;filter:relative-blur({{declaration}});}</style></head>
+            <body><div id="box"></div></body></rml>
+            """).Show();
+        context.Update().Render();
+
+        Assert.Equal<float?>(expectedOverflow, Assert.IsType<RelativeFilter>(filter).Overflow);
+        Assert.Contains(renderer.Compiles, p => p.Name == "blur" && p.Parameters.Sigma == expectedSigma);
+        Assert.NotEmpty(renderer.Composites);
+    }
+
+    private sealed class RelativeFilter(RmlNumericValue radius) : IRmlCustomFilter
+    {
+        public float? Overflow { get; private set; }
+
+        public RmlCustomFilterPlan Compile(RmlFilterContext context) =>
+            new("blur", new(1, context.ResolveNumericValue(radius, context.Size.X), default, default));
+
+        public RmlFilterInsets ExtendInkOverflow(RmlFilterContext context)
+        {
+            float pixels = context.ResolveNumericValue(radius, context.Size.Y);
+            Overflow = pixels;
+            return new(pixels, pixels, pixels, pixels);
+        }
+    }
+
     private sealed class InvalidFilter : IRmlCustomFilter
     {
         public int Releases { get; private set; }

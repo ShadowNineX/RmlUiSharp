@@ -3,6 +3,19 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp;
 
+/// <summary>An owned snapshot of one parsed RCSS decorator or mask-image declaration.</summary>
+/// <param name="TypeOrName">The decorator type or the name of a referenced <c>@decorator</c> rule.</param>
+/// <param name="IsNamedReference">Whether the declaration points to a named rule in the stylesheet.</param>
+/// <param name="PaintArea">The explicit paint area, or null when the declaration uses the property default.</param>
+/// <param name="Arguments">Parsed arguments keyed by local IDs. A named reference has no inline arguments.</param>
+public sealed record RmlDecoratorDeclaration(string TypeOrName, bool IsNamedReference, RmlBoxArea? PaintArea,
+    RmlLocalPropertySnapshot Arguments);
+
+/// <summary>An owned snapshot of one parsed RCSS filter declaration.</summary>
+/// <param name="Type">The filter type.</param>
+/// <param name="Arguments">Parsed arguments keyed by local IDs.</param>
+public sealed record RmlFilterDeclaration(string Type, RmlLocalPropertySnapshot Arguments);
+
 /// <summary>One gradient stop in an RmlUi variant with a unit-bearing position.</summary>
 /// <param name="Position">The stored position and unit. An unknown unit denotes an unspecified position in RCSS.</param>
 /// <param name="PremultipliedColor">The stop color as premultiplied RGBA8.</param>

@@ -59,6 +59,138 @@ public sealed class StructuralDataViewTests
     }
 
     [Fact]
+    public void ProgrammaticDataForParsesTheRawTemplateAfterAttachingToTheModel()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("programmatic-data-for", 140, 80);
+        var entries = new List<string> { "One", "Two" };
+        using var model = context.CreateDataModel("model").Bind("items", entries);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body data-model='model'><div id='parent'/></body></rml>").Show();
+        var parent = document["parent"];
+        var host = parent.InstanceStructuralDataElement("div", "for", "entry : items",
+            "<span class='entry'>{{entry}}</span>", new Dictionary<string, object?> { ["class"] = "row" });
+        Assert.True(host.IsDetached);
+        Assert.Empty(host.QueryAll(".entry"));
+
+        parent.AppendChild(host);
+        context.Update();
+        Assert.Equal(new[] { "One", "Two" }, parent.QueryAll(".row .entry").Select(element => element.TextContent));
+
+        entries.Add("Three");
+        model.DirtyVariable("items");
+        context.Update();
+        Assert.Equal(new[] { "One", "Two", "Three" }, parent.QueryAll(".entry").Select(element => element.TextContent));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgrammaticDataForRetriesRejectedRowsWithoutReplacingEarlierRows(bool throws)
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("row creation failed");
+        bool reject = true;
+        int generated = 0;
+        ui.RegisterElementInstancer("custom-row", args =>
+        {
+            if (args.Attributes.ContainsKey("data-for") || !reject || generated++ == 0)
+                return new Row();
+            if (throws) throw error;
+            return null;
+        });
+        using var context = ui.CreateContext("data-for-retry", 140, 80);
+        using var model = context.CreateDataModel("model").Bind("items", new List<string> { "One", "Two", "Three" });
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body data-model='model'><div id='parent'/></body></rml>").Show();
+        var parent = document["parent"];
+        parent.AppendChild(parent.InstanceStructuralDataElement("custom-row", "for", "entry, index : items",
+            "<span class='entry'>{{index}}:{{entry}}</span>"));
+
+        if (throws)
+            Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Update()));
+        else
+            context.Update();
+        Assert.Single(parent.QueryAll(".entry")).SetAttribute("title", "preserved");
+
+        reject = false;
+        model.DirtyVariable("items");
+        context.Update();
+        var entries = parent.QueryAll(".entry");
+        Assert.Equal(new[] { "0:One", "1:Two", "2:Three" }, entries.Select(item => item.TextContent));
+        Assert.Equal("preserved", entries[0].GetAttribute("title"));
+    }
+
+    private sealed class Row : IRmlCustomElement { }
+
+    [Fact]
+    public void DataForRepairsMissingIndicesAndLeavesDetachedAndReparentedRowsAlone()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("data-for-rows", 140, 80);
+        var items = new List<string> { "One", "Two", "Three" };
+        using var model = context.CreateDataModel("model").Bind("items", items);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><div id='parent' data-model='model'/><div id='other'/></body></rml>").Show();
+        var parent = document["parent"];
+        parent.AppendChild(parent.InstanceStructuralDataElement("div", "for", "entry, index : items",
+            "<span class='entry'>{{index}}:{{entry}}</span>", new Dictionary<string, object?> { ["class"] = "row" }));
+        context.Update();
+        var rows = parent.QueryAll(".row");
+        rows[2].SetAttribute("title", "third");
+        parent.RemoveChild(rows[1]).ReleaseDetached();
+        items[2] = "Updated";
+        model.DirtyVariable("items");
+        context.Update();
+        Assert.Equal(new[] { "0:One", "1:Two", "2:Updated" }, parent.QueryAll(".entry").Select(item => item.TextContent));
+        rows = parent.QueryAll(".row");
+        Assert.Equal("third", rows[2].GetAttribute("title"));
+
+        var detached = parent.RemoveChild(rows[1]);
+        document["other"].AppendChild(parent.RemoveChild(rows[2]));
+        items.Clear();
+        model.DirtyVariable("items");
+        context.Update();
+        Assert.Empty(parent.QueryAll(".entry"));
+        Assert.True(detached.IsDetached);
+        Assert.Equal("third", Assert.Single(document["other"].QueryAll(".row")).GetAttribute("title"));
+        detached.ReleaseDetached();
+    }
+
+    [Fact]
+    public void ProgrammaticStructuralHostSuppliesTheCustomTemplateAndRejectsConflictingAttributes()
+    {
+        using var ui = RmlUi.Create();
+        const string template = "<b id='rendered'>{{score}}</b>";
+        var seen = new List<RmlStructuralDataViewContext>();
+        ui.RegisterStructuralDataViewInstancer("content", binding =>
+        {
+            seen.Add(binding);
+            return new View(_ => binding.OriginalInnerRml);
+        });
+
+        using var context = ui.CreateContext("programmatic-structural", 140, 80);
+        using var model = context.CreateDataModel("model").Bind("open", true).Bind("score", 12);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body data-model='model'><div id='parent'/></body></rml>").Show();
+        var parent = document["parent"];
+        Assert.Throws<ArgumentException>("typeName", () => parent.InstanceStructuralDataElement("div", "rml", "open", template));
+        Assert.Throws<ArgumentException>("attributes", () => parent.InstanceStructuralDataElement("div", "content", "open", template,
+            new Dictionary<string, object?> { ["data-for"] = "value : items" }));
+        Assert.Throws<ArgumentException>("attributes", () => parent.InstanceStructuralDataElement("div", "content", "open", template,
+            new Dictionary<string, object?> { ["rmlui-inner-rml"] = "replacement" }));
+
+        var host = parent.InstanceStructuralDataElement("div", "content", "open", template,
+            new Dictionary<string, object?> { ["id"] = "custom-host" });
+        Assert.Empty(seen);
+        Assert.Null(document.Query("#rendered"));
+        parent.AppendChild(host);
+        context.Update();
+        Assert.Equal(new RmlStructuralDataViewContext("open", "div", "custom-host", template), Assert.Single(seen));
+        Assert.Equal("12", document["rendered"].TextContent);
+    }
+
+    [Fact]
     public void ReattachedStructuralViewReceivesTheSameOriginalTemplate()
     {
         using var ui = RmlUi.Create();

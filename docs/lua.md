@@ -122,7 +122,9 @@ Lua document, element and control userdata borrow the native element. Saved meth
 
 `Element.new` creates an owning Lua value. The element pointers returned by document factories transfer ownership exactly once when inserted. If a Lua callback runs garbage collection from inside a protected element call, collected native owners are released when the outermost call returns. Native objects still owned by Lua are released during session shutdown, including when a host-owned Lua state remains open.
 
-`rmlui:RegisterTag` keeps the supplied Lua `ElementInstancer` alive for the UI session. Replacing a registration changes subsequent instantiations and keeps the previous instancer alive for its existing elements. Shutdown restores the native factory registrations before releasing the Lua instancers.
+`rmlui:RegisterTag` keeps the supplied Lua `ElementInstancer` alive for the UI session. Replacing a named registration changes subsequent instantiations and keeps the previous instancer alive for its existing elements. The fallback tag `*` is reserved for native control construction. Shutdown restores the native factory registrations before releasing the Lua instancers.
+
+Calling `context:Update()` from a Lua tag instancer raises a Lua error for any context. A tag can be created while RmlUi is updating data models. Wait until instancing finishes before updating the context.
 
 Document and element userdata, including element wrappers obtained from an event, are separate native borrows. Keep them within their native lifetimes, including when a context or document is removed.
 

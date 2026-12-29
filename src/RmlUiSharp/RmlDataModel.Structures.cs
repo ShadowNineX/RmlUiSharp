@@ -28,17 +28,16 @@ public sealed class RmlStructure<T> where T : class
     /// <param name="name">RML member name.</param>
     /// <param name="get">Reads the member from its containing object.</param>
     /// <param name="set">Writes the member, or null for a read-only member.</param>
-    public RmlStructure<T> Member<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null)
+    public RmlStructure<T> Member<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null) =>
+        MemberWithWriteResult(name, get, WrapWrite(set));
+
+    internal RmlStructure<T> MemberWithWriteResult<TValue>(string name, Func<T, TValue> get, Func<T, TValue, bool>? set)
     {
         ArgumentNullException.ThrowIfNull(get);
         var kind = RmlProperty.ScalarKind<TValue>();
         Name(name);
         TValue Read(int index) => get(_items[index]);
-        Func<int, TValue, bool>? write = set is null ? null : (index, value) =>
-        {
-            set(_items[index], value);
-            return true;
-        };
+        Func<int, TValue, bool>? write = set is null ? null : (index, value) => set(_items[index], value);
         Definition.Children.Add((name, TreeDefinition.Scalar(kind, Read, write)));
         return this;
     }
@@ -49,19 +48,39 @@ public sealed class RmlStructure<T> where T : class
     /// <param name="get">Reads the member from its containing object.</param>
     /// <param name="set">Writes the member, or null for a read-only member.</param>
     /// <remarks>A writable member requires a decoder. Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
-    public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null)
+    public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null) =>
+        MemberScalarWithWriteResult(name, get, set is null ? null : item => value =>
+        {
+            set(item, value);
+            return true;
+        });
+
+    internal RmlStructure<T> MemberScalarWithWriteResult<TValue>(string name, Func<T, TValue> get,
+        Func<T, Func<TValue, bool>?>? beginWrite)
     {
         ArgumentNullException.ThrowIfNull(get);
         var definition = _tree.GetRegisteredScalar<TValue>();
-        if (set is not null && definition.Decode is null)
-            throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
+        if (beginWrite is not null && definition.Decode is null)
+            throw new ArgumentException("The registered scalar definition is read-only.", "set");
         Name(name);
-        var slot = new IndexedScalarSlot(
-            index => definition.Encode(get(_items[index])),
-            set is null ? null : (index, value) => definition.Decode!(value, result => set(_items[index], result)));
+        bool Write(int index, object? value)
+        {
+            if (beginWrite!(_items[index]) is not { } write) return false;
+            bool written = false;
+            return definition.Decode!(value, result => written = write(result)) && written;
+        }
+
+        var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])), beginWrite is null ? null : Write);
         Definition.Children.Add((name, TreeDefinition.Scalar(definition.Token, slot)));
         return this;
     }
+
+    private static Func<T, TValue, bool>? WrapWrite<TValue>(Action<T, TValue>? set) =>
+        set is null ? null : (item, value) =>
+        {
+            set(item, value);
+            return true;
+        };
 
     /// <summary>Adds a nested non-null reference object as a named RML structure.</summary>
     public RmlStructure<T> Structure<TChild>(string name, Func<T, TChild> get, Action<RmlStructure<TChild>> configure)
@@ -286,6 +305,31 @@ internal sealed partial class RmlProperty
         });
         return FromTree(name, tree, member);
     }
+    internal static RmlProperty FromValueStructures<T>(string name, IReadOnlyList<T> items,
+        Action<RmlStructure<RmlValueStructure<T>.Source>> configure, RmlContext context) where T : struct
+    {
+        var tree = new RmlDataTree(context);
+        var schema = new RmlStructure<RmlValueStructure<T>.Source>(tree);
+        configure(schema);
+        schema.Validate();
+        var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(static values => values);
+        tree.OnDispose(layout.Clear);
+        var root = layout.CreateDefinition();
+        root.Children.Add(("", schema.Definition));
+        tree.Configure(root, refresh =>
+        {
+            var entries = layout.Stage([items], refresh);
+            var next = new RmlValueStructure<T>.Source[entries.Count];
+            for (int i = 0; i < next.Length; i++)
+            {
+                var entry = entries[i];
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree));
+            }
+            schema.Stage(next, refresh);
+        });
+        return FromTree(name, tree, "");
+    }
+
     internal static RmlProperty FromTree(string name, RmlDataTree tree, string member)
     {
         var root = new RmlProperty(name, member, 0, null, null) { Collection = tree, Tree = tree };
@@ -355,8 +399,10 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     private readonly List<long> _tokens = [];
     private readonly List<long> _scalarTokens = [];
     private RmlUi? _ui;
+    private long _collectionVersion;
     internal Action? Changed { get; set; }
     internal TreeDefinition Definition { get; private set; } = null!;
+    internal long CollectionVersion => Volatile.Read(ref _collectionVersion);
 
     internal void RequireConfiguring()
     {
@@ -417,7 +463,11 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     }
 
     private void PropertyChanged(object? sender, PropertyChangedEventArgs args) => Changed?.Invoke();
-    private void CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args) => Changed?.Invoke();
+    private void CollectionChanged(object? sender, NotifyCollectionChangedEventArgs args)
+    {
+        Interlocked.Increment(ref _collectionVersion);
+        Changed?.Invoke();
+    }
 
     public void Dispose()
     {
@@ -454,6 +504,8 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     }
 }
 
+internal delegate bool ReplaceTreeValue<T>(Func<T, T> update);
+
 internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> get)
 {
     private (int Start, int Count)[] _ranges = [];
@@ -485,6 +537,29 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             if (WritableList is not { } list) return false;
             list[Index] = value;
             return true;
+        }
+
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree)
+        {
+            if (WritableList is not { } list) return null;
+            int index = Index;
+            int count = list.Count;
+            if ((uint)index >= (uint)count) return null;
+            long version = tree.CollectionVersion;
+            TItem original = list[index];
+
+            bool IsCurrent() => tree.CollectionVersion == version && list.Count == count &&
+                EqualityComparer<TItem>.Default.Equals(original, list[index]) &&
+                tree.CollectionVersion == version && list.Count == count;
+
+            return update =>
+            {
+                if (!IsCurrent()) return false;
+                TItem replacement = update(original);
+                if (!IsCurrent()) return false;
+                list[index] = replacement;
+                return true;
+            };
         }
     }
 

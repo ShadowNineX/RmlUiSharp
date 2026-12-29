@@ -92,9 +92,11 @@ Use `DispatchEvent(type, parameters, interruptible, bubbles)` to choose whether 
 
 When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach deferred handlers whose subscriptions remain active.
 
-Use `e.GetParameter("checked", false)` to read a Boolean with RmlUi's conversion rules and a fallback. Use `e.GetNumericParameter("mouse_x", 0d)` to read a Boolean, 32- or 64-bit integer, or floating-point variant as a double. Both lookups work during synchronous callbacks and on a retained event after the document closes.
+Use `e.GetParameter("checked", false)` for a Boolean or `e.GetParameter("count", 0)` for an integer. The fallback selects the destination type. For example, `e.GetParameter("token", 0UL)` keeps all 64 bits of an unsigned integer. Numeric reads accept Booleans and 32- or 64-bit numbers. Converting to an integer truncates toward zero and returns the fallback on overflow. `e.GetNumericParameter("mouse_x", 0d)` remains available for double results.
 
-Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double` and `System.Numerics.Vector2`, `Vector3` and `Vector4`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. A snapshot stays valid after the document is closed.
+Use the exact type for strings, bytes, signed characters, vectors, colors and decoration lists. For example, `e.GetParameter("point", Vector2.Zero)` reads a stored `Vector2`. Only Boolean lookups parse strings. For other text conversions, use `ui.TryParseVariant` or `ui.FormatVariant` outside synchronous callbacks on a live session.
+
+Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double`, `System.Numerics.Vector2`, `Vector3`, `Vector4`, `RmlColor`, `RmlColorF`, `RmlColorStopList` and `RmlBoxShadowList`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. Snapshot lookups work during synchronous callbacks and after the session closes.
 
 See [scrolling and document focus](scrolling.md) for smooth scrolling, alignment and focus history.
 

@@ -193,6 +193,9 @@ public sealed class LocalPropertyDictionaryTests
         Assert.True(source.TryParseDeclaration(id, "0.5"));
         Assert.True(target.CopyFrom(source, "value"));
         Assert.Equal(source.Get("value"), target.Get("value"));
+        Assert.True(target.Remove(id));
+        Assert.True(target.CopyFrom(source, id));
+        Assert.Equal(source.Get(id), target.Get(id));
         target.Import(source, 10).Merge(source, 12);
         var property = Assert.Single(target.Snapshot().Properties).Value;
         Assert.Equal(new RmlNumericValue(0.5f, RmlUnit.Number), property.NumericValue);
@@ -201,6 +204,53 @@ public sealed class LocalPropertyDictionaryTests
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_dictionary")]
     private static extern ref RmlPropertyDictionary GetBackingDictionary(RmlLocalPropertyDictionary dictionary);
+
+    [Fact]
+    public void TypedLocalEntriesKeepShorthandIdsSeparateAndRespectSpecificationOwnership()
+    {
+        using var ui = RmlUi.Create();
+        var specification = ui.CreatePropertySpecification("typed-entries")
+            .RegisterProperty(9, "extent", "2px", "length")
+            .RegisterProperty(5, "color", "blue", "color")
+            .RegisterShorthand(9, "paint", ["extent", "color"], RmlShorthandType.RecursiveRepeat);
+        using var source = specification.View.CreatePropertyDictionary();
+        using var target = specification.View.CreatePropertyDictionary();
+        Assert.True(source.TryParseShorthand(9, "var(--source)"));
+        Assert.True(source.TryParseDeclaration(9, "8px"));
+        source.SetSource(new RmlPropertySource("palette.rcss", 12, ".paint")).Import(source, 20);
+        Assert.True(target.TryParseShorthand(9, "var(--target)"));
+        target.Import(target, 100);
+
+        Assert.True(target.CopyFrom(source, 9));
+        Assert.Equal(source.Get(9), target.Get(9));
+        Assert.Equal(new RmlNumericValue(8, RmlUnit.Px), target.Get(9)?.NumericValue);
+        Assert.Equal(20, target.Get(9)?.Specificity);
+        Assert.Equal("var(--target)", target.GetVariableShorthand(9)?.Value);
+        Assert.True(target.CopyVariableShorthandFrom(source, 9));
+        Assert.Equal(source.GetVariableShorthand(9), target.GetVariableShorthand(9));
+        Assert.Equal("palette.rcss", target.GetVariableShorthand(9)?.Source?.Path);
+
+        Assert.True(target.RemoveVariableShorthand(9));
+        Assert.Equal(RmlUnit.ShorthandPlaceholder, target.Get(5)?.Unit);
+        Assert.NotNull(target.Get(9));
+        Assert.True(target.CopyVariableShorthandFrom(source, 9));
+        Assert.True(target.Remove(9));
+        Assert.Null(target.Get(9));
+        Assert.NotNull(target.GetVariableShorthand(9));
+        Assert.False(target.Remove(9));
+        Assert.Null(target.Get(128));
+        Assert.Null(target.GetVariableShorthand(255));
+        Assert.False(target.RemoveVariableShorthand(0));
+        Assert.False(target.CopyFrom(source, 10));
+
+        var other = ui.CreatePropertySpecification("other-entries").RegisterProperty(9, "extent", "2px", "length");
+        using var foreign = other.View.CreatePropertyDictionary().SetPropertyDefaults();
+        Assert.Throws<RmlException>(() => target.CopyFrom(foreign, 9));
+        Assert.Throws<RmlException>(() => target.CopyVariableShorthandFrom(foreign, 9));
+        Assert.NotNull(target.GetVariableShorthand(9));
+        target.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => target.Get(9));
+    }
 
     [Fact]
     public void NamedEntriesObeyLocalLookupCopyAndRemovalRules()

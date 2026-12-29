@@ -83,7 +83,7 @@ The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeomet
 
 ## StyleSheetTypes.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetTypes.h). `RmlKeyframe`, `RmlKeyframes` and `RmlNamedDecorator` are partial snapshots of the native keyframe and named decorator fields. Native instancer pointers are not exposed. Decorator and filter declaration lists, `MediaBlock`, `MediaQueryModifier`, stylesheet indices, node references and the native maps are not public managed equivalents. `RmlStyleSheet` provides selected lookups, not mutable native storage.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetTypes.h). `RmlKeyframe`, `RmlKeyframes` and `RmlNamedDecorator` are partial snapshots of the native keyframe and named decorator fields. Native instancer pointers are not exposed. Style property snapshots expose parsed decorator and filter declarations in native order. The snapshots preserve named references, paint areas and local argument IDs. Media-query blocks, stylesheet indices, node references and mutable native maps remain in Core. `RmlStyleSheet` provides selected lookups, not mutable native storage.
 
 ## StyleTypes.h
 

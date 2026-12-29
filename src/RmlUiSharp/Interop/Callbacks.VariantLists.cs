@@ -48,6 +48,68 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public delegate* unmanaged[Cdecl]<nint, AnimationSnapshotData*, int> Append;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StyleEffectDeclarationData
+    {
+        public byte* Type;
+        public nint Arguments;
+        public delegate* unmanaged[Cdecl]<nint, nuint, nuint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>,
+            Native.PropertyIds*, Native.LocalShorthandIds*, int> ReadArguments;
+        public int PaintArea, NamedReference;
+
+        public readonly RmlLocalPropertySnapshot SnapshotArguments()
+        {
+            using var properties = new StyleTransfer();
+            using var custom = new StyleTransfer();
+            using var shorthands = new StyleTransfer();
+            Native.PropertyIds ids = default;
+            Native.LocalShorthandIds shorthandIds = default;
+            if (ReadArguments(Arguments, properties.Destination, custom.Destination, shorthands.Destination,
+                &WriteStyleProperty, &ids, &shorthandIds) == 0)
+                throw new RmlException("Could not copy native effect arguments.");
+            return RmlLocalPropertyDictionary.ReadSnapshot(properties, custom, shorthands, ids, shorthandIds);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct StyleEffectSnapshotSink
+    {
+        public nint Destination;
+        public delegate* unmanaged[Cdecl]<nint, StyleEffectDeclarationData*, int> Append;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int AppendDecoratorDeclaration(nint destination, StyleEffectDeclarationData* data)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var list = GCHandle<List<RmlDecoratorDeclaration>>.FromIntPtr(destination).Target!;
+            RmlBoxArea? area = data->PaintArea switch
+            {
+                >= (int)RmlBoxArea.Border and <= (int)RmlBoxArea.Content => (RmlBoxArea)data->PaintArea,
+                -1 => null,
+                _ => throw new RmlException("Invalid native decorator paint area.")
+            };
+            list.Add(new(Utf8(data->Type), data->NamedReference != 0, area, data->SnapshotArguments()));
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int AppendFilterDeclaration(nint destination, StyleEffectDeclarationData* data)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var list = GCHandle<List<RmlFilterDeclaration>>.FromIntPtr(destination).Target!;
+            list.Add(new(Utf8(data->Type), data->SnapshotArguments()));
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
     private static readonly UTF8Encoding AnimationSnapshotEncoding = new(false, true);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -71,8 +133,22 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         {
             'T' => ReadTransitions(),
             'A' => ReadAnimations(),
+            'D' when CopyItems != null => ReadEffectDeclarations<RmlDecoratorDeclaration>(&AppendDecoratorDeclaration),
+            'F' when CopyItems != null => ReadEffectDeclarations<RmlFilterDeclaration>(&AppendFilterDeclaration),
             _ => Read()
         };
+
+        private readonly IReadOnlyList<T> ReadEffectDeclarations<T>(
+            delegate* unmanaged[Cdecl]<nint, StyleEffectDeclarationData*, int> append)
+        {
+            if (ItemCount == 0) return Array.Empty<T>();
+            var declarations = new List<T>(checked((int)ItemCount));
+            using var handle = new GCHandle<List<T>>(declarations);
+            var sink = new StyleEffectSnapshotSink { Destination = GCHandle<List<T>>.ToIntPtr(handle), Append = append };
+            if (CopyItems(Items, &sink, ItemCount) == 0)
+                throw new RmlException("Could not copy the native effect declarations.");
+            return declarations.AsReadOnly();
+        }
 
         private readonly IReadOnlyList<RmlComputedAnimation> ReadAnimations()
         {

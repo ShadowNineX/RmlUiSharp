@@ -108,6 +108,133 @@ public sealed class ValueStructureTests
         Assert.Equal(before, reads);
     }
 
+    [Fact]
+    public void ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("value-structure-collection", 240, 100);
+        const ulong exact = (1UL << 53) + 1;
+        var plans = new System.Collections.ObjectModel.ObservableCollection<FlightPlan>
+        {
+            new(80, "Scout", new(1)),
+            new(90, "Delta", new(2))
+        };
+        using var model = context.CreateDataModel("flight")
+            .RegisterScalar<Quantity, ulong>(value => value.Value, TryDecode)
+            .BindValueStructures("plans", plans, schema => schema
+                .Member("altitude", value => value.Altitude, (value, altitude) => value with { Altitude = altitude })
+                .Member("call_sign", value => value.CallSign)
+                .MemberScalar("sequence", value => value.Sequence, (value, sequence) => value with { Sequence = sequence }));
+
+        var root = model.Variable("plans");
+        Assert.Equal(2, root.GetArraySize());
+        var first = root.At(0);
+        Assert.Equal(RmlDataVariableKind.Struct, first.GetDefinition()?.Kind);
+        var altitude = first.Member("altitude");
+        var sequence = first.Member("sequence");
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <p id="output">{{plans[0].altitude}}/{{plans[0].call_sign}}</p>
+              <div data-alias-selected="plans[0]">
+                <button id="write" data-event-click="selected.altitude = 120"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("80/Scout", document["output"].TextContent);
+
+        plans.Move(1, 0);
+        context.Update();
+        Assert.Equal("90/Delta", document["output"].TextContent);
+        Assert.True(sequence.TrySetValue(exact));
+        Assert.False(sequence.TrySetValue(-1));
+        document["write"].Click();
+        context.Update();
+        Assert.Equal("120/Delta", document["output"].TextContent);
+        Assert.Equal(new FlightPlan(120, "Delta", new(exact)), plans[0]);
+        Assert.Equal(new FlightPlan(80, "Scout", new(1)), plans[1]);
+
+        plans.Clear();
+        Assert.Equal(0, root.GetArraySize());
+        Assert.False(altitude.TrySetValue(121));
+    }
+
+    [Fact]
+    public void ValueStructureCollectionSupportsArraysAndRejectsReadOnlyListWrites()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("value-structure-list-modes", 240, 100);
+        int updates = 0;
+        int decodes = 0;
+        bool Decode(ulong value, out Quantity quantity)
+        {
+            decodes++;
+            return TryDecode(value, out quantity);
+        }
+
+        void Configure(RmlValueStructure<FlightPlan> schema) => schema
+            .Member("altitude", value => value.Altitude, (value, altitude) =>
+            {
+                updates++;
+                return value with { Altitude = altitude };
+            })
+            .MemberScalar("sequence", value => value.Sequence, (value, sequence) =>
+            {
+                updates++;
+                return value with { Sequence = sequence };
+            });
+
+        var plans = new FlightPlan[] { new(80, "Scout", new(1)) };
+        var readOnly = Array.AsReadOnly(plans);
+        using var model = context.CreateDataModel("flight")
+            .RegisterScalar<Quantity, ulong>(value => value.Value, Decode)
+            .BindValueStructures("writable", plans, Configure)
+            .BindValueStructures("read_only", readOnly, Configure);
+        var writable = model.Variable("writable").At(0);
+        var view = model.Variable("read_only").At(0);
+
+        plans[0] = plans[0] with { CallSign = "Delta" };
+        Assert.True(writable.Member("altitude").TrySetValue(100));
+        Assert.Equal(new FlightPlan(100, "Delta", new(1)), plans[0]);
+        Assert.True(view.Member("altitude").TryGetValue(out var current));
+        Assert.Equal(100d, Assert.IsType<double>(current));
+        Assert.False(view.Member("altitude").TrySetValue(110));
+        Assert.False(view.Member("sequence").TrySetValue(2UL));
+        Assert.Equal(1, updates);
+        Assert.Equal(0, decodes);
+        Assert.Equal(new FlightPlan(100, "Delta", new(1)), plans[0]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ValueStructureCollectionRejectsReplacementAfterAChangedTarget(bool observable)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("value-structure-edited-topology", 240, 100);
+        var original = new FlightPlan(80, "Scout", new(1));
+        var other = observable ? original : new FlightPlan(90, "Delta", new(2));
+        IList<FlightPlan> plans = observable
+            ? new System.Collections.ObjectModel.ObservableCollection<FlightPlan> { original, other }
+            : new List<FlightPlan> { original, other };
+
+        using var model = context.CreateDataModel("flight")
+            .BindValueStructures("plans", (IReadOnlyList<FlightPlan>)plans, schema => schema
+                .Member("altitude", value => value.Altitude, (value, altitude) =>
+                {
+                    if (plans is System.Collections.ObjectModel.ObservableCollection<FlightPlan> collection)
+                        collection.Move(0, 1);
+                    else
+                        ((List<FlightPlan>)plans).Reverse();
+                    return value with { Altitude = altitude };
+                }));
+
+        Assert.False(model.Variable("plans").At(0).Member("altitude").TrySetValue(120));
+        Assert.Equal(other, plans[0]);
+        Assert.Equal(original, plans[1]);
+    }
+
     private static bool TryDecode(ulong value, out Quantity quantity)
     {
         quantity = new(value);

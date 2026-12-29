@@ -136,6 +136,33 @@ public sealed class FontMeasurementTests
     }
 
     [Fact]
+    public void NonFiniteCustomMetricsFailAndLeaveTheNextMeasurementUsable()
+    {
+        var engine = new Probe();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        Assert.True(ui.TryMeasureText("abc", "deck", 17, out var expected));
+
+        foreach (var metrics in new[]
+        {
+            expected.Metrics with { Ascent = float.NaN },
+            expected.Metrics with { Descent = float.PositiveInfinity },
+            expected.Metrics with { LineSpacing = float.NegativeInfinity },
+            expected.Metrics with { XHeight = float.NaN },
+            expected.Metrics with { UnderlinePosition = float.PositiveInfinity },
+            expected.Metrics with { UnderlineThickness = float.NegativeInfinity }
+        })
+        {
+            engine.OverrideMetrics = metrics;
+            var error = Assert.Throws<InvalidOperationException>(() => ui.TryMeasureText("abc", "deck", 17, out _));
+            Assert.Equal("The font engine returned non-finite metrics.", error.Message);
+        }
+
+        engine.OverrideMetrics = null;
+        Assert.True(ui.TryMeasureText("abc", "deck", 17, out var recovered));
+        Assert.Equal(expected, recovered);
+    }
+
+    [Fact]
     public void InvalidRequestsFailBeforeFaceLookup()
     {
         var engine = new Probe();
@@ -162,6 +189,7 @@ public sealed class FontMeasurementTests
     private sealed class Probe : IRmlFontEngine
     {
         public string? FailAt;
+        public RmlFontMetrics? OverrideMetrics;
         public readonly InvalidOperationException Error = new("Measurement failed.");
         public (string Family, RmlFontStyle Style, RmlFontWeight Weight, int Size) Request;
         public RmlTextRun Run;
@@ -180,7 +208,7 @@ public sealed class FontMeasurementTests
             MetricsCalls++;
             if (FailAt == nameof(GetMetrics)) throw Error;
             if (face != 71) throw new InvalidOperationException("Unexpected face.");
-            return new(Request.Size, 12.5f, 4, 20, 7, -2, 1.25f, true);
+            return OverrideMetrics ?? new(Request.Size, 12.5f, 4, 20, 7, -2, 1.25f, true);
         }
 
         public int MeasureText(in RmlTextRun run, int previousCharacter)

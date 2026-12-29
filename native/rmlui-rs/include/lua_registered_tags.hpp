@@ -110,6 +110,9 @@ inline int register_lua_tag_protected(lua_State* state) {
     const char* tag = luaL_checklstring(state, 1, &length);
     if (std::memchr(tag, 0, length))
         return luaL_argerror(state, 1, "tag must not contain NUL");
+    // Native controls require the fallback factory to create their internal elements.
+    if (length == 1 && tag[0] == '*')
+        return luaL_argerror(state, 1, "the native fallback tag '*' is reserved");
 
     auto** storage = lua_tag_instancer_storage(state, 2);
     if (!storage || !*storage)

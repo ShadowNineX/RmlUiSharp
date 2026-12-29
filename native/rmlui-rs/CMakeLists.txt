@@ -124,11 +124,18 @@ if(SHARP_LUA)
     sharp_guard_rmlui_core_event_borrows("${rmlui_source_core}" "${rmlui_guarded_core}")
     sharp_guard_rmlui_lua_element_shutdown("${rmlui_source_core}" "${rmlui_guarded_core}")
     sharp_guard_rmlui_core_lua_tags("${rmlui_source_core}" "${rmlui_guarded_core}")
-    set(lua_borrow_sources Core.cpp Event.cpp Factory.cpp)
+    set(lua_borrow_sources Core.cpp Event.cpp)
+else()
+    # Factory instantiates DataViewFor. Both translation units must see the
+    # guarded private header, including builds without the Lua factory overlay.
+    set(factory_checksum "45d38ab60bfee8e23f59655b2d9674880abeaf391d42e7e16637e09af60f0000")
+    sharp_read_pinned_rmlui_source("${rmlui_source_core}/Factory.cpp" "${factory_checksum}" factory_source)
+    sharp_write_guarded_rmlui_source("${rmlui_guarded_core}/Factory.cpp" "${factory_source}" "${factory_checksum}")
 endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/DataViewDefault.h")
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
                EventDispatcher.cpp Elements/ElementForm.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp PropertyParserColour.cpp PropertyParserAnimation.cpp PropertySpecification.cpp
-               ${lua_borrow_sources})
+               DataViewDefault.cpp Factory.cpp ${lua_borrow_sources})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     get_filename_component(original_source_dir "${rmlui_source_core}/${source}" DIRECTORY)

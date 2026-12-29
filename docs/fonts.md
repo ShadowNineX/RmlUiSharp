@@ -41,9 +41,9 @@ Pass `previousCharacter` as a `System.Text.Rune` to kern against the preceding r
 
 `WithFontEngine` replaces the default engine for the entire session. The engine owns its face and effect handles, with zero meaning no match. `LoadFontFace` receives either a path or borrowed bytes. Copy bytes that must outlive the callback. For debugger text, load the normal and italic faces supplied from memory under the `rmlui-debugger-font` family. `ResolveFace` supplies a handle for a family, style, weight and size. Provide matching metrics, measurement and geometry. Each call to `GenerateText` supplies one line. The line's text color is premultiplied and already includes opacity. Apply the separate opacity to font effects when generating their meshes.
 
-Handle the language, direction, kerning, letter spacing, previous Unicode scalar, and fallbacks according to your engine's capabilities. `PrepareEffects` receives ordered summaries containing the effect fingerprint, straight-alpha color, layer, and whether it requires a unique glyph texture. Return a nonzero handle to make that list available during glyph generation. `RmlTextStyle.Effects` carries your handle. RmlUiSharp tracks the actual native list separately, so a replacement engine may return the same managed handle for different lists.
+Handle the language, direction, kerning, letter spacing, and previous Unicode scalar according to your engine's capabilities. `PrepareEffects` receives ordered summaries containing the effect fingerprint, straight-alpha color, layer, and whether it requires a unique glyph texture. Return a nonzero handle to make that list available during glyph generation. `RmlTextStyle.Effects` carries your handle. RmlUiSharp tracks the actual native list separately, so a replacement engine may return the same managed handle for different lists.
 
-Change the face version when RmlUi must rebuild cached geometry. After `ReleaseFontResources()` or `ReleaseRenderManagers()`, return fresh face and effect handles for new requests. A `GenerateText` exception discards the meshes from that call, propagates to the render caller, and invalidates the affected face's geometry for retry. Earlier successful glyph calls can still draw during that frame. Font and renderer callbacks must not re-enter RmlUi.
+The engine selects fallback glyphs from the faces it has accepted. If fallback availability changes glyph geometry or textures for an existing face, change its version to regenerate cached geometry. Call `ReleaseFontResources()` on the session thread to refresh face resolution and layout when metrics or line breaks change. After `ReleaseFontResources()` or `ReleaseRenderManagers()`, return fresh face and effect handles for new requests. `GetMetrics` must return finite floating-point values. A `GenerateText` exception discards the meshes from that call, propagates to the render caller, and invalidates the affected face's geometry for retry. Earlier successful glyph calls can still draw during that frame. Font and renderer callbacks must not re-enter RmlUi.
 
 The following complete minimal engine and atlas adapter draws each printable ASCII character as a solid box. It demonstrates geometry and texture ownership. It accepts a single family at 16 pixels, ignores effects and shaping, and uses an immutable one-pixel white atlas. The host implements `IGraphics` using its graphics API and keeps it alive until after the session is disposed.
 
@@ -78,7 +78,7 @@ public sealed class BoxFont : IRmlFontEngine
 {
     private static readonly RmlGlyphAtlas Atlas = new(1, 1, [255, 255, 255, 255]);
     public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) =>
-        family == "Box" && style == RmlFontStyle.Normal && size == 16 ? 1u : 0u;
+        family == "box" && style == RmlFontStyle.Normal && size == 16 ? 1u : 0u;
 
     public RmlFontMetrics GetMetrics(nuint face) => new(16, 12, 4, 16, 8, 2, 1);
 

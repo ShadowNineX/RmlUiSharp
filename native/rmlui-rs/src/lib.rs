@@ -751,6 +751,26 @@ mod ffi {
             source: i64,
             name: &str,
         ) -> Result<bool>;
+        fn local_property_dictionary_read_id(
+            self: Pin<&mut Engine>,
+            dictionary: i64,
+            id: i32,
+            shorthand: bool,
+            destination: usize,
+        ) -> Result<()>;
+        fn local_property_dictionary_remove_id(
+            self: Pin<&mut Engine>,
+            dictionary: i64,
+            id: i32,
+            shorthand: bool,
+        ) -> Result<bool>;
+        fn local_property_dictionary_copy_id(
+            self: Pin<&mut Engine>,
+            target: i64,
+            source: i64,
+            id: i32,
+            shorthand: bool,
+        ) -> Result<bool>;
         fn property_dictionary_snapshot(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2983,6 +3003,16 @@ export!(element_apply_property_dictionary(id: i64, dictionary: i64));
 export!(property_dictionary_read(id: i64, name: str, destination: usize));
 export!(property_dictionary_remove(id: i64, name: str));
 export!(property_dictionary_copy(target: i64, source: i64, name: str));
+export!(
+    local_property_dictionary_read_id(
+        dictionary: i64,
+        id: i32,
+        shorthand: bool,
+        destination: usize,
+    )
+);
+export!(local_property_dictionary_remove_id(dictionary: i64, id: i32, shorthand: bool));
+export!(local_property_dictionary_copy_id(target: i64, source: i64, id: i32, shorthand: bool));
 export!(property_dictionary_snapshot(id: i64, destination: usize));
 export!(
     local_property_dictionary_snapshot(

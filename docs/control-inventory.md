@@ -63,7 +63,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetValue`, `SetValue`, `GetMax`, `SetMax` | Partial as `ProgressValue`, `SetProgressValue`, `ProgressMaximum`, and `SetProgressMaximum`. Managed setters reject non-finite values. |
+| `GetValue`, `SetValue`, `GetMax`, `SetMax` | Partial as `ProgressValue`, `SetProgressValue`, `ProgressMaximum`, and `SetProgressMaximum`. Managed setters reject non-finite values. `RmlDocument.ImportElement` copies a native progress control's finite value and maximum attributes and recreates its fill in the destination document. |
 | `GetIntrinsicDimensions` | Partial as `TryGetIntrinsicDimensions`, which returns managed vector and ratio outputs rather than native references. |
 
 ## Elements/ElementTabSet.h

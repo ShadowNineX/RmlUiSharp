@@ -106,6 +106,29 @@
       "scope": "DesktopGL gradient shapes, repeated stops, input validation, clipping, shader-handle release, Creation timing and native RCSS decorator rendering."
     },
     {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle GenerateTexture(Span<const byte> source, Vector2i source_dimensions) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "CopiedPixelsUploadLazilyRetryAndReleaseOnce",
+      "scope": "An owned pixel copy reaches the renderer on demand. A zero upload handle triggers a retry, and texture eviction triggers another upload."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledFilterHandle CompileFilter(const String& name, const Dictionary& parameters)",
+        "virtual CompiledShaderHandle CompileShader(const String& name, const Dictionary& parameters)",
+        "virtual void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)",
+        "virtual void PopLayer()",
+        "virtual LayerHandle PushLayer()",
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)"
+      ],
+      "testFile": "tests/RmlUiSharp.OpenGL.Tests/RendererTests.cs",
+      "testMethod": "OpenGL3InvertsGradientLayerAndRestoresUnfilteredPixelsNextFrame",
+      "scope": "On a supported WGL or GLX context, OpenGL 3 renders a linear gradient through an inverted layer. The center pixel is cyan and returns to red on the next frame after the inline filter is removed."
+    },
+    {
       "header": "Core/ComputedValues.h",
       "signatures": [
         "const AnimationList* animation() const",
@@ -650,6 +673,16 @@
       "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
       "testMethod": "TypedDeclarationsAndDefaultsPreserveExplicitValuesAndVariableShorthands",
       "scope": "Property and shorthand IDs parse declarations. Invalid shorthand parsing preserves prior state. Defaults fill missing properties while preserving explicit values, their source metadata and pending variable shorthands."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ElementPtr InstanceElement(Element* parent, const String& instancer, const String& tag, const XMLAttributes& attributes)",
+        "static bool IsStructuralDataView(const String& type_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructuralDataViewTests.cs",
+      "testMethod": "ProgrammaticDataForParsesTheRawTemplateAfterAttachingToTheModel",
+      "scope": "A programmatic factory element retains a raw structural template while detached. Native data-for binds it on normal attachment and expands row aliases on update."
     },
     {
       "header": "Core/Factory.h",
@@ -4514,6 +4547,15 @@
       "scope": "The Boolean and numeric source types use the same conversion to double as the native typed attribute getter. The event lookup works during synchronous delivery and after disposal. The managed numeric subset excludes strings."
     },
     {
+      "header": "Core/Event.h",
+      "signatures": [
+        "T GetParameter(const String& key, const T& default_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventTypedParameterTests.cs",
+      "testMethod": "TypedLookupMatchesNativeValueConversionsDuringDeliveryAndAfterDisposal",
+      "scope": "Typed snapshot reads agree with native attribute conversions for a 64-bit integer above 2^53, fractional truncation, Boolean to uint, uint to ulong and double to float. The test also reads Boolean text, a string, a vector and a color synchronously and after session disposal."
+    },
+    {
       "header": "Lua/Interpreter.h",
       "signatures": [
         "RMLUILUA_API bool DoString(const String& code, const String& name = \"\")"
@@ -5287,7 +5329,7 @@
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "LuaTagInstancersStayRootedThroughCollectionReplacementAndExternalVmShutdown",
-      "scope": "Registered Lua instancers survive collection and case-insensitive replacement. An existing element survives replacement, registration during instancing is rejected, and closing an older host VM leaves the current session's registration usable."
+      "scope": "Registered Lua instancers survive collection and case-insensitive replacement. An existing element survives replacement. Native fallback registration, nested registration and context updates during instancing are rejected. Closing an older host VM leaves the current session's registration usable."
     },
     {
       "header": "Lua/LuaType.h",
@@ -5298,6 +5340,110 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "LuaDefersUnrelatedOwnerCollectionUntilTheOutermostNativeElementCallReturns",
       "scope": "Lua collection during nested element calls defers the release of collected element owners. The borrow expires when the outermost call returns, and an argument error leaves subsequent collection working."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "int Size() const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem",
+      "scope": "Array addresses and RML aliases resolve current value-type rows after collection changes. Native assignment writes a replacement record and preserves unrelated fields."
+    },
+    {
+      "header": "Core/PropertyDictionary.h",
+      "signatures": [
+        "void SetProperty(PropertyId id, const Property& property)",
+        "void RemoveProperty(PropertyId id)",
+        "const Property* GetProperty(PropertyId id) const",
+        "void SetVarShorthand(ShorthandId id, Property property)",
+        "bool RemoveVarShorthand(ShorthandId id)",
+        "const Property* GetVarShorthand(ShorthandId id) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertyDictionaryTests.cs",
+      "testMethod": "TypedLocalEntriesKeepShorthandIdsSeparateAndRespectSpecificationOwnership",
+      "scope": "Typed local longhand and shorthand entries remain separate even with the same numeric ID. Copies preserve metadata and validate specification ownership. Removing an expression leaves its longhand placeholders."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "float ResolveNumericValue(NumericValue value, float base_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFilterTests.cs",
+      "testMethod": "FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions",
+      "scope": "The scoped filter resolver uses the native element to resolve typed RCSS numbers and percentages against different width and height bases."
+    },
+    {
+      "header": "Core/Filter.h",
+      "signatures": [
+        "virtual CompiledFilter CompileFilter(Element* element) const = 0",
+        "virtual void ExtendInkOverflow(Element* element, Rectanglef& overflow) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFilterTests.cs",
+      "testMethod": "FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions",
+      "scope": "An ordinary custom filter resolves its parsed RCSS radius in both the compilation and overflow callbacks. The renderer receives the resolved sigma and composites the resulting filter."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ElementPtr InstanceElement(Element* parent, const String& instancer, const String& tag, const XMLAttributes& attributes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRecreatesProgressFillAndPreservesRawWidgetState",
+      "scope": "Cross-document import runs the native progress factory for both supported tags, restoring attributes and creating a destination-owned fill while copying only DOM children."
+    },
+    {
+      "header": "Core/Elements/ElementProgress.h",
+      "signatures": [
+        "float GetValue() const",
+        "void SetValue(float value)",
+        "float GetMax() const",
+        "void SetMax(float max_value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRecreatesProgressFillAndPreservesRawWidgetState",
+      "scope": "Import preserves a raw progress value above the maximum and the native clamped reading. Changing the imported maximum reveals the raw value after the source document is closed."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ElementPtr InstanceElement(Element* parent, const String& instancer, const String& tag, const XMLAttributes& attributes)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructuralDataViewTests.cs",
+      "testMethod": "ProgrammaticDataForRetriesRejectedRowsWithoutReplacingEarlierRows",
+      "scope": "A generated row whose managed instancer declines or throws leaves completed rows available. The next dirty update retries the missing row with its original index."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* InsertBefore(ElementPtr element, Element* adjacent_element)",
+        "ElementPtr RemoveChild(Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructuralDataViewTests.cs",
+      "testMethod": "DataForRepairsMissingIndicesAndLeavesDetachedAndReparentedRowsAlone",
+      "scope": "The data-for view recreates missing indices before surviving siblings and does not remove rows retained or reparented by the application."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "NonFiniteCustomMetricsFailAndLeaveTheNextMeasurementUsable",
+      "scope": "The managed adapter rejects a non-finite value in each floating-point metric field. A subsequent standalone measurement returns the same finite metrics and advance."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual bool LoadFontFace(Span<const byte> data, int face_index, const String& family, Style::FontStyle style, Style::FontWeight weight, bool fallback_face)",
+        "virtual int GetVersion(FontFaceHandle handle)",
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontVersionRefreshesFallbackTextureOnTheSameFace",
+      "scope": "A custom fallback face loads from memory with the fallback flag. Cached non-BMP text uses the original texture until a version change on the same face produces fallback geometry and texture, reused on the following frame."
     }
   ]
 }

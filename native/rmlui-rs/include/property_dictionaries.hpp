@@ -2,6 +2,7 @@
 
 #include "stylesheets.hpp"
 #include <limits>
+#include <optional>
 
 namespace sharp {
 inline bool parse_declaration_by_id(const Rml::PropertySpecification& specification, Rml::PropertyDictionary& properties,
@@ -45,10 +46,45 @@ class PropertyDictionaries {
         return {property, Specification::GetShorthandId(name)};
     }
 
+    static std::optional<Key> resolve_id(int id, bool shorthand) {
+        if (id <= 0) return std::nullopt;
+        if (shorthand && id < int(Rml::ShorthandId::MaxNumIds))
+            return Key{Rml::PropertyId::Invalid, Rml::ShorthandId(id)};
+        if (!shorthand && id < int(Rml::PropertyId::MaxNumIds))
+            return Key{Rml::PropertyId(id)};
+        return std::nullopt;
+    }
+
+    static void require_local(const Entry& entry) {
+        if (!entry.local_specification) throw std::invalid_argument("Expected a local property dictionary.");
+    }
+
     static const Rml::Property* find(const Rml::PropertyDictionary& dictionary, Key key, const Rml::String& name) {
         if (key.property != Rml::PropertyId::Invalid) return dictionary.GetProperty(key.property);
         if (key.shorthand != Rml::ShorthandId::Invalid) return dictionary.GetVarShorthand(key.shorthand);
         return dictionary.GetCustomProperty(name);
+    }
+
+    static bool remove_entry(Rml::PropertyDictionary& dictionary, Key key, const Rml::String& name) {
+        if (key.property != Rml::PropertyId::Invalid) {
+            if (!dictionary.GetProperty(key.property)) return false;
+            dictionary.RemoveProperty(key.property);
+            return true;
+        }
+        if (key.shorthand != Rml::ShorthandId::Invalid) return dictionary.RemoveVarShorthand(key.shorthand);
+        return dictionary.RemoveCustomProperty(name);
+    }
+
+    static bool copy_entry(Rml::PropertyDictionary& target, const Rml::PropertyDictionary& source,
+                           Key key, const Rml::String& name) {
+        const auto* value = find(source, key, name);
+        if (!value) return false;
+        auto result = target;
+        if (key.property != Rml::PropertyId::Invalid) result.SetProperty(key.property, *value);
+        else if (key.shorthand != Rml::ShorthandId::Invalid) result.SetVarShorthand(key.shorthand, *value);
+        else result.SetCustomProperty(name, *value);
+        target = std::move(result);
+        return true;
     }
 
     int64_t store(Entry dictionary) {
@@ -86,7 +122,7 @@ public:
 
     const Rml::PropertyDictionary& local_at(int64_t id) const {
         const auto& entry = dictionaries.at(id);
-        if (!entry.local_specification) throw std::invalid_argument("Expected a local property dictionary.");
+        require_local(entry);
         return entry.properties;
     }
 
@@ -147,31 +183,38 @@ public:
         send_property(write, destination, reported_name, *value);
     }
 
+    void read_local_id(int64_t target, int id, bool shorthand, WriteProperty write, uintptr_t destination) const {
+        const auto& dictionary = local_at(target);
+        if (const auto key = resolve_id(id, shorthand)) {
+            if (const auto* value = find(dictionary, *key, ""))
+                send_property(write, destination, "", *value);
+        }
+    }
+
     bool remove(int64_t target, const Rml::String& name) {
         auto& entry = dictionaries.at(target);
-        auto key = resolve_key(entry, name);
-        auto& dictionary = entry.properties;
-        if (key.property != Rml::PropertyId::Invalid) {
-            if (!dictionary.GetProperty(key.property)) return false;
-            dictionary.RemoveProperty(key.property);
-            return true;
-        }
-        if (key.shorthand != Rml::ShorthandId::Invalid) return dictionary.RemoveVarShorthand(key.shorthand);
-        return dictionary.RemoveCustomProperty(name);
+        return remove_entry(entry.properties, resolve_key(entry, name), name);
+    }
+
+    bool remove_local_id(int64_t target, int id, bool shorthand) {
+        auto& entry = dictionaries.at(target);
+        require_local(entry);
+        const auto key = resolve_id(id, shorthand);
+        return key && remove_entry(entry.properties, *key, "");
     }
 
     bool copy(int64_t target, int64_t source, const Rml::String& name) {
         const auto& incoming = dictionaries.at(source);
         auto& current = matching_properties(target, incoming);
-        auto key = resolve_key(incoming, name);
-        const auto* value = find(incoming.properties, key, name);
-        if (!value) return false;
-        auto result = current;
-        if (key.property != Rml::PropertyId::Invalid) result.SetProperty(key.property, *value);
-        else if (key.shorthand != Rml::ShorthandId::Invalid) result.SetVarShorthand(key.shorthand, *value);
-        else result.SetCustomProperty(name, *value);
-        current = std::move(result);
-        return true;
+        return copy_entry(current, incoming.properties, resolve_key(incoming, name), name);
+    }
+
+    bool copy_local_id(int64_t target, int64_t source, int id, bool shorthand) {
+        const auto& incoming = dictionaries.at(source);
+        require_local(incoming);
+        auto& current = matching_properties(target, incoming);
+        const auto key = resolve_id(id, shorthand);
+        return key && copy_entry(current, incoming.properties, *key, "");
     }
 
     void set_source(int64_t target, const Rml::SharedPtr<const Rml::PropertySource>& source) {

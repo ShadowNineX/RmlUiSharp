@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 39;
+    private readonly ulong _abiVersion = 40;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -777,7 +777,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            *output = new(Fonts.GetMetrics(face));
+            var metrics = Fonts.GetMetrics(face);
+            if (!float.IsFinite(metrics.Ascent) || !float.IsFinite(metrics.Descent) ||
+                !float.IsFinite(metrics.LineSpacing) || !float.IsFinite(metrics.XHeight) ||
+                !float.IsFinite(metrics.UnderlinePosition) || !float.IsFinite(metrics.UnderlineThickness))
+                throw new InvalidOperationException("The font engine returned non-finite metrics.");
+            *output = new(metrics);
         }
         catch (Exception ex)
         {

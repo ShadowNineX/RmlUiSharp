@@ -45,6 +45,15 @@ internal static partial class Native
     internal static partial long PropertyDictionaryRemove(long id, string name);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_copy", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long PropertyDictionaryCopy(long target, long source, string name);
+    [LibraryImport(Library, EntryPoint = "rml_local_property_dictionary_read_id")]
+    internal static partial long LocalPropertyDictionaryReadId(long dictionary, int id,
+        [MarshalAs(UnmanagedType.U1)] bool shorthand, nuint destination);
+    [LibraryImport(Library, EntryPoint = "rml_local_property_dictionary_remove_id")]
+    internal static partial long LocalPropertyDictionaryRemoveId(long dictionary, int id,
+        [MarshalAs(UnmanagedType.U1)] bool shorthand);
+    [LibraryImport(Library, EntryPoint = "rml_local_property_dictionary_copy_id")]
+    internal static partial long LocalPropertyDictionaryCopyId(long target, long source, int id,
+        [MarshalAs(UnmanagedType.U1)] bool shorthand);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_snapshot")]
     internal static partial long PropertyDictionarySnapshot(long id, nuint destination);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_format")]

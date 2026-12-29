@@ -28,14 +28,14 @@ struct FilterRequest {
         } catch (...) { return 0; }
     }
 };
-inline float resolve_filter_length(Rml::Element* element, float number, int32_t unit) noexcept {
-    return element->ResolveLength(Rml::NumericValue(number, Rml::Unit(unit)));
+inline float resolve_filter_numeric_value(Rml::Element* element, float number, int32_t unit, float base_value) noexcept {
+    return element->ResolveNumericValue(Rml::NumericValue(number, Rml::Unit(unit)), base_value);
 }
 struct CustomFilterCallbacks {
     int64_t (*create)(int64_t, const EffectPropertyView*, decltype(&EffectPropertyView::read));
     void (*release)(int64_t);
-    int (*compile)(int64_t, float, float, Rml::Element*, decltype(&resolve_filter_length), FilterRequest*, decltype(&FilterRequest::set));
-    int (*overflow)(int64_t, float, float, Rml::Element*, decltype(&resolve_filter_length), FilterInsets*);
+    int (*compile)(int64_t, float, float, Rml::Element*, decltype(&resolve_filter_numeric_value), FilterRequest*, decltype(&FilterRequest::set));
+    int (*overflow)(int64_t, float, float, Rml::Element*, decltype(&resolve_filter_numeric_value), FilterInsets*);
 };
 class ManagedFilter final : public Rml::Filter {
     const CustomFilterCallbacks cb;
@@ -48,7 +48,7 @@ public:
         if (!manager) return {};
         const auto size = element->GetBox().GetSize(Rml::BoxArea::Border);
         FilterRequest request;
-        if (!cb.compile(token, size.x, size.y, element, resolve_filter_length, &request, FilterRequest::set) || request.name.empty()) return {};
+        if (!cb.compile(token, size.x, size.y, element, resolve_filter_numeric_value, &request, FilterRequest::set) || request.name.empty()) return {};
         if (request.named) return manager->CompileFilter(request.name, *request.named);
         const auto& p = request.params;
         return manager->CompileFilter(request.name, Rml::Dictionary{{"value", Rml::Variant(p.value)},
@@ -57,7 +57,7 @@ public:
     void ExtendInkOverflow(Rml::Element* element, Rml::Rectanglef& overflow) const override {
         const auto size = element->GetBox().GetSize(Rml::BoxArea::Border);
         FilterInsets insets{};
-        if (cb.overflow(token, size.x, size.y, element, resolve_filter_length, &insets))
+        if (cb.overflow(token, size.x, size.y, element, resolve_filter_numeric_value, &insets))
             overflow = overflow.Extend({insets.left, insets.top}, {insets.right, insets.bottom});
     }
 };

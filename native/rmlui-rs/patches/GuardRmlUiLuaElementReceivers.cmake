@@ -172,8 +172,14 @@ function(sharp_guard_rmlui_lua_element_receivers source ownership output)
 		delete listener;
 		return luaL_error(L, "RmlUi element has expired");
 	}]=] binding "${binding}")
+    string(REPLACE [=[#include "Context.h"]=] [=[#include "Context.h"
+#include "lua_registered_tags.hpp"]=] binding "${binding}")
+    string(REPLACE [=[	lua_pushboolean(L, obj->Update());]=] [=[	// A tag instancer can run while Context::Update iterates its data models.
+	if (sharp_lua::lua_tag_instancer_depth)
+		return luaL_error(L, "Cannot update an RmlUi context during Lua element instancing");
+	lua_pushboolean(L, obj->Update());]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/Context.cpp" "${binding}"
-        "bac750856543152d76b891c45fb0f5ef571ff9b292f4efa9f437413b139e87e4")
+        "d94ba7eb73b95151afdea2bdd997c7094a905dcc442122793660e3b2018278a5")
 
     sharp_read_pinned_rmlui_source("${ownership}/ContextDocumentsProxy.cpp"
         "dc21d18aa3bf6b03f925f244d42279a662337357042d91fe857e5d7dbb334776" binding)

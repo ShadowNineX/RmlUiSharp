@@ -176,7 +176,8 @@ public sealed record RmlPropertySource(string Path, int LineNumber, string RuleN
 /// <param name="Name">Property name.</param>
 /// <param name="Text">RmlUi's formatted property value.</param>
 /// <param name="Unit">The property's single unit or value type.</param>
-/// <param name="Value">An owned scalar, vector, color, transition, animation, or decoration-list snapshot, or null for an opaque value such as a transform.</param>
+/// <param name="Value">An owned scalar, vector, color, transition, animation, or decoration-list snapshot, or null for an opaque value such as a transform.
+/// Parsed decorators and filters return ordered read-only lists of <see cref="RmlDecoratorDeclaration"/> or <see cref="RmlFilterDeclaration"/>.</param>
 /// <param name="NumericValue">The native numeric value, or the default zero/unknown value for a nonnumeric property.</param>
 /// <param name="Specificity">RmlUi's property specificity.</param>
 /// <param name="ParserIndex">The property parser index.</param>

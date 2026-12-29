@@ -11,12 +11,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nint, StylePropertyData*, int>, int>, long>)&CreateFilter;
     internal static nuint FilterReleaseCallback => (nuint)(delegate* unmanaged[Cdecl]<long, void>)&ReleaseCustomFilter;
     internal static nuint FilterCompileCallback => (nuint)(delegate* unmanaged[Cdecl]<long, float, float, nint,
-        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float>, nint,
+        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float>, nint,
         delegate* unmanaged[Cdecl]<nint, byte*, nuint, RmlFilterParameters*, nint,
             delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int>, int>,
         int>)&CompileCustomFilter;
     internal static nuint FilterOverflowCallback => (nuint)(delegate* unmanaged[Cdecl]<long, float, float, nint,
-        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float>, RmlFilterInsets*, int>)&CustomFilterOverflow;
+        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float>, RmlFilterInsets*, int>)&CustomFilterOverflow;
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateFilter(long factory, nint view,
@@ -34,7 +34,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int CompileCustomFilter(long token, float width, float height, nint element,
-        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float> resolve, nint request,
+        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float> resolve, nint request,
         delegate* unmanaged[Cdecl]<nint, byte*, nuint, RmlFilterParameters*, nint,
             delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int>, int> set)
     {
@@ -68,7 +68,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int CustomFilterOverflow(long token, float width, float height, nint element,
-        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float> resolve, RmlFilterInsets* output)
+        delegate* unmanaged[Cdecl]<nint, float, RmlUnit, float, float> resolve, RmlFilterInsets* output)
     {
         using var scope = Host.EnterCallback();
         try

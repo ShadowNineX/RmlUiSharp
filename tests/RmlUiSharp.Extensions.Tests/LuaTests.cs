@@ -16,15 +16,22 @@ public sealed class LuaTests
 
         ui.ExecuteLua("""
             local doc = rmlui.contexts['lua-tag-lifetime'].documents[1]
+            local fallbackOk, fallbackError = pcall(function()
+                rmlui:RegisterTag('*', ElementInstancer.new())
+            end)
+            assert(not fallbackOk and string.find(fallbackError, "fallback tag '*' is reserved", 1, true))
             rmlui:RegisterTag('lifetime-tag', ElementInstancer.new(function()
                 local ok, err = pcall(function()
                     rmlui:RegisterTag('nested-tag', ElementInstancer.new())
                 end)
                 assert(not ok and string.find(err, 'during Lua element instancing', 1, true))
+                local updated, message = pcall(function() rmlui.contexts['lua-tag-lifetime']:Update() end)
+                assert(not updated and string.find(message, 'Cannot update an RmlUi context during Lua element instancing', 1, true))
                 return doc:CreateElement('span')
             end))
             collectgarbage('collect')
             doc:GetElementById('first').inner_rml = '<lifetime-tag id="old"/>'
+            assert(rmlui.contexts['lua-tag-lifetime']:Update())
 
             rmlui:RegisterTag('lifetime-failure', ElementInstancer.new(function() error('instancer failed') end))
             doc:GetElementById('failure').inner_rml = '<lifetime-failure id="failed"/>'

@@ -91,6 +91,68 @@ public sealed class DomImportTests
         Assert.Equal(1, root.ChildCount);
     }
 
+    [Theory]
+    [InlineData("progress")]
+    [InlineData("progressbar")]
+    public void ImportRecreatesProgressFillAndPreservesRawWidgetState(string tag)
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("progress-source", 150, 100);
+        using var second = ui.CreateContext("progress-destination", 200, 150);
+        using var source = first.LoadDocumentFromMemory($"""
+            <rml><body><{tag} id="meter" style="width:70px;height:12px;"
+              direction="counter-clockwise" start-edge="left"><span id="label">Loading</span></{tag}></body></rml>
+            """);
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        var original = source["meter"].SetProgressMaximum(125).SetProgressValue(150);
+        Assert.Equal(125f, original.ProgressValue);
+
+        var imported = destination.ImportElement(original);
+        Assert.True(imported.IsDetached);
+        Assert.Equal(tag, imported.TagName);
+        Assert.True(imported.MatchesNativeClassOf(original));
+        Assert.Equal(125f, imported.ProgressMaximum);
+        Assert.Equal(125f, imported.ProgressValue);
+        Assert.Equal(150f, imported.GetAttribute("value", 0f));
+        Assert.Equal("counter-clockwise", imported.GetAttribute("direction"));
+        Assert.Equal("left", imported.GetAttribute("start-edge"));
+        Assert.Equal(1, imported.ChildCount);
+        Assert.Equal(2, imported.GetChildCount(includeNonDom: true));
+        Assert.Equal(new RmlElementChildSnapshot("fill", "", false), imported.GetChildSnapshot(1, includeNonDom: true));
+
+        original.SetProgressValue(10);
+        source.Close();
+        destination.Root.AppendChild(imported);
+        second.Update();
+        Assert.Equal("Loading", imported.GetChild(0)!.TextContent);
+        Assert.Equal(70f, imported.Bounds.Width);
+        imported.SetProgressMaximum(200);
+        Assert.Equal(150f, imported.ProgressValue);
+    }
+
+    [Fact]
+    public void ImportRejectsNonfiniteOrUnrepresentableProgressNumbers()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("import-progress-numeric", 100, 100);
+        using var source = context.LoadDocumentFromMemory("<rml><body><progress id='meter'/></body></rml>");
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var progress = source["meter"];
+        progress.SetAttribute("value", "1e1000");
+        Assert.Contains("progress", Assert.Throws<RmlException>(() => destination.ImportElement(progress)).Message);
+        progress.SetAttribute("value", "NaN");
+        Assert.Throws<RmlException>(() => destination.ImportElement(progress));
+        progress.SetAttribute("value", "12px").SetAttribute("max", double.MaxValue);
+        Assert.Throws<RmlException>(() => destination.ImportElement(progress));
+
+        progress.SetAttribute("max", "-1");
+        var copy = destination.ImportElement(progress);
+        Assert.Equal(1f, copy.ProgressMaximum);
+        Assert.Equal(1f, copy.ProgressValue);
+        Assert.Equal("12px", copy.GetAttribute("value"));
+        copy.ReleaseDetached();
+    }
+
     [Fact]
     public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
     {
@@ -106,6 +168,8 @@ public sealed class DomImportTests
             <rml><body>
               <import-wrapper id="tab-wrapper"><tabset id="tabs"/></import-wrapper>
               <import-wrapper id="input-wrapper"><input id="button" type="submit" value="Launch"/></import-wrapper>
+              <textarea id="textarea"/>
+              <select id="select"><option value="route">Route</option></select>
             </body></rml>
             """);
         using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
@@ -120,6 +184,8 @@ public sealed class DomImportTests
         Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(generatedContainer)).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
+        Assert.Throws<RmlException>(() => destination.ImportElement(source["textarea"]));
+        Assert.Throws<RmlException>(() => destination.ImportElement(source["select"]));
         Assert.Equal(2, factoryCalls);
         Assert.Equal("Flight", generatedContainer.TextContent);
         Assert.Equal("Launch", button.TextContent);

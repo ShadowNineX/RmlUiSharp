@@ -189,7 +189,7 @@ using var model = context.CreateDataModel("workspace")
 - Configure the schema once when binding. Callbacks run synchronously on the UI thread; do not re-enter RmlUi from them. Disposing the model or context releases the subscriptions.
 - This is a typed, AOT-friendly alternative to the flat attributed binding API. Automatic discovery of nested attributed properties, arbitrary custom Variant types, and context-wide native type registration are still open.
 
-## Value-type root structures
+## Value-type structures
 
 Use `BindValueStructure` to expose scalar members of a struct or record struct. Supply a getter for the current value. For each writable member, supply an update function that takes the current value and returns the complete replacement. The root replacement callback stores it.
 
@@ -203,7 +203,9 @@ model.BindValueStructure("plan", () => plan, schema => schema
 readonly record struct FlightPlan(int Altitude, string CallSign);
 ```
 
-Use `MemberScalar` for a member with a registered codec. A member is read-only when its update function is omitted. Call `DirtyVariable("plan")` after replacing the value outside the binding. This API binds one value-type root at a time.
+Use `MemberScalar` for a member with a registered codec. A member is read-only when its update function is omitted. Call `DirtyVariable("plan")` after replacing the value outside the binding.
+
+Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 
 ## Commands and transforms
 
@@ -454,6 +456,10 @@ Controller addresses must have nonempty path segments and complete, nonnegative 
 #### Structural views
 
 Use `RegisterStructuralDataViewInstancer` for a view that owns the children of its bound element. Register it before loading RML. On ordinary containers such as `div`, the default XML handler captures the raw contents and supplies that template to the factory as `OriginalInnerRml` at the first scheduled update. Programmatic elements and specialized handlers without a raw template use the initial child markup. Use the exact `data-type="expression"` attribute without a modifier or trailing hyphen.
+
+To create a structural binding programmatically, call `parent.InstanceStructuralDataElement("div", "for", "entry : items", "<span>{{entry}}</span>")` and append the returned node to the model-bound parent. RmlUi receives the template as trusted, unparsed markup and instantiates it after the row alias becomes available. A registered managed structural view can use the same factory method and receives the exact template as `OriginalInnerRml`.
+
+If a native `data-for` row factory declines an instantiation, the completed rows stay attached. Dirty the source variable to retry. An update recreates missing row indices while preserving surviving siblings. Detached or reparented rows remain with their new owner.
 
 ```csharp
 ui.RegisterStructuralDataViewInstancer("conditional", binding => new Conditional(binding.OriginalInnerRml));

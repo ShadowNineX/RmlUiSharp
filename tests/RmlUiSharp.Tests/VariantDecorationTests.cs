@@ -65,6 +65,58 @@ public sealed class VariantDecorationTests
     }
 
     [Fact]
+    public void EffectDeclarationSnapshotsKeepLocalArgumentsAndSurviveStyleAndSessionChanges()
+    {
+        IReadOnlyList<RmlDecoratorDeclaration> decorators;
+        IReadOnlyList<RmlFilterDeclaration> filters;
+        RmlColorStopList stops;
+        using (var ui = RmlUi.Create())
+        {
+            var instantiations = 0;
+            ui.RegisterFilterInstancer("inspect-nested", [new("nested", "none", "decorator")], _ =>
+            {
+                instantiations++;
+                return null;
+            });
+            var stopId = Assert.IsType<byte>(ui.GetDecoratorSpecification("linear-gradient")!.GetPropertyId("color-stops"));
+            var nestedId = Assert.IsType<byte>(ui.GetFilterSpecification("inspect-nested")!.GetPropertyId("nested"));
+            var sigmaId = Assert.IsType<byte>(ui.GetFilterSpecification("blur")!.GetPropertyId("sigma"));
+            using var context = ui.CreateContext("effect-declarations", 120, 80);
+            using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+            var element = document["target"];
+            element.SetStyle("decorator", "splash padding-box, linear-gradient(to right,#ff000080 25%,blue) content-box");
+            element.SetStyle("filter", "blur(3px) inspect-nested(splash) brightness(50%)");
+
+            decorators = Assert.IsAssignableFrom<IReadOnlyList<RmlDecoratorDeclaration>>(element.GetLocalStyleProperty("decorator")!.Value);
+            filters = Assert.IsAssignableFrom<IReadOnlyList<RmlFilterDeclaration>>(element.GetLocalStyleProperty("filter")!.Value);
+            Assert.Equal(new[] { "splash", "linear-gradient" }, decorators.Select(item => item.TypeOrName));
+            Assert.True(decorators[0].IsNamedReference);
+            Assert.Equal(RmlBoxArea.Padding, decorators[0].PaintArea);
+            Assert.Empty(decorators[0].Arguments.Properties);
+            Assert.False(decorators[1].IsNamedReference);
+            Assert.Equal(RmlBoxArea.Content, decorators[1].PaintArea);
+            stops = Assert.IsType<RmlColorStopList>(decorators[1].Arguments.Properties[stopId].Value);
+
+            Assert.Equal(new[] { "blur", "inspect-nested", "brightness" }, filters.Select(item => item.Type));
+            Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), filters[0].Arguments.Properties[sigmaId].NumericValue);
+            var inner = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<RmlDecoratorDeclaration>>(
+                filters[1].Arguments.Properties[nestedId].Value));
+            Assert.Equal("splash", inner.TypeOrName);
+            Assert.True(inner.IsNamedReference);
+            Assert.Null(inner.PaintArea);
+            Assert.Equal(0, instantiations);
+
+            element.SetStyle("decorator", "none").SetStyle("filter", "none");
+            Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<RmlDecoratorDeclaration>>(element.GetLocalStyleProperty("decorator")!.Value));
+            Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<RmlFilterDeclaration>>(element.GetLocalStyleProperty("filter")!.Value));
+        }
+
+        Assert.Equal("splash", decorators[0].TypeOrName);
+        Assert.Equal("inspect-nested", filters[1].Type);
+        Assert.Equal(new RmlStyleColorStop(new(25, RmlUnit.Percent), new(128, 0, 0, 128)), stops[0]);
+    }
+
+    [Fact]
     public void RcssSnapshotsPreserveListOrderUnitsAndPremultipliedColors()
     {
         RmlColorStopList stops;

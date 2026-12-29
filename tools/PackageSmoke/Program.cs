@@ -392,6 +392,12 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     tree.BindValueStructure("measurement", () => measurement, schema => schema.Member("width", value => value.Width));
     if (!tree.Variable("measurement").Member("width").TryGetValue(out var measuredWidth) || measuredWidth is not 10d)
         throw new InvalidOperationException("The packaged value structure did not read its typed member.");
+    (double Width, double Height)[] measurements = [(10d, 20d)];
+    tree.BindValueStructures("measurements", measurements, schema => schema
+        .Member("width", value => value.Width, (value, width) => (width, value.Height)));
+    var width = tree.Variable("measurements").At(0).Member("width");
+    if (!width.TrySetValue(12d) || measurements[0] != (12d, 20d))
+        throw new InvalidOperationException("The packaged value structure collection did not replace its row.");
 
     static bool DecodeScale(double value, out double result)
     {

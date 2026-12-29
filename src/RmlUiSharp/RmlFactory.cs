@@ -42,6 +42,50 @@ public sealed partial class RmlElement
         return _document.FinishDetached(Native.InstanceElement(parent, instancer, tag, address));
     }
 
+    /// <summary>Creates a detached element with a structural data view and an unparsed child template.</summary>
+    /// <param name="tag">Element tag and native instancer name.</param>
+    /// <param name="typeName">Registered structural view type without the data- prefix, such as <c>for</c>.</param>
+    /// <param name="expression">Expression to evaluate when the element is attached to a data model.</param>
+    /// <param name="template">Trusted RML that the view can instantiate when it updates.</param>
+    /// <param name="attributes">Additional initial attributes. The structural binding and its template are supplied separately.</param>
+    /// <returns>A detached root. Insert it into the document or call <see cref="ReleaseDetached"/>.</returns>
+    /// <remarks>The returned node has no template children before attachment. The view is installed through the normal
+    /// model attachment path and runs on a subsequent context update.</remarks>
+    public RmlElement InstanceStructuralDataElement(string tag, string typeName, string expression, string template,
+        Attributes? attributes = null)
+    {
+        _ = Id;
+        RmlUi.Name(tag);
+        if (!Ui.IsStructuralDataView(typeName))
+            throw new ArgumentException("The view type is not registered as structural.", nameof(typeName));
+        ArgumentException.ThrowIfNullOrWhiteSpace(expression);
+        RmlUi.Utf8Text(expression);
+        RmlUi.Utf8Text(template);
+
+        const string templateAttribute = "rmlui-inner-rml";
+        var initial = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["data-" + typeName] = expression,
+            [templateAttribute] = template
+        };
+        if (attributes is not null)
+        {
+            var structuralAttributes = Ui.GetStructuralDataViewAttributeNames();
+            using (Ui.EnterCallback())
+            {
+                foreach (var (name, value) in attributes)
+                {
+                    if (name == templateAttribute || structuralAttributes.Any(attribute =>
+                        name == attribute || name.StartsWith(attribute + "-", StringComparison.Ordinal)))
+                        throw new ArgumentException("Structural view attributes are supplied by the factory method.", nameof(attributes));
+                    initial.Add(name, value);
+                }
+            }
+        }
+
+        return InstanceElement(tag, tag, initial);
+    }
+
     /// <summary>Translates text and appends the resulting RML or text nodes using RmlUi's factory.</summary>
     /// <remarks>Input and translated strings can contain markup and binding expressions. Use a text node for literal text.</remarks>
     /// <returns>The native factory's parsing result. Whitespace alone can succeed without adding a child.</returns>

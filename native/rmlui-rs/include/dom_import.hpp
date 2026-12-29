@@ -2,10 +2,14 @@
 
 #include "element_instancer.hpp"
 #include "element_style_view.hpp"
+#include "variant_parsing.hpp"
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementProgress.h>
 #include <RmlUi/Core/Elements/ElementTabSet.h>
 #include <RmlUi/Core/PropertyDictionary.h>
+#include <cmath>
+#include <limits>
 #include <optional>
 #include <typeindex>
 #include <utility>
@@ -26,6 +30,21 @@ inline bool importable_value(const Rml::Variant& value) {
     return value.GetType() != Rml::Variant::VOIDPTR && value.GetType() != Rml::Variant::SCRIPTINTERFACE;
 }
 
+inline bool importable_progress_number(const Rml::Variant& value) {
+    switch (value.GetType()) {
+    case Rml::Variant::STRING: {
+        float parsed;
+        return parse_variant_number(value.GetReference<Rml::String>(), parsed);
+    }
+    case Rml::Variant::FLOAT:
+        return std::isfinite(value.GetReference<float>());
+    case Rml::Variant::DOUBLE:
+        return std::abs(value.GetReference<double>()) <= (std::numeric_limits<float>::max)();
+    default:
+        return true;
+    }
+}
+
 inline Rml::String dom_import_instancer(const Rml::Element& element) {
     if (const auto* managed = dynamic_cast<const ManagedElement*>(&element))
         return managed->get_instancer_name();
@@ -35,11 +54,15 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         return "*";
     if (typeid(element) == typeid(Rml::ElementText) && tag == "#text")
         return "#text";
+    // The progress factory creates its own non-DOM fill. Its value, maximum
+    // and direction are reconstructed from the original attributes.
+    if (typeid(element) == typeid(Rml::ElementProgress) && (tag == "progress" || tag == "progressbar"))
+        return tag;
     if (dynamic_cast<const Rml::ElementTabSet*>(&element))
         throw std::invalid_argument("Cannot import a native tabset with factory-generated containers.");
     if (dynamic_cast<const Rml::ElementFormControlInput*>(&element))
         throw std::invalid_argument("Cannot import a native input with control-generated descendants.");
-    throw std::invalid_argument("Import supports plain elements, plain text, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native progress, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
@@ -81,6 +104,9 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
                 Rml::Factory::GetStructuralDataViewAttributeNames().count(name) ||
                 (name.size() > 2 && name[0] == 'o' && name[1] == 'n' && value.GetType() == Rml::Variant::STRING))
                 throw std::invalid_argument("Cannot import a runtime pointer, inline event, or data-model declaration.");
+            if (typeid(element) == typeid(Rml::ElementProgress) && (name == "value" || name == "max") &&
+                !importable_progress_number(value))
+                throw std::invalid_argument("Cannot import a progress element with a nonfinite or out-of-range value or max.");
         }
 
         const auto& properties = inline_style_dictionary(element);

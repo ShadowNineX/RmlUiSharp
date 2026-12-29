@@ -363,6 +363,36 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void CustomFontVersionRefreshesFallbackTextureOnTheSameFace()
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        engine.TextureSource = run => run.Text.Contains("🚀", StringComparison.Ordinal) &&
+            engine.Sources.Any(source => source.Fallback && source.Family == "symbols")
+                ? "rocket-fallback-atlas" : "box-font-atlas";
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-fallback-version", 300, 160);
+        using var doc = context.LoadDocumentFromMemory(Markup.Replace("Airship", "A🚀B", StringComparison.Ordinal)).Show();
+
+        context.Update().Render();
+        var initial = Assert.Single(engine.GeneratedRuns).Run;
+        Assert.Equal("A🚀B", initial.Text);
+        Assert.Equal((nuint)19, Assert.Single(renderer.Draws));
+
+        ui.LoadFont("custom-font"u8, "symbols", fallback: true);
+        Assert.True(Assert.Single(engine.Sources).Fallback);
+        context.Render();
+        Assert.Single(engine.GeneratedRuns);
+        Assert.Equal([(nuint)19, 19], renderer.Draws);
+
+        engine.Version++;
+        context.Render().Render();
+        Assert.Equal([initial, initial], engine.GeneratedRuns.Select(entry => entry.Run));
+        Assert.Equal([(nuint)19, 19, 21, 21], renderer.Draws);
+        Assert.False(engine.Released);
+    }
+
+    [Fact]
     public void DebuggerLoadsItsEmbeddedFacesThroughTheCustomEngine()
     {
         var engine = new DemoFont();
@@ -647,6 +677,8 @@ public sealed class FontTests
         public RmlTexture LoadTexture(string source)
         {
             Source = source;
+            if (source.EndsWith("rocket-fallback-atlas", StringComparison.Ordinal))
+                return new(21u, 1, 1);
             return new(source.EndsWith("abbreviated-font-atlas", StringComparison.Ordinal) ? 20u : 19u, 1, 1);
         }
 
@@ -700,7 +732,7 @@ public sealed class FontTests
         public Action<RmlTextRun>? AfterGlyphMesh { get; set; }
         public RmlGlyphAtlas? Atlas { get; init; }
         public RmlGlyphTexture? Texture { get; init; }
-        public Func<RmlTextRun, string>? TextureSource { get; init; }
+        public Func<RmlTextRun, string>? TextureSource { get; set; }
 
         public void Initialize()
         {

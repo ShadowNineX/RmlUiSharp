@@ -65,6 +65,39 @@ public sealed class RendererTests
         Assert.True(color.Red > 200 && color.Green < 30 && color.Blue < 30, $"Unexpected pixel {color}");
     }
 
+    [Fact]
+    public void OpenGL3InvertsGradientLayerAndRestoresUnfilteredPixelsNextFrame()
+    {
+        using var graphics = TestGlContext.Create(modern: true);
+        var renderer = new OpenGL3Renderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("gl3-filter", 64, 64);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; width: 64px; height: 64px; background-color: black; }
+                #gradient { display: block; width: 64px; height: 64px;
+                    decorator: linear-gradient(to right, red 75%, blue 100%); }
+            </style></head><body><div id="gradient" style="filter: invert(1);"/></body></rml>
+            """).Show();
+
+        // Both hosts read (32, 32), inside the solid red part of the horizontal gradient.
+        var filtered = RenderCenter();
+        Assert.True(filtered.Red <= 8 && filtered.Green >= 247 && filtered.Blue >= 247, $"Expected cyan, got {filtered}");
+
+        document["gradient"].RemoveStyle("filter");
+        var plain = RenderCenter();
+        Assert.True(plain.Red >= 247 && plain.Green <= 8 && plain.Blue <= 8, $"Expected red, got {plain}");
+
+        (byte Red, byte Green, byte Blue, byte Alpha) RenderCenter()
+        {
+            context.Update();
+            renderer.BeginFrame(64, 64);
+            try { context.Render(); }
+            finally { renderer.EndFrame(); }
+            return graphics.ReadPixel();
+        }
+    }
+
     [Theory]
     [InlineData(false, 0)]
     [InlineData(true, 0)]

@@ -1667,6 +1667,15 @@ public:
     bool property_dictionary_copy(int64_t target, int64_t source, rust::Str name) {
         return property_dictionaries.copy(target, source, str(name));
     }
+    void local_property_dictionary_read_id(int64_t dictionary, int id, bool shorthand, size_t destination) {
+        property_dictionaries.read_local_id(dictionary, id, shorthand, cb.write_style_property, destination);
+    }
+    bool local_property_dictionary_remove_id(int64_t dictionary, int id, bool shorthand) {
+        return property_dictionaries.remove_local_id(dictionary, id, shorthand);
+    }
+    bool local_property_dictionary_copy_id(int64_t target, int64_t source, int id, bool shorthand) {
+        return property_dictionaries.copy_local_id(target, source, id, shorthand);
+    }
     void property_dictionary_snapshot(int64_t id, size_t destination) {
         send_dictionary(cb.write_style_property, destination, property_dictionaries.global_at(id));
     }
@@ -2408,7 +2417,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 39)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 40)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -69,6 +69,46 @@ public sealed class RmlLocalPropertyDictionary : IDisposable
         return _dictionary.CopyFrom(source._dictionary, name);
     }
 
+    /// <summary>Gets a snapshot of a local longhand by ID, or null if absent.</summary>
+    public RmlStyleProperty? Get(byte id) => ReadById(id, false);
+
+    /// <summary>Gets a snapshot of a pending variable shorthand by local shorthand ID, or null if absent.</summary>
+    public RmlStyleProperty? GetVariableShorthand(byte id) => ReadById(id, true);
+
+    /// <summary>Removes the local longhand by ID and reports whether it existed.</summary>
+    public bool Remove(byte id) => RemoveById(id, false);
+
+    /// <summary>Removes a pending variable shorthand expression by local shorthand ID and reports whether it existed.</summary>
+    /// <remarks>Any longhand placeholders stay in the dictionary.</remarks>
+    public bool RemoveVariableShorthand(byte id) => RemoveById(id, true);
+
+    /// <summary>Copies a local longhand by ID from a dictionary for the same specification, overwriting any existing entry.</summary>
+    /// <returns>Whether the source had the requested entry.</returns>
+    public bool CopyFrom(RmlLocalPropertyDictionary source, byte id) => CopyById(source, id, false);
+
+    /// <summary>Copies a pending variable shorthand expression by ID from a dictionary for the same specification.</summary>
+    /// <returns>Whether the source had the requested expression.</returns>
+    /// <remarks>The copy overwrites any existing expression. Copy longhand placeholders separately.</remarks>
+    public bool CopyVariableShorthandFrom(RmlLocalPropertyDictionary source, byte id) => CopyById(source, id, true);
+
+    private RmlStyleProperty? ReadById(byte id, bool shorthand)
+    {
+        var handle = _dictionary.GetHandle(_owner);
+        using var transfer = new StyleTransfer();
+        _owner.Check(Native.LocalPropertyDictionaryReadId(handle, id, shorthand, transfer.Destination));
+        return transfer.Properties.SingleOrDefault();
+    }
+
+    private bool RemoveById(byte id, bool shorthand) =>
+        _owner.Check(Native.LocalPropertyDictionaryRemoveId(_dictionary.GetHandle(_owner), id, shorthand)) != 0;
+
+    private bool CopyById(RmlLocalPropertyDictionary source, byte id, bool shorthand)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return _owner.Check(Native.LocalPropertyDictionaryCopyId(_dictionary.GetHandle(_owner),
+            source._dictionary.GetHandle(_owner), id, shorthand)) != 0;
+    }
+
     /// <summary>Copies longhands, including placeholders, custom properties and pending shorthands.</summary>
     /// <remarks>Longhand and shorthand snapshots have empty names. Custom properties retain their names.</remarks>
     public RmlLocalPropertySnapshot Snapshot()
@@ -79,7 +119,12 @@ public sealed class RmlLocalPropertyDictionary : IDisposable
         using var shorthands = new StyleTransfer();
         _owner.Check(Native.LocalPropertyDictionarySnapshot(handle, properties.Destination, custom.Destination,
             shorthands.Destination, out var ids, out var shorthandIds));
+        return ReadSnapshot(properties, custom, shorthands, ids, shorthandIds);
+    }
 
+    internal static RmlLocalPropertySnapshot ReadSnapshot(StyleTransfer properties, StyleTransfer custom, StyleTransfer shorthands,
+        Native.PropertyIds ids, Native.LocalShorthandIds shorthandIds)
+    {
         var customProperties = custom.Properties.ToDictionary(property => property.Name, StringComparer.Ordinal);
         var count = shorthands.Properties.Count;
         if (count > 254) throw new RmlException("Invalid local shorthand metadata returned by RmlUi.");

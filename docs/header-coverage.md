@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**633 spellings** have at least one linked behavioral test. **644 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**641 spellings** have at least one linked behavioral test. **636 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -58,7 +58,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 5 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 63 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 64 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 11 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
@@ -71,7 +71,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
 | `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 8 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 4 / 7 |
-| `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 0 / 3 |
+| `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 2 / 3 |
 | `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 3 / 9 |
 | `Core/FontEffectInstancer.h` | 2 checked · [effect-inventory.md](effect-inventory.md) | 1 / 2 |
 | `Core/FontEngineInterface.h` | 10 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
@@ -101,7 +101,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/PropertySpecification.h` | 11 checked · [effect-inventory.md](effect-inventory.md) | 14 / 14 |
 | `Core/Rectangle.h` | 26 checked · [value-inventory.md](value-inventory.md) | 27 / 29 |
 | `Core/RenderBox.h` | 9 checked · [style-inventory.md](style-inventory.md) | 0 / 9 |
-| `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 20 / 21 |
+| `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 21 / 21 |
 | `Core/RenderInterfaceCompatibility.h` | 14 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 22 |
 | `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 21 / 24 |
 | `Core/ScriptInterface.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 1 / 1 |
@@ -167,7 +167,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Elements/ElementFormControlInput.h` | 7 checked · [control-inventory.md](control-inventory.md) | 2 / 7 |
 | `Core/Elements/ElementFormControlSelect.h` | 13 checked · [control-inventory.md](control-inventory.md) | 2 / 14 |
 | `Core/Elements/ElementFormControlTextArea.h` | 15 checked · [control-inventory.md](control-inventory.md) | 2 / 15 |
-| `Core/Elements/ElementProgress.h` | 5 checked · [control-inventory.md](control-inventory.md) | 0 / 5 |
+| `Core/Elements/ElementProgress.h` | 5 checked · [control-inventory.md](control-inventory.md) | 4 / 5 |
 | `Core/Elements/ElementTabSet.h` | 7 checked · [control-inventory.md](control-inventory.md) | 1 / 9 |
 
 ## Debugger
