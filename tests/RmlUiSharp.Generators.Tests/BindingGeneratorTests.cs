@@ -253,7 +253,7 @@ public sealed class BindingGeneratorTests
     [InlineData("record struct")]
     public void ValueTypeOwnersDoNotEmitClassConstrainedRegistrations(string owner)
     {
-        var result = Generate($"""
+        var result = Generate($$"""
             partial struct Screen
             {
                 private {{owner}} PrivateModel { [RmlBind] public Party Current => new(); }
