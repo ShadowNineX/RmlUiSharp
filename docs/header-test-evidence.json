@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "6b3f5742ee28f6d455f9780b102dc6da2b97267e",
+    "sourceRevision": "54bfa7e8fcda05806cd5f0ba479df9a2f5e02c7f",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v60.log",
-    "result": "ABI 42 passed 3,164 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. The Lua-disabled Rust build also passed all 16 tests. The packaged standalone RML header smoke passed, and both TFMs include XML summaries for header parsing, baselines and decorator state. Sonda passed with 95.7% changed-line coverage.",
-    "platformQualification": "ABI 42 passed 3,090 managed tests with 74 device and platform skips, 16 Rust tests, 16 isolated package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL context tests. ABI 25 passed all five hosted RID jobs, Sonda and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. ABI 36 passed all five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282, with Sonda queued and the combined package gate pending. The new SDL GPU Metal workflow check awaits hosted macOS qualification."
+    "log": "artifacts/verify-swarm-v61.log",
+    "result": "ABI 43 passed 3,208 managed tests with zero skips, 16 Rust tests, 16 package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. Sonda passed with 97.3% changed-line coverage. A separately restored WindowsDX HiDef host passed 68 MonoGame tests across both frameworks. Both packaged assemblies include three effects for DesktopGL and three for WindowsDX HiDef, and the package's only dependency is RmlUiSharp. The Core and Lua packages include XML member summaries for cross-document import and copied Lua callback arguments on both frameworks.",
+    "platformQualification": "ABI 43 passed 3,134 managed tests with 74 device and platform skips, 16 Rust tests, 16 package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL context tests. ABI 25 passed all five hosted RID jobs, Sonda and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. ABI 36 passed all five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282, with Sonda queued and the combined package gate pending. Hosted ABI 43 and SDL GPU Metal behavior have yet to be verified."
   },
   "entries": [
     {
