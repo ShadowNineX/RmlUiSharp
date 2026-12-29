@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "5b108b677bc1d8d99e66f6ee48c3d64f21b91546",
+    "sourceRevision": "70a714b415e1d2d4ed29299db47c673fb663e26d",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v41.log",
-    "result": "ABI 25 passed 2,260 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua, and the core package includes XML summaries for both TFMs. Sonda passed with 98.7% changed-line coverage.",
-    "platformQualification": "ABI 25 passed 2,186 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 22 revision 6853e7f passed all five hosted RID jobs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52415542820. Latest hosted platform results do not qualify ABI 25."
+    "log": "artifacts/verify-swarm-v43.log",
+    "result": "ABI 26 passed 2,376 managed tests with zero skips, 16 Rust tests, 16 isolated package checks, and four clean JIT consumers on Windows x64. All four Windows Native AOT consumers passed, including Lua. The core package XML includes the new API summaries for both TFMs. The clean consumer exercises both compiled mask and shader callbacks. Sonda passed with 95.9% changed-line coverage.",
+    "platformQualification": "ABI 26 passed 2,302 managed tests with 74 device skips, 16 Rust tests, 16 isolated package checks, and all four JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL tests. ABI 22 revision 6853e7f passed all five hosted RID jobs, Sonda, and combined package verification in https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52415542820. ABI 26 has local Windows and Linux x64 qualification."
   },
   "entries": [
     {
