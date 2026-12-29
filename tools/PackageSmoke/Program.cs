@@ -218,7 +218,7 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
         !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
         throw new InvalidOperationException("The packaged event listener did not preserve dispatch options and endpoints.");
     if (!probe.DispatchEvent(eventId, new Dictionary<string, object?> { ["payload"] = "TrUe", ["number"] = 42 }) ||
-        !interruptible || !payload || number != 42d)
+        !interruptible || !payload || !(Math.Abs(number - 42d) < 1e-10))
         throw new InvalidOperationException("The packaged event listener did not preserve ID dispatch or parameter conversion.");
     if (!ReferenceEquals(probe.GetScriptObject(), elementBehavior))
         throw new InvalidOperationException("The packaged custom element lost its script association.");
