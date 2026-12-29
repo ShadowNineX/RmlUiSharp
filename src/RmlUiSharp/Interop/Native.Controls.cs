@@ -24,6 +24,9 @@ internal static unsafe partial class Native
     internal static partial long ControlProcessTabClick(long id, long target);
     [LibraryImport(Library, EntryPoint = "rml_control_set_float")]
     internal static partial long ControlSetFloat(long id, int op, float value);
+    [LibraryImport(Library, EntryPoint = "rml_snapshot_form_submission", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long SnapshotFormSubmission(long id, string name, string value, nuint destination);
+
     [LibraryImport(Library, EntryPoint = "rml_control_set", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ControlSet(long id, int op, int a, int b, string text, string extra);
 }

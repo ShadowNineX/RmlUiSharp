@@ -1,7 +1,16 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
+
+/// <summary>One retained mesh in an ordered clip mask.</summary>
+/// <param name="Geometry">Live geometry from the drawing context's native render manager.</param>
+/// <param name="Operation">How the geometry affects the mask.</param>
+/// <param name="Offset">Offset relative to the element's content box. The combined translation rounds to whole pixels.</param>
+/// <param name="Transform">Optional finite transform to apply to this mask. Null uses identity.</param>
+public readonly record struct RmlGeometryClipMask(RmlGeometry Geometry, RmlClipMaskOperation Operation,
+    Vector2 Offset = default, Matrix4x4? Transform = null);
 
 // Native operations copy mask spans and transforms synchronously. Retained masks borrow manager-owned geometry.
 public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignore: cs/unsafe-code
@@ -60,6 +69,36 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         var (manager, mesh) = geometry.GetDrawingIdentity(_owner);
         uint initialFailure = _owner.CallbackFailureVersion;
         CheckDrawingChange(_operations->SetGeometryMask(_writer, manager, mesh, inverse ? 1 : 0, offset.X, offset.Y), initialFailure);
+    }
+
+    /// <summary>Replaces the current clip mask with an ordered list of retained masks.</summary>
+    /// <param name="masks">Begin with Set or SetInverse and follow with zero or more Intersect entries. An empty list clears the mask.</param>
+    /// <remarks>Every mesh must belong to this draw's render manager. The list is applied as one native state update,
+    /// reusing compiled geometry across draws. The enclosing layer or render callback restores its inherited mask.</remarks>
+    public void SetClipMasks(scoped ReadOnlySpan<RmlGeometryClipMask> masks)
+    {
+        Guard();
+        Span<RetainedMaskData> entries = masks.Length <= 16
+            ? stackalloc RetainedMaskData[masks.Length] : new RetainedMaskData[masks.Length];
+        for (int i = 0; i < masks.Length; i++)
+        {
+            var item = masks[i];
+            ArgumentNullException.ThrowIfNull(item.Geometry, nameof(masks));
+            bool validOperation = i == 0 ? item.Operation is RmlClipMaskOperation.Set or RmlClipMaskOperation.SetInverse
+                : item.Operation == RmlClipMaskOperation.Intersect;
+            if (!validOperation) throw new ArgumentException("The first mask must set clipping and subsequent masks must intersect it.", nameof(masks));
+            if (!float.IsFinite(item.Offset.X) || !float.IsFinite(item.Offset.Y))
+                throw new ArgumentException("Mask offsets must be finite.", nameof(masks));
+            var matrix = item.Transform.GetValueOrDefault();
+            foreach (float component in MemoryMarshal.CreateReadOnlySpan(ref matrix.M11, 16))
+                if (!float.IsFinite(component)) throw new ArgumentException("Mask transforms must be finite.", nameof(masks));
+            var (manager, mesh) = item.Geometry.GetDrawingIdentity(_owner);
+            entries[i] = new(manager, mesh, item.Operation, item.Offset, item.Transform);
+        }
+
+        uint initialFailure = _owner.CallbackFailureVersion;
+        fixed (RetainedMaskData* pointer = entries)
+            CheckDrawingChange(_operations->SetGeometryMasks(_writer, pointer, (nuint)entries.Length), initialFailure);
     }
 
     /// <summary>Disables the current native clip mask until drawing state is restored or a new mask is applied.</summary>

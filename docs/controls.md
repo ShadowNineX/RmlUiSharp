@@ -25,7 +25,7 @@ document["load"].SetProgressMaximum(100).SetProgressValue(50);
 document["settings"].SubmitForm();
 ```
 
-Form controls expose name, disabled state and whether RmlUi considers them submittable. `SubmitForm` dispatches RmlUi's submit event. The current managed event payload exposes its type, target ID and string value, not the complete submitted field dictionary.
+Form controls expose name, disabled state and whether RmlUi considers them submittable. `SubmitForm` dispatches RmlUi's submit event. Read the submitted fields from the event's `Parameters`. Use `GetFormSubmissionValues(name, value)` to preview an owned dictionary of the same fields without dispatching an event. RmlUi joins repeated field values with a comma and space and skips disabled, unnamed and nonsubmitting controls.
 
 Text selection uses character offsets and an exclusive end. RmlUi requires the text control to have focus when selecting a range or selecting all. Selection methods on `input` apply to text and password types. They have no effect on other input types. Textareas also expose their rows, columns, maximum character length and word-wrap setting. `SetCompositionRange` controls visual IME feedback.
 

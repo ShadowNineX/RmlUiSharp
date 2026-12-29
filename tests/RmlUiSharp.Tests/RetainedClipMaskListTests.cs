@@ -1,0 +1,243 @@
+using System.Numerics;
+
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class RetainedClipMaskListTests
+{
+    private const string Markup = """
+        <rml><body style="margin:0"><retained-mask-list style="display:block;width:20px;height:20px;clip:none"/></body></rml>
+        """;
+    private static readonly RmlVertex[] Triangle =
+        [new(new(0, 0), new(255, 0, 0)), new(new(16, 0), new(255, 0, 0)), new(new(0, 16), new(255, 0, 0))];
+    private static readonly int[] Indices = [0, 1, 2];
+
+    [Fact]
+    public void UpdatesTheWholeListOnceAndRestoresRetainedTransformsAfterAnInnerLayer()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        var manager = context.GetRenderManager();
+        using var first = manager.MakeGeometry(new(Triangle, Indices));
+        using var intersection = manager.MakeGeometry(new(Triangle, Indices));
+        var transform = Matrix4x4.CreateScale(2);
+        var layerTransform = Matrix4x4.CreateTranslation(7, 9, 0);
+        var drawTransform = Matrix4x4.CreateTranslation(3, 5, 0);
+        ui.RegisterElementInstancer("retained-mask-list", _ => new Behavior(draw =>
+        {
+            draw.SetScissor(new(0, 0, 20, 20));
+            draw.SetTransform(drawTransform);
+            draw.SetClipMasks([new(first, RmlClipMaskOperation.Set),
+                new(intersection, RmlClipMaskOperation.Intersect, new(2.4f, 1.4f), transform)]);
+            Assert.Equal(2, renderer.Masks.Count);
+            Assert.Equal(drawTransform, renderer.Transform);
+            Assert.True(draw.TryDrawOffscreenLayer(layer =>
+                layer.SetClipMasks([new(intersection, RmlClipMaskOperation.SetInverse, Transform: layerTransform)])));
+            Assert.True(draw.State.HasClipMask);
+            Assert.Equal(drawTransform, renderer.Transform);
+            draw.SetClipMasks([]);
+            Assert.False(draw.State.HasClipMask);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+
+        context.Update().Render();
+
+        Assert.Equal(2, renderer.Compiles);
+        var baseMask = new MaskDraw(RmlClipMaskOperation.Set, 1, Vector2.Zero, Matrix4x4.Identity);
+        var narrowMask = new MaskDraw(RmlClipMaskOperation.Intersect, 2, new(2, 1), transform);
+        Assert.Equal(new[] { baseMask, narrowMask,
+            new MaskDraw(RmlClipMaskOperation.SetInverse, 2, Vector2.Zero, layerTransform), baseMask, narrowMask }, renderer.Masks);
+        Assert.False(renderer.MaskEnabled);
+        Assert.Equal(0, renderer.LayerDepth);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+        first.Dispose();
+        intersection.Dispose();
+        Assert.Equal(new nuint[] { 1, 2 }, renderer.Released);
+    }
+
+    [Fact]
+    public void RejectsAnInvalidTailBeforeReplacingTheActiveMask()
+    {
+        var renderer = new Recorder();
+        var other = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("mask-local", 40, 30);
+        using var foreignContext = ui.CreateContext("mask-foreign", 40, 30, other);
+        var manager = context.GetRenderManager();
+        using var current = manager.MakeGeometry(new(Triangle, Indices));
+        using var replacement = manager.MakeGeometry(new(Triangle, Indices));
+        using var foreign = foreignContext.GetRenderManager().MakeGeometry(new(Triangle, Indices));
+        ui.RegisterElementInstancer("retained-mask-list", _ => new Behavior(draw =>
+        {
+            draw.SetClipMask(current);
+            try
+            {
+                draw.SetClipMasks([new(replacement, RmlClipMaskOperation.Set, Transform: Matrix4x4.CreateScale(4)),
+                    new(foreign, RmlClipMaskOperation.Intersect)]);
+                throw new InvalidOperationException("The foreign mask was accepted.");
+            }
+            catch (RmlException) { }
+            try
+            {
+                draw.SetClipMasks([new(replacement, RmlClipMaskOperation.Intersect)]);
+                throw new InvalidOperationException("The leading intersection was accepted.");
+            }
+            catch (ArgumentException) { }
+            Assert.True(draw.State.HasClipMask);
+            draw.Draw(current);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+
+        context.Update().Render();
+
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(0, other.Compiles);
+        Assert.Equal((nuint)1, Assert.Single(renderer.Masks).Geometry);
+        Assert.Equal((nuint)1, Assert.Single(renderer.Draws));
+        Assert.False(renderer.MaskEnabled);
+    }
+
+    [Fact]
+    public void FailingSecondIntersectionRestoresParentAndDiscardsLayerBeforeRetry()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        var manager = context.GetRenderManager();
+        using var parent = manager.MakeGeometry(new(Triangle, Indices));
+        using var firstIntersection = manager.MakeGeometry(new(Triangle, Indices));
+        using var secondIntersection = manager.MakeGeometry(new(Triangle, Indices));
+        var scissor = new RmlClip(1, 1, 16, 16);
+        var drawTransform = Matrix4x4.CreateTranslation(3, 5, 0);
+        var parentMask = new MaskDraw(RmlClipMaskOperation.Set, 1, Vector2.Zero, Matrix4x4.CreateScale(4));
+        var layerMask = new MaskDraw(RmlClipMaskOperation.SetInverse, 1, Vector2.Zero, Matrix4x4.Identity);
+        var firstMask = new MaskDraw(RmlClipMaskOperation.Intersect, 2, Vector2.Zero, Matrix4x4.CreateScale(2));
+        var secondMask = new MaskDraw(RmlClipMaskOperation.Intersect, 3, new(2, 1), Matrix4x4.CreateScale(3));
+        renderer.FailingMask = secondMask;
+        bool restoredAfterFailure = false;
+        ui.RegisterElementInstancer("retained-mask-list", _ => new Behavior(draw =>
+        {
+            draw.SetScissor(scissor);
+            draw.SetTransform(drawTransform);
+            draw.SetClipMasks([new(parent, RmlClipMaskOperation.Set, Transform: parentMask.Transform)]);
+            try
+            {
+                Assert.True(draw.TryDrawLayer(layer =>
+                {
+                    layer.SetScissor(new(2, 2, 10, 10));
+                    layer.SetTransform(Matrix4x4.CreateTranslation(9, 8, 0));
+                    layer.SetClipMasks([new(parent, RmlClipMaskOperation.SetInverse),
+                        new(firstIntersection, RmlClipMaskOperation.Intersect, Transform: firstMask.Transform),
+                        new(secondIntersection, RmlClipMaskOperation.Intersect, new(2.4f, 1.4f), secondMask.Transform)]);
+                }));
+            }
+            catch (RmlException) when (renderer.FailingMask.HasValue && renderer.Masks.Contains(secondMask))
+            {
+                AssertParentState(draw);
+                restoredAfterFailure = true;
+                return;
+            }
+            AssertParentState(draw);
+            draw.Draw(parent);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+
+        Assert.Same(renderer.MaskError, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.True(restoredAfterFailure);
+        Assert.Equal(new[] { parentMask, layerMask, firstMask, secondMask, parentMask }, renderer.Masks);
+        Assert.Equal(1, renderer.LayerPops);
+        Assert.Equal(0, renderer.Composites);
+        Assert.Empty(renderer.Draws);
+        Assert.False(renderer.MaskEnabled);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+
+        renderer.FailingMask = null;
+        renderer.Masks.Clear();
+        context.Render();
+        Assert.Equal(new[] { parentMask, layerMask, firstMask, secondMask, parentMask }, renderer.Masks);
+        Assert.Equal(3, renderer.Compiles);
+        Assert.Equal((nuint)1, Assert.Single(renderer.Draws));
+        Assert.Equal(2, renderer.LayerPops);
+        Assert.Equal(1, renderer.Composites);
+        Assert.Equal(0, renderer.LayerDepth);
+        Assert.False(renderer.MaskEnabled);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+
+        void AssertParentState(RmlElementRenderContext draw)
+        {
+            Assert.True(draw.State.HasClipMask);
+            Assert.Equal(scissor, draw.State.Scissor);
+            Assert.Equal(drawTransform, renderer.Transform);
+            Assert.Equal(parentMask, renderer.Masks[^1]);
+            Assert.Equal(0, renderer.LayerDepth);
+        }
+    }
+
+    private delegate void DrawCallback(RmlElementRenderContext draw);
+    private sealed class Behavior(DrawCallback draw) : IRmlCustomElement
+    {
+        public void OnRender(RmlElementRenderContext context) => draw(context);
+    }
+
+    private readonly record struct MaskDraw(RmlClipMaskOperation Operation, nuint Geometry, Vector2 Translation, Matrix4x4 Transform);
+
+    private sealed class Recorder : IRmlCompiledClipMaskRenderer
+    {
+        private readonly HashSet<nuint> _active = [];
+        public int Compiles { get; private set; }
+        public int LayerDepth { get; private set; }
+        public int LayerPops { get; private set; }
+        public int Composites { get; private set; }
+        public MaskDraw? FailingMask { get; set; }
+        public InvalidOperationException MaskError { get; } = new("The second mask intersection could not draw.");
+        public bool MaskEnabled { get; private set; }
+        public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
+        public List<MaskDraw> Masks { get; } = [];
+        public List<nuint> Draws { get; } = [];
+        public List<nuint> Released { get; } = [];
+
+        public void EnableClipMask(bool enable) => MaskEnabled = enable;
+        public void SetTransform(Matrix4x4 transform) => Transform = transform;
+        public nuint PushLayer() => (nuint)(++LayerDepth);
+        public void PopLayer()
+        {
+            LayerPops++;
+            LayerDepth--;
+        }
+
+        public void CompositeLayers(nuint source, nuint destination, RmlBlendMode mode, ReadOnlySpan<nuint> filters) => Composites++;
+
+        public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
+        {
+            var handle = (nuint)(++Compiles);
+            Assert.True(_active.Add(handle));
+            return handle;
+        }
+
+        public void RenderCompiledToClipMask(RmlClipMaskOperation operation, nuint geometry, Vector2 translation)
+        {
+            Assert.True(MaskEnabled);
+            Assert.Contains(geometry, _active);
+            var draw = new MaskDraw(operation, geometry, translation, Transform);
+            Masks.Add(draw);
+            if (LayerDepth == 1 && FailingMask == draw) throw MaskError;
+        }
+
+        public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
+        {
+            Assert.True(MaskEnabled);
+            Assert.Contains(geometry, _active);
+            Draws.Add(geometry);
+        }
+
+        public void ReleaseGeometry(nuint geometry)
+        {
+            Assert.True(_active.Remove(geometry));
+            Released.Add(geometry);
+        }
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
+    }
+}

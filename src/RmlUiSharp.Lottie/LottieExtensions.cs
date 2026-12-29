@@ -21,6 +21,16 @@ public static partial class LottieExtensions
 
     extension(RmlElement element)
     {
+        /// <summary>Requests immediate source loading for an attached Lottie animation element.</summary>
+        /// <returns>False for a disabled plugin, another native type or a detached element.
+        /// True means the native operation ran, including when the source was already current.</returns>
+        /// <remarks>Missing or invalid content is reported through the native log. File interface exceptions propagate.</remarks>
+        public bool TryEnsureLottieSourceLoaded()
+        {
+            ArgumentNullException.ThrowIfNull(element);
+            return element.MatchesExtensionElement("Lottie", GetEnsureLottieSourceOperation);
+        }
+
         /// <summary>Loads the current Lottie animation source immediately if the element needs it.</summary>
         /// <returns>The Lottie element for further configuration.</returns>
         /// <remarks>Uses the session file interface and reports native diagnostics for missing or invalid animation data.</remarks>

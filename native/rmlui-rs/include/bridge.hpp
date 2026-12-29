@@ -6,6 +6,7 @@
 #include "data_variable_access.hpp"
 #include "data_instancer_core.hpp"
 #include "tree.hpp"
+#include "form_submission.hpp"
 #include "text_lines.hpp"
 #include "text_input.hpp"
 #include "transform_authoring.hpp"
@@ -2153,6 +2154,14 @@ public:
         if (!cb.write_values(transfer, &data, 1))
             throw std::runtime_error("Could not return the attribute value.");
     }
+    void snapshot_form_submission(int64_t id, rust::Str name, rust::Str value, size_t destination) {
+        auto* form = dynamic_cast<Rml::ElementForm*>(&node(id));
+        if (!form) throw std::runtime_error("This operation is not supported by this element type.");
+        const auto submission = Rml::SharpFormSubmission::Collect(*form, str(name), str(value));
+        const auto values = named_values(submission);
+        if (!cb.write_values(destination, values.data(), values.size()))
+            throw std::runtime_error("Could not return the form submission values.");
+    }
     void get_attributes(int64_t id, size_t destination) {
         const auto values = named_values(node(id).GetAttributes());
         if (!cb.write_values(destination, values.data(), values.size()))
@@ -2283,7 +2292,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 29)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 30)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

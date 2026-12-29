@@ -72,7 +72,17 @@ struct ElementMeshWriter {
     };
     // Both mask lists and saved layer states borrow addresses from this deque.
     std::deque<OwnedMask> masks;
+    // The mask list and saved layer states borrow addresses from the inner vectors.
+    std::deque<std::vector<Rml::Matrix4f>> retained_mask_transforms;
     bool used_retained_mask = false;
+
+    struct RetainedMaskData {
+        int64_t manager_id, geometry_id;
+        int32_t operation, has_transform;
+        float offset_x, offset_y;
+        float transform[16];
+    };
+    static_assert(sizeof(RetainedMaskData) == 96);
 
     ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
         : element(element), manager(manager), resources(resources), cache(cache) {
@@ -199,6 +209,42 @@ struct ElementMeshWriter {
             writer->state_dirty = true;
             const auto operation = inverse ? Rml::ClipMaskOperation::SetInverse : Rml::ClipMaskOperation::Set;
             manager.SetClipMask(operation, geometry, translation.Round());
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    static int set_geometry_masks(ElementMeshWriter* writer, const RetainedMaskData* masks, size_t count) noexcept {
+        if (!writer || !writer->manager || (count && !masks)) return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto origin = writer->element.GetAbsoluteOffset(Rml::BoxArea::Content);
+            Rml::ClipMaskGeometryList clips;
+            clips.reserve(count);
+            std::vector<Rml::Matrix4f> transforms;
+
+            for (size_t i = 0; i < count; ++i) {
+                const auto& mask = masks[i];
+                const auto operation = Rml::ClipMaskOperation(mask.operation);
+                if (i == 0 ? (operation != Rml::ClipMaskOperation::Set && operation != Rml::ClipMaskOperation::SetInverse)
+                           : operation != Rml::ClipMaskOperation::Intersect)
+                    return 0;
+                auto* geometry = writer->resources.find_geometry(manager, mask.manager_id, mask.geometry_id);
+                const auto translation = origin + Rml::Vector2f(mask.offset_x, mask.offset_y);
+                if (!geometry || !std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
+
+                const Rml::Matrix4f* transform = nullptr;
+                if (mask.has_transform) {
+                    if (transforms.empty()) transforms.reserve(count);
+                    transform = &transforms.emplace_back(Rml::Matrix4f::FromColumnMajor(mask.transform));
+                }
+                clips.push_back({operation, geometry, translation.Round(), transform});
+            }
+
+            // Moving the vector preserves its element addresses until the drawing scope ends.
+            if (!transforms.empty()) writer->retained_mask_transforms.push_back(std::move(transforms));
+            writer->used_retained_mask |= !clips.empty();
+            writer->state_dirty = true;
+            manager.SetClipMask(std::move(clips));
             return 1;
         } catch (...) { return 0; }
     }
@@ -590,6 +636,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::begin_backdrop) begin_backdrop;
     decltype(&ElementMeshWriter::draw_backdrop) draw_backdrop;
     decltype(&ElementMeshWriter::set_geometry_mask) set_geometry_mask;
+    decltype(&ElementMeshWriter::set_geometry_masks) set_geometry_masks;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -700,7 +747,7 @@ protected:
             ElementMeshWriter::replace_scissor, ElementMeshWriter::apply_mask, ElementMeshWriter::disable_mask,
             ElementMeshWriter::capture_layer_texture, ElementMeshWriter::capture_mask,
             ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
-            ElementMeshWriter::set_geometry_mask};
+            ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

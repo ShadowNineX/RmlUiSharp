@@ -21,6 +21,16 @@ internal struct ElementRenderStateData
     };
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal readonly struct RetainedMaskData(long manager, long geometry, RmlClipMaskOperation operation,
+    Vector2 offset, Matrix4x4? transform)
+{
+    public readonly long Manager = manager, Geometry = geometry;
+    public readonly int Operation = (int)operation, HasTransform = transform.HasValue ? 1 : 0;
+    public readonly Vector2 Offset = offset;
+    public readonly Matrix4x4 Transform = transform.GetValueOrDefault();
+}
+
 // Borrowed native function table. Only held by the render callback's ref struct.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
@@ -45,6 +55,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, long*, nuint, int, int, int, int, int, int> BeginBackdrop;
     public delegate* unmanaged[Cdecl]<nint, int> DrawBackdrop;
     public delegate* unmanaged[Cdecl]<nint, long, long, int, float, float, int> SetGeometryMask;
+    public delegate* unmanaged[Cdecl]<nint, RetainedMaskData*, nuint, int> SetGeometryMasks;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

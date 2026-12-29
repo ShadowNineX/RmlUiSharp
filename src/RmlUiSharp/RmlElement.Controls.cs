@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -38,6 +39,19 @@ public sealed partial class RmlElement
     public bool IsSubmitted => ControlInt(1) != 0;
     /// <summary>Submits a form with optional submitter name and value.</summary>
     public RmlElement SubmitForm(string name = "", string value = "") => ControlSet(2, text: RmlUi.Text(name), extra: RmlUi.Text(value));
+
+    /// <summary>Copies the fields RmlUi would collect for this form without dispatching a submit event.</summary>
+    /// <param name="name">Optional submitter name. An empty name uses the native <c>submit</c> key.</param>
+    /// <param name="value">The value contributed by the submitter.</param>
+    /// <returns>A read-only snapshot of field names and values.</returns>
+    public IReadOnlyDictionary<string, string> GetFormSubmissionValues(string name = "", string value = "")
+    {
+        var transfer = new AttributeTransfer();
+        using var handle = new GCHandle<AttributeTransfer>(transfer);
+        Ui.Check(Native.SnapshotFormSubmission(Id, RmlUi.Text(name), RmlUi.Text(value),
+            (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle)));
+        return transfer.Values!.ToDictionary(pair => pair.Key, pair => (string)pair.Value!, StringComparer.Ordinal).AsReadOnly();
+    }
 
     /// <summary>Selects all text in a focused text or password input or textarea.</summary>
     public RmlElement SelectAllText() => ControlSet(3);

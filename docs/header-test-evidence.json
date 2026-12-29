@@ -4094,6 +4094,118 @@
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "LuaContextEntryPointsRejectShutdownFinalizersBeforeAccessingNativeContexts",
       "scope": "Session shutdown runs the owned Lua interpreter finalizer, where the adapter rejects context lookup and creation before either native context API is called. The managed logger records both rejections."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "void EnsureSourceLoaded()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "EagerSourceLoadingRejectsLuaClosedDocumentsBeforeUpdateWithoutFileAccess",
+      "scope": "After Lua closes the owning document, the binding rejects the nested SVG before reaching native eager source loading. The Try API returns false, the throwing API reports an attachment error, and neither opens a file before the next update."
+    },
+    {
+      "header": "Lottie/ElementLottie.h",
+      "signatures": [
+        "void EnsureSourceLoaded()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "EagerSourceLoadingRejectsLuaClosedDocumentsBeforeUpdateWithoutFileAccess",
+      "scope": "After Lua closes the owning document, the binding rejects the nested Lottie element before reaching native eager source loading. The Try API returns false, the throwing API reports an attachment error, and neither opens a file before the next update."
+    },
+    {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)",
+        "virtual int GetStringWidth(FontFaceHandle handle, StringView string, const TextShapingContext& text_shaping_context, Character prior_character = Character::Null)",
+        "virtual int GenerateString(RenderManager& render_manager, FontFaceHandle face_handle, FontEffectsHandle font_effects_handle, StringView string, Vector2f position, ColourbPremultiplied colour, float opacity, const TextShapingContext& text_shaping_context, TexturedMeshList& mesh_list)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun",
+      "scope": "A 40-pixel line uses the custom engine ellipsis metric to choose U+2026 or three periods. Each abbreviated prefix ends at a Unicode scalar boundary and retains the original shaping context with zero prior character. Both complete and shortened runs reach glyph generation, and a second render reuses the abbreviated geometry."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskGeometryList clip_elements)",
+        "Geometry MakeGeometry(Mesh&& mesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskListTests.cs",
+      "testMethod": "UpdatesTheWholeListOnceAndRestoresRetainedTransformsAfterAnInnerLayer",
+      "scope": "The full ordered list renders once with retained meshes, rounded offsets and separate transforms. A temporary layer replaces the mask, then restores the original list and its compiled handles on exit."
+    },
+    {
+      "header": "Core/Elements/ElementForm.h",
+      "signatures": [
+        "void Submit(const String& name = \"\", const String& submit_value = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FormSubmissionTests.cs",
+      "testMethod": "PreviewsTheNativeSubmissionFieldsWithoutDispatchingAndOwnsTheSnapshot",
+      "scope": "Native submit dispatches the same values the binding preview collected with no dispatch. The managed preview is an owned snapshot that remains readable after editing and closing the document."
+    },
+    {
+      "header": "Core/Elements/ElementFormControl.h",
+      "signatures": [
+        "String GetName() const",
+        "virtual String GetValue() const = 0",
+        "bool IsDisabled() const",
+        "virtual bool IsSubmitted()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FormSubmissionTests.cs",
+      "testMethod": "PreviewsTheNativeSubmissionFieldsWithoutDispatchingAndOwnsTheSnapshot",
+      "scope": "The bundled field collector preserves repeated names and UTF-8 values, adds the requested submit field, and omits disabled, unnamed and unchecked controls. Both preview and native submit use this collector."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun",
+      "scope": "The custom engine selects distinct texture sources for full and abbreviated runs. The resulting draw uses only the abbreviated run texture, including on the cached second render."
+    },
+    {
+      "header": "SVG/ElementSVG.h",
+      "signatures": [
+        "void EnsureSourceLoaded()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "EagerSourceLoadingRequiresTheRegisteredNativeTypeAndALiveDocument",
+      "scope": "Eager loading reaches the native SVG element after attachment. The binding rejects detached and wrong-type targets beforehand and reports disposal after document closure."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void EnableClipMask(bool enable)",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0",
+        "virtual void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation)",
+        "virtual void SetTransform(const Matrix4f* transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskListTests.cs",
+      "testMethod": "UpdatesTheWholeListOnceAndRestoresRetainedTransformsAfterAnInnerLayer",
+      "scope": "Native mask callbacks receive the ordered set and intersection with separate retained handles and transforms. The offscreen layer temporarily uses an inverse mask, then replays the prior list. Both compiled handles release after drawing."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskOperation operation, Geometry* geometry, Vector2f translation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskListTests.cs",
+      "testMethod": "RejectsAnInvalidTailBeforeReplacingTheActiveMask",
+      "scope": "A valid initial retained mask remains active while the binding rejects the replacement list for foreign geometry or a leading intersection. The invalid lists reach no renderer compilation, and the original mask handle still draws."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void SetClipMask(ClipMaskGeometryList clip_elements)",
+        "LayerHandle PushLayer()",
+        "void PopLayer()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RetainedClipMaskListTests.cs",
+      "testMethod": "FailingSecondIntersectionRestoresParentAndDiscardsLayerBeforeRetry",
+      "scope": "An exception on the second transformed intersection reaches the caller unchanged. The binding restores the previous clip mask, scissor and transform, discards the failed layer without compositing, and reuses the compiled handles on retry."
     }
   ]
 }

@@ -88,10 +88,12 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Native data-model name and variable-kind snapshots, checked integral variant parsing, and native numeric unit formatting.
 - [x] Optional compiled geometry handles for clip-mask and shader draws, with borrowed-mesh fallback.
 - [x] Manager-owned geometry for scoped clip masks, with draw-state restoration and handle reuse across frames.
+- [x] Ordered retained clip-mask lists with per-mask transforms and validation before the active mask changes.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
 - [x] Owned child snapshots with native ordering and DOM membership, including native widget children.
 - [x] Inline SVG operations that check source mode and live attachment before reading or writing XML.
+- [x] Eager SVG and Lottie source loading that checks attachment before opening the source.
 - [x] Native property-definition formatting with separate text and conversion status.
 - [x] Typed RCSS declaration snapshots by longhand and shorthand ID, including pending variable expressions.
 - [x] Standalone registered parser invocation and guarded color channels shared across direct colors, stops and shadows.
@@ -101,6 +103,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Parsed document headers can be replayed after the source document closes. Replay preserves resolved links and skips empty unavailable links.
 - [x] Offscreen-only layer capture with restoration of the enclosing target after success or callback failure.
 - [x] FreeType fallback for missing glyphs, verified against the pinned Latin and emoji font fixtures before and after releasing font resources.
+- [x] Custom font ellipsis shaping with whole UTF-8 scalars, native suffix choice, and abbreviated geometry reuse.
+- [x] Owned native form submission values that can be inspected before dispatch.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
 - [x] [Native variant formatting](value-inventory.md#typeconverterh) and [diagnostic logging](foundation-inventory.md#logh) through session APIs.
 - [x] Native quad, line, rounded background and border generation with owned mesh data.

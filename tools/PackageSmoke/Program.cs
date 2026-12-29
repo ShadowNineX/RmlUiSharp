@@ -75,6 +75,14 @@ context.Update();
 if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
     context.HitTest(new(-1, -1)) != default)
     throw new InvalidOperationException("The packaged hit test did not distinguish the context root from no target.");
+using (var submission = context.LoadDocumentFromMemory(
+    "<rml><body><form id='form'><input name='query' value='rocket'/></form></body></rml>").Show())
+{
+    context.Update();
+    var fields = submission["form"].GetFormSubmissionValues("action", "search");
+    if (fields.Count != 2 || fields["action"] != "search" || fields["query"] != "rocket")
+        throw new InvalidOperationException("The packaged form preview did not return native submission fields.");
+}
 using (var late = context.CreateDataModel("late", allowMissingVariables: true))
 using (var lateDocument = context.LoadDocumentFromMemory(
     "<rml><body data-model='late'><p id='caption'>{{caption}}</p></body></rml>").Show())
@@ -439,7 +447,7 @@ File.WriteAllText("smoke-animation.json", """
     """);
 const string extensions = """
     <svg id="smoke-svg" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000" /></svg><button id="button" onclick="document.title = 'after'"></button>
-    <lottie src="smoke-animation.json" style="display:block;width:16px;height:16px"></lottie>
+    <lottie id="smoke-lottie" src="smoke-animation.json" style="display:block;width:16px;height:16px"></lottie>
     """;
 #else
 const string extensions = "";
@@ -452,6 +460,8 @@ context.Update().Render();
 if (renderer.Draws <= previousDraws) throw new InvalidOperationException("The package produced no draw calls for the final document.");
 #if SMOKE_EXTENSIONS
 var smokeSvg = document["smoke-svg"];
+if (!smokeSvg.TryEnsureSvgSourceLoaded() || !document["smoke-lottie"].TryEnsureLottieSourceLoaded())
+    throw new InvalidOperationException("The packaged extensions did not resolve their attached source elements.");
 if (!smokeSvg.TryGetInlineSvg(out var svgMarkup) || !svgMarkup.Contains("<rect", StringComparison.Ordinal) || !smokeSvg.TrySetInlineSvg(svgMarkup))
     throw new InvalidOperationException("The packaged SVG module could not access inline child XML.");
 document["button"].Click();
@@ -695,7 +705,7 @@ sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry m
         ReadOnlySpan<RmlVertex> vertices =
             [new(new(0, 0), new(255, 0, 0)), new(new(8, 0), new(255, 0, 0)), new(new(0, 8), new(255, 0, 0))];
         ReadOnlySpan<int> indices = [0, 1, 2];
-        context.SetClipMask(mask);
+        context.SetClipMasks([new(mask, RmlClipMaskOperation.Set)]);
         context.DrawWithShader(shader, vertices, indices, "?smoke-compiled-texture");
     }
 }

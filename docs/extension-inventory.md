@@ -117,7 +117,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetIntrinsicDimensions` | Partial through `RmlElement.TryGetIntrinsicDimensions` on a Lottie element. It returns managed values rather than native output references. |
-| `EnsureSourceLoaded` | Available through `EnsureLottieSourceLoaded()` in `RmlUiSharp.Lottie` on a Lottie element attached to a live document. The optional module performs the native type check and uses the session file interface. |
+| `EnsureSourceLoaded` | Available through `EnsureLottieSourceLoaded()` and `TryEnsureLottieSourceLoaded()` in `RmlUiSharp.Lottie` on a Lottie element attached to a live document. The optional module performs the native type check and uses the session file interface. |
 
 ## ../Lua/IncludeLua.h
 
@@ -179,5 +179,5 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetIntrinsicDimensions` | Partial through `RmlElement.TryGetIntrinsicDimensions` on an SVG element. |
-| `EnsureSourceLoaded` | Available through `EnsureSvgSourceLoaded()` in `RmlUiSharp.Svg` on an SVG element attached to a live document. External files use the session file interface and inline SVG follows the same native implementation. |
+| `EnsureSourceLoaded` | Available through `EnsureSvgSourceLoaded()` and `TryEnsureSvgSourceLoaded()` in `RmlUiSharp.Svg` on an SVG element attached to a live document. External files use the session file interface and inline SVG follows the same native implementation. |
 | `GetInnerRML`, `SetInnerRML` | Partial through `RmlElement.InnerRml` and `SetInnerRml`. The SVG package also exposes `TryGetInlineSvg` and `TrySetInlineSvg` on attached native SVG elements. They distinguish empty inline XML from the blank result and ignored writes of a file source. The getter returns owned text. |

@@ -557,6 +557,13 @@ mod ffi {
             transfer: usize,
             write: bool,
         ) -> Result<()>;
+        fn snapshot_form_submission(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            value: &str,
+            destination: usize,
+        ) -> Result<()>;
         fn get_attributes(self: Pin<&mut Engine>, id: i64, destination: usize) -> Result<()>;
         fn set_attributes(self: Pin<&mut Engine>, id: i64, source: usize) -> Result<()>;
         fn element_position(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
@@ -2651,6 +2658,7 @@ export!(format_numeric_value(number: f32, unit: i32));
 export!(format_variant(transfer: usize));
 export!(parse_variant(text: str, kind: i32, transfer: usize));
 export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
+export!(snapshot_form_submission(id: i64, name: str, value: str, destination: usize));
 export!(get_attributes(id: i64, destination: usize));
 export!(set_attributes(id: i64, source: usize));
 export!(element_position(id: i64));

@@ -3,7 +3,6 @@
 #include <RmlUi/Core/Core.h>
 
 #if defined(rmlui_svg_entry)
-#include <RmlUi/Core/Context.h>
 #include <RmlUi/SVG/ElementSVG.h>
 #include <SVG/SVGPlugin.h>
 namespace extension = Rml::SVG;
@@ -58,15 +57,23 @@ extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
 }
 
 #if defined(RMLUI_ENSURE_SOURCE_OPERATION)
+#include <RmlUi/Core/Context.h>
 #include <cstdint>
 
 namespace {
+bool is_attached_source(SourceElement* source) {
+    // A Lua-closed document retains its context until the next update, after detachment.
+    auto* context = source->GetContext();
+    auto* root = context ? context->GetRootElement() : nullptr;
+    return root && root->Contains(source);
+}
+
 int ensure_source_loaded(Rml::Element* element) noexcept {
     try {
         auto* source = rmlui_dynamic_cast<SourceElement*>(element);
         if (!source) return 0;
         // Eager loading must have the owning document and its resource base.
-        if (!source->GetContext()) return 2;
+        if (!is_attached_source(source)) return 2;
         source->EnsureSourceLoaded();
         return 1;
     } catch (...) {
@@ -86,10 +93,7 @@ namespace {
 int is_inline_svg(Rml::Element* element) noexcept {
     try {
         auto* svg = rmlui_dynamic_cast<Rml::ElementSVG*>(element);
-        // A Lua-closed document retains its context until the next update, after detachment.
-        auto* context = svg ? svg->GetContext() : nullptr;
-        auto* root = context ? context->GetRootElement() : nullptr;
-        if (!root || !root->Contains(svg)) return 0;
+        if (!svg || !is_attached_source(svg)) return 0;
         // Match ElementSVG::GetInnerRML and SetInnerRML without resolving an external file.
         return svg->GetAttribute<Rml::String>("src", "").empty();
     } catch (...) {

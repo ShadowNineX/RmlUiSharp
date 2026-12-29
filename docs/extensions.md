@@ -36,6 +36,8 @@ Provide `assets/spinner.json` or resolve it through the file interface. Both ele
 
 After changing `src` on an attached element, call `EnsureSvgSourceLoaded()` or `EnsureLottieSourceLoaded()` to load the new source immediately. The corresponding plugin must be enabled for the session. External files use the session file interface, and missing or invalid content is reported through the native log.
 
+For mixed element types, use `TryEnsureSvgSourceLoaded()` or `TryEnsureLottieSourceLoaded()`. They return false without file access when the plugin is disabled, the native type differs or the element has left the context tree. This includes documents closed by Lua before the next update. A true result means the native method ran, even if the source was already current or parsing failed. Disposed handles and file interface exceptions still throw.
+
 Use `TryGetInlineSvg` and `TrySetInlineSvg` to edit the XML inside an attached SVG. Both return false for a nonempty `src`, a detached element, another native type or a disabled SVG plugin. Checking the source never opens the file. An empty inline SVG reads successfully with an empty string. The setter keeps the outer attributes and reports whether the native setter ran. Check the native log for parsing errors.
 
 ```csharp

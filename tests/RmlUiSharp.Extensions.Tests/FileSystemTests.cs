@@ -102,6 +102,28 @@ public sealed class FileSystemTests
     }
 
     [Fact]
+    public void EagerSourceLoadingRejectsLuaClosedDocumentsBeforeUpdateWithoutFileAccess()
+    {
+        using var files = new Files(_ => null, _ => default);
+        using var ui = RmlUi.CreateBuilder().WithSvg().WithLottie().WithLua().WithFileSystem(files).Build();
+        using var context = ui.CreateContext("asset-close", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div><svg id="icon"/><lottie id="animation"/></div></body></rml>
+            """, "views/assets.rml");
+        var icon = document["icon"].SetAttribute("src", "closed.svg");
+        var animation = document["animation"].SetAttribute("src", "closed.json");
+
+        ui.ExecuteLua("rmlui.contexts['asset-close'].documents[1]:Close()");
+        Assert.Equal(0, context.DocumentCount);
+        Assert.False(icon.TryEnsureSvgSourceLoaded());
+        Assert.False(animation.TryEnsureLottieSourceLoaded());
+        Assert.Throws<InvalidOperationException>(() => icon.EnsureSvgSourceLoaded());
+        Assert.Throws<InvalidOperationException>(() => animation.EnsureLottieSourceLoaded());
+        Assert.Empty(files.Loaded);
+        Assert.Empty(files.Opened);
+    }
+
+    [Fact]
     public void EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources()
     {
         using var files = new Files(_ => throw new InvalidOperationException("Unexpected stream open."), path => path switch
@@ -121,6 +143,11 @@ public sealed class FileSystemTests
         var animation = document["animation"].SetAttribute("src", "eager.json");
 
         Assert.Empty(files.Loaded);
+        Assert.False(icon.TryEnsureLottieSourceLoaded());
+        Assert.False(animation.TryEnsureSvgSourceLoaded());
+        Assert.Empty(files.Loaded);
+        Assert.True(icon.TryEnsureSvgSourceLoaded());
+        Assert.True(animation.TryEnsureLottieSourceLoaded());
         Assert.Same(icon, icon.EnsureSvgSourceLoaded().EnsureSvgSourceLoaded());
         Assert.Same(animation, animation.EnsureLottieSourceLoaded().EnsureLottieSourceLoaded());
         Assert.Equal(["views/eager.svg", "views/eager.json"], files.Loaded);
@@ -141,10 +168,14 @@ public sealed class FileSystemTests
         Assert.Throws<InvalidOperationException>(() => icon.EnsureLottieSourceLoaded());
         Assert.Throws<InvalidOperationException>(() => animation.EnsureSvgSourceLoaded());
         var detached = document.CreateElement("svg");
+        Assert.False(detached.TryEnsureSvgSourceLoaded());
         Assert.Throws<InvalidOperationException>(() => detached.EnsureSvgSourceLoaded());
         document.Root.AppendChild(detached);
+        Assert.True(detached.TryEnsureSvgSourceLoaded());
         Assert.Same(detached, detached.EnsureSvgSourceLoaded());
         document.Close();
+        Assert.Throws<ObjectDisposedException>(() => icon.TryEnsureSvgSourceLoaded());
+        Assert.Throws<ObjectDisposedException>(() => animation.TryEnsureLottieSourceLoaded());
         Assert.Throws<ObjectDisposedException>(() => icon.EnsureSvgSourceLoaded());
         Assert.Throws<ObjectDisposedException>(() => animation.EnsureLottieSourceLoaded());
     }
@@ -155,6 +186,8 @@ public sealed class FileSystemTests
         using var ui = RmlUi.Create();
         using var context = ui.CreateContext("extension-disabled", 100, 100);
         using var document = context.LoadDocumentFromMemory("<rml><body><svg id='svg'/><lottie id='lottie'/></body></rml>");
+        Assert.False(document["svg"].TryEnsureSvgSourceLoaded());
+        Assert.False(document["lottie"].TryEnsureLottieSourceLoaded());
         Assert.Contains("not enabled", Assert.Throws<InvalidOperationException>(() => document["svg"].EnsureSvgSourceLoaded()).Message);
         Assert.False(document["svg"].TryGetInlineSvg(out _));
         Assert.False(document["svg"].TrySetInlineSvg("<g/>"));
@@ -165,7 +198,8 @@ public sealed class FileSystemTests
     public void EagerSourceLoadingPreservesResolverExceptionsAndCanLoadANewSource()
     {
         var failure = new IOException("Virtual file read failed.");
-        using var files = new Files(_ => null, path => path == "views/error.svg" ? throw failure : (true, Encoding.UTF8.GetBytes(Svg)));
+        using var files = new Files(_ => null, path => path is "views/error.svg" or "views/retry.svg"
+            ? throw failure : (true, Encoding.UTF8.GetBytes(Svg)));
         using var ui = RmlUi.CreateBuilder().WithSvg().WithFileSystem(files).Build();
         using var context = ui.CreateContext("recover-eager-assets", 100, 100);
         using var document = context.LoadDocumentFromMemory("""
@@ -174,8 +208,10 @@ public sealed class FileSystemTests
         var icon = document["icon"].SetAttribute("src", "error.svg");
 
         Assert.Same(failure, Assert.Throws<IOException>(() => icon.EnsureSvgSourceLoaded()));
+        icon.SetAttribute("src", "retry.svg");
+        Assert.Same(failure, Assert.Throws<IOException>(() => icon.TryEnsureSvgSourceLoaded()));
         icon.SetAttribute("src", "valid.svg").EnsureSvgSourceLoaded();
-        Assert.Equal(["views/error.svg", "views/valid.svg"], files.Loaded);
+        Assert.Equal(["views/error.svg", "views/retry.svg", "views/valid.svg"], files.Loaded);
     }
 
     [Fact]

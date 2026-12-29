@@ -265,6 +265,43 @@ public sealed class FontTests
         Assert.Equal(Vector2.Zero, style.Baseline);
     }
 
+    [Theory]
+    [InlineData(true, "A🚀B…")]
+    [InlineData(false, "A...")]
+    public void CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun(bool hasEllipsis, string expected)
+    {
+        var renderer = new RecordingRenderer { EnableLayers = true };
+        var engine = new DemoFont
+        {
+            HasEllipsis = hasEllipsis,
+            TextureSource = run => run.Text == expected ? "abbreviated-font-atlas" : "box-font-atlas"
+        };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-overflow", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            div { width: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+                  font-family: demo; font-size: 16px; font-kerning: normal; letter-spacing: 1px; }
+            </style></head><body><div lang="ja" dir="ltr">A🚀BCDE</div></body></rml>
+            """).Show();
+
+        context.Update().Render();
+
+        // DemoFont charges 8px per UTF-16 code unit. Five units fit. Three dots
+        // leave two units, so retaining half of the rocket would fit but is invalid.
+        var full = new RmlTextRun(11, "A🚀BCDE", "ja", RmlDirection.LeftToRight, RmlKerning.Normal, 1);
+        Assert.Equal([full, full with { Text = expected }], engine.GeneratedRuns.Select(entry => entry.Run));
+        var suffix = hasEllipsis ? "…" : "...";
+        var attempts = engine.Measurements.Where(entry => entry.Run.Text.EndsWith(suffix, StringComparison.Ordinal)).ToArray();
+        string[] prefixes = hasEllipsis ? ["A🚀BCD", "A🚀BC", "A🚀B"] : ["A🚀BCD", "A🚀BC", "A🚀B", "A🚀", "A"];
+        Assert.Equal(prefixes.Select(prefix => (full with { Text = prefix + suffix }, 0)), attempts);
+        Assert.Equal((nuint)20, Assert.Single(renderer.Draws));
+
+        context.Render();
+        Assert.Equal(2, engine.GeneratedRuns.Count);
+        Assert.Equal([(nuint)20, 20], renderer.Draws);
+    }
+
     [Fact]
     public void CustomFontVersionAndResourceReleaseRegenerateCachedGlyphGeometry()
     {
@@ -572,7 +609,7 @@ public sealed class FontTests
         public RmlTexture LoadTexture(string source)
         {
             Source = source;
-            return new(19, 1, 1);
+            return new(source.EndsWith("abbreviated-font-atlas", StringComparison.Ordinal) ? 20u : 19u, 1, 1);
         }
 
         public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height)
@@ -605,6 +642,7 @@ public sealed class FontTests
 
     private sealed class DemoFont : IRmlFontEngine
     {
+        public bool HasEllipsis { get; init; }
         public bool FailStart { get; init; }
         public bool Initialized { get; private set; }
         public bool Stopped { get; private set; }
@@ -624,6 +662,7 @@ public sealed class FontTests
         public Action<RmlTextRun>? AfterGlyphMesh { get; set; }
         public RmlGlyphAtlas? Atlas { get; init; }
         public RmlGlyphTexture? Texture { get; init; }
+        public Func<RmlTextRun, string>? TextureSource { get; init; }
 
         public void Initialize()
         {
@@ -650,7 +689,7 @@ public sealed class FontTests
         public RmlFontMetrics GetMetrics(nuint face)
         {
             MetricsRequests.Add(face);
-            return new(16, 12, 4, 16, 8, 2, 1);
+            return new(16, 12, 4, 16, 8, 2, 1, HasEllipsis);
         }
 
         public nuint PrepareEffects(nuint face, ReadOnlySpan<RmlFontEffect> effects)
@@ -681,7 +720,7 @@ public sealed class FontTests
             else if (Texture is { } texture)
                 meshes.AddWithTexture(vertices, [0, 1, 2], texture);
             else
-                meshes.Add(vertices, [0, 1, 2], "box-font-atlas");
+                meshes.Add(vertices, [0, 1, 2], TextureSource?.Invoke(run) ?? "box-font-atlas");
             AfterGlyphMesh?.Invoke(run);
             return run.Text.Length * 8;
         }
