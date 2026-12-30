@@ -83,4 +83,83 @@ public sealed class InputParityTests
         Assert.Equal(1, keys[0].Parameters["scroll_lock_key"]);
         Assert.Equal(17, Assert.Single(buttons).Parameters["button"]);
     }
+
+    [Fact]
+    public void TouchBatchDispatchesOrderedPointerEventsAndReleasesBothIdentifiers()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("touch-batch", 240, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+              <div id="first" style="position:absolute;left:0;top:0;width:60px;height:60px"></div>
+              <div id="second" style="position:absolute;left:100px;top:0;width:60px;height:60px"></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var events = new List<(string Type, string? Target, int Button, int X, int Y, int Shift, int Control)>();
+        void Record(RmlEvent e) => events.Add((e.Type, e.TargetId,
+            Assert.IsType<int>(e.Parameters["button"]), Assert.IsType<int>(e.Parameters["mouse_x"]),
+            Assert.IsType<int>(e.Parameters["mouse_y"]), Assert.IsType<int>(e.Parameters["shift_key"]),
+            Assert.IsType<int>(e.Parameters["ctrl_key"])));
+        using var down = context.Subscribe("mousedown", Record);
+        using var up = context.Subscribe("mouseup", Record);
+
+        var first = new RmlTouch(17, 15.75f, 20.25f);
+        var second = new RmlTouch(nuint.MaxValue, 115.25f, 25.75f);
+        Assert.False(context.TouchStart([first, second], RmlModifiers.Shift));
+        Assert.False(context.TouchEnd([first], RmlModifiers.Control));
+        Assert.False(context.TouchCancel([second]));
+        Assert.Equal([
+            ("mousedown", "first", 0, 15, 20, 1, 0),
+            ("mousedown", "second", 0, 115, 25, 1, 0),
+            ("mouseup", "first", 0, 15, 20, 0, 1),
+            // Cancel releases the shared mouse button at its current position with no modifiers.
+            ("mouseup", "first", 0, 15, 20, 0, 0),
+        ], events);
+
+        Assert.True(context.TouchMove([first, second]));
+        Assert.True(context.TouchEnd([first, second]));
+        Assert.False(context.TouchCancel([first, second]));
+        Assert.Equal(4, events.Count);
+        Assert.False(context.TouchStart([first, second]));
+        Assert.Equal(6, events.Count);
+        Assert.False(context.TouchCancel([first, second]));
+    }
+
+    [Fact]
+    public void TouchCoordinatesAreValidatedAcrossTheWholeBatchBeforeDispatch()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("touch-limits", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+              <div id="hit" style="position:absolute;left:0;top:0;width:80px;height:60px"></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+        var events = new List<RmlEvent>();
+        using var down = context.Subscribe("mousedown", events.Add);
+        var normal = new RmlTouch(1, 15, 20);
+        var highOverflow = (float)int.MaxValue;
+        var lowOverflow = float.BitDecrement(int.MinValue);
+        var acceptedEdges = new RmlTouch(2, float.BitDecrement(highOverflow), int.MinValue);
+
+        // The rejected second point proves that both endpoints passed validation without
+        // forwarding the extreme coordinates to native hit testing.
+        var tooHigh = Assert.Throws<ArgumentOutOfRangeException>("touches",
+            () => context.TouchStart([acceptedEdges, new(3, highOverflow, 0)]));
+        Assert.Equal(highOverflow, Assert.IsType<float>(tooHigh.ActualValue));
+        var tooLow = Assert.Throws<ArgumentOutOfRangeException>("touches",
+            () => context.TouchStart([normal, new(3, 0, lowOverflow)]));
+        Assert.Equal(lowOverflow, Assert.IsType<float>(tooLow.ActualValue));
+        Assert.Throws<ArgumentOutOfRangeException>("touches", () => context.TouchMove([new(1, highOverflow, 0)]));
+        Assert.Throws<ArgumentOutOfRangeException>("touches", () => context.TouchEnd([new(1, 0, lowOverflow)]));
+        Assert.Throws<ArgumentOutOfRangeException>("touches", () => context.TouchCancel([new(1, 0, lowOverflow)]));
+        Assert.Empty(events);
+
+        Assert.False(context.TouchStart([normal]));
+        Assert.Equal("hit", Assert.Single(events).TargetId);
+        Assert.False(context.TouchCancel([normal]));
+    }
 }

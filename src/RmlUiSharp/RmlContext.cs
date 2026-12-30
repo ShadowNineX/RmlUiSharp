@@ -166,14 +166,25 @@ public sealed partial class RmlContext : IDisposable
         var ys = new float[touches.Length];
         for (var i = 0; i < touches.Length; i++)
         {
-            if (!float.IsFinite(touches[i].X) || !float.IsFinite(touches[i].Y))
-                throw new ArgumentOutOfRangeException(nameof(touches));
-            ids[i] = touches[i].Id; xs[i] = touches[i].X; ys[i] = touches[i].Y;
+            var touch = touches[i];
+            ValidateTouchCoordinate(touch.X, nameof(touches));
+            ValidateTouchCoordinate(touch.Y, nameof(touches));
+            ids[i] = touch.Id;
+            xs[i] = touch.X;
+            ys[i] = touch.Y;
         }
         fixed (nuint* id = ids)
         fixed (float* x = xs)
         fixed (float* y = ys)
             return Process(Native.Touch(Name, phase, id, x, y, (nuint)ids.Length, (int)modifiers));
+    }
+
+    private static void ValidateTouchCoordinate(float coordinate, string parameterName)
+    {
+        // RmlUi converts touch positions to int for pointer events. Widen before comparing
+        // so int.MaxValue does not round up to 2^31.
+        if (!float.IsFinite(coordinate) || (double)coordinate < int.MinValue || (double)coordinate > int.MaxValue)
+            throw new ArgumentOutOfRangeException(parameterName, coordinate, "Touch coordinates must fit within signed 32-bit pixel coordinates.");
     }
 
     /// <summary>Processes the supplied touch points as presses. Returns true when no touch points interact with an element.</summary>
@@ -361,7 +372,7 @@ public sealed partial class RmlContext : IDisposable
     }
 }
 
-/// <summary>A touch identifier and position in context coordinates.</summary>
+/// <summary>A touch identifier and position in context coordinates, within the signed 32-bit pixel range.</summary>
 public readonly record struct RmlTouch(nuint Id, float X, float Y);
 
 /// <summary>Common RmlUi pointer button indices. Other native button indices can be passed as integers.</summary>
