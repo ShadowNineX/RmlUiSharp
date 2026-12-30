@@ -96,6 +96,64 @@ public sealed class CustomStyleTests
     }
 
     [Fact]
+    public void ReapplyingPendingShorthandRefreshesNativeLayoutAndPreservesSource()
+    {
+        const string rules = "#rule { --extent: 25%; preview-size: var(--extent); }";
+        const string sourceUrl = "styles/preview.rcss";
+        using var ui = RmlUi.Create();
+        var extent = ui.RegisterStyleProperty("preview-extent", "2px", "length");
+        var shorthand = ui.RegisterStyleShorthand("preview-size", ["preview-extent", "width"], RmlShorthandType.FallThrough);
+        using var context = ui.CreateContext("refresh-parser-shorthand", 240, 120);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div style="display: block; width: 120px;">
+              <div id="inline" style="display: block; height: 8px;"></div>
+              <div id="rule" style="display: block; height: 8px;"></div>
+            </div></body></rml>
+            """).Show();
+        using var sheet = ui.LoadStyleSheetFromMemory(rules, sourceUrl, beginLineNumber: 20);
+        document.SetStyleSheetContainer(sheet);
+
+        var inline = document["inline"];
+        var rule = document["rule"];
+        var inlineStyle = inline.GetStyle();
+        var ruleStyle = rule.GetStyle();
+        var inlineSource = new RmlPropertySource("styles/generated.rcss", 27, "#inline");
+        using var declarations = ui.CreatePropertyDictionary();
+        Assert.True(declarations.TryParseDeclaration("--extent", "25%"));
+        Assert.True(declarations.TryParseShorthand(shorthand, "var(--extent)"));
+        inline.SetStyles(declarations.SetSource(inlineSource));
+        context.Update();
+
+        Assert.Equal(30f, inline.Bounds.Width);
+        Assert.Equal(30f, rule.Bounds.Width);
+        var inlineExpression = Assert.IsType<RmlStyleProperty>(inlineStyle.GetSpecifiedShorthand(shorthand));
+        var sheetExpression = Assert.IsType<RmlStyleProperty>(ruleStyle.GetSpecifiedShorthand(shorthand));
+        Assert.Equal("var(--extent)", inlineExpression.Value);
+        Assert.Equal(inlineSource, inlineExpression.Source);
+        Assert.Equal(sourceUrl, sheetExpression.Source?.Path);
+
+        ui.AddStylePropertyParser(extent, "length_percent");
+        context.Update();
+        Assert.Equal(30f, inline.Bounds.Width);
+        Assert.Equal(30f, rule.Bounds.Width);
+
+        using var inlineCopy = inlineStyle.CopyInlineDeclarations();
+        inline.SetStyles(inlineCopy);
+        context.Update();
+        Assert.Equal(120f, inline.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), inlineStyle.GetResolvedLocalProperty(extent)?.NumericValue);
+        Assert.Equal(inlineExpression, inlineStyle.GetSpecifiedShorthand(shorthand));
+        Assert.Equal(30f, rule.Bounds.Width);
+
+        using var refreshed = ui.LoadStyleSheetFromMemory(rules, sourceUrl, beginLineNumber: 20);
+        document.SetStyleSheetContainer(refreshed);
+        context.Update();
+        Assert.Equal(120f, rule.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), ruleStyle.GetResolvedLocalProperty(extent)?.NumericValue);
+        Assert.Equal(sheetExpression, ruleStyle.GetSpecifiedShorthand(shorthand));
+    }
+
+    [Fact]
     public void GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped()
     {
         RmlPropertyId id;

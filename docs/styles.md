@@ -135,6 +135,16 @@ The first parser that accepts a value supplies its result. The same order applie
 
 Call `ui.AddStylePropertyParser(width, "keyword", "compact=1")` to append a fallback to a custom longhand registered through the current session. Its parsed default stays the same. Loaded stylesheets retain their parsed declarations, and appending a parser leaves the document's update state unchanged. Future stylesheet loads and inline edits use the extended chain. Existing variable declarations use it when RmlUi next resolves the variable.
 
+RmlUi caches expanded variable shorthands. A context update alone keeps the existing expansion after a parser is appended. To refresh existing inline shorthands, copy and reapply the inline dictionary. This keeps the original expressions, sources and specificity.
+
+```csharp
+using var inlineDeclarations = element.GetStyle().CopyInlineDeclarations();
+element.SetStyles(inlineDeclarations);
+context.Update();
+```
+
+For stylesheet rules, reload a file-backed document's styles, or parse and attach a fresh container from the retained in-memory RCSS. Supply the original source URL and starting line to preserve source metadata.
+
 Call `ui.SetStylePropertyRelativeTarget(width, RmlRelativeTarget.LineHeight)` to change the reference for a custom longhand registered through the current session. `ResolvePropertyRelativeLength` uses the new target immediately. A fresh `GetPropertyDefinition` snapshot reports the new target, and previously captured snapshots and parsed values keep their original data.
 
 - A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
