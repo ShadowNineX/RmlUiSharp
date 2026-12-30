@@ -3946,7 +3946,7 @@ mod tests {
         assert_eq!(shorthand, [-1; 2]);
         assert_eq!(entry, [255; 4]);
         assert_eq!(unsafe { parse_property(1, c"20px".as_ptr(), 0) }, -1);
-        assert_eq!(unsafe { retain_element_style_property(1, 1, false, 0) }, -1);
+        assert_eq!(unsafe { retain_element_style_property(1, 1, 0, 0) }, -1);
         assert_eq!(unsafe { set_parsed_property(1, 1) }, -1);
         assert_eq!(unsafe { release_property(1) }, -1);
     }
