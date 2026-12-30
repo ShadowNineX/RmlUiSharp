@@ -225,10 +225,12 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
         if (vertices.IsEmpty) return default;
         var min = vertices[0].Position;
         var max = min;
-        foreach (var vertex in vertices[1..])
+        foreach (var vertex in vertices)
         {
-            min = Vector2.Min(min, vertex.Position);
-            max = Vector2.Max(max, vertex.Position);
+            var position = vertex.Position;
+            if (!float.IsFinite(position.X) || !float.IsFinite(position.Y)) return default;
+            min = Vector2.Min(min, position);
+            max = Vector2.Max(max, position);
         }
         min += translation;
         max += translation;

@@ -147,6 +147,21 @@ public sealed class LegacyRendererAdapterTests
     }
 
     [Fact]
+    public void DirectLegacyMaskClosesTheScissorWhenAnyVertexIsNonfinite()
+    {
+        var host = new Recorder();
+        var renderer = new RmlLegacyRendererAdapter(host);
+        renderer.SetScissor(new(0, 0, 8, 8));
+        renderer.EnableClipMask(true);
+        var mask = Quad(new(255, 255, 255));
+        mask[1] = mask[1] with { Position = new(float.NaN, 0) };
+
+        renderer.RenderToClipMask(RmlClipMaskOperation.Set, mask, Indices, Vector2.One);
+
+        Assert.Equal(default(RmlClip), host.Scissor);
+    }
+
+    [Fact]
     public void NormalBoundsUpdatesDoNotToggleScissoringAfterMaskDisable()
     {
         var host = new Recorder();
