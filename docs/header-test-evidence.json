@@ -14,6 +14,28 @@
   },
   "entries": [
     {
+      "header": "Core/URL.h",
+      "signatures": [
+        "const String& GetURL() const",
+        "String GetQueryString() const",
+        "static String UrlEncode(const String& value)",
+        "static String UrlDecode(const String& value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlTests.cs",
+      "testMethod": "NormalizedDocumentSourceReconstructsTheNativeAsciiQuery",
+      "scope": "Native document source normalization reconstructs an ASCII URL, preserving the decoded and re-encoded query value as expected. The managed URL keeps its original input spelling and provides its own canonical UTF-8 query."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "virtual int Size(void* ptr)",
+        "virtual DataVariable Child(void* ptr, const DataAddressEntry& address)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantCollectionTests.cs",
+      "testMethod": "VariantCollectionsRenderMixedItemsAndFollowObservableListReplacement",
+      "scope": "Custom native tree definitions dispatch array size and indexed child lookup for an observable mixed-scalar list. Existing addresses resolve the replacement list and reject positions outside its current range."
+    },
+    {
       "header": "Core/EventListener.h",
       "signatures": [
         "virtual void OnAttach(Element* )",

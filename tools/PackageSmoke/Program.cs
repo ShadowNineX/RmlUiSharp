@@ -167,14 +167,20 @@ if (combined.Vertices.Length != 8 || combined.Indices.Length != 12 || combined.I
     throw new InvalidOperationException("The packaged mesh builder did not rebase the second quad.");
 
 object?[] variantSlots = ["label"];
+string?[] variantItems = ["listed"];
 using (var changing = context.CreateDataModel("smoke-structured-variant").BindStructure("row", variantSlots, schema =>
-    schema.MemberVariant("value", values => values[0], (values, value) => values[0] = value)))
+    schema.MemberVariant("value", values => values[0], (values, value) => values[0] = value)
+        .CollectionOfVariants("items", _ => variantItems)))
 {
     var member = changing.Variable("row").Member("value");
     if (!member.TryGetValue(out var label) || label is not "label" ||
         !member.TrySetValue(ulong.MaxValue) || variantSlots[0] is not ulong.MaxValue ||
         !member.TrySetValue(null) || !member.TryGetValue(out var cleared) || cleared is not null)
         throw new InvalidOperationException("The packaged structured variant lost its exact numeric or empty value.");
+    var listed = changing.Variable("row").Member("items").At(0);
+    if (!listed.TryGetValue(out var item) || item is not "listed" || listed.TrySetValue(ulong.MaxValue) ||
+        !listed.TrySetValue(null) || variantItems[0] is not null)
+        throw new InvalidOperationException("The packaged variant collection did not respect its list's storage type.");
 }
 
 int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);
