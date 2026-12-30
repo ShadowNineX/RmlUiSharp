@@ -22,6 +22,7 @@
 #include "dom_import.hpp"
 #include "inline_event_instancer.hpp"
 #include "event_projection.hpp"
+#include "drag_event_core.hpp"
 #include "native_object_instancers.hpp"
 #include "decorator_instancer.hpp"
 #include "filter_instancer.hpp"
@@ -2528,6 +2529,7 @@ inline int Listener::ReadParent(const void* state, const Rml::Element* element, 
 
 inline void Listener::ProcessEvent(Rml::Event& e) {
     EventEndpointView target, current;
+    EventData::DragSource drag_source;
     // Context destruction can dispatch unload events while the core context map is being cleared.
     if (auto* root = endpoint_root ? endpoint_root->get() : nullptr; root && !engine.shutting_down) {
         auto* target_element = e.GetTargetElement();
@@ -2536,13 +2538,19 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
         current = EventEndpointView::from(current_element, engine.event_element_handle(root, current_element), this, &ReadParent);
     }
 
-    const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); }, target, current);
+    if (!engine.shutting_down) {
+        if (auto* source = event_drag_source(e)) {
+            if (auto* context = e.GetTargetElement()->GetContext(); context && engine.attached_event_document(*context, *source))
+                drag_source = {engine.remember(source), source->GetId().c_str(), source->GetTagName().c_str()};
+        }
+    }
+    const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); }, target, current, drag_source);
     if (action == 1) e.StopPropagation();
     if (action == 2) e.StopImmediatePropagation();
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 47)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 48)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

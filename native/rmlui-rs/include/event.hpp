@@ -167,6 +167,11 @@ struct EventData {
     int id, phase, interruptible, propagating, immediate;
     float x, y;
     EventEndpointView target_endpoint, current_endpoint;
+    struct DragSource {
+        int64_t handle = 0;
+        const char* id = nullptr;
+        const char* tag = nullptr;
+    } drag_source;
 };
 
 inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments) {
@@ -178,7 +183,7 @@ inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments
 
 template<typename Callback>
 inline int visit_event(Rml::Event& e, Callback callback, EventEndpointView target_endpoint = {},
-                       EventEndpointView current_endpoint = {}) {
+                       EventEndpointView current_endpoint = {}, EventData::DragSource drag_source = {}) {
     const auto value = e.GetParameter<Rml::String>("value", "");
     const auto parameters = named_values(e.GetParameters());
     auto pos = e.GetUnprojectedMouseScreenPos();
@@ -187,7 +192,7 @@ inline int visit_event(Rml::Event& e, Callback callback, EventEndpointView targe
     EventData data{e.GetType().c_str(), target->GetId().c_str(), current ? current->GetId().c_str() : "",
                    value.c_str(), parameters.data(), parameters.size(), int(e.GetId()), int(e.GetPhase()),
                    e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y,
-                   target_endpoint, current_endpoint};
+                   target_endpoint, current_endpoint, drag_source};
     return callback(&data);
 }
 } // namespace sharp

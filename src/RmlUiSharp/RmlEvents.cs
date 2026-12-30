@@ -31,6 +31,26 @@ public enum RmlEventPropagation
     StopImmediate
 }
 
+/// <summary>Owned identity and metadata of the source of a native drag event.</summary>
+public readonly record struct RmlEventDragSource
+{
+    private readonly RmlPluginElementIdentity _identity;
+
+    internal RmlEventDragSource(object session, long handle, string elementId, string tagName)
+    {
+        _identity = new(session, handle);
+        ElementId = elementId;
+        TagName = tagName;
+    }
+
+    /// <summary>Gets the source ID during the callback, or an empty string when unnamed.</summary>
+    public string ElementId { get; }
+    /// <summary>Gets the native tag of the source.</summary>
+    public string TagName { get; }
+    /// <summary>Checks an element reference obtained before dispatch, including after the element is destroyed.</summary>
+    public bool Matches(RmlElement? element) => _identity.Matches(element);
+}
+
 public readonly partial record struct RmlEvent
 {
     /// <summary>Gets the numeric identifier assigned by RmlUi.</summary>
@@ -47,6 +67,10 @@ public readonly partial record struct RmlEvent
     public bool IsImmediatePropagating { get; init; }
     /// <summary>Gets the screen position before projection into the current element's coordinate system.</summary>
     public Vector2 UnprojectedMousePosition { get; init; }
+    /// <summary>Gets the source of a native drag event, when it was still attached at this listener.</summary>
+    /// <remarks>Available through context and element subscriptions and interception. The owned identity can be retained
+    /// after dispatch. A caller-supplied <c>drag_element</c> parameter is independent of this value.</remarks>
+    public RmlEventDragSource? DragSource { get; init; }
     /// <summary>Gets a snapshot of named values. Engine-owned handles and unsupported types appear as null.</summary>
     public Parameters Parameters { get; init; } = ReadOnlyDictionary<string, object?>.Empty;
 

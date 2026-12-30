@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 47;
+    private readonly ulong _abiVersion = 48;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -392,6 +392,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public int Id, Phase, Interruptible, Propagating, Immediate;
         public float X, Y;
         public EventEndpointView TargetEndpoint, CurrentEndpoint;
+        public long DragSourceHandle;
+        public byte* DragSourceId, DragSourceTag;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -617,7 +619,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             IsInterruptible = data->Interruptible != 0,
             IsPropagating = data->Propagating != 0,
             IsImmediatePropagating = data->Immediate != 0,
-            UnprojectedMousePosition = new(data->X, data->Y)
+            UnprojectedMousePosition = new(data->X, data->Y),
+            DragSource = data->DragSourceHandle == 0 ? null : new(Host.PluginIdentitySession,
+                data->DragSourceHandle, Utf8(data->DragSourceId), Utf8(data->DragSourceTag))
         };
     }
 
