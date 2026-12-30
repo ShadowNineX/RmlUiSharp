@@ -109,11 +109,12 @@ public sealed partial class RmlUi
     }
 
     /// <summary>Registers a custom event specification and returns the event identifier assigned by RmlUi.</summary>
+    /// <exception cref="System.Text.EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public int RegisterEventType(string name, bool interruptible, bool bubbles,
         RmlDefaultActionPhase defaultAction = RmlDefaultActionPhase.None)
     {
         Guard();
         if (!Enum.IsDefined(defaultAction)) throw new ArgumentOutOfRangeException(nameof(defaultAction));
-        return checked((int)Check(Native.RegisterEventType(Name(name), interruptible, bubbles, (int)defaultAction)));
+        return checked((int)Check(Native.RegisterEventType(EventTypeName(name), interruptible, bubbles, (int)defaultAction)));
     }
 }

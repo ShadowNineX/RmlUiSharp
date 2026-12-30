@@ -99,7 +99,7 @@ public sealed partial class RmlElement
     public RmlEventProjection PrepareEvent(string type)
     {
         _document.Guard();
-        return new(this, RmlUi.Name(type));
+        return new(this, RmlUi.EventTypeName(type));
     }
 
     internal RmlEvent ProjectEvent(string type, RmlElement? current, RmlEventPhase phase, Parameters parameters)

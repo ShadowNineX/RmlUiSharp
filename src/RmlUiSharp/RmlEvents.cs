@@ -208,7 +208,7 @@ public sealed partial class RmlUi
 {
     internal bool DispatchEventTo(long id, string type, string? value)
     {
-        var result = Check(Native.DispatchEvent(id, Name(type), Text(value ?? ""), value is not null));
+        var result = Check(Native.DispatchEvent(id, EventTypeName(type), Text(value ?? ""), value is not null));
         DispatchEvents();
         return result != 0;
     }
@@ -223,8 +223,8 @@ public sealed partial class RmlUi
 
     internal bool DispatchEventTo(long id, string type, Parameters parameters, bool? interruptible, bool bubbles)
     {
+        type = EventTypeName(type);
         using var source = new GCHandle<Parameters>(parameters);
-        type = Name(type);
         var handle = (nuint)GCHandle<Parameters>.ToIntPtr(source);
         var result = Check(interruptible is bool canInterrupt
             ? Native.DispatchParametersWithFlags(id, type, handle, canInterrupt, bubbles)

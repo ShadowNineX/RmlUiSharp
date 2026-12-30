@@ -58,6 +58,82 @@ public sealed class RuntimeTests
     }
 
     [Fact]
+    public void MalformedUtf16CannotRegisterUnderAValidNativeEventName()
+    {
+        using var ui = RmlUi.Create();
+        const string valid = "signal-\uFFFD";
+        const string malformed = "signal-\uD800";
+        var id = ui.RegisterEventType(valid, true, true);
+        int? malformedId = null;
+
+        var error = Record.Exception(() => { malformedId = ui.RegisterEventType(malformed, true, true); });
+        Assert.True(error is EncoderFallbackException, $"Malformed registration returned ID {malformedId}; the valid ID is {id}.");
+        Assert.Equal(id, ui.RegisterEventType(valid, true, true));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void MalformedUtf16CannotDispatchAValidNativeEvent(int dispatchKind)
+    {
+        using var ui = RmlUi.Create();
+        const string valid = "signal-\uFFFD";
+        const string malformed = "signal-\uD800";
+        var id = ui.RegisterEventType(valid, true, true);
+        using var context = ui.CreateContext("event-dispatch-name", 160, 120);
+        using var doc = context.CreateDocument();
+        var received = new List<RmlEvent>();
+        using var subscription = doc.Root.Subscribe(valid, received.Add);
+        var parameters = new Dictionary<string, object?> { ["count"] = 1 };
+
+        var error = Record.Exception(() =>
+        {
+            if (dispatchKind == 0) doc.Root.DispatchEvent(malformed, "payload");
+            else if (dispatchKind == 1) doc.Root.DispatchEvent(malformed, parameters);
+            else doc.Root.DispatchEvent(malformed, parameters, interruptible: true);
+        });
+        Assert.Empty(received);
+        Assert.IsType<EncoderFallbackException>(error);
+        Assert.True(doc.Root.DispatchEvent(valid, parameters));
+        Assert.Equal(id, Assert.Single(received).Id);
+    }
+
+    [Fact]
+    public void MalformedUtf16CannotSubscribeUnderAValidNativeEventName()
+    {
+        using var ui = RmlUi.Create();
+        const string valid = "signal-\uFFFD";
+        const string malformed = "signal-\uD800";
+        ui.RegisterEventType(valid, true, true);
+        using var context = ui.CreateContext("event-listener-name", 160, 120);
+        using var doc = context.CreateDocument();
+        var received = new List<RmlEvent>();
+        IDisposable? alias = null;
+
+        var error = Record.Exception(() => { alias = doc.Root.Subscribe(malformed, received.Add); });
+        using (alias) Assert.True(doc.Root.DispatchEvent(valid));
+        Assert.Empty(received);
+        Assert.IsType<EncoderFallbackException>(error);
+    }
+
+    [Fact]
+    public void MalformedUtf16CannotProjectAValidNativeEvent()
+    {
+        using var ui = RmlUi.Create();
+        const string valid = "signal-\uFFFD";
+        const string malformed = "signal-\uD800";
+        var id = ui.RegisterEventType(valid, true, true);
+        using var context = ui.CreateContext("event-projection-name", 160, 120);
+        using var doc = context.CreateDocument();
+
+        RmlEvent? alias = null;
+        var error = Record.Exception(() => { alias = doc.Root.PrepareEvent(malformed).Build(); });
+        Assert.True(error is EncoderFallbackException, $"Malformed projection returned ID {alias?.Id}; the valid ID is {id}.");
+        Assert.Equal(id, doc.Root.PrepareEvent(valid).Build().Id);
+    }
+
+    [Fact]
     public void ReleasingTexturesAndGeometryRegeneratesThemOnTheNextRender()
     {
         var renderer = new Textures();

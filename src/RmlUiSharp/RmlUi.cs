@@ -438,6 +438,9 @@ public sealed partial class RmlUi : IDisposable
         return Text(value, param);
     }
 
+    internal static string EventTypeName(string value, [CallerArgumentExpression(nameof(value))] string? param = null) =>
+        Utf8Text(Name(value, param), param);
+
     internal static string Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
     {
         ArgumentNullException.ThrowIfNull(value, param);
@@ -569,8 +572,8 @@ public sealed partial class RmlUi : IDisposable
 
     private IDisposable ListenCore(long id, string owner, string type, EventListener handler, bool capture)
     {
+        type = EventTypeName(type);
         var token = checked(++_nextToken);
-        type = Name(type);
         Check(handler.DeferredWithElements is not null || handler.InterceptWithEndpoints is not null
             ? Native.ListenWithElements(id, owner, type, token, capture)
             : Native.Listen(id, owner, type, token, capture));
