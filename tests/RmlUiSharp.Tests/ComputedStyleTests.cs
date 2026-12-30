@@ -6,6 +6,38 @@ namespace RmlUiSharp.Tests;
 public sealed class ComputedStyleTests
 {
     [Fact]
+    public void RemovingLocalStylesRestoresInheritedValuesAndNonInheritedDefaults()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("computed-copy", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent" style="color: #2468ac; background-color: #f00; image-color: #0f0">
+              <div id="child" style="color: #c08040; background-color: #80c040; image-color: #4080c0"/>
+            </div></body></rml>
+            """).Show();
+        context.Update();
+
+        var child = document["child"];
+        var authored = child.GetComputedStyle();
+        Assert.Equal(new RmlColor(192, 128, 64), authored.Color);
+        Assert.Equal(new RmlColor(128, 192, 64), authored.BackgroundColor);
+        Assert.Equal(new RmlColor(64, 128, 192), authored.GetColor("image-color"));
+
+        child.RemoveStyle("color").RemoveStyle("background-color").RemoveStyle("image-color");
+        context.Update();
+
+        var restored = child.GetComputedStyle();
+        Assert.Equal(new RmlColor(36, 104, 172), restored.Color);
+        Assert.Equal(new RmlColor(0, 0, 0, 0), restored.BackgroundColor);
+        Assert.Equal(new RmlColor(255, 255, 255), restored.GetColor("image-color"));
+
+        document["parent"].SetStyle("color", "#e08624");
+        context.Update();
+        Assert.Equal(new RmlColor(224, 134, 36), child.GetComputedStyle().Color);
+        Assert.Equal(new RmlColor(36, 104, 172), restored.Color);
+    }
+
+    [Fact]
     public void NativeSnapshotResolvesInheritedAndRelativeValuesButPreservesPercentages()
     {
         using var ui = RmlUi.Create();
