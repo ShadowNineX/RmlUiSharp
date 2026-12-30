@@ -92,6 +92,33 @@ public sealed class StructureVariantTests
     }
 
     [Fact]
+    public void NamedManagedVariantWritesRejectMalformedValuesWithoutDirtying()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("named-structure-variant-text", 200, 80);
+        var row = new Row("original");
+        int writes = 0;
+        using var model = context.CreateDataModel("model").BindStructure("row", row, schema => schema
+            .MemberVariant("selection", row => row.Selection, (row, value) =>
+            {
+                row.Selection = value;
+                writes++;
+            }));
+        context.Update();
+        var selection = context.GetWritableDataModelVariable("model", "row").Member("selection");
+
+        Assert.False(selection.TrySetValue("\ud800"));
+        Assert.Equal("original", row.Selection);
+        Assert.Equal(0, writes);
+        Assert.False(model.IsDirty("row"));
+
+        Assert.True(selection.TrySetValue("\ufffd"));
+        Assert.Equal("\ufffd", row.Selection);
+        Assert.Equal(1, writes);
+        Assert.True(model.IsDirty("row"));
+    }
+
+    [Fact]
     public void StructuredVariantReadsDoNotResolveMalformedPathsToReplacementCharacters()
     {
         using var ui = RmlUi.Create();
