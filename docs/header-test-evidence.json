@@ -14,6 +14,43 @@
   },
   "entries": [
     {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "bool Invert() noexcept",
+        "float Determinant() const noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse",
+      "scope": "The managed float calculation follows the pinned column-major cofactor order for a mixed-scale diagonal matrix whose determinant underflows with grouped minors."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "bool Invert() noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "PinnedInversionPreservesSingularInputAndPropagatesNonfiniteValues",
+      "scope": "The managed float equivalent preserves the singular input on an exact zero determinant and follows the pinned nonfinite arithmetic."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "DataModelConstructor CreateDataModel(const String& name, DataTypeRegister* data_type_register = nullptr, bool allow_missing_variables = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SharedDataModelRegistryTests.cs",
+      "testMethod": "SharedRegistryKeepsTypesAndTransformsAliveAfterRegistrarContextCloses",
+      "scope": "Two native contexts use one explicit session-owned registry for registered scalars, numeric list definitions and transforms. The peer remains functional after the registrar closes and default contexts remain isolated."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "DataTypeRegister* GetDataTypeRegister() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SharedDataModelRegistryTests.cs",
+      "testMethod": "SharedRegistryKeepsTypesAndTransformsAliveAfterRegistrarContextCloses",
+      "scope": "Registrations and operations through native data model constructors use the selected registry across contexts, including after the other context is destroyed."
+    },
+    {
       "header": "Core/RenderManager.h",
       "signatures": [
         "void PrepareRender(Vector2i dimensions)",

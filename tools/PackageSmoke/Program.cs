@@ -85,7 +85,7 @@ if (!ui.TryCompileLua("return 'compiled'", out var compiledChunk, "packaged-try-
     throw new InvalidOperationException("The packaged Lua compiler rejected valid source after a syntax error.");
 using (compiledChunk)
 {
-    if (compiledChunk.Invoke([], 1)[0] is not "compiled")
+    if (!compiledChunk.TryInvoke([], out var result, 1) || result[0] is not "compiled")
         throw new InvalidOperationException("The packaged Lua compiler returned an unusable chunk.");
 }
 using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
@@ -677,6 +677,16 @@ using (var transformModel = context.CreateDataModel("direct_transform")
 {
     if (!transformModel.TryInvokeTransform("double_integer", [21], out var transformed) || transformed is not 42)
         throw new InvalidOperationException("The packaged standalone transform did not preserve the native integer value.");
+}
+
+var sharedRegistry = ui.CreateDataModelRegistry();
+using (var registrarContext = ui.CreateContext("smoke-registry-owner", 32, 32))
+using (var registrar = registrarContext.CreateDataModelWithRegistry("registered", sharedRegistry))
+    registrar.RegisterTransform("shared_increment", values => (int)values[0]! + 1);
+using (var peer = context.CreateDataModelWithRegistry("smoke-registry-peer", sharedRegistry))
+{
+    if (!peer.TryInvokeTransform("shared_increment", [41], out var transformed) || transformed is not 42)
+        throw new InvalidOperationException("The packaged shared registry lost its native transform when the registrar closed.");
 }
 
 PrivateNestedModelSmoke.Verify(context);
