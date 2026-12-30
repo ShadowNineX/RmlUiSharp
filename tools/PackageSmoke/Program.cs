@@ -18,7 +18,15 @@ if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.T
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
-builder.WithSvg().WithLottie();
+var lottieImageOpened = false;
+builder.WithSvg().WithLottie(useFileInterfaceForExternalImages: true).WithFileInterface(path =>
+{
+    if (Path.GetFileName(path) != "smoke-raster.png")
+        return File.Exists(path) ? File.OpenRead(path) : null;
+
+    lottieImageOpened = true;
+    return new MemoryStream(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGP4z8DwHxkzkC4AADxAH+HggXe0AAAAAElFTkSuQmCC"));
+});
 #endif
 #if SMOKE_LUA
 builder.WithLua();
@@ -679,10 +687,11 @@ using (var registeredDocument = context.LoadDocumentFromMemory("""
 }
 #if SMOKE_EXTENSIONS
 File.WriteAllText("smoke-animation.json", """
-    {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":16,"h":16,"layers":[
-     {"ty":1,"ind":1,"ip":0,"op":24,"st":0,"sw":16,"sh":16,"sc":"#ff0000",
-      "ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},
-      "a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}
+    {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":4,"h":4,
+     "assets":[{"id":"image","w":4,"h":4,"u":"","p":"smoke-raster.png","e":0}],
+     "layers":[{"ty":2,"ind":1,"refId":"image","sr":1,"ip":0,"op":24,"st":0,
+     "ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},
+     "a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}
     """);
 const string extensions = """
     <svg id="smoke-svg" xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16" fill="#ff0000" /></svg><button id="button" onclick="document.title = 'after'"></button>
@@ -701,6 +710,8 @@ if (renderer.Draws <= previousDraws) throw new InvalidOperationException("The pa
 var smokeSvg = document["smoke-svg"];
 if (!smokeSvg.TryEnsureSvgSourceLoaded() || !document["smoke-lottie"].TryEnsureLottieSourceLoaded())
     throw new InvalidOperationException("The packaged extensions did not resolve their attached source elements.");
+if (!lottieImageOpened)
+    throw new InvalidOperationException("The packaged Lottie extension did not request the raster through the managed provider.");
 if (!smokeSvg.TryGetInlineSvg(out var svgMarkup) || !svgMarkup.Contains("<rect", StringComparison.Ordinal) || !smokeSvg.TrySetInlineSvg(svgMarkup))
     throw new InvalidOperationException("The packaged SVG module could not access inline child XML.");
 document["button"].Click();
