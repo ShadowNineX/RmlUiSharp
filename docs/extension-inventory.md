@@ -92,7 +92,7 @@ Standalone parsing delivers RmlUi's native text, registered CDATA and raw inner-
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `ElementStart`, `ElementEnd`, `ElementData` | Available through `RmlXmlNodeHandler` callbacks for registered custom tags. The start callback can create an element with the native factory or pass its contents through to the parent. The data callback can forward native handling or consume the reported data. Callback snapshots own their strings and attributes. Borrowed parser and element pointers and arbitrary handler-created elements remain open. |
+| `ElementStart`, `ElementEnd`, `ElementData` | Available through `RmlXmlNodeHandler` callbacks for registered custom tags. The start callback can create an element with the native factory or pass its contents through to the parent. `SelectElementTag` can choose an explicitly registered factory instancer by tag, such as `input`, while keeping the original attributes and parser frame. The selected tag must use ordinary XML element creation, and the parent frame must support it. The data callback can forward native handling or consume the reported data. Callback snapshots own their strings and attributes. Borrowed parser and element pointers and arbitrary handler-created elements remain open. |
 
 ## XMLParser.h
 

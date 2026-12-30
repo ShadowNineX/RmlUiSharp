@@ -146,12 +146,14 @@ class ManagedXmlNodeHandler final : public Rml::XMLNodeHandler {
 public:
     using Visit = int (*)(uintptr_t, const ManagedXmlNodeView*);
     using WriteChildHandler = int (*)(void*, const char*, size_t);
+    using WriteElementTag = int (*)(void*, const char*, size_t);
     using VisitStart = int (*)(uintptr_t, const ManagedXmlNodeView*, void*, WriteChildHandler);
+    using VisitElementStart = int (*)(uintptr_t, const ManagedXmlNodeView*, void*, WriteChildHandler, WriteElementTag);
 
     ManagedXmlNodeHandler(Rml::String tag, uintptr_t token, Visit visit, bool include_context, Rml::String child_handler,
-                          VisitStart visit_start)
+                          VisitStart visit_start, VisitElementStart visit_element_start)
         : tag(std::move(tag)), child_handler(std::move(child_handler)), token(token), visit(visit),
-          include_context(include_context), visit_start(visit_start) {}
+          include_context(include_context), visit_start(visit_start), visit_element_start(visit_element_start) {}
 
     ~ManagedXmlNodeHandler() override { visit(token, nullptr); }
 
@@ -161,8 +163,8 @@ public:
         auto* parent = parser->GetParseFrame()->element;
         if (!parent) return nullptr;
         const auto views = snapshot_xml_attributes(attributes);
-        ChildSelection selection;
-        if (visit_start) {
+        StartSelection selection;
+        if (visit_start || visit_element_start) {
             const auto& frame = *parser->GetParseFrame();
             if ((frame.tag == "head" && parent == parent->GetOwnerDocument()) ||
                 (frame.tag == "textarea" && ::rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(parent))) {
@@ -170,15 +172,20 @@ public:
                 if (handler && frame.node_handler == handler && frame.child_handler == handler)
                     selection.allowed_native_tag = frame.tag;
             }
+            if (visit_element_start) selection.frame = &frame;
         }
         const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0, &selection);
-        const auto& children = selection.tag ? *selection.tag : child_handler;
+        if (action < 0) throw std::invalid_argument("Invalid XML opening element selection.");
+        const auto& children = selection.child_tag ? *selection.child_tag : child_handler;
         // Explicit native handlers still take precedence for matching child tags.
         if (children.empty() || !parser->PushHandler(children)) parser->PushDefaultHandler();
         if (action == 1) return nullptr;
 
-        auto element = Rml::Factory::InstanceElement(parent, name, name, attributes);
+        const auto& element_tag = selection.element_tag ? *selection.element_tag : name;
+        auto element = Rml::Factory::InstanceElement(parent, element_tag, element_tag, attributes);
         if (!element) {
+            if (selection.element_tag)
+                throw std::runtime_error("The selected XML element instancer could not create tag: " + element_tag);
             Rml::Log::Message(Rml::Log::LT_ERROR, "Failed to create element for tag %s, instancer returned nullptr.", name.c_str());
             return nullptr;
         }
@@ -210,15 +217,17 @@ private:
     const Visit visit;
     const bool include_context;
     const VisitStart visit_start;
+    const VisitElementStart visit_element_start;
 
-    struct ChildSelection {
-        std::optional<Rml::String> tag;
+    struct StartSelection {
+        std::optional<Rml::String> child_tag, element_tag;
         std::string_view allowed_native_tag;
+        const Rml::XMLParser::ParseFrame* frame = nullptr;
     };
 
     static int SelectChildHandler(void* destination, const char* data, size_t size) noexcept {
         try {
-            auto& selection = *static_cast<ChildSelection*>(destination);
+            auto& selection = *static_cast<StartSelection*>(destination);
             Rml::String name;
             if (size && data[0] == '\0') {
                 // A managed tag cannot contain NUL. A built-in selection must match the validated parent handler.
@@ -229,19 +238,44 @@ private:
                 name = Rml::StringUtilities::ToLower(Rml::String(data, size));
                 if (!dynamic_cast<ManagedXmlNodeHandler*>(Rml::XMLParser::GetNodeHandler(name))) return 0;
             }
-            selection.tag = std::move(name);
+            selection.child_tag = std::move(name);
             return 1;
         } catch (...) { return -1; }
     }
 
-    int VisitNode(const ManagedXmlNodeView& node, ChildSelection* selection) const {
+    static int SelectElementTag(void* destination, const char* data, size_t size) noexcept {
+        try {
+            auto& selection = *static_cast<StartSelection*>(destination);
+            if (!size) return 0;
+            auto name = Rml::StringUtilities::ToLower(Rml::String(data, size));
+            if (name.front() == '#' || name.find('\0') != Rml::String::npos ||
+                name.find_first_of(" \t\r\n/<>*=\"'") != Rml::String::npos ||
+                Rml::XMLParser::GetNodeHandler(name))
+                return 0;
+            // GetElementInstancer uses the wildcard factory as a fallback for unknown names.
+            const auto* instancer = Rml::Factory::GetElementInstancer(name);
+            if (!instancer || instancer == Rml::Factory::GetElementInstancer("*")) return 0;
+
+            for (const char* parent_tag : {"head", "textarea", "select", "tabset"}) {
+                const auto* handler = Rml::XMLParser::GetNodeHandler(parent_tag);
+                if (handler && (selection.frame->node_handler == handler || selection.frame->child_handler == handler))
+                    return 0;
+            }
+            selection.element_tag = std::move(name);
+            return 1;
+        } catch (...) { return -1; }
+    }
+
+    int VisitNode(const ManagedXmlNodeView& node, StartSelection* selection) const {
+        if (selection && visit_element_start)
+            return visit_element_start(token, &node, selection, SelectChildHandler, SelectElementTag);
         if (selection && visit_start) return visit_start(token, &node, selection, SelectChildHandler);
         return visit(token, &node);
     }
 
     int Emit(Rml::XMLParser& parser, XmlEventView::Kind kind, const Rml::String& text,
              Rml::Span<const XmlAttributeView> attributes, int data_type,
-             ChildSelection* selection = nullptr) const {
+             StartSelection* selection = nullptr) const {
         const auto& source = parser.GetSourceURL().GetURL();
         const XmlEventView event{text.data(), text.size(), attributes.data(), attributes.size(), kind, data_type,
             parser.GetLineNumber(), parser.GetLineNumberOpenTag()};
@@ -263,7 +297,8 @@ inline bool get_registered_xml_node_handler(rust::Str tag, size_t& managed_token
 }
 
 inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false,
-                                              Rml::String child_handler = {}, size_t start_visitor = 0) {
+                                              Rml::String child_handler = {}, size_t start_visitor = 0,
+                                              size_t element_start_visitor = 0) {
     if (!token || !visitor) throw std::invalid_argument("An XML node callback is required.");
     auto tag = Rml::StringUtilities::ToLower(Rml::String(name.data(), name.size()));
     if (tag.empty() || tag.find_first_of(" \t\r\n/<>=\"'") != Rml::String::npos)
@@ -282,7 +317,8 @@ inline void register_managed_xml_node_handler(rust::Str name, size_t token, size
 
     Rml::XMLParser::RegisterNodeHandler(tag,
         Rml::MakeShared<ManagedXmlNodeHandler>(tag, token, reinterpret_cast<ManagedXmlNodeHandler::Visit>(visitor),
-            include_context, std::move(child_handler), reinterpret_cast<ManagedXmlNodeHandler::VisitStart>(start_visitor)));
+            include_context, std::move(child_handler), reinterpret_cast<ManagedXmlNodeHandler::VisitStart>(start_visitor),
+            reinterpret_cast<ManagedXmlNodeHandler::VisitElementStart>(element_start_visitor)));
 }
 
 } // namespace sharp

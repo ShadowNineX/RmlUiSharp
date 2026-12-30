@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-using unsafe WriteXmlChild = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
+using unsafe WriteXmlSelection = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
 
 namespace RmlUiSharp.Interop;
 
@@ -52,9 +52,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler)
     {
         var visitor = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, int>)&VisitXmlNode;
+        if (handler.SelectElementTag is not null)
+        {
+            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, WriteXmlSelection, int>)&VisitXmlElementStart;
+            return Native.RegisterXmlNodeHandlerWithElementSelector(tag, token, visitor, start, handler.IncludeParserContext,
+                handler.ChildHandler ?? "");
+        }
         if (handler.SelectChildHandler is not null)
         {
-            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlChild, int>)&VisitXmlNodeStart;
+            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, int>)&VisitXmlNodeStart;
             return Native.RegisterXmlNodeHandlerWithChildSelector(tag, token, visitor, start, handler.IncludeParserContext,
                 handler.ChildHandler ?? "");
         }
@@ -83,17 +89,40 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int VisitXmlNodeStart(nuint token, XmlNodeView* view, nint destination, WriteXmlChild write)
+    private static int VisitXmlNodeStart(nuint token, XmlNodeView* view, nint destination, WriteXmlSelection writeChild) =>
+        DispatchXmlNodeStart(token, view, destination, writeChild, null);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int VisitXmlElementStart(nuint token, XmlNodeView* view, nint destination,
+        WriteXmlSelection writeChild, WriteXmlSelection writeElement) =>
+        DispatchXmlNodeStart(token, view, destination, writeChild, writeElement);
+
+    private static int DispatchXmlNodeStart(nuint token, XmlNodeView* view, nint destination,
+        WriteXmlSelection writeChild, WriteXmlSelection writeElement)
     {
         using var scope = Host.EnterCallback();
         int creation = 0;
         try
         {
             var handler = Host.GetManagedXmlNodeHandler(token);
-            if (handler?.SelectChildHandler is not { } select) return 0;
+            if (handler is null) return 0;
             var opening = CopyXmlOpening(view, handler.IncludeParserContext);
             creation = CreateXmlNode(handler.OnStart, opening);
-            var selection = select(opening);
+            if (handler.SelectElementTag?.Invoke(opening) is { } elementTag)
+            {
+                if (creation != (int)RmlXmlNodeCreation.CreateElement)
+                    throw new RmlException("Selecting an XML element tag requires CreateElement.");
+                var name = XmlUtf8.GetBytes(elementTag);
+                fixed (byte* bytes = name)
+                {
+                    switch (writeElement(destination, bytes, (nuint)name.Length))
+                    {
+                        case -1: throw new OutOfMemoryException("Could not copy the selected XML element tag.");
+                        case 0: throw new RmlException("The selected XML element tag requires its own element instancer and an ordinary parser frame.");
+                    }
+                }
+            }
+            var selection = handler.SelectChildHandler?.Invoke(opening) ?? default;
             if (selection.OverridesConfiguration)
             {
                 if (selection.UsesHead && creation != (int)RmlXmlNodeCreation.UseParent)
@@ -103,7 +132,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 var name = selection.Tag is { } tag ? Encoding.UTF8.GetBytes(tag) : [];
                 fixed (byte* bytes = name)
                 {
-                    switch (write(destination, bytes, (nuint)name.Length))
+                    switch (writeChild(destination, bytes, (nuint)name.Length))
                     {
                         case -1: throw new OutOfMemoryException("Could not copy the selected XML child handler.");
                         case 0 when selection.UsesHead:
@@ -116,7 +145,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             }
             return creation;
         }
-        catch (Exception ex) { Host.Capture(ex); return creation; }
+        catch (Exception ex) { Host.Capture(ex); return writeElement == null ? creation : -1; }
     }
 
     private static RmlXmlElementStart CopyXmlOpening(XmlNodeView* view, bool includeContext)

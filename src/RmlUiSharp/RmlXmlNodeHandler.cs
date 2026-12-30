@@ -121,6 +121,13 @@ public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreati
     /// <summary>Gets whether callback events include owned snapshots of the parse frame and document header.</summary>
     public bool IncludeParserContext { get; init; }
 
+    /// <summary>Returns the registered factory tag to create for an opening node, or null to use its markup tag.</summary>
+    /// <remarks>Receives the same start snapshot as <see cref="OnStart"/>. A tag override requires
+    /// <see cref="RmlXmlNodeCreation.CreateElement"/> and an explicit element instancer without its own XML node handler.
+    /// Native head, textarea, select and tabset handler frames reject overrides. The created element receives the original
+    /// attributes, and the original markup tag remains in the XML parser frame and callbacks. An invalid override fails the parse.</remarks>
+    public Func<RmlXmlElementStart, string?>? SelectElementTag { get; init; }
+
     /// <summary>Gets the managed handler tag that the parser selects for children without an explicit handler.</summary>
     /// <remarks>Use the registration tag to inherit this handler or an already registered managed tag to select another.
     /// When null, the parser uses its default handler. Explicit native handlers still take precedence.</remarks>
@@ -170,8 +177,8 @@ public sealed partial class RmlUi
     /// <param name="handler">The replacement callbacks with the original parser context and child handler settings.</param>
     /// <returns>This session for further configuration.</returns>
     /// <remarks>Call on the session thread between parses. Keep <see cref="RmlXmlNodeHandler.IncludeParserContext"/>,
-    /// <see cref="RmlXmlNodeHandler.ChildHandler"/>, and the presence of <see cref="RmlXmlNodeHandler.SelectChildHandler"/>
-    /// as registered. A configured selector may return different choices after replacement.</remarks>
+    /// <see cref="RmlXmlNodeHandler.ChildHandler"/>, and the presence of both opening selectors as registered.
+    /// A configured selector may return different choices after replacement.</remarks>
     /// <exception cref="RmlException">The tag has no managed handler or the replacement changes its native parser settings.</exception>
     public RmlUi ReplaceXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
@@ -183,8 +190,9 @@ public sealed partial class RmlUi
             throw new RmlException("The tag has no managed XML node handler registration.");
         if (current.IncludeParserContext != handler.IncludeParserContext ||
             !SameXmlChildHandler(current.ChildHandler, handler.ChildHandler) ||
+            (current.SelectElementTag is null) != (handler.SelectElementTag is null) ||
             (current.SelectChildHandler is null) != (handler.SelectChildHandler is null))
-            throw new RmlException("The replacement must keep the original XML parser context and child handler settings.");
+            throw new RmlException("The replacement must keep the original XML parser context and opening selector settings.");
 
         // Native parser frames borrow the adapter. Keep its registry entry and replace only the callbacks under its token.
         _xmlNodeHandlers[token] = handler;

@@ -218,6 +218,15 @@ mod ffi {
             include_context: bool,
             child_handler: &str,
         ) -> Result<()>;
+        fn register_xml_node_handler_with_element_selector(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: usize,
+            visitor: usize,
+            start_visitor: usize,
+            include_context: bool,
+            child_handler: &str,
+        ) -> Result<()>;
         fn register_xml_node_handler_with_children(
             self: Pin<&mut Engine>,
             tag: &str,
@@ -2790,6 +2799,16 @@ export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
 export!(register_xml_node_handler_with_context(tag: str, token: usize, visitor: usize));
 export!(
     register_xml_node_handler_with_child_selector(
+        tag: str,
+        token: usize,
+        visitor: usize,
+        start_visitor: usize,
+        include_context: bool,
+        child_handler: str,
+    )
+);
+export!(
+    register_xml_node_handler_with_element_selector(
         tag: str,
         token: usize,
         visitor: usize,

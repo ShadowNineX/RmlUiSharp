@@ -37,6 +37,69 @@ public sealed class XmlNodeHandlerTests
     }
 
     [Fact]
+    public void OpeningElementSelectorCreatesANativeInputAndKeepsTheMarkupFrame()
+    {
+        using var ui = RmlUi.Create();
+        RmlXmlElementStart? opening = null;
+        RmlXmlNodeEnd? closing = null;
+        ui.RegisterXmlNodeHandler("search-box", new(start =>
+        {
+            opening = start;
+            return RmlXmlNodeCreation.CreateElement;
+        }, end => closing = end)
+        {
+            IncludeParserContext = true,
+            SelectElementTag = start =>
+            {
+                Assert.Same(opening, start);
+                return start.Attributes.ContainsKey("type") ? "INPUT" : null;
+            },
+            SelectChildHandler = start =>
+            {
+                Assert.Same(opening, start);
+                return RmlXmlChildHandlerSelection.UseDefault;
+            }
+        });
+        using var context = ui.CreateContext("xml-element-selector", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div>
+                <search-box id="fallback"/>
+                <search-box id="search" type="text" value="flight"/>
+            </div></body></rml>
+            """);
+
+        Assert.Equal("search-box", document["fallback"].TagName);
+        var input = document["search"];
+        Assert.Equal("input", input.TagName);
+        Assert.Equal("div", input.Parent?.TagName);
+        Assert.Equal("flight", input.Value);
+        input.SetValue("flight plan");
+        Assert.Equal("flight plan", input.Value);
+        Assert.Equal("search-box", closing?.ClosingName);
+        Assert.Equal("div", closing?.ParserContext?.Frame.TagName);
+    }
+
+    [Theory]
+    [InlineData("unknown", "div", false)]
+    [InlineData("select", "div", false)]
+    [InlineData("input", "select", false)]
+    [InlineData("input", "div", true)]
+    public void InvalidOpeningElementSelectionsLeaveTheContextUsable(string tag, string parent, bool useParent)
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterXmlNodeHandler("search-box", new(_ => useParent ? RmlXmlNodeCreation.UseParent : RmlXmlNodeCreation.CreateElement)
+        {
+            SelectElementTag = _ => tag
+        });
+        using var context = ui.CreateContext("invalid-xml-element-selector", 100, 100);
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(
+            $"<rml><body><{parent}><search-box/></{parent}></body></rml>"));
+        Assert.Equal(0, context.DocumentCount);
+        using var recovered = context.LoadDocumentFromMemory("<rml><body><input id='result' type='text' value='flight'/></body></rml>");
+        Assert.Equal("flight", recovered["result"].Value);
+    }
+
+    [Fact]
     public void OpeningSelectorUsesOwnedSnapshotAndSelectsNativeChildHandlersPerElement()
     {
         using var ui = RmlUi.Create();
@@ -585,6 +648,7 @@ public sealed class XmlNodeHandlerTests
 
         Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { IncludeParserContext = false }));
         Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { ChildHandler = null }));
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { SelectElementTag = _ => "input" }));
         Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with
         {
             SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseConfigured
