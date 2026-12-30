@@ -122,6 +122,27 @@ public sealed class StyleSpecificationTests
         Assert.Equal(("none", true), empty.GetDefinitionValue());
     }
 
+    [Theory]
+    [InlineData(RmlPropertyId.Decorator, RmlUnit.Decorator, "panel content-box, badge padding-box")]
+    [InlineData(RmlPropertyId.Filter, RmlUnit.Filter, "opacity(0.5) blur(2px)")]
+    public void DefinitionFormattingPreservesAuthoredEffectsAndCanonicalizesEmptyLists(
+        RmlPropertyId id, RmlUnit unit, string declaration)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseProperty(id, declaration, out var parsed));
+        using var effects = Assert.IsType<RmlParsedProperty>(parsed);
+        Assert.Equal(unit, effects.Value.Unit);
+        Assert.Equal((declaration, true), effects.GetDefinitionValue());
+
+        foreach (string input in new[] { "none", "" })
+        {
+            Assert.True(ui.TryParseProperty(id, input, out var emptyProperty));
+            using var empty = Assert.IsType<RmlParsedProperty>(emptyProperty);
+            Assert.Equal(unit, empty.Value.Unit);
+            Assert.Equal(("none", true), empty.GetDefinitionValue());
+        }
+    }
+
     [Fact]
     public void RetainedDefinitionFormattingUsesTheOriginalParserWithoutReparsing()
     {
