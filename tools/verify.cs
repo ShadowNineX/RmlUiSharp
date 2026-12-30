@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using RmlUiSharp.Tools;
 using System.Xml.Linq;
 
 var root = Directory.GetCurrentDirectory();

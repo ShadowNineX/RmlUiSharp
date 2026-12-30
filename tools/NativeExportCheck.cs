@@ -4,18 +4,20 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text.RegularExpressions;
 
+namespace RmlUiSharp.Tools;
+
 internal static class NativeExportCheck
 {
-    private static readonly Regex PeExport = new(
+    private static readonly Regex PeExport = new Regex(
         @"^[ \t]*[0-9]+[ \t]+[0-9A-Fa-f]+[ \t]+[0-9A-Fa-f]{8}[ \t]+(?<name>[^\s\[\]]+)[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(1));
     // Only a default version (@@) satisfies an unversioned ELF import.
-    private static readonly Regex ElfExport = new(
+    private static readonly Regex ElfExport = new Regex(
         @"^[ \t]*[0-9]+:[ \t]+[0-9A-Fa-f]+[ \t]+[0-9]+[ \t]+(?:FUNC|IFUNC)[ \t]+(?:GLOBAL|WEAK)[ \t]+(?:DEFAULT|PROTECTED)[ \t]+(?:[0-9]+|ABS)[ \t]+(?<name>[^\s@]+)(?:@@[^\s@]+)?[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
-    private static readonly Regex MachExport = new(
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(1));
+    private static readonly Regex MachExport = new Regex(
         @"^[ \t]*0x[0-9A-Fa-f]+[ \t]+_(?<name>\S+)(?:[ \t]+\[weak-def\])?[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromSeconds(1));
 
     public static void Verify(string root, string rid, IReadOnlyDictionary<string, string[]> packageModules,
         Func<string, IEnumerable<string>, IEnumerable<string>> runtimeFiles)
