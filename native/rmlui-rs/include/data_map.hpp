@@ -59,3 +59,55 @@ private:
     DataValueDefinition scalar;
     bool writable;
 };
+
+class DataMapRowsDefinition final : public Rml::VariableDefinition {
+public:
+    using PendingRows = std::vector<DataMapDefinition::Members>;
+    using Rows = std::vector<std::unique_ptr<DataMapDefinition>>;
+
+    DataMapRowsDefinition(PendingRows entries, bool writable)
+        : VariableDefinition(Rml::DataVariableType::Array), writable(writable) {
+        rows = prepare(entries);
+    }
+
+    int Size(void*) override { return static_cast<int>(rows.size()); }
+
+    Rml::DataVariable Child(void*, const Rml::DataAddressEntry& address) override {
+        if (address.name == "size") return Rml::MakeLiteralIntVariable(Size(nullptr));
+        if (address.index < 0 || static_cast<size_t>(address.index) >= rows.size()) return {};
+        auto* row = rows[address.index].get();
+        return {row, row};
+    }
+
+    Rows prepare(PendingRows& entries) const {
+        if (entries.size() > static_cast<size_t>(std::numeric_limits<int>::max()))
+            throw std::invalid_argument("Too many data map rows.");
+        Rows prepared;
+        prepared.reserve(entries.size());
+        for (auto& row : entries)
+            prepared.push_back(std::make_unique<DataMapDefinition>(std::move(row), writable));
+        return prepared;
+    }
+
+    void replace(Rows& prepared) noexcept { rows.swap(prepared); }
+
+    static int begin_row(void* destination) noexcept {
+        if (!destination) return 0;
+        auto& pending = *static_cast<PendingRows*>(destination);
+        if (pending.size() >= static_cast<size_t>(std::numeric_limits<int>::max())) return 0;
+        try { pending.emplace_back(); }
+        catch (...) { return 0; }
+        return 1;
+    }
+
+    static int insert(void* destination, const VariantData* wire) noexcept {
+        if (!destination) return 0;
+        auto& pending = *static_cast<PendingRows*>(destination);
+        if (pending.empty()) return 0;
+        return DataMapDefinition::insert(&pending.back(), wire);
+    }
+
+private:
+    bool writable;
+    Rows rows;
+};

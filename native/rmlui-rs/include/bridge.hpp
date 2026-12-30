@@ -920,6 +920,22 @@ public:
     void model_replace_map(int64_t id, rust::Str name, size_t source) {
         model(id).replace_map(str(name), read_data_map(source));
     }
+    static DataMapRowsDefinition::PendingRows read_data_map_rows(size_t source, size_t read) {
+        using BeginRow = int (*)(void*) noexcept;
+        using Insert = int (*)(void*, const VariantData*) noexcept;
+        using Read = int (*)(size_t, void*, BeginRow, Insert);
+        DataMapRowsDefinition::PendingRows rows;
+        if (!source || !read ||
+            !reinterpret_cast<Read>(read)(source, &rows, DataMapRowsDefinition::begin_row, DataMapRowsDefinition::insert))
+            throw std::runtime_error("Could not read the scalar data map rows.");
+        return rows;
+    }
+    void model_bind_map_rows(int64_t id, rust::Str name, size_t source, size_t read, bool writable) {
+        model(id).bind_map_rows(str(name), read_data_map_rows(source, read), writable);
+    }
+    void model_replace_map_rows(int64_t id, rust::Str name, size_t source, size_t read) {
+        model(id).replace_map_rows(str(name), read_data_map_rows(source, read));
+    }
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
     }

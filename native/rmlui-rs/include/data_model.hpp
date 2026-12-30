@@ -6,6 +6,7 @@
 #include <RmlUi/Core/Variant.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numeric>
@@ -128,6 +129,7 @@ struct DataModel {
     DataValueDefinition value_definition;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<DataMapDefinition>> maps;
+    std::unordered_map<std::string, std::unique_ptr<DataMapRowsDefinition>> map_rows;
     std::unordered_set<std::string> int_constants;
     std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
@@ -140,7 +142,7 @@ struct DataModel {
           constructor(model), handle(model.GetModelHandle()) {}
 
     bool contains(const std::string& name) const {
-        return values.count(name) || maps.count(name) || arrays.count(name) || trees.count(name) ||
+        return values.count(name) || maps.count(name) || map_rows.count(name) || arrays.count(name) || trees.count(name) ||
             registered_scalars.count(name) || int_constants.count(name);
     }
 
@@ -163,6 +165,27 @@ struct DataModel {
         // Dirtying may allocate. Do it before the nonthrowing swap publishes the prepared snapshot.
         handle.DirtyVariable(name);
         entry->second->replace(members);
+    }
+
+    void bind_map_rows(const std::string& name, DataMapRowsDefinition::PendingRows rows, bool writable) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto entry = map_rows.emplace(name, std::make_unique<DataMapRowsDefinition>(std::move(rows), writable)).first;
+        auto* definition = entry->second.get();
+        try {
+            if (!constructor.BindCustomDataVariable(name, {definition, definition}))
+                throw std::runtime_error("Could not bind data map rows: " + name);
+        } catch (...) {
+            map_rows.erase(entry);
+            throw;
+        }
+    }
+
+    void replace_map_rows(const std::string& name, DataMapRowsDefinition::PendingRows rows) {
+        const auto entry = map_rows.find(name);
+        if (entry == map_rows.end()) throw std::runtime_error("Unknown data map rows: " + name);
+        auto prepared = entry->second->prepare(rows);
+        handle.DirtyVariable(name);
+        entry->second->replace(prepared);
     }
 
     void bind_int_constant(const std::string& name, int32_t value) {
