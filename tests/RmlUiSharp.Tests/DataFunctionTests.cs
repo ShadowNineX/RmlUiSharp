@@ -192,6 +192,57 @@ public sealed partial class DataFunctionTests
         using var other = otherContext.CreateDataModel("menu");
         Assert.False(other.TryInvokeTransform("describe", [], out _));
     }
+
+    [Fact]
+    public void NativeCommandArgumentsUseContextTransformsAndReadTheCurrentGeneratedRow()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-event-transforms", 160, 80);
+        const ulong offset = 1UL << 53;
+        using (var registrar = context.CreateDataModel("registrar"))
+        {
+            registrar.RegisterTransform("encode_score", args =>
+            {
+                Assert.Equal(1, args.Length);
+                return offset + (ulong)Assert.IsType<double>(args[0]);
+            });
+        }
+
+        var source = new GeneratedNestedModel();
+        var events = new List<RmlDataEvent>();
+        using var model = context.CreateDataModel(source).BindEventCallback("inspect", events.Add);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="generated_nested">
+              <div data-alias-selected="current_party.players[0]">
+                <p id="score">{{selected.score}}</p>
+                <button id="inspect" data-event-click="inspect('before', encode_score(selected.score), 'after')"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var button = document["inspect"];
+        Assert.Equal("3", document["score"].TextContent);
+        button.Click();
+        AssertCommand(Assert.Single(events), offset + 3);
+
+        source.CurrentParty.Players[0] = new GeneratedNestedPlayer { Score = 27 };
+        context.Update();
+        Assert.Equal("27", document["score"].TextContent);
+        button.Click();
+        Assert.Collection(events, first => AssertCommand(first, offset + 3), second => AssertCommand(second, offset + 27));
+
+        static void AssertCommand(RmlDataEvent data, ulong expected)
+        {
+            Assert.Equal("click", data.Event.Type);
+            Assert.Equal("inspect", data.Event.TargetId);
+            Assert.Collection(data.Arguments,
+                first => Assert.Equal("before", first),
+                result => Assert.Equal(expected, Assert.IsType<ulong>(result)),
+                last => Assert.Equal("after", last));
+        }
+    }
+
     private sealed class InvalidCommand { [RmlCommand] public static void Action() { } }
 
     [Theory]
