@@ -127,6 +127,8 @@ Use `DispatchEvent(type, parameters, interruptible, bubbles)` to choose whether 
 
 `RmlEvent.DragSource` identifies the dragged element in native drag events received by context or element listeners. In `dragdrop`, the target is the drop destination and the source is the element being dragged. Use `e.DragSource is { } source && source.Matches(element)` to compare a previously obtained element, including an unnamed element. You can retain the copied metadata and identity after dispatch or element destruction. A listener receives null if the source is detached or destroyed when it runs. The `Parameters` dictionary preserves user-supplied `drag_element` values separately from `DragSource`.
 
+Removing the source during a drag cancels the rest of that drag sequence. The event already in progress follows the native listener lifetime and propagation rules, and ordinary pointer input continues.
+
 When a native listener destroys the event target, RmlUi ends the remaining dispatch and skips any pending default actions. `DispatchEvent` returns false, including for noninterruptible events. Snapshots queued before the target was destroyed still reach deferred handlers whose subscriptions remain active.
 
 Use `e.GetParameter("checked", false)` for a Boolean or `e.GetParameter("count", 0)` for an integer. The fallback selects the destination type. For example, `e.GetParameter("token", 0UL)` keeps all 64 bits of an unsigned integer. Numeric reads accept Booleans and 32- or 64-bit numbers. Converting to an integer truncates toward zero and returns the fallback on overflow. `e.GetNumericParameter("mouse_x", 0d)` remains available for double results.

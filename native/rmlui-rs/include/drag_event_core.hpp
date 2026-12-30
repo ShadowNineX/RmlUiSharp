@@ -7,23 +7,39 @@ namespace sharp {
 
 // Stack records used by guarded Core translation units only. Parameter dictionaries
 // can be reused for several events, and nested synthetic events have their own dictionaries.
+// Check the context's current drag slot as well as liveness after callbacks, because
+// detaching an element can cancel its drag while the element is still alive.
 class DragParameterScope {
     inline static thread_local const DragParameterScope* active = nullptr;
     const DragParameterScope* previous;
     const Rml::Dictionary& parameters;
+    Rml::Element* const& current_source;
     Rml::ObserverPtr<Rml::Element> source;
 
+    static const DragParameterScope* find(const Rml::Dictionary& parameters) noexcept {
+        for (auto* scope = active; scope; scope = scope->previous)
+            if (&scope->parameters == &parameters) return scope;
+        return nullptr;
+    }
+
 public:
-    DragParameterScope(const Rml::Dictionary& parameters, Rml::Element* element)
-        : previous(active), parameters(parameters), source(element ? element->GetObserverPtr() : nullptr) { active = this; }
+    DragParameterScope(const Rml::Dictionary& parameters, Rml::Element*& element)
+        : previous(active), parameters(parameters), current_source(element),
+          source(element ? element->GetObserverPtr() : nullptr) { active = this; }
     ~DragParameterScope() { active = previous; }
     DragParameterScope(const DragParameterScope&) = delete;
     DragParameterScope& operator=(const DragParameterScope&) = delete;
 
+    bool has_current_source() const noexcept { return current_source && source.get() == current_source; }
+
+    static bool permits_dispatch(const Rml::Dictionary& parameters) noexcept {
+        const auto* scope = find(parameters);
+        return !scope || scope->has_current_source();
+    }
+
     static Rml::ObserverPtr<Rml::Element> lookup(const Rml::Dictionary& parameters) noexcept {
-        for (auto* scope = active; scope; scope = scope->previous)
-            if (&scope->parameters == &parameters) return scope->source;
-        return nullptr;
+        const auto* scope = find(parameters);
+        return scope ? scope->source : nullptr;
     }
 };
 
