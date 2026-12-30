@@ -155,6 +155,24 @@ public sealed class ElementAttributeTests
     }
 
     [Fact]
+    public void TypedByteColorAttributesKeepTheFallbackWhenTheNativeParserRejectsText()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-color-fallback", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        var fallback = new RmlColor(1, 2, 3, 4);
+        var expected = new RmlColor(10, 20, 30, 128);
+        element.SetAttribute("invalid", "not-a-color")
+            .SetAttribute("valid", "#0a141e80")
+            .SetAttribute("typed", expected);
+
+        Assert.Equal(fallback, element.GetAttribute("invalid", fallback));
+        Assert.Equal(expected, element.GetAttribute("valid", fallback));
+        Assert.Equal(expected, element.GetAttribute("typed", fallback));
+    }
+
+    [Fact]
     public void EmptyAndSingleAttributeSnapshotsAreDictionaries()
     {
         using var ui = RmlUi.Create();

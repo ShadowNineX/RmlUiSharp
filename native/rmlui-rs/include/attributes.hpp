@@ -88,7 +88,13 @@ inline Rml::Variant read_attribute(const Rml::Element& element, const Rml::Strin
     case V::VECTOR2: return read_checked_attribute<Rml::Vector2f, 2>(element, name, fallback);
     case V::VECTOR3: return read_checked_attribute<Rml::Vector3f, 3>(element, name, fallback);
     case V::VECTOR4: return read_checked_attribute<Rml::Vector4f, 4>(element, name, fallback);
-    case V::COLOURB: return read_as<Rml::Colourb>(element, name, fallback);
+    case V::COLOURB: {
+        const auto* input = element.GetAttribute(name);
+        Rml::Colourb converted{};
+        // The native color parser can change the destination before rejecting the text.
+        if (!input || !input->GetInto(converted)) return fallback;
+        return V(converted);
+    }
     case V::COLOURF: return read_checked_attribute<Rml::Colourf, 4>(element, name, fallback);
     case V::COLORSTOPLIST: return read_as<Rml::ColorStopList>(element, name, fallback);
     case V::BOXSHADOWLIST: return read_as<Rml::BoxShadowList>(element, name, fallback);
