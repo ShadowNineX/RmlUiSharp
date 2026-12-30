@@ -8,7 +8,7 @@ namespace RmlUiSharp.Interop;
 
 internal static unsafe partial class Native
 {
-    private const string Library = "rmlui_rs";
+    internal const string Library = "rmlui_rs";
 
     [LibraryImport(Library, EntryPoint = "rml_debugger_init", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DebuggerInit(string name);

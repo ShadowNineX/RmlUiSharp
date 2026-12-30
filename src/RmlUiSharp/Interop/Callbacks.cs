@@ -378,6 +378,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     private static string Utf8(byte* text) => Marshal.PtrToStringUTF8((nint)text) ?? string.Empty;
+    private static nint OwnedVariantVisitor => (nint)(delegate* unmanaged[Cdecl]<nint, nint, int>)&CopyConvertedVariant;
     private static RmlUi Host => RmlUi.Current;
     private static IRmlFontEngine Fonts => Host.FontEngine!;
 
@@ -468,6 +469,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public void* Items;
         public nuint ItemCount;
         public delegate* unmanaged[Cdecl]<void*, void*, nuint, int> CopyItems;
+
+        public void SetTextAddress(nint address) => Text = (byte*)address;
 
         // The tags are the public Rml::Variant::Type constants.
         public readonly object? Read() => Type switch

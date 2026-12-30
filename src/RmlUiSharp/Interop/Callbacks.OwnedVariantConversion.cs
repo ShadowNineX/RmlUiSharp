@@ -1,24 +1,25 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace RmlUiSharp.Interop;
 
-internal unsafe partial struct Callbacks
+internal partial struct Callbacks
 {
     internal static object? ConvertOwnedVariant(object source, int kind)
     {
         var input = VariantData.From(source);
         var target = new AttributeTransfer();
         using var handle = new GCHandle<AttributeTransfer>(target);
-        fixed (byte* text = source is string value ? Encoding.UTF8.GetBytes(value + '\0') : null)
+        nint text = source is string value ? Marshal.StringToCoTaskMemUTF8(value) : 0;
+        try
         {
-            input.Text = text;
-            var status = Native.ConvertOwnedVariant((nuint)(&input), kind,
-                (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle), &CopyConvertedVariant);
+            input.SetTextAddress(text);
+            var status = ConvertOwnedVariantNative(in input, kind,
+                GCHandle<AttributeTransfer>.ToIntPtr(handle), OwnedVariantVisitor);
             if (status < 0) throw new RmlException("Could not convert the owned RmlUi variant.");
             return status != 0 ? target.Value : null;
         }
+        finally { Marshal.FreeCoTaskMem(text); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -26,16 +27,12 @@ internal unsafe partial struct Callbacks
     {
         try
         {
-            GCHandle<AttributeTransfer>.FromIntPtr(destination).Target!.Value = ((VariantData*)result)->Read();
+            GCHandle<AttributeTransfer>.FromIntPtr(destination).Target!.Value = Marshal.PtrToStructure<VariantData>(result).Read();
             return 1;
         }
         catch { return 0; }
     }
-}
 
-internal static unsafe partial class Native
-{
-    [LibraryImport(Library, EntryPoint = "rml_convert_owned_variant")]
-    internal static partial int ConvertOwnedVariant(nuint source, int kind, nuint destination,
-        delegate* unmanaged[Cdecl]<nint, nint, int> visitor);
+    [LibraryImport(Native.Library, EntryPoint = "rml_convert_owned_variant")]
+    private static partial int ConvertOwnedVariantNative(in VariantData source, int kind, nint destination, nint visitor);
 }
