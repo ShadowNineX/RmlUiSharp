@@ -83,6 +83,23 @@ public sealed class FileSystemTests
     }
 
     [Fact]
+    public void LottieExternalImagesIgnoreMalformedUtf8InProviderPaths()
+    {
+        const string animation = "views/raster.json";
+        var source = LottieImage("image.png");
+        var position = source.AsSpan().IndexOf("image.png"u8);
+        Assert.True(position >= 0);
+        source[position] = 0xc2;
+
+        using var files = new Files(_ => null, name => name == animation ? (true, source) : default);
+        using var ui = RmlUi.CreateBuilder().WithFileSystem(files).WithRenderer(new TextureRecorder())
+            .WithLottie(useFileInterfaceForExternalImages: true).Build();
+        RenderLottieImage(ui, "views/animation.rml", "raster.json");
+
+        Assert.Equal([animation], files.Loaded);
+    }
+
+    [Fact]
     public void EmbeddedLottieImagesDoNotUseTheManagedFileProvider()
     {
         const string animation = "views/raster.json";

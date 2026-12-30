@@ -30,8 +30,17 @@ function(sharp_guard_rlottie_external_images source output)
     EnterObject();]=] [=[    bool        embeddedResource = false;
     bool        validImagePath = true;
     const auto getImagePath = [this, &validImagePath] {
-        if (st_ == kHasString && std::char_traits<char>::length(v_.GetString()) != v_.GetStringLength())
-            validImagePath = false;
+        if (sharp_lottie::external_image_loader && validImagePath && st_ == kHasString) {
+            const auto length = v_.GetStringLength();
+            rapidjson::MemoryStream input(v_.GetString(), length);
+            while (input.Tell() < length) {
+                unsigned codepoint;
+                if (!rapidjson::UTF8<>::Decode(input, &codepoint) || codepoint == 0) {
+                    validImagePath = false;
+                    break;
+                }
+            }
+        }
         return GetStringObject();
     };
     EnterObject();]=] parser "${parser}")
@@ -43,5 +52,5 @@ function(sharp_guard_rlottie_external_images source output)
                     asset->loadImageData(std::move(bytes));
             } else if (isResourcePathSafe(mDirPath, relativePath + filename)) {]=] parser "${parser}")
     sharp_write_guarded_rmlui_source("${output}" "${parser}"
-        "037be91088e841658531efbaa8e18add7dde1413c1825f34caed97e2ba9601f2")
+        "d0041e2474d8740585b9f757326d52564955ddddce10e79aa7631807455b0261")
 endfunction()
