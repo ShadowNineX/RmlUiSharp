@@ -63,6 +63,35 @@ public sealed class StructureVariantTests
     }
 
     [Fact]
+    public void StructuredVariantWritesRejectMalformedTextWithoutReplacingIt()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("structure-variant-text", 200, 80);
+        var row = new Row("original");
+        int writes = 0;
+        using var model = context.CreateDataModel("model").BindStructure("row", row, schema => schema
+            .MemberVariant("selection\ufffd", row => row.Selection, (row, value) =>
+            {
+                row.Selection = value;
+                writes++;
+            }));
+        context.Update();
+        var root = model.Variable("row");
+        var selection = root.Member("selection\ufffd");
+
+        Assert.False(selection.TrySetValue("\ud800"));
+        Assert.False(root.Member("selection\ud800").TrySetValue("rejected"));
+        Assert.Equal("original", row.Selection);
+        Assert.Equal(0, writes);
+        Assert.False(model.IsDirty("row"));
+
+        Assert.True(selection.TrySetValue("\ufffd"));
+        Assert.Equal("\ufffd", row.Selection);
+        Assert.Equal(1, writes);
+        Assert.True(model.IsDirty("row"));
+    }
+
+    [Fact]
     public void StructuredVariantRecipeSurvivesFailedRefreshAndAnotherModelsDisposal()
     {
         using var ui = RmlUi.Create();
