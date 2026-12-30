@@ -249,6 +249,100 @@ public sealed class ManagerGeometryTests
     }
 
     [Fact]
+    public void ReleasingGeometryReturnsItsCurrentMeshAndPreservesTheRelativeTexture()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(new Paths()).Build();
+        using var context = ui.CreateContext("release-return-mesh", 120, 80);
+        var manager = context.GetRenderManager();
+        using var geometry = manager.MakeGeometry(new(Triangle, [0, 1, 2]));
+        var updated = new RmlElementGeometry(ReplacementTriangle, [0, 2, 1], "after.tga");
+        geometry.ReplaceMesh(updated);
+
+        var active = geometry;
+        bool tryReentry = true;
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw =>
+        {
+            if (tryReentry) Assert.Throws<InvalidOperationException>(() => active.ReleaseMesh());
+            draw.Draw(active);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup, "view.rml").Show();
+        context.Update().Render();
+        Assert.Empty(renderer.ReleasedGeometry);
+        tryReentry = false;
+
+        var mesh = geometry.ReleaseMesh();
+        Assert.Same(updated, mesh);
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+        Assert.Throws<ObjectDisposedException>(() => geometry.Mesh);
+        Assert.Throws<ObjectDisposedException>(() => geometry.ReleaseMesh());
+        Assert.Throws<ObjectDisposedException>(() => context.Render());
+        geometry.Dispose();
+        Assert.Single(renderer.ReleasedGeometry);
+
+        using var reused = manager.MakeGeometry(mesh);
+        active = reused;
+        context.Render();
+        Assert.Equal(new nuint[] { 51, 52 }, renderer.Meshes);
+        Assert.Equal(ReplacementTriangle, renderer.LastVertices);
+        Assert.Equal([0, 2, 1], renderer.LastIndices);
+        Assert.Equal("view.rml/after.tga", Assert.Single(renderer.Loads));
+        Assert.Equal(new nuint[] { 71, 71 }, renderer.Textures);
+        reused.Dispose();
+        Assert.Same(mesh, reused.Mesh);
+        Assert.Throws<ObjectDisposedException>(() => reused.ReleaseMesh());
+        Assert.Equal(new nuint[] { 51, 52 }, renderer.ReleasedGeometry);
+    }
+
+    [Fact]
+    public void FailedRendererReleaseConsumesGeometryAndLeavesItsMeshRecoverable()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("release-return-failure", 120, 80);
+        var mesh = new RmlElementGeometry(Triangle, [0, 1, 2]);
+        using var geometry = context.GetRenderManager().MakeGeometry(mesh);
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw => draw.Draw(geometry)));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        var error = new InvalidOperationException("The renderer could not release the compiled geometry.");
+        renderer.NextGeometryReleaseError = error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => geometry.ReleaseMesh()));
+        Assert.Same(mesh, geometry.Mesh);
+        Assert.Throws<ObjectDisposedException>(() => geometry.ReleaseMesh());
+        Assert.Throws<ObjectDisposedException>(() => context.Render());
+        geometry.Dispose();
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReturnsTheMeshAfterTheManagerOrSessionHasReleasedGeometry(bool closeSession)
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("release-return-after-retirement", 120, 80);
+        var mesh = new RmlElementGeometry(Triangle, [0, 1, 2]);
+        using var geometry = context.GetRenderManager().MakeGeometry(mesh);
+        ui.RegisterElementInstancer("manager-mesh", _ => new Behavior(draw => draw.Draw(geometry)));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        if (closeSession) ui.Dispose();
+        else
+        {
+            context.Dispose();
+            ui.ReleaseRenderManagers();
+        }
+
+        Assert.Equal((nuint)51, Assert.Single(renderer.ReleasedGeometry));
+        Assert.Same(mesh, geometry.ReleaseMesh());
+        Assert.Single(renderer.ReleasedGeometry);
+    }
+
+    [Fact]
     public void BorrowedFileTextureUsesItsDeclaringSourceAndReloadsOnTheSameManager()
     {
         var renderer = new Recorder();

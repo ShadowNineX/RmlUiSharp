@@ -48,6 +48,10 @@ Inside `TryDrawLayer` or `TryDrawOffscreenLayer`, use `layer.IntersectScissor(re
 
 Create manager-owned geometry with `context.GetRenderManager().MakeGeometry(mesh)` when multiple custom elements share one mesh. Use `drawing.Draw(geometry)`, `DrawWithTexture` or `DrawWithShader` inside the render callback. The geometry and any explicit resources must share the drawing manager. An explicit callback texture takes precedence over the mesh's file source. A file source resolves relative to each drawing element's document. Dispose the geometry outside the callback after the last draw.
 
+Use `geometry.ReleaseMesh()` to release the geometry and take its current immutable mesh description for reuse.
+The mesh keeps its file texture source and can be passed to another render manager. If the renderer throws during
+release, the geometry is consumed and its description is still available through `geometry.Mesh`.
+
 ## Writing a managed renderer
 
 Implement `IRmlRenderer` for your graphics API and pass it to `WithRenderer` before building the session. RmlUi calls the renderer synchronously on the session thread. `Draw` receives triangle vertices and indices, a pixel translation and a texture handle. Vertex colours are premultiplied RGBA. Apply the translation and current transform, use premultiplied alpha blending, and apply the current scissor region. A zero texture handle represents untextured geometry. Follow your graphics API's coordinate and matrix conventions when adapting them.
