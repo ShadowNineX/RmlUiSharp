@@ -17,13 +17,18 @@ internal static partial class Native
     internal static partial long ImportElement(long destination, long source);
 
     [LibraryImport(Library, EntryPoint = "rml_adoption_handles")]
-    private static unsafe partial long AdoptionHandles(long destination, long source, out long* handles);
+    private static partial long AdoptionHandles(long destination, long source, out nint handles);
 
-    // The Rust buffer is borrowed until the next native query using the shared handle buffer.
-    internal static unsafe ReadOnlySpan<long> ReadAdoptionHandles(RmlUi ui, long destination, long source)
+    internal static long[] ReadAdoptionHandles(RmlUi ui, long destination, long source)
     {
         var result = AdoptionHandles(destination, source, out var handles);
-        return new(handles, checked((int)ui.Check(result)));
+        int count = checked((int)ui.Check(result));
+        if (count == 0) return [];
+
+        // Copy the borrowed Rust buffer before any later native query can replace it.
+        var snapshot = new long[count];
+        Marshal.Copy(handles, snapshot, 0, count);
+        return snapshot;
     }
 
     [LibraryImport(Library, EntryPoint = "rml_adopt_element")]
