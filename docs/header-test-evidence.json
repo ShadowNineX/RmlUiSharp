@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "54bfa7e8fcda05806cd5f0ba479df9a2f5e02c7f",
+    "sourceRevision": "f5e4c8633af0ed4cfa64a7a0a488546d33c57c4e",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
-    "command": "dotnet run tools/verify.cs",
-    "log": "artifacts/verify-swarm-v61.log",
-    "result": "ABI 43 passed 3,208 managed tests with zero skips, 16 Rust tests, 16 package checks, four clean JIT consumers and four Native AOT consumers on Windows x64. Sonda passed with 97.3% changed-line coverage. A separately restored WindowsDX HiDef host passed 68 MonoGame tests across both frameworks. Both packaged assemblies include three effects for DesktopGL and three for WindowsDX HiDef, and the package's only dependency is RmlUiSharp. The Core and Lua packages include XML member summaries for cross-document import and copied Lua callback arguments on both frameworks.",
-    "platformQualification": "ABI 43 passed 3,134 managed tests with 74 device and platform skips, 16 Rust tests, 16 package checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL context tests. ABI 25 passed all five hosted RID jobs, Sonda and combined packages at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52428179980. ABI 36 passed all five hosted RID jobs at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282, with Sonda queued and the combined package gate pending. Hosted ABI 43 and SDL GPU Metal behavior have yet to be verified."
+    "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
+    "log": "artifacts/windows-final.log, artifacts/windows-smoke.log and artifacts/windows-aot.log",
+    "result": "ABI 44 passed 3,222 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers passed with a shorter scratch path. Four Native AOT consumers passed using the installed x64 Visual Studio linker and Windows SDK library paths explicitly.",
+    "platformQualification": "ABI 44 at e1e1b52 with the same package smoke source passed 3,148 managed tests, 16 Rust tests, 16 package layout checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL context tests. The subsequent font lookup change passed all four affected build targets on both frameworks on Windows and WSL. All 415 distinct Core managed import names resolved against the ABI 44 native exports on both platforms. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. Hosted ABI 36 passed all five RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282. Hosted ABI 44, ARM64 and macOS behavior on this revision and SDL GPU Metal behavior remain unverified."
   },
   "entries": [
     {
@@ -5622,6 +5622,124 @@
       "testFile": "tests/RmlUiSharp.Tests/PrivateRecordBindingTests.cs",
       "testMethod": "PrivateModelsInRecordContainersBindAndReplaceNestedStructures",
       "scope": "Generated bindings expose a private model in a partial record class. The native expressions read members and array entries, assign a nested scalar and read subsequent structure replacement."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* Closest(const String& selectors) const",
+        "Element* QuerySelector(const String& selector)",
+        "void QuerySelectorAll(ElementList& elements, const String& selector)",
+        "bool Matches(const String& selector)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementQueryTests.cs",
+      "testMethod": "ClosestStartsAtTheParentWhileScopedQueriesVisitDescendantsInTreeOrder",
+      "scope": "Closest starts with the parent and picks the nearest ancestor across selector lists. Descendant queries visit matches in tree order, return each matching element once and anchor :scope to the query root."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlTextArea.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetValue(const String& value) override",
+        "void SetNumColumns(int num_columns)",
+        "int GetNumColumns() const",
+        "void SetNumRows(int num_rows)",
+        "int GetNumRows() const",
+        "void SetMaxLength(int max_length)",
+        "int GetMaxLength() const",
+        "bool GetWordWrap()",
+        "void Select()",
+        "void SetSelectionRange(int selection_start, int selection_end)",
+        "void GetSelection(int* selection_start, int* selection_end, String* selected_text) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar",
+      "scope": "Tests native defaults, dimension clamping, focus and reversed ranges, and Unicode scalar selection and truncation through managed strings."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetSelection(int selection)",
+        "int GetSelection() const",
+        "Element* GetOption(int index)",
+        "void ShowSelectBox()",
+        "void HideSelectBox()",
+        "void CancelSelectBox()",
+        "bool IsSelectBoxVisible()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup",
+      "scope": "Cancel restores the opening value through option lookup when two options share the value. Canceling with the dropdown closed preserves the current selection."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetSelection(int selection)",
+        "int GetSelection() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "SelectDataValueSynchronizesTheModelAndSelectedOption",
+      "scope": "Native data-value propagates managed binding changes to the selection, and selection changes write back to the binding and refresh a second view."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "SelectDataValueSynchronizesTheModelAndSelectedOption",
+      "scope": "A managed scalar bound as a native custom variable receives select changes and updates a second view."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle GenerateTexture(Span<const byte> source, Vector2i source_dimensions) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaRendererTests.cs",
+      "testMethod": "InterpolatesScaledTextureIncludingAcrossItsEdges",
+      "scope": "Direct Skia raster rendering samples a generated two-texel RGBA image. Pixel readback verifies interpolation between texels and across the wrapped edge."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaRendererTests.cs",
+      "testMethod": "RepeatsRcssDecoratorTextureAcrossBothAxes",
+      "scope": "RmlUi loads a host-provided image and draws a repeating image decorator through Skia. Pixel readback verifies correct tiling across both axes."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool IsClassSet(const String& class_name) const",
+        "bool IsPseudoClassSet(const String& pseudo_class) const",
+        "const Variant* GetAttribute(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "ReadsLiveEndpointClassesAndCopiesStoredAttributesDuringDispatch",
+      "scope": "Synchronous endpoints query native class and pseudo-class state and copy typed attribute data before the listener returns."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "ReadsLiveEndpointClassesAndCopiesStoredAttributesDuringDispatch",
+      "scope": "A captured event reads the target and current element independently while the native dispatch is active."
+    },
+    {
+      "header": "Core/Elements/ElementForm.h",
+      "signatures": [
+        "void Submit(const String& name = \"\", const String& submit_value = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRecreatesNativeFormSubmissionFromDestinationControls",
+      "scope": "A form imported across contexts submits the destination controls in native field order after the source document closes. Disabled controls stay excluded, and the original form listener stays with its source."
     }
   ]
 }
