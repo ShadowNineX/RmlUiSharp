@@ -4,6 +4,8 @@
 
 namespace sharp {
 
+using NamedDataVariableSetter = bool (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant&) noexcept;
+
 inline void write_data_variable_kinds(const Rml::DataModelConstructor& constructor, size_t destination, size_t visitor) {
     using Visit = int (*)(size_t, const char*, int32_t);
     const auto visit = reinterpret_cast<Visit>(visitor);
@@ -16,12 +18,13 @@ inline void write_data_variable_kinds(const Rml::DataModelConstructor& construct
 
 inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor, Rml::DataModelHandle* writable,
                                     const Rml::String& root, int32_t operation,
-                                    size_t transfer, size_t read, size_t write) {
+                                    size_t transfer, size_t read, size_t write,
+                                    NamedDataVariableSetter setter = nullptr, Rml::Context* context = nullptr) {
     using Append = int (*)(void*, const VariantData*) noexcept;
     using Read = int (*)(size_t, void*, Append);
     using Write = int (*)(size_t, const VariantData*);
 
-    if (operation < 0 || operation > 3 || (operation == 3 && !writable) || !read || !write)
+    if (operation < 0 || operation > 3 || (operation == 3 ? !writable : !write) || !read || (setter && !context))
         throw std::invalid_argument("Invalid data variable access operation.");
     const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
     const auto found = variables.find(root);
@@ -84,7 +87,8 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         return 1;
     }
     case 3:
-        if (variable.Type() != Kind::Scalar || !variable.Set(arguments.back())) return 0;
+        if (variable.Type() != Kind::Scalar) return 0;
+        if (setter ? !setter(*context, variable, arguments.back()) : !variable.Set(arguments.back())) return 0;
         writable->DirtyVariable(root);
         return 1;
     }

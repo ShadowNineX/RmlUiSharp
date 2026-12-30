@@ -1,0 +1,106 @@
+using System.Numerics;
+using System.Text;
+
+namespace RmlUiSharp.Extensions.Tests;
+
+[Collection("RmlUi")]
+public sealed class LuaNamedVariableTests
+{
+    [Fact]
+    public void NamedWritesReachLuaStorageAndDirtyNativeDataViews()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        using var context = ui.CreateContext("native-model-write", 200, 80);
+        using var other = ui.CreateContext("native-model-write-other", 200, 80);
+        var title = context.GetWritableDataModelVariable("Hud", "title");
+        var count = context.GetWritableDataModelVariable("Hud", "count");
+        var active = context.GetWritableDataModelVariable("Hud", "active");
+        var readOnlyTitle = context.GetDataModelVariable("Hud", "title");
+        Assert.False(title.TrySetValue("missing"));
+
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-write']
+            local other = rmlui.contexts['native-model-write-other']
+            named = assert(context:OpenDataModel('Hud', {title = 'Ready', count = 2, active = true}))
+            assert(other:OpenDataModel('Hud', {title = 'Other'}))
+            """);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model='Hud'><p id='text'>{{title}} {{count}} {{active ? 'on' : 'off'}}</p></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("Ready 2 on", document["text"].TextContent);
+
+        var interpreter = ui.GetLuaState();
+        int stackDepth = interpreter.StackDepth;
+        Assert.True(title.TrySetValue("飛行"));
+        Assert.True(count.TrySetValue(12));
+        Assert.True(active.TrySetValue(false));
+        Assert.Equal(stackDepth, interpreter.StackDepth);
+        Assert.True(readOnlyTitle.TryGetValue(out var current));
+        Assert.Equal("飛行", current);
+        Assert.True(title.TryGetValue(out var throughWriteAddress));
+        Assert.Equal("飛行", throughWriteAddress);
+        Assert.Equal(RmlDataVariableKind.Scalar, title.GetDefinition()?.Kind);
+        Assert.Null(title.GetArraySize());
+        Assert.True(other.GetDataModelVariable("Hud", "title").TryGetValue(out var otherTitle));
+        Assert.Equal("Other", otherTitle);
+        ui.ExecuteLua("assert(named.title == '飛行' and named.count == 12 and named.active == false)");
+        context.Update();
+        Assert.Equal("飛行 12 off", document["text"].TextContent);
+
+        Assert.True(count.TrySetValue(2.5d));
+        Assert.True(count.TryGetValue(out var fraction));
+        Assert.Equal(2.5d, Assert.IsType<double>(fraction));
+        context.Update();
+        Assert.Equal("飛行 2.5 off", document["text"].TextContent);
+    }
+
+    [Fact]
+    public void NamedLuaWritesRejectUnsupportedValuesAndFollowReplacements()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-write-replacement", 200, 80);
+        var title = context.GetWritableDataModelVariable("Hud", "title");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-write-replacement']
+            local function unexpected() error('unexpected table lookup') end
+            named = assert(context:OpenDataModel('Hud', {
+                title = 'Ready', group = setmetatable({key = 'Keep', 'First'}, {__index = unexpected}),
+                point = Vector2f.new(1, 2)
+            }))
+            """);
+
+        var group = context.GetWritableDataModelVariable("Hud", "group");
+        var interpreter = ui.GetLuaState();
+        int stackDepth = interpreter.StackDepth;
+        Assert.False(title.TrySetValue(new Vector3(1, 2, 3)));
+        Assert.False(title.TrySetValue(null));
+        Assert.False(title.TrySetValue(double.NaN));
+        Assert.False(title.TrySetValue(long.MaxValue));
+        Assert.False(group.TrySetValue("overwrite"));
+        Assert.False(group.Member("key").TrySetValue("overwrite"));
+        Assert.False(group.At(0).TrySetValue("overwrite"));
+        Assert.False(context.GetWritableDataModelVariable("Hud", "point").TrySetValue("overwrite"));
+        Assert.False(context.GetWritableDataModelVariable("hud", "title").TrySetValue("overwrite"));
+        Assert.False(context.GetWritableDataModelVariable("Hud", "Title").TrySetValue("overwrite"));
+        Assert.Throws<NotSupportedException>(() => title.TrySetValue(new Version(1, 0)));
+        Assert.Throws<EncoderFallbackException>(() => title.TrySetValue("\uD800"));
+        Assert.Equal(stackDepth, interpreter.StackDepth);
+        ui.ExecuteLua("assert(named.title == 'Ready' and named.group.key == 'Keep' and named.group[1] == 'First' and named.point.x == 1)");
+
+        ui.ExecuteLua("rmlui.contexts['native-model-write-replacement']:CloseDataModel('Hud')");
+        Assert.False(title.TrySetValue("missing"));
+        using (var replacement = context.CreateDataModel("Hud").Bind("title", "Managed"))
+        {
+            Assert.True(title.TrySetValue("Managed replacement"));
+            Assert.Equal("Managed replacement", replacement.GetString("title"));
+        }
+
+        ui.ExecuteLua("named = assert(rmlui.contexts['native-model-write-replacement']:OpenDataModel('Hud', {title = 'New Lua model'}))");
+        Assert.True(title.TrySetValue("Lua replacement"));
+        ui.ExecuteLua("assert(named.title == 'Lua replacement')");
+        context.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => title.TrySetValue("Disposed"));
+    }
+}

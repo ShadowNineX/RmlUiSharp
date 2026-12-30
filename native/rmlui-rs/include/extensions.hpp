@@ -129,6 +129,10 @@ std::unordered_set<lua_State*> attached_lua_states;
 constexpr int lua_state_already_attached = 2;
 } // namespace
 
+extern "C" SHARP_EXPORT uintptr_t rmlui_lua_named_data_variable_setter() noexcept {
+    return reinterpret_cast<uintptr_t>(&sharp_lua::try_set_named_data_variable);
+}
+
 extern "C" SHARP_EXPORT const char* rmlui_lua_version() noexcept {
 #if defined(SHARP_LUAJIT)
     return LUAJIT_VERSION;

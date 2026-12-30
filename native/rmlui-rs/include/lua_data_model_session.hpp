@@ -2,7 +2,15 @@
 
 #include <RmlUi/Lua/IncludeLua.h>
 
+namespace Rml {
+class Context;
+class DataVariable;
+class Variant;
+}
+
 namespace sharp_lua {
+
+bool try_set_named_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant& value) noexcept;
 
 // The owning interpreter is stored in this VM's registry, which its coroutines share.
 inline void* data_model_registry_key() {

@@ -924,6 +924,18 @@ public:
         if (found == data_models.end()) return 0;
         return access_data_variable(found->second, nullptr, str(root), operation, transfer, read, write);
     }
+    bool write_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
+                                   size_t transfer, size_t read, size_t setter) {
+        if (!setter) return false;
+        auto& current = context(context_name);
+        const auto data_models = current.GetDataModels();
+        const auto found = data_models.find(str(model_name));
+        if (found == data_models.end()) return false;
+        auto handle = found->second.GetModelHandle();
+        constexpr int32_t set = 3;
+        return access_data_variable(found->second, &handle, str(root), set, transfer, read, 0,
+            reinterpret_cast<NamedDataVariableSetter>(setter), &current) != 0;
+    }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
     }

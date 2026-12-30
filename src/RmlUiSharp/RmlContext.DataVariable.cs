@@ -59,7 +59,10 @@ public sealed class RmlReadOnlyDataVariable
     }
 
     private long Inspect(RmlDataVariable.Operation operation, TransformTransfer transfer) =>
-        _context.InspectDataModelVariable(_modelName, _root, operation, transfer);
+        _context.AccessNamedDataVariable(_modelName, _root, operation, transfer);
+
+    internal bool TrySetValue(object? value) =>
+        _context.AccessNamedDataVariable(_modelName, _root, RmlDataVariable.Operation.Set, new([.. _path, value])) != 0;
 }
 
 public sealed partial class RmlContext
@@ -74,7 +77,13 @@ public sealed partial class RmlContext
         return new(this, RmlUi.Utf8Text(modelName), RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)), []);
     }
 
-    internal long InspectDataModelVariable(string modelName, string root, RmlDataVariable.Operation operation,
+    /// <summary>Creates a writable address for a variable of an explicitly named data model.</summary>
+    /// <remarks>The address may resolve a replacement model with the same name. Only supported native definitions
+    /// and variables with a writable binding accept assignments.</remarks>
+    public RmlNamedDataVariable GetWritableDataModelVariable(string modelName, string name) =>
+        new(GetDataModelVariable(modelName, name));
+
+    internal long AccessNamedDataVariable(string modelName, string root, RmlDataVariable.Operation operation,
         TransformTransfer transfer)
     {
         Guard();
@@ -82,8 +91,21 @@ public sealed partial class RmlContext
             return model.AccessVariable(root, operation, transfer);
 
         using var handle = new GCHandle<TransformTransfer>(transfer);
+        var source = (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle);
+        if (operation == RmlDataVariable.Operation.Set)
+        {
+            if (Ui.LuaNamedDataVariableSetter == 0) return 0;
+            if (transfer.Arguments[^1] is string value) RmlUi.Utf8Text(value, nameof(value));
+            return Ui.Check(Native.WriteNamedDataVariable(Name, modelName, root, source,
+                Callbacks.ReadTransformArgumentsCallback, Ui.LuaNamedDataVariableSetter));
+        }
+
         return Ui.Check(Native.InspectNamedDataVariable(Name, modelName, root, operation,
-            (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
-            Callbacks.WriteTransformResultCallback));
+            source, Callbacks.ReadTransformArgumentsCallback, Callbacks.WriteTransformResultCallback));
     }
+}
+
+public sealed partial class RmlUi
+{
+    internal nuint LuaNamedDataVariableSetter { get; set; }
 }

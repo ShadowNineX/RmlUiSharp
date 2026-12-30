@@ -222,6 +222,46 @@ public sealed class DataVariableTests
         Assert.Throws<ObjectDisposedException>(() => address.GetArraySize());
     }
 
+    [Fact]
+    public void WritableNamedManagedAddressUsesLiveBindingsAndPropagatesSetterFailures()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("named-managed-write", 100, 50);
+        var items = new ObservableCollection<string> { "first", "second" };
+        var title = "Ready";
+        var fail = true;
+        var failure = new FormatException("setter failed");
+        using var model = context.CreateDataModel("model")
+            .Bind("items", items)
+            .BindIntConstant("fixed_value", 42)
+            .BindFunc("title", () => title, value =>
+            {
+                if (fail) throw failure;
+                title = value;
+            });
+        context.Update();
+
+        var address = context.GetWritableDataModelVariable("model", "title");
+        Assert.Same(failure, Assert.Throws<FormatException>(() => address.TrySetValue("Failed")));
+        Assert.False(model.IsDirty("title"));
+        Assert.Equal("Ready", title);
+        fail = false;
+        Assert.True(address.TrySetValue("Updated"));
+        Assert.True(model.IsDirty("title"));
+        Assert.Equal("Updated", title);
+
+        var array = context.GetWritableDataModelVariable("model", "items");
+        Assert.False(array.Member("size").TrySetValue(10));
+        Assert.False(context.GetWritableDataModelVariable("model", "fixed_value").TrySetValue(0));
+        Assert.False(model.IsDirty("fixed_value"));
+        var item = array.At(1);
+        Assert.True(item.TrySetValue("new second"));
+        Assert.Equal("new second", items[1]);
+        items.RemoveAt(0);
+        Assert.False(item.TrySetValue("missing"));
+        Assert.Equal("new second", items[0]);
+    }
+
     private sealed class Player
     {
         public string Name { get; set; } = "";

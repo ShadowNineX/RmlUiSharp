@@ -664,9 +664,130 @@ bool OpenLuaDataModel(lua_State* L, Context* context, int name_index, int table_
 
 		context->RemoveDataModel(*model->name);]=] bindings "${bindings}")
 
-    string(REPLACE [=[#include <utility>
-]=] [=[]=] bindings "${bindings}")
+    string(REPLACE [=[#include <utility>]=] [=[#include <cmath>]=] bindings "${bindings}")
+
+    string(REPLACE [=[protected:
+	struct LuaDataModel* model;
+};]=] [=[	bool SetNamed(DataVariable& variable, const Variant& value);
+
+protected:
+	struct LuaDataModel* model;
+
+private:
+	bool named_write = false;
+};]=] bindings "${bindings}")
+
+    string(REPLACE [=[bool LuaObjectDef::Set(void* ptr, const Variant& variant)
+]=] [=[struct NamedScalarWrite {
+	LuaDataModel* model;
+	const Variant* value;
+	int ref;
+	bool written = false;
+};
+
+static int WriteNamedScalar(lua_State* L)
+{
+	auto& request = *static_cast<NamedScalarWrite*>(lua_touserdata(L, 1));
+	auto* model = request.model;
+	luaL_checkstack(L, 4, "writing a named data variable");
+	lua_rawgeti(L, LUA_REGISTRYINDEX, model->valuestore_ref);
+	lua_rawgeti(L, -1, request.ref);
+	const int type = lua_type(L, -1);
+	if (type != LUA_TBOOLEAN && type != LUA_TNUMBER && type != LUA_TSTRING)
+		return 0;
+
+	// This can allocate when pushing a string. Protect the Lua call and confirm
+	// the leaf was unchanged if allocation ran a Lua finalizer.
+	PushVariant(L, request.value);
+	if (!model->context)
+		return 0;
+	lua_rawgeti(L, -3, request.ref);
+	const bool unchanged = lua_rawequal(L, -1, -3) ||
+		(type == LUA_TNUMBER && lua_type(L, -1) == LUA_TNUMBER &&
+			std::isnan(lua_tonumber(L, -3)) && std::isnan(lua_tonumber(L, -1)));
+	if (!unchanged)
+		return 0;
+	lua_pop(L, 1);
+	lua_rawseti(L, -3, request.ref);
+	request.written = true;
+	return 0;
+}
+
+static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Variant& value)
+{
+	switch (value.GetType())
+	{
+	case Variant::BOOL:
+	case Variant::INT:
+	case Variant::STRING: break;
+	case Variant::FLOAT:
+	case Variant::DOUBLE:
+		if (!std::isfinite(value.Get<double>()))
+			return false;
+		break;
+	default: return false;
+	}
+
+	NamedScalarWrite request{model, &value, ref};
+	const NativeModelAccess access(*model);
+	const int top = lua_gettop(L);
+#if LUA_VERSION_NUM == 501
+	const int status = lua_cpcall(L, WriteNamedScalar, &request);
+#else
+	if (!lua_checkstack(L, 2))
+		return false;
+	lua_pushcfunction(L, WriteNamedScalar);
+	lua_pushlightuserdata(L, &request);
+	const int status = lua_pcall(L, 1, 0, 0);
+#endif
+	lua_settop(L, top);
+	return status == LUA_OK && request.written;
+}
+
+bool LuaObjectDef::SetNamed(DataVariable& variable, const Variant& value)
+{
+	named_write = true;
+	return variable.Set(value);
+}
+
+bool LuaObjectDef::Set(void* ptr, const Variant& variant)
+]=] bindings "${bindings}")
+
+    string(REPLACE [=[	if (!L || !model->context || ref == LUA_REFNIL)
+		return false;
+	PushVariant(L, &variant);]=] [=[	// Consume the request before any Lua operation can trigger a finalizer.
+	const bool checked_write = named_write;
+	named_write = false;
+	if (!L || !model->context || ref == LUA_REFNIL)
+		return false;
+	if (checked_write)
+		return SetNamedScalar(L, model, ref, variant);
+	PushVariant(L, &variant);]=] bindings "${bindings}")
+
+    string(REPLACE [=[} // namespace Lua
+} // namespace Rml
+]=] [=[static bool SetNamedLuaDataVariable(Context& context, DataVariable& variable, const Variant& value)
+{
+	const auto* definition = Detail::DataVariableAccessor::GetDefinition(variable);
+	auto* state = Interpreter::GetLuaState();
+	for (auto* model = tracked_models; state && model; model = model->next)
+	{
+		if (model->context == &context && model->native_state == state && model->objectDef == definition)
+			return model->objectDef->SetNamed(variable, value);
+	}
+	return false;
+}
+
+} // namespace Lua
+} // namespace Rml
+
+bool sharp_lua::try_set_named_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant& value) noexcept
+{
+	try { return Rml::Lua::SetNamedLuaDataVariable(context, variable, value); }
+	catch (...) { return false; }
+}
+]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "5fd368dbacae2f54e6a530409c7531cf5920ecdbd514e5a7536facc216e4382a")
+        "b7e42ef6d77ac64be508d26152b7b052001c88226d41fb09fcd013dd2d904ab8")
 endfunction()

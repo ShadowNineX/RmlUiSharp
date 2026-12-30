@@ -175,6 +175,8 @@ public static partial class LuaExtensions
     private static partial int InitializeLua();
     [LibraryImport(Library, EntryPoint = "rmlui_initialize_lua_state")]
     private static partial int InitializeState(nint state);
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_named_data_variable_setter")]
+    private static partial nuint NamedDataVariableSetter();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_create_state")]
     internal static partial nint CreateState();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_close_state")]
@@ -198,7 +200,12 @@ public static partial class LuaExtensions
     {
         /// <summary>Enables a session-owned Lua interpreter for trusted documents.</summary>
         /// <remarks>Lua has access to its standard libraries, including file and operating system APIs.</remarks>
-        public RmlUiBuilder WithLua() => builder.Register("Lua", InitializeLua);
+        public RmlUiBuilder WithLua() => builder.Register("Lua", () =>
+        {
+            var status = InitializeLua();
+            if (status == 1) RmlUi.Current.LuaNamedDataVariableSetter = NamedDataVariableSetter();
+            return status;
+        });
 
         /// <summary>Enables Lua using a state owned by the host. The state remains alive until the UI shuts down.</summary>
         /// <param name="state">A state created by this package's <see cref="RmlLuaState.Create"/>.</param>
@@ -212,6 +219,7 @@ public static partial class LuaExtensions
                 var status = InitializeState(RmlUi.Current.RetainPluginHandle(state));
                 if (status == StateAlreadyAttached)
                     throw new InvalidOperationException("This Lua state has already attached to an RmlUi session. Create a new RmlLuaState for each session.");
+                if (status == 1) RmlUi.Current.LuaNamedDataVariableSetter = NamedDataVariableSetter();
                 return status;
             });
         }
