@@ -69,6 +69,27 @@ public sealed class FactoryTests
     }
 
     [Fact]
+    public void TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("factory-utf8-assembly", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='root'><p id='existing'>Original</p></div></body></rml>");
+        var root = document["root"];
+        var existing = document["existing"];
+        string payload = string.Concat(Enumerable.Repeat("東京🛩Café", 180));
+        string fragment = $"<section id='added'><p id='payload'>{payload}</p><p id='tail'>到着</p></section>";
+
+        Assert.True(root.InstanceElementText(fragment));
+
+        Assert.Equal(2, root.ChildCount);
+        Assert.Equal("existing", root.GetChild(0)?.ElementId);
+        Assert.Equal("Original", existing.TextContent);
+        Assert.Equal("added", root.GetChild(1)?.ElementId);
+        Assert.Equal(payload, document["payload"].TextContent);
+        Assert.Equal("到着", document["tail"].TextContent);
+    }
+
+    [Fact]
     public void StreamFactoryAppliesCDataRulesOnlyToTheConfiguredAppend()
     {
         var captured = new List<RmlXmlNodeData>();
