@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using RmlUiSharp.Interop;
 
@@ -67,6 +68,27 @@ public static class RmlStringUtilities
     /// <summary>Removes leading and trailing RmlUi whitespace from a character span.</summary>
     /// <returns>A string containing the remaining text.</returns>
     public static string StripWhitespace(ReadOnlySpan<char> text) => TrimWhitespace(text).ToString();
+
+    /// <summary>Counts Unicode scalars in a UTF-8 byte span without decoding it to a string.</summary>
+    /// <param name="utf8">The bytes to count. Embedded zero bytes are counted as U+0000.</param>
+    /// <param name="scalarCount">The number of scalars on success, or zero when the bytes are invalid.</param>
+    /// <returns>Whether the entire span is well-formed UTF-8.</returns>
+    public static bool TryGetUtf8ScalarCount(ReadOnlySpan<byte> utf8, out int scalarCount)
+    {
+        int count = 0;
+        while (!utf8.IsEmpty)
+        {
+            if (Rune.DecodeFromUtf8(utf8, out _, out int bytesConsumed) != OperationStatus.Done)
+            {
+                scalarCount = 0;
+                return false;
+            }
+            utf8 = utf8[bytesConsumed..];
+            count++;
+        }
+        scalarCount = count;
+        return true;
+    }
 
     /// <summary>Gets the UTF-8 byte offset of a Unicode scalar boundary in text.</summary>
     /// <param name="text">Well-formed Unicode text.</param>

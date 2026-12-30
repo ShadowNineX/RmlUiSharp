@@ -77,6 +77,44 @@ public sealed class StringUtilitiesTests
     }
 
     [Fact]
+    public void Utf8ScalarCountMatchesNativeOffsetsAcrossEveryEncodingWidth()
+    {
+        const string text = "\0\u007f\u0080\u07ff\u0800\ud7ff\ue000\uffff\U00010000\U0010ffffe\u0301👩‍🚀";
+        int[] boundaries = [0, 1, 2, 4, 6, 9, 12, 15, 18, 22, 26, 27, 29, 33, 36, 40];
+        byte[] buffer = new byte[boundaries[^1] + 2];
+        buffer[0] = 0xff;
+        buffer[^1] = 0x80;
+        Assert.Equal(boundaries[^1], Encoding.UTF8.GetBytes(text, buffer.AsSpan(1, boundaries[^1])));
+
+        for (int scalar = 0; scalar < boundaries.Length; scalar++)
+        {
+            int byteLength = boundaries[scalar];
+            Assert.True(RmlStringUtilities.TryGetUtf8ScalarCount(buffer.AsSpan(1, byteLength), out int count));
+            Assert.Equal(scalar, count);
+            Assert.Equal(RmlStringUtilities.GetUnicodeScalarOffset(text, byteLength), count);
+        }
+    }
+
+    [Fact]
+    public void Utf8ScalarCountRejectsInvalidSequencesAndClearsPartialCounts()
+    {
+        byte[][] invalid =
+        [
+            [0x80],                         // Stray continuation.
+            [0xc2, 0x41],                   // Invalid continuation after a lead byte.
+            [0xc0, 0x80],                   // Overlong encoding of U+0000.
+            [0xed, 0xa0, 0x80],             // UTF-16 surrogate.
+            [0xf4, 0x90, 0x80, 0x80],       // Above U+10FFFF.
+            [0x61, 0xf0, 0x9f, 0x9a]        // Valid ASCII followed by a truncated scalar.
+        ];
+        foreach (byte[] bytes in invalid)
+        {
+            Assert.False(RmlStringUtilities.TryGetUtf8ScalarCount(bytes, out int count));
+            Assert.Equal(0, count);
+        }
+    }
+
+    [Fact]
     public void OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints()
     {
         const string text = "aé🚀e\u0301\0";
