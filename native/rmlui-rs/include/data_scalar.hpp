@@ -81,8 +81,14 @@ public:
     template <class WriteValue>
     bool write_value(const Rml::Variant& input, WriteValue&& write_to) const {
         if (is_variant_function()) return write_variant(input, write_to);
-        if (!is_finite(input)) return false;
         Rml::Variant normalized;
+        if (!normalize_value(input, kind, normalized)) return false;
+        const auto transfer = VariantData::from(normalized, nullptr);
+        return write_to(&transfer);
+    }
+
+    static bool normalize_value(const Rml::Variant& input, int kind, Rml::Variant& normalized) {
+        if (!is_finite(input)) return false;
         using V = Rml::Variant;
         switch (kind) {
         case V::INT: if (!convert_number<int>(input, normalized)) return false; break;
@@ -108,8 +114,7 @@ public:
             normalized = input;
             break;
         }
-        const auto transfer = VariantData::from(normalized, nullptr);
-        return write_to(&transfer);
+        return true;
     }
 
 private:

@@ -8,12 +8,15 @@ public sealed partial class RmlDataModel
     /// <summary>Binds a native structure whose scalar members can be replaced as a batch.</summary>
     /// <param name="name">The root variable name.</param>
     /// <param name="members">Initial <see cref="string"/>, <see cref="bool"/>, <see cref="int"/>,
-    /// <see cref="float"/> or <see cref="double"/> values. Numeric values must be finite.
+    /// <see cref="float"/>, <see cref="double"/>, <see cref="uint"/>, <see cref="long"/>, <see cref="ulong"/>,
+    /// System.Numerics vectors (two to four components), <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
+    /// Numeric values and vector or color components must be finite.
     /// Member names start with an ASCII letter and contain only ASCII letters, digits and underscores.</param>
     /// <param name="writable">Whether RML and variable addresses can assign the existing scalar members.</param>
     /// <returns>This data model.</returns>
-    /// <remarks>The model owns a copy of the input. Numeric values use native doubles. The writable setting
-    /// applies to the bound root for its lifetime, including replacements.</remarks>
+    /// <remarks>The model owns a copy of the input. Int, float and double values use native doubles.
+    /// Unsigned integers, long integers, vectors and colors retain their types.
+    /// The writable setting applies to the bound root for its lifetime, including replacements.</remarks>
     public RmlDataModel BindMap(string name, IReadOnlyDictionary<string, object?> members, bool writable = true) =>
         PublishMap(name, members, writable);
 

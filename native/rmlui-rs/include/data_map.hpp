@@ -3,10 +3,10 @@
 // Included by data_model.hpp after DataValueDefinition.
 class DataMapDefinition final : public Rml::VariableDefinition {
 public:
-    using Members = std::map<Rml::String, DataValue>;
+    using Members = std::map<Rml::String, std::variant<DataValue, Rml::Variant>>;
 
     DataMapDefinition(Members values, bool writable)
-        : VariableDefinition(Rml::DataVariableType::Struct), writable(writable) {
+        : VariableDefinition(Rml::DataVariableType::Struct), exact_scalar(writable), writable(writable) {
         replace(values);
     }
 
@@ -14,7 +14,8 @@ public:
         if (address.index >= 0) return {};
         const auto member = members.find(address.name);
         if (member == members.end()) return {};
-        return {&scalar, &member->second};
+        if (auto* legacy = std::get_if<DataValue>(&member->second)) return {&scalar, legacy};
+        return {&exact_scalar, &std::get<Rml::Variant>(member->second)};
     }
 
     Rml::StringList ReflectMemberNames() override {
@@ -25,7 +26,9 @@ public:
     }
 
     void replace(Members& next) noexcept {
-        for (auto& member : next) member.second.writable = writable;
+        for (auto& member : next) {
+            if (auto* legacy = std::get_if<DataValue>(&member.second)) legacy->writable = writable;
+        }
         members.swap(next);
     }
 
@@ -39,24 +42,53 @@ public:
                     return letter(c) || (c >= '0' && c <= '9') || c == '_';
                 })) return 0;
 
+            using V = Rml::Variant;
+            auto& members = *static_cast<Members*>(destination);
             DataValue value{};
             switch (wire->type) {
-            case Rml::Variant::STRING: value.kind = 0; break;
-            case Rml::Variant::INT:
-            case Rml::Variant::FLOAT:
-            case Rml::Variant::DOUBLE: value.kind = 1; break;
-            case Rml::Variant::BOOL: value.kind = 2; break;
+            case V::STRING: value.kind = 0; break;
+            case V::INT:
+            case V::FLOAT:
+            case V::DOUBLE: value.kind = 1; break;
+            case V::BOOL: value.kind = 2; break;
+            case V::UINT: case V::INT64: case V::UINT64:
+            case V::VECTOR2: case V::VECTOR3: case V::VECTOR4: case V::COLOURB: case V::COLOURF: {
+                V exact;
+                if (!RegisteredScalarDefinition::read_variant(exact, [&](V& value) {
+                    return VariantData::assign(&value, wire) != 0;
+                })) return 0;
+                return members.emplace(Rml::String(key), std::move(exact)).second;
+            }
             default: return 0;
             }
-            Rml::Variant input;
+            V input;
             if (!VariantData::assign(&input, wire) || !value.set(input)) return 0;
-            return static_cast<Members*>(destination)->emplace(Rml::String(key), std::move(value)).second;
+            return members.emplace(Rml::String(key), std::move(value)).second;
         } catch (...) { return 0; }
     }
 
 private:
+    class ExactScalar final : public Rml::VariableDefinition {
+        bool writable;
+    public:
+        explicit ExactScalar(bool writable) : VariableDefinition(Rml::DataVariableType::Scalar), writable(writable) {}
+        bool Get(void* ptr, Rml::Variant& result) override {
+            result = *static_cast<const Rml::Variant*>(ptr);
+            return true;
+        }
+        bool Set(void* ptr, const Rml::Variant& input) override {
+            if (!writable) return false;
+            auto& value = *static_cast<Rml::Variant*>(ptr);
+            Rml::Variant replacement;
+            if (!RegisteredScalarDefinition::normalize_value(input, int(value.GetType()), replacement)) return false;
+            value = std::move(replacement);
+            return true;
+        }
+    };
+
     Members members;
     DataValueDefinition scalar;
+    ExactScalar exact_scalar;
     bool writable;
 };
 
