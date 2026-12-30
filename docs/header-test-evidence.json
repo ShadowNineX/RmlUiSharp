@@ -5779,6 +5779,15 @@
       "scope": "After reload failures the compiled stylesheet still provides the original width rule for the checked element."
     },
     {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "SharedPtr<const ElementDefinition> GetElementDefinition(const Element* element) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledStyleSheetTests.cs",
+      "testMethod": "CopiedDeclarationsCanBeEditedAndAppliedAfterTheirSheetAndElementAreDisposed",
+      "scope": "A compiled candidate matches a live element by its hierarchy. Its native declaration copy preserves source information and pending shorthands, and produces the expected layout after the querying document and stylesheet have been disposed."
+    },
+    {
       "header": "Core/FontEffectInstancer.h",
       "signatures": [
         "virtual SharedPtr<FontEffect> InstanceFontEffect(const String& name, const PropertyDictionary& properties) = 0"

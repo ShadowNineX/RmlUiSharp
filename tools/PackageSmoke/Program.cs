@@ -581,12 +581,17 @@ using (var view = context.LoadViewFromMemory("""
     using var originalSheet = sheet.ReloadFromMemory("#ready { height: 19px; }"u8, "menu-reload.rcss");
     view.Document.SetStyleSheetContainer(sheet);
     context.Update();
-    if (view.Document.GetStyleSheet()?.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(19, RmlUnit.Px))
+    var activeSheet = view.Document.GetStyleSheet();
+    if (activeSheet is null || activeSheet.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(19, RmlUnit.Px))
         throw new InvalidOperationException("The package did not reload and match a stylesheet.");
+    using var matched = activeSheet.CopyElementDeclarations(button);
     view.Document.ClearStyleSheetContainer();
     context.Update();
     if (view.Document.GetStyleSheet() is not null || view.Document.GetStyleSheetContainer() is not null)
         throw new InvalidOperationException("The packaged bridge did not clear the native stylesheet container.");
+    button.SetStyles(matched);
+    if (button.GetLocalStyleProperty(RmlPropertyId.Height)?.NumericValue != new RmlNumericValue(19, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged bridge did not retain the copied stylesheet declarations.");
     if (!ui.IsStructuralDataView("for") || ui.GetFilterSpecification("brightness")?.GetPropertyId("value") is null)
         throw new InvalidOperationException("The package could not inspect the factory registry.");
     var ease = new RmlTween(static t => t * t);
