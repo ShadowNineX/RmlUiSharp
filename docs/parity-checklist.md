@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1075 spellings have exact linked evidence. 202 have no exact link, including 8 classified internal.
+1084 spellings have exact linked evidence. 193 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1075 |
-| Needs exact evidence | 194 |
+| Exact evidence linked | 1084 |
+| Needs exact evidence | 185 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -707,9 +707,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `virtual String GetValue() const = 0` · line 32 · [`PreviewsTheNativeSubmissionFieldsWithoutDispatchingAndOwnsTheSnapshot`](../tests/RmlUiSharp.Tests/FormSubmissionTests.cs) · Inventory [Available](control-inventory.md?plain=1#L24)
 - [x] **Exact evidence linked** · `bool IsDisabled() const` · line 42 · [`PreviewsTheNativeSubmissionFieldsWithoutDispatchingAndOwnsTheSnapshot`](../tests/RmlUiSharp.Tests/FormSubmissionTests.cs), [`ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Available](control-inventory.md?plain=1#L25)
 - [x] **Exact evidence linked** · `virtual bool IsSubmitted()` · line 38 · [`TypedCheckedStateDrivesNativeChangesAndFormSubmission`](../tests/RmlUiSharp.Tests/FormSubmissionTests.cs), [`PreviewsTheNativeSubmissionFieldsWithoutDispatchingAndOwnsTheSnapshot`](../tests/RmlUiSharp.Tests/FormSubmissionTests.cs) · Inventory [Available](control-inventory.md?plain=1#L25)
-- [ ] **Needs exact evidence** · `void SetDisabled(bool disable)` · line 45 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L25)
-- [ ] **Needs exact evidence** · `void SetName(const String& name)` · line 28 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L23)
-- [ ] **Needs exact evidence** · `virtual void SetValue(const String& value) = 0` · line 35 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L24)
+- [x] **Exact evidence linked** · `void SetDisabled(bool disable)` · line 45 · [`InputAndTextareaSelectionAndFormProperties`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L25)
+- [x] **Exact evidence linked** · `void SetName(const String& name)` · line 28 · [`InputAndTextareaSelectionAndFormProperties`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L23)
+- [x] **Exact evidence linked** · `virtual void SetValue(const String& value) = 0` · line 35 · [`InputAndTextareaSelectionAndFormProperties`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L24)
 
 ### `Core/Elements/ElementFormControlInput.h`
 
@@ -1561,15 +1561,15 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const ColorStopList& src, ColorStopList& dest)` · line 131 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const ColorStopList& src, String& dest)` · line 136 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Colourb& src, String& dest)` · line 54 · [`VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`ByteColorConversionUsesTheNativeRcssConverter`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const DecoratorsPtr& src, DecoratorsPtr& dest)` · line 99 · No exact evidence
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const DecoratorsPtr& src, String& dest)` · line 104 · No exact evidence
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const FiltersPtr& src, FiltersPtr& dest)` · line 109 · No exact evidence
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const FiltersPtr& src, String& dest)` · line 114 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const DecoratorsPtr& src, DecoratorsPtr& dest)` · line 99 · [`NamedDecoratorsWarmTheNativeCacheWithoutPainting`](../tests/RmlUiSharp.Tests/DecoratorInstancingTests.cs)
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const DecoratorsPtr& src, String& dest)` · line 104 · [`DefinitionFormattingPreservesAuthoredEffectsAndCanonicalizesEmptyLists`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs)
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const FiltersPtr& src, FiltersPtr& dest)` · line 109 · [`NativeFilterCompilesResolvesLengthExtendsOverflowAndReleasesResources`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs)
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const FiltersPtr& src, String& dest)` · line 114 · [`DefinitionFormattingPreservesAuthoredEffectsAndCanonicalizesEmptyLists`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const FontEffectsPtr& src, FontEffectsPtr& dest)` · line 120 · [`NativeFreeTypeDrawsCustomFontEffectInItsLayerWithPremultipliedColor`](../tests/RmlUiSharp.Tests/CustomFontEffectTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const FontEffectsPtr& src, String& dest)` · line 125 · [`NativeFreeTypeDrawsCustomFontEffectInItsLayerWithPremultipliedColor`](../tests/RmlUiSharp.Tests/CustomFontEffectTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const String& src, Colourb& dest)` · line 59 · [`ByteColorConversionUsesTheNativeRcssConverter`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs), [`ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransformPtr& src, String& dest)` · line 71 · No exact evidence
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransformPtr& src, TransformPtr& dest)` · line 65 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransformPtr& src, String& dest)` · line 71 · [`DefinitionFormattingCanonicalizesTransformPrimitivesAndTypedNone`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs)
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransformPtr& src, TransformPtr& dest)` · line 65 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)` · line 82 · [`ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
 - [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)` · line 77 · No exact evidence
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Unit& src, String& dest)` · line 49 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)

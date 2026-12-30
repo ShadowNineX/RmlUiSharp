@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1075 spellings** have at least one linked behavioral test. **202 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1084 spellings** have at least one linked behavioral test. **193 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -126,7 +126,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 1 / 2 |
-| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 13 / 22 |
+| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 19 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 23 / 27 |
@@ -163,7 +163,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | Header | Inventory status | Linked / detected |
 | --- | --- | ---: |
 | `Core/Elements/ElementForm.h` | 1 checked · [control-inventory.md](control-inventory.md) | 1 / 1 |
-| `Core/Elements/ElementFormControl.h` | 7 checked · [control-inventory.md](control-inventory.md) | 4 / 7 |
+| `Core/Elements/ElementFormControl.h` | 7 checked · [control-inventory.md](control-inventory.md) | 7 / 7 |
 | `Core/Elements/ElementFormControlInput.h` | 7 checked · [control-inventory.md](control-inventory.md) | 7 / 7 |
 | `Core/Elements/ElementFormControlSelect.h` | 13 checked · [control-inventory.md](control-inventory.md) | 14 / 14 |
 | `Core/Elements/ElementFormControlTextArea.h` | 15 checked · [control-inventory.md](control-inventory.md) | 14 / 15 |

@@ -14,6 +14,63 @@
   },
   "entries": [
     {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const TransformPtr& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "DefinitionFormattingCanonicalizesTransformPrimitivesAndTypedNone",
+      "scope": "Native parsed-property formatting preserves primitive order and units, canonicalizes rotation from radians to degrees, normalizes scale and formats typed none."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const DecoratorsPtr& src, String& dest)",
+        "RMLUICORE_API static bool Convert(const FiltersPtr& src, String& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSpecificationTests.cs",
+      "testMethod": "DefinitionFormattingPreservesAuthoredEffectsAndCanonicalizesEmptyLists",
+      "scope": "Native decorator and filter formatting preserves the authored order, paint-area designators and arguments, and formats accepted empty declarations as none."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const TransformPtr& src, TransformPtr& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TransformAuthoringTests.cs",
+      "testMethod": "EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder",
+      "scope": "Native style computation copies the transform pointer into computed values. Applying an edited copy keeps the shared original and preserves the native operand order during rendering."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const DecoratorsPtr& src, DecoratorsPtr& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorInstancingTests.cs",
+      "testMethod": "NamedDecoratorsWarmTheNativeCacheWithoutPainting",
+      "scope": "The pinned decorator pointer conversion reads the named decorator for native instancing without painting it."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const FiltersPtr& src, FiltersPtr& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFilterTests.cs",
+      "testMethod": "NativeFilterCompilesResolvesLengthExtendsOverflowAndReleasesResources",
+      "scope": "Native effect evaluation copies the filter pointer before compiling a managed filter, resolving lengths, extending overflow and releasing the native resources."
+    },
+    {
+      "header": "Core/Elements/ElementFormControl.h",
+      "signatures": [
+        "void SetDisabled(bool disable)",
+        "void SetName(const String& name)",
+        "virtual void SetValue(const String& value) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "InputAndTextareaSelectionAndFormProperties",
+      "scope": "Managed form operations dispatch through the native form-control interface to change input name, toggle disabled state and set textarea value."
+    },
+    {
       "header": "Core/Element.h",
       "signatures": [
         "Style::Display GetDisplay()",
