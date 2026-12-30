@@ -188,6 +188,16 @@ jobs:
           if-no-files-found: error
       - name: Stage native libraries
         run: dotnet run tools/verify.cs -- stage
+      - name: Verify managed imports against staged native exports
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+            $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+            if (!$dumpbin) { throw 'The Windows runner needs the preinstalled x64 dumpbin tool.' }
+            $env:PATH = (Split-Path -Parent $dumpbin) + ';' + $env:PATH
+          }
+          dotnet run tools/verify.cs -- exports
       - name: Pack and test clean consumers on this runner
         run: |
           dotnet pack RmlUiSharp.slnx -c Release --no-build -p:RmlUiPrebuilt=true -o artifacts/packages

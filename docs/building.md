@@ -19,6 +19,7 @@ dotnet run --file tools/inventory.cs -- --self-test
 dotnet build RmlUiSharp.slnx -c Release
 dotnet test --solution RmlUiSharp.slnx -c Release --no-build
 dotnet run tools/verify.cs -- stage
+dotnet run tools/verify.cs -- exports
 dotnet pack RmlUiSharp.slnx -c Release --no-build -p:RmlUiPrebuilt=true -o artifacts/packages
 dotnet run tools/verify.cs -- smoke artifacts/packages
 dotnet run tools/verify.cs -- smoke-lua artifacts/packages
@@ -26,6 +27,8 @@ dotnet run tools/verify.cs -- aot-smoke artifacts/packages
 ```
 
 `stage` copies the host RID's release libraries into `artifacts/runtimes/<rid>/native/`. Build the full set first, including all interpreter variants, OpenGL, SDL GPU, SDL3 and, on Windows, Direct3D 11. For a multi-platform package, build and test each target on its own architecture, then collect each RID directory under `artifacts/runtimes` before packing. Use the same revision and build configuration throughout. A mismatch can fail the callback ABI check. Keep unrelated staged builds out of this directory.
+
+`exports` checks the .NET 10 and 11 Release assemblies against the host libraries under `artifacts/runtimes/<rid>/native/`. It reads the assemblies' P/Invoke metadata, including generated interop methods and each Lua variant. All five CI runners run this check after staging. For local checks, use `dumpbin.exe` from the Visual Studio x64 tools on Windows, `readelf` on Linux, or `xcrun dyld_info` on macOS. Run `dotnet run tools/verify.cs -- exports --self-test` to check the symbol parsers without native binaries.
 
 `smoke` requires all 16 packages. When pointed at a verification run's `packages` folder, it validates its sibling `runtimes` staging folder; otherwise it uses the standard `artifacts/runtimes` directory. It checks for a README, managed assemblies and XML documentation for both frameworks, the core binding generator in the analyzer directory, and the expected native modules for every staged RID. An unexpected native asset also fails verification, so optional extensions cannot silently end up in the core package.
 

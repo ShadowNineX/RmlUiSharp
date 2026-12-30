@@ -1,4 +1,6 @@
+#!/usr/bin/env dotnet
 #:property TargetFramework=net11.0
+#:include NativeExportCheck.cs
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -210,6 +212,8 @@ void AotSmoke(string packages)
 switch (command)
 {
     case "stage": Stage(); break;
+    case "exports" when args.Length == 1: NativeExportCheck.Verify(root, RuntimeInformation.RuntimeIdentifier, packageModules, RuntimeFiles); break;
+    case "exports" when args is [_, "--self-test"]: NativeExportCheck.SelfTest(); break;
     case "smoke" when args.Length == 2: Smoke(args[1]); break;
     case "smoke-lua" when args.Length == 2: LuaSmoke(args[1]); break;
     case "aot-smoke" when args.Length == 2: AotSmoke(args[1]); break;
@@ -226,5 +230,5 @@ switch (command)
             "-p:RmlUiPrebuilt=true", $"-p:RmlStage={stageRoot}", "-o", packages);
         Smoke(packages, stageRoot);
         break;
-    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>|smoke-lua <package-directory>|aot-smoke <package-directory>]");
+    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|exports [--self-test]|smoke <package-directory>|smoke-lua <package-directory>|aot-smoke <package-directory>]");
 }
