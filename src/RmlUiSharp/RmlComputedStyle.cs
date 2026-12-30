@@ -78,6 +78,15 @@ public sealed class RmlComputedStyle
     public RmlComputedLength Width => GetLength("width");
     /// <summary>Computed height, before layout resolves auto or percentages.</summary>
     public RmlComputedLength Height => GetLength("height");
+    /// <summary>Computed z-index, or null when the native value is auto.</summary>
+    public float? ZIndex
+    {
+        get
+        {
+            var property = this["z-index"];
+            return property.Unit == RmlUnit.Keyword ? null : property.NumericValue.Number;
+        }
+    }
     /// <summary>Inherited and resolved font size in pixels.</summary>
     public float FontSize => GetNumber("font-size");
     /// <summary>Computed line height in pixels.</summary>
