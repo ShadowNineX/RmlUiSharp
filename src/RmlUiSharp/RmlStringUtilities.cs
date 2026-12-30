@@ -52,6 +52,22 @@ public static class RmlStringUtilities
         return string.Join((char)Ascii(delimiter), values);
     }
 
+    /// <summary>Checks whether a character is a space, tab, carriage return, or line feed.</summary>
+    public static bool IsWhitespace(char value) => value is ' ' or '\t' or '\r' or '\n';
+
+    /// <summary>Removes leading and trailing RmlUi whitespace from a string.</summary>
+    /// <remarks>Only the characters recognized by <see cref="IsWhitespace"/> are removed.</remarks>
+    public static string StripWhitespace(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var trimmed = TrimWhitespace(text);
+        return trimmed.Length == text.Length ? text : trimmed.ToString();
+    }
+
+    /// <summary>Removes leading and trailing RmlUi whitespace from a character span.</summary>
+    /// <returns>A string containing the remaining text.</returns>
+    public static string StripWhitespace(ReadOnlySpan<char> text) => TrimWhitespace(text).ToString();
+
     /// <summary>Gets the UTF-8 byte offset of a Unicode scalar boundary in text.</summary>
     /// <param name="text">Well-formed Unicode text.</param>
     /// <param name="scalarOffset">The number of Unicode scalars before the desired boundary. The end boundary is valid.</param>
@@ -115,6 +131,15 @@ public static class RmlStringUtilities
 
     private static byte Ascii(char value, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(value))] string? parameter = null) =>
         value is > '\0' and <= '\x7f' ? (byte)value : throw new ArgumentOutOfRangeException(parameter, value, "Use a nonzero ASCII character.");
+
+    private static ReadOnlySpan<char> TrimWhitespace(ReadOnlySpan<char> text)
+    {
+        int start = 0;
+        int end = text.Length;
+        while (start < end && IsWhitespace(text[start])) start++;
+        while (end > start && IsWhitespace(text[end - 1])) end--;
+        return text[start..end];
+    }
 
     private static string TransformEntities(string text, bool decode)
     {

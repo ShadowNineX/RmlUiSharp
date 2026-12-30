@@ -45,6 +45,38 @@ public sealed class StringUtilitiesTests
     }
 
     [Fact]
+    public void WhitespaceUsesOnlyTheFourRmlUiAsciiCharacters()
+    {
+        foreach (char character in " \t\r\n")
+            Assert.True(RmlStringUtilities.IsWhitespace(character));
+        foreach (char character in "\0\v\f\u00a0\u2003x")
+            Assert.False(RmlStringUtilities.IsWhitespace(character));
+    }
+
+    [Fact]
+    public void StripWhitespacePreservesUnicodeInteriorWhitespaceAndEmbeddedNul()
+    {
+        const string text = " \t\r\n\u00a0\v\0é 🚀\t\0\f\u2003\n\r\t ";
+        const string expected = "\u00a0\v\0é 🚀\t\0\f\u2003";
+        string surrounded = "[" + text + "]";
+
+        Assert.Equal(expected, RmlStringUtilities.StripWhitespace(text));
+        Assert.Equal(expected, RmlStringUtilities.StripWhitespace(surrounded.AsSpan(1, text.Length)));
+        Assert.Equal("\0\tx\0", RmlStringUtilities.StripWhitespace(" \0\tx\0 ".AsSpan()));
+    }
+
+    [Fact]
+    public void StripWhitespaceHandlesEmptyAndAllWhitespaceInputs()
+    {
+        Assert.Empty(RmlStringUtilities.StripWhitespace(string.Empty));
+        Assert.Empty(RmlStringUtilities.StripWhitespace(ReadOnlySpan<char>.Empty));
+        Assert.Empty(RmlStringUtilities.StripWhitespace(" \t\r\n"));
+        Assert.Empty(RmlStringUtilities.StripWhitespace(" \t\r\n".AsSpan()));
+        Assert.Equal("payload", RmlStringUtilities.StripWhitespace("payload"));
+        Assert.Throws<ArgumentNullException>("text", () => RmlStringUtilities.StripWhitespace((string)null!));
+    }
+
+    [Fact]
     public void OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints()
     {
         const string text = "aé🚀e\u0301\0";
