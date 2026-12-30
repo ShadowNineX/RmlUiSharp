@@ -253,10 +253,13 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
     internal long Token { get; set; }
     internal int Pending;
 
-    internal static int ScalarKind<T>() => typeof(T) == typeof(string) ? 0
+    internal static int? GetScalarKind<T>() => typeof(T) == typeof(string) ? 0
         : typeof(T) == typeof(bool) ? 2
         : typeof(T) == typeof(int) || typeof(T) == typeof(float) || typeof(T) == typeof(double) ? 1
-        : throw new NotSupportedException($"Cannot bind an RML scalar of type {typeof(T)}.");
+        : null;
+
+    internal static int ScalarKind<T>() => GetScalarKind<T>()
+        ?? throw new NotSupportedException($"Cannot bind an RML scalar of type {typeof(T)}.");
 
     internal static IEnumerable<(PropertyInfo Property, string Variable)> FindBindings<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>()

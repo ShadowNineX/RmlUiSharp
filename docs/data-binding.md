@@ -402,7 +402,7 @@ Use `context.GetRegisteredScalarDefinition<T>()` to inspect a custom scalar regi
 
 ## Advanced control
 
-When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent bindings and attributed properties share RmlUi's `DataModelConstructor::BindFunc` and can coexist on one model.
+When your engine tracks changes itself, you can bind a plain class and call `model.DirtyVariable("score")` with the RML name, or `model.DirtyAll()` after a batch. This is optional with `SetProperty`. Fluent and attributed bindings can coexist on one model. Both use native variable definitions that report rejected conversions or failed callbacks to RmlUi.
 
 ### Register custom scalars
 
@@ -448,6 +448,8 @@ Register each type before binding the graph. Duplicate registrations and recursi
 ### Bind getters and setters
 
 Use `BindFunc` when an engine already owns the data and exposes callbacks. The delegates run synchronously on the session thread. The getter is evaluated when RmlUi needs the value. Omit the setter for a read-only expression.
+
+`BindFunc` also accepts `uint`, `long`, `ulong`, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF`. Read and write these bindings through `model.Variable(name)` in C#. The native variable preserves the exact type and rejects out-of-range integers, nonfinite components and mismatched vector or color types. Each binding owns its getter and setter without taking a registration slot in the context. The existing `int`, `float` and `double` callbacks continue to use RmlUi double values.
 
 ```csharp
 int lives = 3;

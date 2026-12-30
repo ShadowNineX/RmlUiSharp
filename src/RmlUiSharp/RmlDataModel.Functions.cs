@@ -30,20 +30,28 @@ public sealed partial class RmlDataModel
 {
     private readonly List<long> _commandTokens = [];
 
-    /// <summary>Binds a computed scalar to a managed getter and optional setter using RmlUi's BindFunc.</summary>
-    /// <typeparam name="T">A string, Boolean, integer, single or double.</typeparam>
+    /// <summary>Binds a computed scalar to a managed getter and optional setter.</summary>
+    /// <typeparam name="T">A string, Boolean, int, float, double, uint, long, ulong, System.Numerics vector
+    /// (two to four components), <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</typeparam>
     /// <param name="name">Variable name used by RML expressions.</param>
     /// <param name="get">Reads the current value synchronously on the session thread.</param>
     /// <param name="set">Applies assignments from RML or C#. Omit this delegate for a read-only variable.</param>
     /// <returns>This model.</returns>
-    /// <remarks>Use an observable model for automatic updates. For changes made outside this binding,
-    /// call <see cref="DirtyVariable"/> when the getter's result changes. Delegates must not re-enter RmlUi.</remarks>
+    /// <remarks>For changes made outside this binding, call <see cref="DirtyVariable"/> when the getter's result changes.
+    /// Unsigned integers, long integers, vectors and colors retain their types when read through <see cref="Variable"/>.
+    /// Those bindings reject invalid conversions. Delegates must not re-enter RmlUi.</remarks>
     public RmlDataModel BindFunc<T>(string name, Func<T> get, Action<T>? set = null)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(get);
-        AttachProperty(new RmlProperty(RmlUi.Name(name), "", RmlProperty.ScalarKind<T>(), get, set));
-        return this;
+        name = RmlUi.Name(name);
+        if (RmlProperty.GetScalarKind<T>() is int kind)
+        {
+            AttachProperty(new RmlProperty(name, "", kind, get, set));
+            return this;
+        }
+
+        return BindTypedFunc(RmlUi.Utf8Text(name), get, set);
     }
 
     /// <summary>Binds a function that a native <c>data-event-*</c> expression can invoke.</summary>

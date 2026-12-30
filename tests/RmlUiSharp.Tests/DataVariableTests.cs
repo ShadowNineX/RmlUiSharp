@@ -1,10 +1,81 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Numerics;
 
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
 public sealed class DataVariableTests
 {
+    [Fact]
+    public void TypedFunctionBindingPreservesIdentifiersAndKeepsModelsIndependent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-variants", 200, 80);
+        ulong identifier = ulong.MaxValue;
+        const ulong otherIdentifier = 9_007_199_254_740_993UL;
+        using var model = context.CreateDataModel("model")
+            .BindFunc("identifier", () => identifier, value => identifier = value)
+            .RegisterTransform("format_identifier", static values => ((ulong)values[0]!).ToString(CultureInfo.InvariantCulture));
+        using var other = context.CreateDataModel("other")
+            .BindFunc("identifier", () => otherIdentifier);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><p id="identifier">{{identifier | format_identifier}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        var variable = model.Variable("identifier");
+        var otherVariable = other.Variable("identifier");
+        Assert.True(variable.TryGetValue(out var original));
+        Assert.Equal(ulong.MaxValue, Assert.IsType<ulong>(original));
+        Assert.Equal("18446744073709551615", document["identifier"].TextContent);
+        Assert.False(model.IsDirty("identifier"));
+
+        Assert.False(variable.TrySetValue(-1L));
+        Assert.False(variable.TrySetValue("18446744073709551616"));
+        Assert.False(otherVariable.TrySetValue(1UL));
+        Assert.Equal(ulong.MaxValue, identifier);
+        Assert.False(model.IsDirty("identifier"));
+        Assert.False(other.IsDirty("identifier"));
+
+        Assert.True(variable.TrySetValue("9007199254740995"));
+        Assert.Equal(9_007_199_254_740_995UL, identifier);
+        Assert.True(model.IsDirty("identifier"));
+        context.Update();
+        Assert.Equal("9007199254740995", document["identifier"].TextContent);
+        Assert.True(otherVariable.TryGetValue(out var unchanged));
+        Assert.Equal(otherIdentifier, Assert.IsType<ulong>(unchanged));
+        Assert.Null(context.GetRegisteredScalarDefinition<ulong>());
+
+        model.RegisterScalar<ulong, string>(static value => value == 7UL ? "encoded" : "different")
+            .BindScalar("custom", static () => 7UL);
+        Assert.True(model.Variable("custom").TryGetValue(out var encoded));
+        Assert.Equal("encoded", Assert.IsType<string>(encoded));
+        Assert.True(variable.TryGetValue(out var stillExact));
+        Assert.Equal(identifier, Assert.IsType<ulong>(stillExact));
+    }
+
+    [Fact]
+    public void TypedFunctionBindingUsesExactVectorValuesAndRetainsExistingNumberBehavior()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-vector", 200, 80);
+        var position = new Vector2(2, 3);
+        using var model = context.CreateDataModel("model")
+            .BindFunc("position", () => position, value => position = value)
+            .BindFunc("legacy", static () => 7);
+        var variable = model.Variable("position");
+
+        Assert.True(variable.TryGetValue(out var original));
+        Assert.Equal(new Vector2(2, 3), Assert.IsType<Vector2>(original));
+        Assert.False(variable.TrySetValue(new Vector3(4, 5, 0)));
+        Assert.Equal(new Vector2(2, 3), position);
+        Assert.True(variable.TrySetValue(new Vector2(4, 5)));
+        Assert.Equal(new Vector2(4, 5), position);
+        Assert.True(model.Variable("legacy").TryGetValue(out var legacy));
+        Assert.Equal(7d, Assert.IsType<double>(legacy));
+    }
+
     [Fact]
     public void RootKindSnapshotsReadNativeShapesWithoutEvaluatingBindings()
     {

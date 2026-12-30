@@ -88,13 +88,31 @@ public sealed partial class RmlDataModel
         if (set is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
 
+        return BindScalarSlot(new(() => definition.Encode(get()), set is null ? null : value => definition.Decode!(value, set)),
+            token => Native.ModelBindScalar(_id, name, definition.Token, token, set is not null));
+    }
+
+    private RmlDataModel BindTypedFunc<T>(string name, Func<T> get, Action<T>? set)
+    {
+        int kind = ScalarRepresentation(typeof(T));
+        return BindScalarSlot(new(() => get()!, set is null ? null : value =>
+        {
+            if (value is not T typed) return false;
+            set(typed);
+            return true;
+        }), token => Native.ModelBindTypedFunc(_id, name, token, kind,
+            Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, set is not null));
+    }
+
+    private RmlDataModel BindScalarSlot(RegisteredScalarSlot slot, Func<long, long> bind)
+    {
         var ui = _context.Ui;
         long token = ui.NextFunctionToken();
         _scalarSlots.Add(token);
         try
         {
-            ui.ScalarSlots.Add(token, new(() => definition.Encode(get()), set is null ? null : value => definition.Decode!(value, set)));
-            ui.Check(Native.ModelBindScalar(_id, name, definition.Token, token, set is not null));
+            ui.ScalarSlots.Add(token, slot);
+            ui.Check(bind(token));
         }
         catch
         {

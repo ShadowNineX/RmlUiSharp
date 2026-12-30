@@ -17,6 +17,7 @@ namespace sharp {
 struct RegisteredScalarSlot {
     int64_t token;
     bool writable;
+    Rml::UniquePtr<Rml::VariableDefinition> owned_definition;
 };
 
 class RegisteredScalarDefinition final : public Rml::VariableDefinition, private Rml::FamilyBase {

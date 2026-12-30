@@ -436,6 +436,16 @@ mod ffi {
             token: i64,
             writable: bool,
         ) -> Result<()>;
+        fn model_bind_typed_func(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            token: i64,
+            kind: i32,
+            read: usize,
+            write: usize,
+            writable: bool,
+        ) -> Result<()>;
         fn model_bind_property(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3101,6 +3111,17 @@ export!(model_bind_list_map(id: i64, name: str, definition: str, source: usize, 
 export!(model_replace_list_map(id: i64, name: str, source: usize, read: usize));
 export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write: usize));
 export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
+export!(
+    model_bind_typed_func(
+        id: i64,
+        name: str,
+        token: i64,
+        kind: i32,
+        read: usize,
+        write: usize,
+        writable: bool,
+    )
+);
 export!(model_dirty_variable(id: i64, name: str));
 export!(snapshot_data_variable_kinds(id: i64, destination: usize, visitor: usize));
 export!(

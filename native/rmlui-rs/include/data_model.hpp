@@ -226,9 +226,10 @@ struct DataModel {
         }
     }
 
-    void bind_scalar(const std::string& name, RegisteredScalarDefinition& definition, int64_t token, bool writable) {
+    void bind_scalar(const std::string& name, RegisteredScalarDefinition& definition, int64_t token, bool writable,
+                     Rml::UniquePtr<Rml::VariableDefinition> owned_definition = {}) {
         if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
-        auto slot = std::make_unique<RegisteredScalarSlot>(RegisteredScalarSlot{token, writable});
+        auto slot = std::make_unique<RegisteredScalarSlot>(RegisteredScalarSlot{token, writable, std::move(owned_definition)});
         auto entry = registered_scalars.emplace(name, std::move(slot)).first;
         try {
             if (!constructor.BindCustomDataVariable(name, {&definition, entry->second.get()}))
