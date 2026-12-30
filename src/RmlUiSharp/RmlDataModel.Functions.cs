@@ -81,11 +81,12 @@ public sealed partial class RmlDataModel
     /// <summary>Registers a transform for every model that uses this model's registry, including future models.</summary>
     /// <remarks>RmlUi keeps this registration for the lifetime of the selected registry. Names must be unique in the registry.
     /// Keep transforms free of side effects and calls into RmlUi.</remarks>
+    /// <exception cref="System.Text.EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlDataModel RegisterTransform(string name, RmlDataTransform transform)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(transform);
-        _registry.RegisterTransform(_id, RmlUi.Name(name), transform);
+        _registry.RegisterTransform(_id, RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)), transform);
         return this;
     }
 
@@ -94,12 +95,14 @@ public sealed partial class RmlDataModel
     /// <param name="arguments">Values supported by RmlUi variants, in the order the transform accepts them.</param>
     /// <param name="result">An owned result with its native value type, or null for an empty variant.</param>
     /// <returns>False if the transform does not exist. True also permits an empty result from an existing transform.</returns>
+    /// <exception cref="System.Text.EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public bool TryInvokeTransform(string name, ReadOnlySpan<object?> arguments, out object? result)
     {
         Guard();
+        name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         var transfer = new TransformTransfer(arguments.ToArray());
         using var handle = new GCHandle<TransformTransfer>(transfer);
-        var found = _context.Ui.Check(Native.ModelInvokeTransform(_id, RmlUi.Name(name),
+        var found = _context.Ui.Check(Native.ModelInvokeTransform(_id, name,
             (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
             Callbacks.WriteTransformResultCallback)) != 0;
         result = transfer.Result;

@@ -270,7 +270,7 @@ using var model = context.CreateDataModel("pilot")
 
 The RML expression `{{name | label('Pilot')}}` displays `Pilot Miles`. The piped value becomes the first argument. Argument and result types follow the [event parameter mappings](dom-and-events.md#events). A transform can run while a document loads as well as during an update. Avoid side effects and re-entry into RmlUi. Exceptions return to the calling managed operation.
 
-Commands disappear when their model is removed. RmlUi shares transforms across all models in one context. A registered transform keeps its delegate until the context closes. Reusing its name or a built-in name throws an exception.
+Commands disappear when their model is removed. RmlUi shares transforms among models that use the same registry. The default registry lasts until its context closes, and an explicit shared registry lasts until the session closes. Reusing a name in the same registry or using a built-in name throws an exception.
 
 For a fluent command that changes plain backing values, pass `dirtyAllVariables: true` to `BindEventCallback`. After the command returns successfully, RmlUi marks the model's native variables dirty so the next context update reads their current values. Keep changes inside the command in your managed state because native dispatch is still active.
 
@@ -368,9 +368,9 @@ RML assignments and variable addresses can change existing map members using the
 
 Use `BindMapRows("records", rows)` for a native array of maps whose member names can differ from row to row. Each row uses the same key and scalar rules as `BindMap`. RML can render the array with `data-for="record : records"`, and C# addresses rows with `At(index)`. In an RML event, assign an indexed row member through a `data-alias` for that row. Use `ReplaceMapRows("records", snapshot)` to publish a new array of rows and refresh its views. Existing addresses keep their indices and resolve the current row on each access. For RML fields that may be absent from a row, enable `allowMissingVariables` when creating the model.
 
-Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition belongs to the context and remains available after its registrar model is disposed. Register each exact name once per context.
+Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition remains available for the lifetime of the model's registry. Register each exact name once per registry.
 
-Call `BindListMap("samples", "channels", snapshot)` on any model in that context. Each model gets its own copy of the lists. The dictionary must contain every registered member, with a list of finite doubles for each member. Empty lists are allowed. RML can iterate `samples.east` with `data-for` and inspect `samples.east.size`. Use `ReplaceListMap("samples", snapshot)` to publish new list contents together and refresh the root's views.
+Call `BindListMap("samples", "channels", snapshot)` on any model that uses the same registry. Each model gets its own copy of the lists. The dictionary must contain every registered member, with a list of finite doubles for each member. Empty lists are allowed. RML can iterate `samples.east` with `data-for` and inspect `samples.east.size`. Use `ReplaceListMap("samples", snapshot)` to publish new list contents together and refresh the root's views.
 
 Chain registration and binding with `model.RegisterListMapDefinition("channels", ["east", "west"]).BindListMap("samples", "channels", snapshot)`. Both binding and replacement accept dictionaries with array or list values, such as `Dictionary<string, double[]>` and `Dictionary<string, List<double>>`.
 
@@ -402,7 +402,7 @@ if (name.TryGetValue(out var currentName) && currentName is string)
 
 The view resolves its address on each call, so the same index can identify a different item after a collection change. Writes run through the native scalar's conversion and setter. Successful writes mark the bound root dirty. Access views on the session thread while their model is live. A definition snapshot can outlive the model.
 
-Use `context.GetRegisteredScalarDefinition<T>()` to inspect a custom scalar registered through any model in the same context. This reports the type of its native variant representation and whether the registration supplies a decoder.
+Use `context.GetRegisteredScalarDefinition<T>()` to inspect a custom scalar in the context's default registry, or `registry.GetRegisteredScalarDefinition<T>()` to inspect an explicit shared registry. The snapshot reports the native variant representation and whether the registration supplies a decoder.
 
 ## Advanced control
 
@@ -414,7 +414,7 @@ The default type registry belongs to one context. To share scalar definitions, l
 
 Models created without an explicit registry continue to use their context's default registry, including Lua-created models. Lua can still attach bindings to an existing C# model by name. Managed structure schema recipes registered with `RegisterDataStructure` stay on the context that defined them. Custom scalar members within those schemas use the bound model's selected registry.
 
-Register a managed scalar type once through a model in the context. Bind it into any model in that context, including models created after the registering model is disposed. Choose an `int`, `bool`, or `string` representation.
+Register a managed scalar type once through a model. Bind it into any model using the same registry, including models created after the registering model is disposed. Choose a native representation such as `int`, `bool`, or `string`.
 
 ```csharp
 model.RegisterScalar<Quantity, int>(static quantity => quantity.Value,
@@ -434,13 +434,13 @@ A native assignment converts the variant to the registered representation before
 
 Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
 
-Register the same type separately in each context that uses it. Use `BindScalar` for a root or `MemberScalar` to apply the registered definition to a member of an explicit structure schema. That member also works when the structure is nested or used as a list item. Supply a setter only when the registration provides a decoder.
+Register the same type separately in each distinct registry that uses it. Use `BindScalar` for a root or `MemberScalar` to apply the registered definition to a member of an explicit structure schema. That member also works when the structure is nested or used as a list item. Supply a setter only when the registration provides a decoder.
 
 Use `BindScalars` for a root list and `CollectionOfScalars` for a list inside an explicit structure schema. Indexed reads preserve the registered representation. Writes require both a decoder and a writable list. Observable collection changes reach RML on the next context update. A null nested list appears empty. Attributed properties and ordinary `Member` and `Collection` declarations keep their existing type rules.
 
 ### Call transforms from C#
 
-Use `model.TryInvokeTransform("format", [1.25, 2], out var value)` to call the same context registry used by RML pipes. This works for native built-ins and for transforms registered by any model in the context. A missing name returns false. An existing transform can return true with an empty result. The result is a managed snapshot with the supported variant's original type. Exceptions from managed transform delegates propagate to the caller. The built-in `round` and `format` transforms accept finite numbers and complete numeric strings, including signed strings. Invalid or overflowing inputs produce an empty result. `format` precision must be a whole number from 0 to 32.
+Use `model.TryInvokeTransform("format", [1.25, 2], out var value)` to call the same registry used by the model's RML pipes. This works for native built-ins and for transforms registered by any model using that registry. A missing name returns false. An existing transform can return true with an empty result. The result is a managed snapshot with the supported variant's original type. Exceptions from managed transform delegates propagate to the caller. The built-in `round` and `format` transforms accept finite numbers and complete numeric strings, including signed strings. Invalid or overflowing inputs produce an empty result. `format` precision must be a whole number from 0 to 32.
 
 ### Reusable context structure schemas
 

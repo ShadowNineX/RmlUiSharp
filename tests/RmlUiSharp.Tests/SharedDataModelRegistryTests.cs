@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -93,6 +95,38 @@ public sealed class SharedDataModelRegistryTests
         Assert.Throws<ArgumentNullException>(() => context.CreateDataModelWithRegistry("model", null!));
         Assert.Throws<ArgumentException>(() => context.CreateDataModelWithRegistry("model", registry));
         Assert.Empty(context.GetDataModelNames());
+    }
+
+    [Fact]
+    public void TransformNamesRejectMalformedTextWithoutAliasingARealReplacementCharacter()
+    {
+        using var ui = RmlUi.Create();
+        var registry = ui.CreateDataModelRegistry();
+        using var first = ui.CreateContext("name-first", 200, 80);
+        using var second = ui.CreateContext("name-second", 200, 80);
+        using var registrar = first.CreateDataModelWithRegistry("same", registry);
+        using var peer = second.CreateDataModelWithRegistry("same", registry);
+        using var defaultPeer = second.CreateDataModel("ordinary");
+        const string malformed = "\ud800";
+        const string replacementCharacter = "\ufffd";
+
+        Assert.Throws<EncoderFallbackException>(() => registrar.RegisterTransform(malformed, static _ => "invalid"));
+        Assert.Throws<EncoderFallbackException>(() => defaultPeer.RegisterTransform(malformed, static _ => "invalid"));
+        Assert.False(peer.TryInvokeTransform(replacementCharacter, [], out _));
+        Assert.False(defaultPeer.TryInvokeTransform(replacementCharacter, [], out _));
+
+        int calls = 0;
+        registrar.RegisterTransform(replacementCharacter, _ => { calls++; return "shared"; });
+        defaultPeer.RegisterTransform(replacementCharacter, static _ => "default");
+        Assert.Throws<EncoderFallbackException>(() => peer.RegisterTransform(malformed, static _ => "invalid"));
+        Assert.Throws<EncoderFallbackException>(() => peer.TryInvokeTransform(malformed, [new object()], out _));
+        Assert.Throws<EncoderFallbackException>(() => defaultPeer.TryInvokeTransform(malformed, [], out _));
+        Assert.Equal(0, calls);
+        Assert.True(peer.TryInvokeTransform(replacementCharacter, [], out var sharedResult));
+        Assert.Equal("shared", sharedResult);
+        Assert.Equal(1, calls);
+        Assert.True(defaultPeer.TryInvokeTransform(replacementCharacter, [], out var defaultResult));
+        Assert.Equal("default", defaultResult);
     }
 
     private readonly record struct Quantity(int Value);
