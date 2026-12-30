@@ -27,29 +27,44 @@ public sealed partial class RmlDataModel
         return this;
     }
 
+    /// <inheritdoc cref="BindListMap{TList}(string,string,IReadOnlyDictionary{string,TList})"/>
+    public RmlDataModel BindListMap(string name, string definitionName, IReadOnlyDictionary<string, IReadOnlyList<double>> members) =>
+        BindListMap<IReadOnlyList<double>>(name, definitionName, members);
+
     /// <summary>Binds independent model data using a list map definition registered in this context.</summary>
+    /// <typeparam name="TList">A read-only list of doubles, such as an array or <see cref="List{T}"/>.</typeparam>
     /// <param name="name">The root variable name.</param>
     /// <param name="definitionName">The exact name used to register the definition.</param>
     /// <param name="members">One list of finite doubles for every defined member. Empty lists are allowed.</param>
     /// <returns>This data model.</returns>
     /// <remarks>The model owns a copy of the input. RML can read and iterate each list.</remarks>
-    public RmlDataModel BindListMap(string name, string definitionName, IReadOnlyDictionary<string, IReadOnlyList<double>> members)
+    public RmlDataModel BindListMap<TList>(string name, string definitionName, IReadOnlyDictionary<string, TList> members)
+        where TList : IReadOnlyList<double>
     {
         Guard();
         definitionName = RmlUi.Utf8Text(RmlUi.Name(definitionName), nameof(definitionName));
         return PublishListMap(name, definitionName, members);
     }
 
+    /// <inheritdoc cref="ReplaceListMap{TList}(string,IReadOnlyDictionary{string,TList})"/>
+    public RmlDataModel ReplaceListMap(string name, IReadOnlyDictionary<string, IReadOnlyList<double>> members) =>
+        ReplaceListMap<IReadOnlyList<double>>(name, members);
+
     /// <summary>Replaces all lists in a bound list map and marks its root dirty.</summary>
+    /// <typeparam name="TList">A read-only list of doubles, such as an array or <see cref="List{T}"/>.</typeparam>
+    /// <param name="name">The name of an existing list map root.</param>
+    /// <param name="members">The complete replacement, with one list of finite doubles for each registered member.</param>
     /// <remarks>Existing addresses resolve the current list at their next operation. A rejected snapshot leaves the
     /// previous values and dirty state intact.</remarks>
-    public RmlDataModel ReplaceListMap(string name, IReadOnlyDictionary<string, IReadOnlyList<double>> members)
+    public RmlDataModel ReplaceListMap<TList>(string name, IReadOnlyDictionary<string, TList> members)
+        where TList : IReadOnlyList<double>
     {
         Guard();
         return PublishListMap(name, null, members);
     }
 
-    private RmlDataModel PublishListMap(string name, string? definitionName, IReadOnlyDictionary<string, IReadOnlyList<double>> members)
+    private RmlDataModel PublishListMap<TList>(string name, string? definitionName, IReadOnlyDictionary<string, TList> members)
+        where TList : IReadOnlyList<double>
     {
         name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         ArgumentNullException.ThrowIfNull(members);

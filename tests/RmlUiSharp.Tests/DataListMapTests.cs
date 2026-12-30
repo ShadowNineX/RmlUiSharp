@@ -17,9 +17,9 @@ public sealed class DataListMapTests
         var source = new double[] { 1, 2 };
         using var first = context.CreateDataModel("first")
             .Bind("sibling", true)
-            .BindListMap("samples", "channels", Channels(source, [8]));
+            .BindListMap("samples", "channels", new Dictionary<string, double[]> { ["east"] = source, ["west"] = [8] });
         using var second = context.CreateDataModel("second")
-            .BindListMap("samples", "channels", Channels([7], [9, 10]));
+            .BindListMap("samples", "channels", new Dictionary<string, List<double>> { ["east"] = [7], ["west"] = [9, 10] });
         var root = first.Variable("samples");
         var firstEast = root.Member("east");
         var namedEast = context.GetWritableDataModelVariable("first", "samples").Member("east");
@@ -54,7 +54,8 @@ public sealed class DataListMapTests
         context.Update();
         Assert.Equal(["1", "2"], Samples(a));
 
-        Assert.Throws<RmlException>(() => first.ReplaceListMap("samples", Channels([3], [double.NaN])));
+        Assert.Throws<RmlException>(() => first.ReplaceListMap("samples",
+            new Dictionary<string, double[]> { ["east"] = [3], ["west"] = [double.NaN] }));
         Assert.Throws<RmlException>(() => first.ReplaceListMap("samples",
             new Dictionary<string, IReadOnlyList<double>> { ["east"] = [3], ["other"] = [4] }));
         Assert.False(first.IsDirty("samples"));
@@ -62,7 +63,7 @@ public sealed class DataListMapTests
         Assert.True(originalWest.TryGetValue(out var unchanged));
         Assert.Equal(8d, Assert.IsType<double>(unchanged));
 
-        first.ReplaceListMap("samples", Channels([3, 4, 5], []));
+        first.ReplaceListMap("samples", new Dictionary<string, List<double>> { ["east"] = [3, 4, 5], ["west"] = [] });
         Assert.True(first.IsDirty("samples"));
         Assert.False(first.IsDirty("sibling"));
         Assert.False(second.IsDirty("samples"));
