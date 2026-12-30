@@ -138,10 +138,17 @@ function(sharp_guard_rmlui_templates source_core output_core)
     string(SUBSTRING "${document}" "${merge_start}" "${merge_length}" upstream_merge)
     string(REPLACE "${upstream_merge}" "${template_merge}" document "${document}")
 
-    set(document_checksum "50abaae0e3ed1f9b5f7d57367d50de0af5287f8a3f49d59ef5ab658db0e1358f")
+    string(REPLACE "#include \"DocumentHeader.h\"" "#include \"DocumentHeader.h\"\n#include \"document_scripting.hpp\""
+        document "${document}")
+    string(REPLACE "LoadInlineScript(script.content, script.path, script.line);"
+        "sharp::load_document_script(*this, &script.content, script.path, script.line);" document "${document}")
+    string(REPLACE "LoadExternalScript(script.path);"
+        "sharp::load_document_script(*this, nullptr, script.path, 0);" document "${document}")
+
+    set(document_checksum "32a94a7d53c985ed5fef42a02039c6c153f5e7e33faec95492454d4c17e33310")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element_document(document)
-        set(document_checksum "cfa73f3d266dbf37e184292f4914f2e75b9886428199ee8de407739aeac08f17")
+        set(document_checksum "021a4568f8462a1624228efce6c894805ada5eaf47b2c7ea7d478acf1d45519d")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}" "${document_checksum}")
 endfunction()

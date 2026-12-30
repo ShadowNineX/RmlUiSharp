@@ -179,7 +179,7 @@ public sealed partial class RmlDocument : IDisposable
         return id == 0 ? null : new(this, id);
     }
 
-    /// <summary>Passes a trusted script to the document's scripting plugin, if enabled.</summary>
+    /// <summary>Passes a trusted script to the session's script loader and, if declined, to the native document.</summary>
     public RmlDocument LoadInlineScript(string content, string sourcePath = "[inline]", int sourceLine = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(sourceLine);
@@ -187,7 +187,7 @@ public sealed partial class RmlDocument : IDisposable
         return this;
     }
 
-    /// <summary>Asks the document's scripting plugin to load a trusted script file.</summary>
+    /// <summary>Passes a trusted script path as supplied to the session's script loader and, if declined, to the native document.</summary>
     public RmlDocument LoadExternalScript(string sourcePath)
     {
         Context.Ui.Check(Native.LoadExternalScript(Root.Id, RmlUi.Name(sourcePath)));

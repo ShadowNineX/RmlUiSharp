@@ -40,6 +40,9 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_find_next_tab_element")]
     internal static partial long FindNextTabElement(long id, long current, [MarshalAs(UnmanagedType.U1)] bool forward, [MarshalAs(UnmanagedType.U1)] bool wrap);
 
+    [LibraryImport(Library, EntryPoint = "rml_register_document_script_loader")]
+    internal static partial long RegisterDocumentScriptLoader(nuint loader);
+
     [LibraryImport(Library, EntryPoint = "rml_load_inline_script", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long LoadInlineScript(long id, string content, string path, int line);
 

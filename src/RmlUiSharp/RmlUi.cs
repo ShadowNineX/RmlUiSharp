@@ -19,6 +19,7 @@ public sealed class RmlUiBuilder
     private IRmlFileInterface? _fileSystem;
     private IRmlSystemInterface? _system;
     private IRmlTextInputHandler? _textInput;
+    private Func<RmlDocumentScript, bool>? _documentScriptLoader;
     private readonly Dictionary<string, Func<int>> _plugins = [];
 
     private readonly List<IRmlPlugin> _managedPlugins = [];
@@ -99,9 +100,21 @@ public sealed class RmlUiBuilder
         return this;
     }
 
+    /// <summary>Handles trusted document scripts synchronously on the session's thread.</summary>
+    /// <param name="loader">Return true to handle the request or false to defer to the native document, including Lua when enabled.
+    /// The callback cannot call back into RmlUi.</param>
+    /// <returns>This builder.</returns>
+    public RmlUiBuilder WithDocumentScriptLoader(Func<RmlDocumentScript, bool> loader)
+    {
+        ArgumentNullException.ThrowIfNull(loader);
+        _documentScriptLoader = loader;
+        return this;
+    }
+
     /// <summary>Creates a session on the calling thread.</summary>
     /// <returns>The new session.</returns>
-    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins, _fileSystem);
+    public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins, _fileSystem,
+        _documentScriptLoader);
 }
 
 /// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>
@@ -188,10 +201,12 @@ public sealed partial class RmlUi : IDisposable
     private bool _dispatching;
     private bool _disposed;
 
+    internal Func<RmlDocumentScript, bool>? DocumentScriptLoader { get; }
+
     internal RmlUi(IRmlRenderBackend? renderer, IRmlFontEngine? fonts, Dictionary<string, Func<int>>? plugins = null,
         Func<string, Stream?>? openFile = null, IRmlSystemInterface? system = null,
         IRmlTextInputHandler? textInputHandler = null, IEnumerable<IRmlPlugin>? managedPlugins = null,
-        IRmlFileInterface? fileSystem = null)
+        IRmlFileInterface? fileSystem = null, Func<RmlDocumentScript, bool>? documentScriptLoader = null)
     {
         if (s_current is not null)
             throw new InvalidOperationException("This thread already owns an RmlUi session.");
@@ -200,6 +215,7 @@ public sealed partial class RmlUi : IDisposable
         FileSystem = fileSystem;
         SystemInterface = system;
         TextInputHandler = textInputHandler;
+        DocumentScriptLoader = documentScriptLoader;
         _defaultTextInputHandlers.Add(textInputHandler);
         _renderers.Add(renderer);
         FontEngine = fonts;
@@ -210,6 +226,8 @@ public sealed partial class RmlUi : IDisposable
             var status = Native.Start(new Callbacks(this), (nuint)Unsafe.SizeOf<Callbacks>(), fonts is not null);
             started = status >= 0;
             Check(status);
+            if (documentScriptLoader is not null)
+                Check(Callbacks.RegisterDocumentScriptLoader());
             if (plugins is not null)
                 foreach (var (name, install) in plugins)
                 {

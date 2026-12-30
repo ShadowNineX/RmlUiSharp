@@ -1857,6 +1857,42 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void ManagedDocumentScriptLoaderCanHandleRequestsAndDeferOthersToLua()
+    {
+        var scripts = new List<RmlDocumentScript>();
+        var opened = new List<string>();
+        var failure = new IOException("managed script loader failed");
+        using var ui = RmlUi.CreateBuilder().WithLua().WithFileInterface(path =>
+        {
+            opened.Add(path);
+            return new MemoryStream("document_script_order = document_script_order .. 'B'"u8.ToArray());
+        }).WithDocumentScriptLoader(script =>
+        {
+            scripts.Add(script);
+            if (script.SourcePath == "failed-inline")
+                throw failure;
+            return script.SourcePath.EndsWith(".managed", StringComparison.Ordinal) || script.SourcePath == "handled-inline";
+        }).Build();
+        using var context = ui.CreateContext("lua-script-loader", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head>
+              <script>document_script_order = (document_script_order or '') .. 'A'</script>
+              <script src="skip.managed"/>
+              <script src="continue.lua"/>
+            </head><body/></rml>
+            """, "views/menu.rml");
+        document.LoadInlineScript("document_script_order = 'unexpected'", "handled-inline")
+            .LoadInlineScript("document_script_order = document_script_order .. 'C'");
+
+        Assert.Same(failure, Assert.Throws<IOException>(() =>
+            document.LoadInlineScript("document_script_order = 'unexpected'", "failed-inline")));
+        ui.ExecuteLua("assert(document_script_order == 'ABC')");
+        Assert.Equal(["views/continue.lua"], opened);
+        Assert.Equal(["views/menu.rml", "views/skip.managed", "views/continue.lua", "handled-inline", "[inline]", "failed-inline"],
+            scripts.Select(script => script.SourcePath));
+    }
+
+    [Fact]
     public void ProcessHeaderRunsInlineAndLinkedScriptsInNativeOrder()
     {
         var opened = new List<string>();

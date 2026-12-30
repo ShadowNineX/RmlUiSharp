@@ -57,7 +57,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
 | `CreateElement`, `CreateTextNode` | Available through same-named methods. Elements use tracked detached ownership and document checks. |
 | `FindNextTabElement` | Available through the anchored overload with optional wraparound and the root-based directional overload for entering a document's tab sequence. |
-| `LoadInlineScript`, `LoadExternalScript` | Partial through same-named methods when a compatible scripting plugin is enabled. |
+| `LoadInlineScript`, `LoadExternalScript` | Same-named methods and native header dispatch support a [managed document script loader](lua.md#handling-document-scripts-in-managed-code) with fallback to document virtuals such as Lua. |
 
 ## Element.h
 

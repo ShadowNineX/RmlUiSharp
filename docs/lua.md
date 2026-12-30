@@ -50,9 +50,29 @@ An event handler receives `event`, `element` and `document`. A top-level script 
 
 `ExecuteLuaFile("scripts/menu.lua")` uses the RmlUi file interface. In RML, use `<script src="menu.lua"></script>` inside `<head>` for a script relative to the document source URL. See [embedding scripts](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/embedding_script.html) and [attaching events](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/attaching_to_events.html).
 
-Use `ui.IsLuaEnabled` to check registration. `ExecuteLua` and `ExecuteLuaFile` throw `InvalidOperationException` when the plugin is disabled and `RmlException` for a failed Lua load or execution. Use `WithSystemInterface` to capture the interpreter's diagnostic via `LogMessage`. The document methods `LoadInlineScript` and `LoadExternalScript` follow the native virtual functions. Their base implementation does nothing without a scripting plugin, and errors are reported through logging.
+Use `ui.IsLuaEnabled` to check registration. `ExecuteLua` and `ExecuteLuaFile` throw `InvalidOperationException` when the plugin is disabled and `RmlException` for a failed Lua load or execution. Use `WithSystemInterface` to capture the interpreter's diagnostic via `LogMessage`. Document scripts passed to Lua use its native document virtual functions and report interpreter errors through logging.
 
 Use `TryExecuteLua(code, name)` or `TryExecuteLuaFile(path)` to branch on the native success status. Both return false for Lua syntax or runtime errors. File execution also returns false for missing, empty or incomplete files. The loader closes each opened stream before executing the script or returning a read failure. Invalid arguments, disabled or disposed sessions and exceptions from managed callbacks still throw. Managed listeners receive events the script already raised even if it fails. When a managed listener runs Lua, the outer event loop delivers any events raised by that call.
+
+## Handling document scripts in managed code
+
+Use the core builder's `WithDocumentScriptLoader` to receive trusted document scripts synchronously on the session's thread. Return `true` after handling a request and `false` to defer to the native document, including Lua when enabled.
+
+```csharp
+using var ui = RmlUi.CreateBuilder()
+    .WithDocumentScriptLoader(script =>
+    {
+        if (script.Content is not { } text || !text.StartsWith("say ", StringComparison.Ordinal))
+            return false;
+        Console.WriteLine(text[4..]);
+        return true;
+    })
+    .Build();
+```
+
+The callback runs during document loads, header replay and explicit calls to `RmlDocument.LoadInlineScript` and `LoadExternalScript`. It receives owned strings with the document source URL, inline text and its native source path and line, or the external path. RmlUi resolves external links in headers and templates before calling the loader. Explicit external calls pass the supplied path directly. Native reparses during stylesheet reload can also request scripts and have a null context name.
+
+The loader cannot call RmlUi APIs during the callback. A loader exception propagates from the initiating managed call. A failed initial managed load discards the document.
 
 ## Compile a reusable chunk
 

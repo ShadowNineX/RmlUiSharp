@@ -114,8 +114,8 @@ public sealed partial class RmlDocument
     /// Processing sets the source URL and title and hides the document.
     /// Call <see cref="Show(RmlModalFlag, RmlFocusFlag, RmlScrollFlag)"/> to display it again.
     /// If one or more stylesheets load, their cascade replaces the existing stylesheet.
-    /// An installed scripting plugin handles scripts through the native document. Managed resource callback
-    /// exceptions propagate to the caller. Native processing can already have applied part of the header.
+    /// Scripts are offered to the session's script loader and can fall back to the native document.
+    /// Managed callback exceptions propagate to the caller. Native processing can already have applied part of the header.
     /// </remarks>
     public RmlDocument ProcessHeader(RmlDocumentHeader header)
     {
@@ -131,7 +131,7 @@ public sealed partial class RmlDocument
     /// Linked stylesheets and scripts use the paths already resolved by the parser. Templates still use the
     /// native template resolver. Resolved links with an empty path are skipped.
     /// Capture after the closing head tag to replay the complete header. As with <see cref="ProcessHeader"/>,
-    /// processing updates the source and title, runs scripts through the active plugin, and hides the document.
+    /// processing updates the source and title, dispatches scripts, and hides the document.
     /// </remarks>
     public RmlDocument ProcessParsedHeader(RmlXmlDocumentHeaderSnapshot header)
     {

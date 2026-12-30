@@ -36,6 +36,7 @@
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
 #include "document_header.hpp"
+#include "document_scripting.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
 #include <RmlUi/Core/Debug.h>
@@ -342,6 +343,7 @@ public:
     }
     void shutdown() {
         shutting_down = true;
+        set_document_script_loader(nullptr);
         sheets.compiled.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
@@ -2021,10 +2023,16 @@ public:
             throw std::runtime_error("The element belongs to another document.");
         return remember(doc.FindNextTabElement(&start, forward, wrap));
     }
-    void load_inline_script(int64_t id, rust::Str content, rust::Str path, int line) {
-        document(id).LoadInlineScript(str(content), str(path), line);
+    void register_document_script_loader(size_t loader) {
+        set_document_script_loader(reinterpret_cast<DocumentScriptLoader>(loader));
     }
-    void load_external_script(int64_t id, rust::Str path) { document(id).LoadExternalScript(str(path)); }
+    void load_inline_script(int64_t id, rust::Str content, rust::Str path, int line) {
+        const auto text = str(content);
+        load_document_script(document(id), &text, str(path), line);
+    }
+    void load_external_script(int64_t id, rust::Str path) {
+        load_document_script(document(id), nullptr, str(path), 0);
+    }
     void process_document_header(int64_t id, rust::Str source, rust::Str title, size_t resources, size_t read) {
         sharp::process_document_header(document(id), str(source), str(title), resources, read);
     }

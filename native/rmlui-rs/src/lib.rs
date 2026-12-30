@@ -143,6 +143,7 @@ mod ffi {
             forward: bool,
             wrap: bool,
         ) -> Result<i64>;
+        fn register_document_script_loader(self: Pin<&mut Engine>, loader: usize) -> Result<()>;
         fn load_inline_script(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2633,6 +2634,7 @@ export!(pull_to_front(id: i64));
 export!(push_to_back(id: i64));
 export!(update_document(id: i64));
 export!(find_next_tab_element(id: i64, current: i64, forward: bool, wrap: bool));
+export!(register_document_script_loader(loader: usize));
 export!(load_inline_script(id: i64, content: str, path: str, line: i32));
 export!(load_external_script(id: i64, path: str));
 export!(process_document_header(id: i64, source: str, title: str, resources: usize, read: usize));
