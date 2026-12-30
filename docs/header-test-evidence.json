@@ -14,6 +14,73 @@
   },
   "entries": [
     {
+      "header": "Core/PropertyIdSet.h",
+      "signatures": [
+        "inline PropertyIdSetIterator Erase(PropertyIdSetIterator it)",
+        "void Erase(PropertyId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/AnimationTests.cs",
+      "testMethod": "RuleChangesTransitionBothPropertiesWithoutSkippingEither",
+      "scope": "Pinned transition code uses the iterator erase overload for all properties and ID erase for named properties. Native opacity and layout width both animate across the full transition."
+    },
+    {
+      "header": "Core/PropertyIdSet.h",
+      "signatures": [
+        "void Clear()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleViewTests.cs",
+      "testMethod": "RelativeLengthsUseNativeLayoutAndDirtyStateFollowsUpdates",
+      "scope": "Native computed-style evaluation clears its dirty property set after applying updates. Live layout and style views observe both states."
+    },
+    {
+      "header": "Core/RenderBox.h",
+      "signatures": [
+        "void SetBorderOffset(Vector2f value)",
+        "void SetBorderRadius(CornerSizes value)",
+        "void SetBorderWidths(EdgeSizes value)",
+        "void SetFillSize(Vector2f value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs",
+      "testMethod": "CopiedRenderBoxEditsFeedNativeMeshWithoutChangingTheSource",
+      "scope": "Managed value-copy edits to fill size, border offset, widths and radii preserve the original snapshot. The resulting mesh observes each edited field through the native render box getters."
+    },
+    {
+      "header": "Core/MeshUtilities.h",
+      "signatures": [
+        "static void GenerateBackgroundBorder(Mesh& mesh, const RenderBox& render_box, ColourbPremultiplied background_color, const ColourbPremultiplied border_colors[4])"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs",
+      "testMethod": "CopiedRenderBoxEditsFeedNativeMeshWithoutChangingTheSource",
+      "scope": "The pinned background-and-border generator uses the copied box extent, offsets and asymmetric corners and applies all four edge colors to its indexed mesh."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const Property* GetProperty(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InputAndDomTests.cs",
+      "testMethod": "ElementsSupportUnicodeMutationQueriesNavigationAndStyleRemoval",
+      "scope": "Native named-property lookup returns the active declared width after inline assignment and the resolved value after that declaration is removed."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Variant* GetAttribute(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles",
+      "scope": "Pinned dropdown selection looks up each option value through the nonconst native attribute accessor. Selecting by value updates the checked option."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "virtual bool Set(void* ptr, const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructureVariantTests.cs",
+      "testMethod": "NamedManagedVariantWritesRejectMalformedValuesWithoutDirtying",
+      "scope": "A context-named address to a managed model rejects a malformed value without reaching the setter or dirtying the root. A genuine U+FFFD reaches the exact variant definition and marks the model dirty."
+    },
+    {
       "header": "Core/URL.h",
       "signatures": [
         "const String& GetURL() const",
