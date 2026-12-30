@@ -63,6 +63,38 @@ public sealed class ElementStyleTests
     }
 
     [Fact]
+    public void RemovingNamesClearsVariableShorthandsAndRevealsRuleValues()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("style-names", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#panel { margin-left: 3px; height: var(--height, 7px); }</style></head>
+            <body><div id="panel" style="--height: 34px; --spacing: 10px 20px; margin: var(--spacing)"/></body></rml>
+            """).Show();
+        context.Update();
+
+        var panel = document["panel"];
+        var original = panel.IterateLocalProperties();
+        var shorthand = Assert.Single(original, property => property.Name == "margin");
+        Assert.Equal("var(--spacing)", shorthand.Text);
+        Assert.Contains(original, property => property.Name == "--height");
+        Assert.Equal(20, panel.GetComputedStyle().GetNumber("margin-left"));
+        Assert.Equal(34, panel.GetComputedStyle().Height.Value);
+
+        Assert.Same(panel, panel.RemoveStyle("margin").RemoveStyle("--height"));
+        context.Update();
+
+        var updated = panel.IterateLocalProperties();
+        Assert.DoesNotContain(updated, property => property.Name is "margin" or "--height");
+        var rule = Assert.Single(updated, property => property.Name == "margin-left");
+        Assert.NotNull(rule.Source);
+        Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), rule.NumericValue);
+        Assert.Equal(3, panel.GetComputedStyle().GetNumber("margin-left"));
+        Assert.Equal(7, panel.GetComputedStyle().Height.Value);
+        Assert.Equal("var(--spacing)", shorthand.Text);
+    }
+
+    [Fact]
     public void NumericResolutionUsesNativeUnitsAndBaseValue()
     {
         using var ui = RmlUi.Create();
