@@ -325,6 +325,12 @@ public sealed partial class RmlContext : IDisposable
         return Process(Native.TextInputAscii(InputTarget, ascii));
     }
 
+    internal void ClearDocuments()
+    {
+        _documents.Clear();
+        _elementOwners.Clear();
+    }
+
     /// <summary>Removes this context and invalidates its documents and elements.</summary>
     public void Dispose()
     {
@@ -335,8 +341,7 @@ public sealed partial class RmlContext : IDisposable
         if (result >= 0)
         {
             IsDisposed = true;
-            _documents.Clear();
-            _elementOwners.Clear();
+            ClearDocuments();
             Ui.ForgetContext(Name);
             DetachProperties();
         }

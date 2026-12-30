@@ -653,6 +653,7 @@ public sealed partial class RmlUi : IDisposable
             _defaultTextInputHandlers.Clear();
             try
             {
+                foreach (var context in _contexts.Values) context.ClearDocuments();
                 foreach (var context in _contexts.Values) context.DetachProperties();
             }
             finally

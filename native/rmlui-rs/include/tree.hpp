@@ -19,10 +19,13 @@ class ElementTree {
     std::unordered_map<int64_t, Detached> roots;
 
 public:
-    void require_detached_root(int64_t id, const Rml::Element& element) const {
+    Rml::ElementDocument& require_detached_root(int64_t id, const Rml::Element& element) const {
         const auto it = roots.find(id);
         if (it == roots.end() || it->second.root.get() != &element)
             throw std::runtime_error("Adoption requires a detached root.");
+        auto* document = it->second.document.get();
+        if (!document) throw std::runtime_error("The originating document no longer exists.");
+        return *static_cast<Rml::ElementDocument*>(document);
     }
 
     void adopt(int64_t id, Rml::ElementDocument& document) {

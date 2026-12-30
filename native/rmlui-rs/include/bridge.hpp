@@ -2155,8 +2155,7 @@ public:
     Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles) {
         auto& destination = document(destination_id);
         auto& source = node(source_id);
-        tree.require_detached_root(source_id, source);
-        auto& origin = tree.owner(source);
+        auto& origin = tree.require_detached_root(source_id, source);
         auto* ctx = destination.GetContext();
         if (!ctx || origin.GetContext() != ctx || origin.GetParentNode() != ctx->GetRootElement() ||
             destination.GetParentNode() != ctx->GetRootElement())

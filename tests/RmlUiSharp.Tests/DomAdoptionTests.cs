@@ -17,14 +17,17 @@ public sealed class DomAdoptionTests
         ui.RegisterElementInstancer("movable-panel", _ => behavior);
         using var context = ui.CreateContext("adoption", 160, 120);
         using var source = context.LoadDocumentFromMemory("""
-            <rml><head><style>#leaf { width: 10px; }</style></head>
+            <rml><head><style>#leaf { display: block; width: 10px; height: 12px; }</style></head>
               <body><movable-panel id="panel" style="display:block">
                 <div id="leaf">ready</div>
               </movable-panel></body>
             </rml>
             """).Show();
         using var destination = context.LoadDocumentFromMemory("""
-            <rml><head><style>#leaf { width: 40px; }</style></head>
+            <rml><head><style>
+              #slot { display: block; }
+              #leaf { display: block; width: 40px; height: 12px; }
+            </style></head>
               <body><div id="slot"/></body>
             </rml>
             """).Show();
@@ -32,6 +35,7 @@ public sealed class DomAdoptionTests
 
         var panel = source["panel"];
         var leaf = source["leaf"];
+        Assert.Equal(10f, leaf.Bounds.Width);
         var leafAlias = Assert.Single(panel.QueryAll("#leaf"));
         var text = Assert.IsType<RmlElement>(leaf.FirstChild);
         var style = Assert.IsAssignableFrom<RmlStyleSheet>(leaf.GetStyleSheet());
@@ -135,9 +139,10 @@ public sealed class DomAdoptionTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AdoptedDetachedRootIsDestroyedWithDestination(bool closeContext)
+    [InlineData("document")]
+    [InlineData("context")]
+    [InlineData("session")]
+    public void AdoptedDetachedRootIsDestroyedWithDestination(string close)
     {
         var behavior = new OwnedElement();
         using var ui = RmlUi.Create();
@@ -150,10 +155,12 @@ public sealed class DomAdoptionTests
 
         source.Close();
         Assert.Equal(0, behavior.Releases);
-        if (closeContext)
-            context.Dispose();
-        else
-            destination.Close();
+        switch (close)
+        {
+            case "document": destination.Close(); break;
+            case "context": context.Dispose(); break;
+            case "session": ui.Dispose(); break;
+        }
         Assert.Equal(1, behavior.Releases);
         Assert.Throws<ObjectDisposedException>(() => root.IsDetached);
         context.Dispose();
