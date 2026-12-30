@@ -25,7 +25,7 @@ The native invalid decorator-data handle constant and protected decorator textur
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `CompileFilter` | Partial through `IRmlCustomFilter.Compile`, which delegates to the native render manager with built-in `RmlFilterParameters` or a named dictionary created by `RmlCustomFilterPlan.FromParameters`. Opt-in managed renderers receive the named values through `IRmlFilterParameterRenderer`. `RmlFilterContext.ResolveNumericValue` resolves typed RCSS values with the active element's metrics and a caller-supplied base for numbers and percentages. Engine-owned variant objects stay in native RmlUi. |
-| `ExtendInkOverflow`, `InstanceFilter` | Available through `RmlUi.RegisterFilterInstancer`, parsed named property snapshots and `IRmlCustomFilter.ExtendInkOverflow`. The native pipeline owns compiled handles and uses overflow only for ordinary filters. |
+| `ExtendInkOverflow`, `InstanceFilter` | Available through `RmlUi.RegisterFilterInstancer`, `ReplaceFilterInstancer`, parsed named property snapshots and `IRmlCustomFilter.ExtendInkOverflow`. Replacing a factory keeps its RCSS schema and active instances. The native pipeline owns compiled handles and uses overflow only for ordinary filters. |
 
 ## FontEffect.h
 

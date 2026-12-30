@@ -656,6 +656,7 @@ public sealed partial class RmlUi : IDisposable
             _decoratorRegistrations.Clear();
             _customDecorators.Clear();
             _filterFactories.Clear();
+            _filterRegistrations.Clear();
             _customFilters.Clear();
             _fontEffectFactories.Clear();
             _customFontEffects.Clear();

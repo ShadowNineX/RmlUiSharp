@@ -189,6 +189,8 @@ sealed class SoftBlur(RmlNumericValue radius) : IRmlCustomFilter
 
 The native render manager applies the filter and extends clipping for ordinary filters. Backdrop filters bypass the overflow callback. Geometry stays in the renderer. Use `RmlFilterParameters` for the standard amount, sigma, straight-alpha color and offset values. Override `OnRelease` for managed resources. Like other native callbacks, do not re-enter RmlUi.
 
+Use `ReplaceFilterInstancer` to change the factory for a registered managed filter. The original property definitions, parsers and shorthand still apply. Active ordinary and backdrop filters keep their current instances and compiled resources until RmlUi retires them. A new effect can use the replacement even when its declaration comes from a stylesheet loaded before the change.
+
 For renderer-specific parameters, return `RmlCustomFilterPlan.FromParameters` from `Compile`.
 
 ```csharp

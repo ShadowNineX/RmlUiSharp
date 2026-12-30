@@ -96,6 +96,7 @@ public interface IRmlCustomFilter
 public sealed partial class RmlUi
 {
     private readonly Dictionary<long, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFilter?>> _filterFactories = [];
+    private readonly Dictionary<string, long> _filterRegistrations = new(StringComparer.Ordinal);
     private readonly Dictionary<long, IRmlCustomFilter> _customFilters = [];
     private long _nextFilterFactory, _nextCustomFilter;
 
@@ -111,18 +112,48 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(factory);
         var token = checked(++_nextFilterFactory);
         _filterFactories.Add(token, factory);
+        bool reservedName = false;
+        bool registered = false;
         try
         {
             RegisterEffectSchema("filter", properties, shorthand, (ptr, count) =>
-                Check(Native.RegisterFilterInstancer(name, token, ptr, count, shorthand,
+            {
+                reservedName = _filterRegistrations.TryAdd(name, token);
+                if (!reservedName)
+                    throw new RmlException("Filter instancer name is already registered or invalid.");
+                var result = Native.RegisterFilterInstancer(name, token, ptr, count, shorthand,
                     Callbacks.FilterCreateCallback, Callbacks.FilterReleaseCallback, Callbacks.FilterCompileCallback,
-                    Callbacks.FilterOverflowCallback)));
+                    Callbacks.FilterOverflowCallback);
+                // A managed parser error can be surfaced after the native factory commits.
+                registered = result >= 0;
+                Check(result);
+            });
         }
-        catch
+        catch when (!registered)
         {
+            if (reservedName) _filterRegistrations.Remove(name);
             _filterFactories.Remove(token);
             throw;
         }
+        return this;
+    }
+
+    /// <summary>Replaces the factory used for future instances of a registered managed filter.</summary>
+    /// <param name="name">The registered custom RCSS filter name.</param>
+    /// <param name="factory">Creates a filter from properties parsed by the existing registration.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>The registration keeps its property definitions, parsers and shorthand. Existing element effects
+    /// keep their filter instances and compiled renderer resources until RmlUi retires them. Newly instanced
+    /// effects use the replacement, including declarations already parsed by an existing stylesheet.</remarks>
+    /// <exception cref="RmlException">The name has no managed filter registration.</exception>
+    public RmlUi ReplaceFilterInstancer(string name, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFilter?> factory)
+    {
+        Guard();
+        RequireStyleName(name);
+        ArgumentNullException.ThrowIfNull(factory);
+        if (!_filterRegistrations.TryGetValue(name, out long token))
+            throw new RmlException("The filter has no managed instancer registration.");
+        _filterFactories[token] = factory;
         return this;
     }
 

@@ -41,9 +41,90 @@ public sealed class CustomFilterTests
             Assert.Throws<RmlException>(() => ui.RegisterFilterInstancer("custom-blur", [new("radius", "2px", "length")], _ => null));
             Assert.Throws<RmlException>(() => ui.RegisterFilterInstancer("blur", [new("radius", "2px", "length")], _ => null));
             Assert.Throws<ArgumentException>(() => ui.RegisterFilterInstancer("bad", [new("filter", "2px", "length")], _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceFilterInstancer("blur", _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceFilterInstancer("missing-filter", _ => null));
+            Assert.Throws<ArgumentNullException>(() => ui.ReplaceFilterInstancer("custom-blur", null!));
+            Assert.Same(ui, ui.ReplaceFilterInstancer("custom-blur", _ => null));
         }
         using var next = RmlUi.Create();
         Assert.Null(next.GetFilterSpecification("custom-blur"));
+        Assert.Throws<RmlException>(() => next.ReplaceFilterInstancer("custom-blur", _ => null));
+    }
+
+    [Theory]
+    [InlineData("filter")]
+    [InlineData("backdrop-filter")]
+    public void ReplacingFactoryPreservesActiveCompiledFiltersAndReusesParsedDeclarations(string property)
+    {
+        var renderer = new FilterRenderer();
+        var otherRenderer = new FilterRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var first = ui.CreateContext("original-filter-manager", 80, 80);
+        using var second = ui.CreateContext("other-filter-manager", 80, 80, otherRenderer);
+        RmlEffectProperty[] schema = [new("radius", "2px", "length")];
+        List<Filter> originals = [];
+        List<Filter> replacements = [];
+        ui.RegisterFilterInstancer("reload-filter", schema, values =>
+        {
+            var filter = new Filter(values["radius"].NumericValue);
+            originals.Add(filter);
+            return filter;
+        });
+        var markup = $$"""
+            <rml><head><style>
+                body { margin: 0; }
+                .panel { display: block; position: absolute; left: 10px; top: 10px; width: 16px; height: 12px;
+                         background-color: red; {{property}}: reload-filter(3px); }
+            </style></head><body><div class="panel"/></body></rml>
+            """;
+        using var document = first.LoadDocumentFromMemory(markup, "old/filter.rml").Show();
+        first.Update().Render();
+        var original = Assert.Single(originals);
+        var originalHandle = Assert.Single(renderer.Handles);
+        Assert.Equal(3f, Assert.Single(renderer.Compiles).Parameters.Sigma);
+        Assert.Contains(originalHandle, renderer.Composites);
+
+        Assert.Same(ui, ui.ReplaceFilterInstancer("reload-filter", values =>
+        {
+            Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), values["radius"].NumericValue);
+            var filter = new Filter(new(6, RmlUnit.Px));
+            replacements.Add(filter);
+            return filter;
+        }));
+        Assert.Throws<RmlException>(() => ui.RegisterFilterInstancer("reload-filter", schema, _ => null));
+        renderer.Composites.Clear();
+        first.Update().Render();
+        Assert.Empty(replacements);
+        Assert.Equal(0, original.Releases);
+        Assert.Empty(renderer.Released);
+        Assert.Single(renderer.Compiles);
+        Assert.Contains(originalHandle, renderer.Composites);
+
+        // This element shares the original document's already-parsed selector and declaration.
+        document.Root.Append("div").SetClass("panel").SetStyle("left", "35px");
+        first.Update().Render();
+        var sameSheetReplacement = Assert.Single(replacements);
+        Assert.Single(originals);
+        Assert.Equal(6f, renderer.Compiles[1].Parameters.Sigma);
+        Assert.Equal(0, original.Releases);
+
+        using var freshDocument = second.LoadDocumentFromMemory(markup, "new/filter.rml").Show();
+        second.Update().Render();
+        Assert.Equal(2, replacements.Count);
+        Assert.Equal(6f, Assert.Single(otherRenderer.Compiles).Parameters.Sigma);
+        var freshReplacement = replacements[1];
+        Assert.Equal(0, original.Releases);
+
+        document.Close();
+        first.Update();
+        Assert.Equal(1, original.Releases);
+        Assert.Equal(1, sameSheetReplacement.Releases);
+        Assert.Equal(renderer.Handles.Order(), renderer.Released.Order());
+        Assert.Equal(0, freshReplacement.Releases);
+        freshDocument.Close();
+        second.Update();
+        Assert.Equal(1, freshReplacement.Releases);
+        Assert.Equal(Assert.Single(otherRenderer.Handles), Assert.Single(otherRenderer.Released));
     }
 
     [Fact]
