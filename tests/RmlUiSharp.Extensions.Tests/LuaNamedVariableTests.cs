@@ -7,6 +7,48 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void NamedLuaWritePreservesTheUserDebugHookWithoutInvokingIt()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-write-hook", 200, 80);
+        var title = context.GetWritableDataModelVariable("Hud", "title");
+        int hookCalls = 0;
+        ui.BindLuaObject("recorder", new object(), new RmlLuaObject<object>()
+            .Method("record", (_, _) =>
+            {
+                hookCalls++;
+                return null;
+            }));
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-write-hook']
+            local model = assert(context:OpenDataModel('Hud', {title = 'Before'}))
+            hook_armed = true
+            saved_write_hook = function(event)
+                recorder:record()
+                if event == 'return' and hook_armed and model.title == 'Updated' then
+                    pcall(function() context:CloseDataModel('Hud') end)
+                    error('a debug hook observed the internal named write')
+                end
+            end
+            debug.sethook(saved_write_hook, 'cr', 73)
+            """);
+
+        int beforeWrite = hookCalls;
+        Assert.True(title.TrySetValue("Updated"));
+        Assert.Equal(beforeWrite, hookCalls);
+
+        ui.ExecuteLua("""
+            hook_armed = false
+            local hook, mask, count = debug.gethook()
+            debug.sethook()
+            assert(hook == saved_write_hook and mask == 'cr' and count == 73)
+            """);
+        Assert.True(hookCalls > beforeWrite);
+        Assert.True(title.TryGetValue(out var current));
+        Assert.Equal("Updated", current);
+    }
+
+    [Fact]
     public void NamedWritesReachLuaStorageAndDirtyNativeDataViews()
     {
         using var state = RmlLuaState.Create();

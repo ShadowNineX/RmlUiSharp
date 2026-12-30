@@ -57,7 +57,7 @@ static void CollectRetiredModels(lua_State* L)
 	for (auto** link = &tracked_models; *link;)
 	{
 		auto* model = *link;
-		if (model->context)
+		if (model->context || model->native_access_depth != 0)
 		{
 			link = &model->next;
 			continue;
@@ -679,18 +679,28 @@ private:
 
     string(REPLACE [=[bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 ]=] [=[struct NamedScalarWrite {
+	lua_State* state;
 	LuaDataModel* model;
 	const Variant* value;
 	int ref;
 	bool written = false;
 };
 
+static thread_local NamedScalarWrite* pending_named_write = nullptr;
+
 static int WriteNamedScalar(lua_State* L)
 {
-	auto& request = *static_cast<NamedScalarWrite*>(lua_touserdata(L, 1));
+	// Lua can retain a C function obtained through the debug library. Only the
+	// current native operation can supply a write request, and only once.
+	if (!pending_named_write || pending_named_write->state != L)
+		return 0;
+	auto& request = *pending_named_write;
+	pending_named_write = nullptr;
 	auto* model = request.model;
 	luaL_checkstack(L, 4, "writing a named data variable");
 	lua_rawgeti(L, LUA_REGISTRYINDEX, model->valuestore_ref);
+	if (!lua_istable(L, -1))
+		return 0;
 	lua_rawgeti(L, -1, request.ref);
 	const int type = lua_type(L, -1);
 	if (type != LUA_TBOOLEAN && type != LUA_TNUMBER && type != LUA_TSTRING)
@@ -699,7 +709,7 @@ static int WriteNamedScalar(lua_State* L)
 	// This can allocate when pushing a string. Protect the Lua call and confirm
 	// the leaf was unchanged if allocation ran a Lua finalizer.
 	PushVariant(L, request.value);
-	if (!model->context)
+	if (!model->context || lua_gethook(L) || !lua_istable(L, -3))
 		return 0;
 	lua_rawgeti(L, -3, request.ref);
 	const bool unchanged = lua_rawequal(L, -1, -3) ||
@@ -728,20 +738,48 @@ static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Var
 	default: return false;
 	}
 
-	NamedScalarWrite request{model, &value, ref};
+	NamedScalarWrite request{L, model, &value, ref};
 	const NativeModelAccess access(*model);
-	const int top = lua_gettop(L);
+	const auto* context = model->context;
+	int status;
+	{
+		// This is an internal storage operation. A debug return hook could
+		// otherwise raise an error after the raw slot had already changed.
+		const struct LuaWriteScope {
+			lua_State* state;
+			int top;
+			lua_Hook hook;
+			int mask;
+			int count;
+			NamedScalarWrite* pending;
+			~LuaWriteScope()
+			{
+				lua_settop(state, top);
+				pending_named_write = pending;
+				if (hook || lua_gethook(state))
+					lua_sethook(state, hook, mask, count);
+			}
+		} restore{L, lua_gettop(L), lua_gethook(L), lua_gethookmask(L), lua_gethookcount(L), pending_named_write};
+		if (restore.hook)
+			lua_sethook(L, nullptr, 0, 0);
+		pending_named_write = &request;
 #if LUA_VERSION_NUM == 501
-	const int status = lua_cpcall(L, WriteNamedScalar, &request);
+		status = lua_cpcall(L, WriteNamedScalar, nullptr);
 #else
-	if (!lua_checkstack(L, 2))
-		return false;
-	lua_pushcfunction(L, WriteNamedScalar);
-	lua_pushlightuserdata(L, &request);
-	const int status = lua_pcall(L, 1, 0, 0);
+		if (!lua_checkstack(L, 1))
+			return false;
+		lua_pushcfunction(L, WriteNamedScalar);
+		status = lua_pcall(L, 0, 0, 0);
 #endif
-	lua_settop(L, top);
-	return status == LUA_OK && request.written;
+	}
+	// The bridge must only dirty its saved handle while the original model and
+	// interpreter are still live. The access scope keeps the descriptor pinned.
+	if (status != LUA_OK || !request.written || model->context != context || Interpreter::GetLuaState() != L)
+		return false;
+	for (const auto* tracked = tracked_models; tracked; tracked = tracked->next)
+		if (tracked == model)
+			return true;
+	return false;
 }
 
 bool LuaObjectDef::SetNamed(DataVariable& variable, const Variant& value)
@@ -789,5 +827,5 @@ bool sharp_lua::try_set_named_data_variable(Rml::Context& context, Rml::DataVari
 ]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "b7e42ef6d77ac64be508d26152b7b052001c88226d41fb09fcd013dd2d904ab8")
+        "fa212bb23f9a2784bc2c52f2a400b907fd26c4c0fc64787d3a2cd71e4a8001ae")
 endfunction()
