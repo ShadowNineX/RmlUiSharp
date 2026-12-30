@@ -37,6 +37,33 @@ public sealed partial class RmlElement
     public RmlElement SetDisabled(bool disabled = true) => ControlSet(1, disabled ? 1 : 0);
     /// <summary>Gets whether a form control's value is submitted with its form.</summary>
     public bool IsSubmitted => ControlInt(1) != 0;
+    /// <summary>Gets whether a checkbox or radio input is checked, even when disabled.</summary>
+    /// <exception cref="RmlException">This element is not a checkbox or radio input.</exception>
+    public bool IsChecked
+    {
+        get
+        {
+            if (TagName != "input" || GetAttribute("type") is not ("checkbox" or "radio"))
+                throw new RmlException("Checked state requires a checkbox or radio input.");
+            return IsSubmitted;
+        }
+    }
+
+    /// <summary>Changes the checked state of a checkbox or radio input and returns this element.</summary>
+    /// <remarks>Checking a radio input uses RmlUi's native group behavior. An unchanged state leaves the input alone.</remarks>
+    /// <exception cref="RmlException">This element is not a checkbox or radio input.</exception>
+    public RmlElement SetChecked(bool isChecked = true)
+    {
+        if (IsChecked == isChecked)
+            return this;
+        if (isChecked)
+            SetAttribute("checked", "");
+        else
+            RemoveAttribute("checked");
+        Ui.DispatchEvents();
+        return this;
+    }
+
     /// <summary>Submits a form with optional submitter name and value.</summary>
     public RmlElement SubmitForm(string name = "", string value = "") => ControlSet(2, text: RmlUi.Text(name), extra: RmlUi.Text(value));
 
