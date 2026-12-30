@@ -1145,9 +1145,14 @@ public:
     void model_row_cancel(int64_t id, int64_t token) { model(id).pending_rows.erase(token); }
     void model_bind_event(int64_t id, rust::Str name, int64_t token) {
         bool bound = model(id).constructor.BindEventCallback(str(name),
-            [this, token](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments) {
+            [this, token](Rml::DataModelHandle handle, Rml::Event& event, const Rml::VariantList& arguments) {
                 auto args = data_arguments(arguments);
-                visit_event(event, [&](const EventData* data) { return cb.data_event(token, data, args.data(), args.size()); });
+                const int result = visit_event(event, [&](const EventData* data) {
+                    return cb.data_event(token, data, args.data(), args.size());
+                });
+                // DataEventResult: 0 is failure, 1 is ordinary completion, 2 requests native invalidation.
+                constexpr int dirty_all_variables = 2;
+                if (result == dirty_all_variables) handle.DirtyAllVariables();
             });
         if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
     }

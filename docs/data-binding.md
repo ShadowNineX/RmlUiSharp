@@ -272,6 +272,8 @@ The RML expression `{{name | label('Pilot')}}` displays `Pilot Miles`. The piped
 
 Commands disappear when their model is removed. RmlUi shares transforms across all models in one context. A registered transform keeps its delegate until the context closes. Reusing its name or a built-in name throws an exception.
 
+For a fluent command that changes plain backing values, pass `dirtyAllVariables: true` to `BindEventCallback`. After the command returns successfully, RmlUi marks the model's native variables dirty so the next context update reads their current values. Keep changes inside the command in your managed state because native dispatch is still active.
+
 ## Computed properties and custom setters
 
 If one change also affects a computed property, use a custom setter for that input. `SetProperty` returns true on change and raises the notification using the caller's property name. The compiler-generated `field` holds the value.

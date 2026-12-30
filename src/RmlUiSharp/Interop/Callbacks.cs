@@ -638,16 +638,20 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         return result;
     }
 
+    // Keep these result values in sync with Engine::model_bind_event.
+    private enum DataEventResult { Failed = 0, Completed = 1, DirtyAllVariables = 2 }
+
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int DataEvent(long token, EventData* data, VariantData* args, nuint count)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            Host.Commands[token](new(Snapshot(data), Array.AsReadOnly(ReadArguments(args, count))));
-            return 1;
+            var command = Host.Commands[token];
+            command.Callback(new(Snapshot(data), Array.AsReadOnly(ReadArguments(args, count))));
+            return (int)(command.DirtyAllVariables ? DataEventResult.DirtyAllVariables : DataEventResult.Completed);
         }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex) { Host.Capture(ex); return (int)DataEventResult.Failed; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

@@ -56,14 +56,24 @@ public sealed partial class RmlDataModel
 
     /// <summary>Binds a function that a native <c>data-event-*</c> expression can invoke.</summary>
     /// <remarks>Runs during native dispatch. Update view model properties here and avoid re-entering RmlUi.</remarks>
-    public RmlDataModel BindEventCallback(string name, Action<RmlDataEvent> callback)
+    public RmlDataModel BindEventCallback(string name, Action<RmlDataEvent> callback) =>
+        BindEventCallback(name, callback, dirtyAllVariables: false);
+
+    /// <summary>Binds a function that a native <c>data-event-*</c> expression can invoke.</summary>
+    /// <param name="name">Command name used by RML.</param>
+    /// <param name="callback">Command to run during native dispatch.</param>
+    /// <param name="dirtyAllVariables">When true, marks every native variable in this model dirty after a successful callback.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Use this option when changing plain backing values during the callback. RmlUi calls from inside
+    /// the callback remain unsupported. The refresh is applied by the native model before dispatch completes.</remarks>
+    public RmlDataModel BindEventCallback(string name, Action<RmlDataEvent> callback, bool dirtyAllVariables)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(callback);
         var ui = _context.Ui;
         var token = ui.NextFunctionToken();
         ui.Check(Native.ModelBindEvent(_id, RmlUi.Name(name), token));
-        ui.Commands.Add(token, callback);
+        ui.Commands.Add(token, (callback, dirtyAllVariables));
         _commandTokens.Add(token);
         return this;
     }
@@ -154,6 +164,6 @@ public sealed partial class RmlUi
 {
     private long _nextFunctionToken;
     internal long NextFunctionToken() => checked(++_nextFunctionToken);
-    internal Dictionary<long, Action<RmlDataEvent>> Commands { get; } = [];
+    internal Dictionary<long, (Action<RmlDataEvent> Callback, bool DirtyAllVariables)> Commands { get; } = [];
     internal Dictionary<long, RmlDataTransform> Transforms { get; } = [];
 }

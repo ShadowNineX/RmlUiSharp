@@ -156,6 +156,56 @@ public sealed partial class DataFunctionTests
     }
 
     [Fact]
+    public void CommandsOnlyDirtyNativeModelAfterSuccessfulOptInCallback()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("command-dirty", 320, 200);
+        var caption = "ready";
+        var count = 0;
+        using var model = context.CreateDataModel("deck")
+            .BindFunc("caption", () => caption)
+            .BindFunc("count", () => count)
+            .BindEventCallback("legacy", _ => caption = "legacy")
+            .BindEventCallback("refresh", _ => { caption = "selected"; count++; }, dirtyAllVariables: true)
+            .BindEventCallback("fail", _ =>
+            {
+                caption = "failed";
+                count++;
+                throw new FormatException("command failed");
+            }, dirtyAllVariables: true);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="deck">
+              <p id="output">{{caption}}: {{count}}</p>
+              <button id="legacy" data-event-click="legacy()"/>
+              <button id="refresh" data-event-click="refresh()"/>
+              <button id="fail" data-event-click="fail()"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("ready: 0", document["output"].TextContent);
+
+        document["legacy"].Click();
+        Assert.Equal("legacy", caption);
+        Assert.False(model.IsDirty("caption"));
+        context.Update();
+        Assert.Equal("ready: 0", document["output"].TextContent);
+
+        document["refresh"].Click();
+        Assert.True(model.IsDirty("caption"));
+        Assert.True(model.IsDirty("count"));
+        context.Update();
+        Assert.Equal("selected: 1", document["output"].TextContent);
+
+        Assert.Equal("command failed", Assert.Throws<FormatException>(() => document["fail"].Click()).Message);
+        Assert.Equal("failed", caption);
+        Assert.Equal(2, count);
+        Assert.False(model.IsDirty("caption"));
+        Assert.False(model.IsDirty("count"));
+        context.Update();
+        Assert.Equal("selected: 1", document["output"].TextContent);
+    }
+
+    [Fact]
     public void StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes()
     {
         using var ui = RmlUi.Create();
