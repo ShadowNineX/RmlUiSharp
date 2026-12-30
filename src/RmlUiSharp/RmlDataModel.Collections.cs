@@ -43,7 +43,7 @@ public sealed partial class RmlDataModel
         });
     }
 
-    /// <summary>Binds a root array of lists whose items use a scalar definition registered in this context.</summary>
+    /// <summary>Binds a root array of lists whose items use a scalar definition registered for this model.</summary>
     /// <typeparam name="T">The registered managed scalar type.</typeparam>
     /// <param name="name">Name of the RML variable.</param>
     /// <param name="lists">The outer list. Null inner lists appear empty.</param>
@@ -55,7 +55,7 @@ public sealed partial class RmlDataModel
         Guard();
         name = RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(lists);
-        var tree = new RmlDataTree(_context);
+        var tree = new RmlDataTree(registry: _registry);
         var definition = tree.GetRegisteredScalar<T>();
         return BindListTree(name, lists, tree, inner => inner.CreateDefinition(definition));
     }
@@ -81,7 +81,7 @@ public sealed partial class RmlDataModel
         return this;
     }
 
-    /// <summary>Binds an RML array whose items use a scalar definition registered in this context.</summary>
+    /// <summary>Binds an RML array whose items use a scalar definition registered for this model.</summary>
     /// <typeparam name="T">The registered managed scalar type.</typeparam>
     /// <param name="name">Name of the RML variable.</param>
     /// <param name="items">Collection retained for the lifetime of the binding.</param>
@@ -93,7 +93,7 @@ public sealed partial class RmlDataModel
         Guard();
         name = RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(items);
-        var tree = new RmlDataTree(_context);
+        var tree = new RmlDataTree(registry: _registry);
         var definition = tree.GetRegisteredScalar<T>();
         var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(static source => source);
         tree.OnDispose(layout.Clear);

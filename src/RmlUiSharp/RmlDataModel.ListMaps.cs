@@ -5,12 +5,12 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlDataModel
 {
-    /// <summary>Registers a named native structure of read-only numeric lists in this model's context.</summary>
-    /// <param name="definitionName">An exact name unique to this context.</param>
+    /// <summary>Registers a named native structure of read-only numeric lists in this model's registry.</summary>
+    /// <param name="definitionName">An exact name unique to this registry.</param>
     /// <param name="memberNames">The fixed member names. Supply at least one name, using ASCII letters, digits and underscores,
     /// starting with a letter.</param>
     /// <returns>This data model.</returns>
-    /// <remarks>The context owns the registration, so other models can reuse it after this model is disposed.</remarks>
+    /// <remarks>Other models using the same registry can reuse the definition after this model is disposed.</remarks>
     public RmlDataModel RegisterListMapDefinition(string definitionName, IReadOnlyList<string> memberNames)
     {
         Guard();
@@ -31,7 +31,7 @@ public sealed partial class RmlDataModel
     public RmlDataModel BindListMap(string name, string definitionName, IReadOnlyDictionary<string, IReadOnlyList<double>> members) =>
         BindListMap<IReadOnlyList<double>>(name, definitionName, members);
 
-    /// <summary>Binds independent model data using a list map definition registered in this context.</summary>
+    /// <summary>Binds independent model data using a list map definition registered in this model's registry.</summary>
     /// <typeparam name="TList">A read-only list of doubles, such as an array or <see cref="List{T}"/>.</typeparam>
     /// <param name="name">The root variable name.</param>
     /// <param name="definitionName">The exact name used to register the definition.</param>

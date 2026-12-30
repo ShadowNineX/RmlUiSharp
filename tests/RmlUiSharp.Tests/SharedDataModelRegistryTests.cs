@@ -1,0 +1,103 @@
+namespace RmlUiSharp.Tests;
+
+[Collection("RmlUi")]
+public sealed class SharedDataModelRegistryTests
+{
+    [Fact]
+    public void SharedRegistryKeepsTypesAndTransformsAliveAfterRegistrarContextCloses()
+    {
+        using var ui = RmlUi.Create();
+        var registry = ui.CreateDataModelRegistry();
+        using var registrarContext = ui.CreateContext("registrar", 200, 80);
+        using var peerContext = ui.CreateContext("peer", 200, 80);
+        using var registrar = registrarContext.CreateDataModelWithRegistry("same", registry);
+        using var peer = peerContext.CreateDataModelWithRegistry("same", registry, allowMissingVariables: true);
+        using var ordinary = peerContext.CreateDataModel("ordinary");
+        var peerQuantity = new Quantity(7);
+        var row = new Row { Quantity = new(8) };
+
+        Assert.Null(registry.GetRegisteredScalarDefinition<Quantity>());
+        Assert.Throws<InvalidOperationException>(() => peer.BindScalar("quantity", () => peerQuantity));
+        registrar.RegisterScalar<Quantity, int>(static value => value.Value,
+                static (int input, out Quantity value) => { value = new(input); return true; })
+            .RegisterListMapDefinition("channels", ["west"])
+            .BindListMap("samples", "channels", new Dictionary<string, double[]> { ["west"] = [91] })
+            .RegisterTransform("decorate", static values =>
+                values[0] is null ? "pending" : $"#{Assert.IsType<int>(values[0])}");
+
+        Assert.Equal(new(typeof(Quantity), typeof(int), true), registry.GetRegisteredScalarDefinition<Quantity>());
+        Assert.Null(peerContext.GetRegisteredScalarDefinition<Quantity>());
+        Assert.Throws<InvalidOperationException>(() => ordinary.BindScalar("quantity", () => peerQuantity));
+        Assert.Throws<RmlException>(() => ordinary.BindListMap("samples", "channels", new Dictionary<string, double[]> { ["west"] = [3] }));
+        Assert.False(ordinary.TryInvokeTransform("decorate", [7], out _));
+        Assert.Throws<InvalidOperationException>(() => peer.RegisterScalar<Quantity, int>(static value => value.Value));
+        Assert.Throws<RmlException>(() => peer.RegisterListMapDefinition("channels", ["east"]));
+        Assert.Throws<ArgumentException>(() => peer.RegisterTransform("decorate", _ => "conflict"));
+
+        ordinary.RegisterScalar<Quantity, string>(static _ => "ordinary")
+            .BindScalar("quantity", () => peerQuantity)
+            .RegisterListMapDefinition("channels", ["east"])
+            .BindListMap("samples", "channels", new Dictionary<string, double[]> { ["east"] = [67] })
+            .RegisterTransform("decorate", static _ => "default");
+        Assert.Equal(new(typeof(Quantity), typeof(string), false), peerContext.GetRegisteredScalarDefinition<Quantity>());
+
+        using var document = peerContext.LoadDocumentFromMemory("""
+            <rml><body data-model="same"><p id="output">{{quantity | decorate}} / {{row.amount}} / {{samples.west[0]}}</p></body></rml>
+            """).Show();
+        Assert.Contains("pending", document["output"].TextContent, StringComparison.Ordinal);
+        peer.BindScalar("quantity", () => peerQuantity, value => peerQuantity = value)
+            .BindStructure("row", row, schema => schema.MemberScalar("amount", item => item.Quantity, (item, value) => item.Quantity = value))
+            .BindListMap("samples", "channels", new Dictionary<string, double[]> { ["west"] = [2] });
+        peer.DirtyAll();
+        peerContext.Update();
+        Assert.Equal("#7 / 8 / 2", document["output"].TextContent);
+        Assert.True(registrar.Variable("samples").Member("west").At(0).TryGetValue(out var original));
+        Assert.Equal(91d, original);
+
+        registrarContext.Dispose();
+        Assert.True(registrar.IsDisposed);
+        Assert.False(peer.IsDisposed);
+        Assert.True(peer.Variable("quantity").TrySetValue(30));
+        Assert.True(peer.Variable("row").Member("amount").TrySetValue(40));
+        Assert.Equal(new Quantity(30), peerQuantity);
+        Assert.Equal(new Quantity(40), row.Quantity);
+        peerContext.Update();
+        Assert.Equal("#30 / 40 / 2", document["output"].TextContent);
+        Assert.True(ordinary.TryInvokeTransform("decorate", [9], out var ordinaryTransform));
+        Assert.Equal("default", ordinaryTransform);
+        Assert.True(ordinary.Variable("quantity").TryGetValue(out var ordinaryValue));
+        Assert.Equal("ordinary", ordinaryValue);
+        Assert.True(ordinary.Variable("samples").Member("east").At(0).TryGetValue(out var ordinarySample));
+        Assert.Equal(67d, ordinarySample);
+
+        using var later = peerContext.CreateDataModelWithRegistry("later", registry)
+            .BindScalars("quantities", new[] { new Quantity(99) })
+            .BindListMap("samples", "channels", new Dictionary<string, double[]> { ["west"] = [4] });
+        Assert.True(later.Variable("quantities").At(0).TryGetValue(out var laterValue));
+        Assert.Equal(99, Assert.IsType<int>(laterValue));
+        Assert.True(later.Variable("samples").Member("west").At(0).TryGetValue(out var laterSample));
+        Assert.Equal(4d, laterSample);
+        Assert.True(later.TryInvokeTransform("decorate", [5], out var laterTransform));
+        Assert.Equal("#5", laterTransform);
+    }
+
+    [Fact]
+    public void RegistryRejectsANewSessionAfterItsOwnerIsDisposed()
+    {
+        using var previous = RmlUi.Create();
+        var registry = previous.CreateDataModelRegistry();
+        previous.Dispose();
+        using var current = RmlUi.Create();
+        using var context = current.CreateContext("replacement", 200, 80);
+        Assert.Throws<ObjectDisposedException>(() => registry.GetRegisteredScalarDefinition<Quantity>());
+        Assert.Throws<ArgumentNullException>(() => context.CreateDataModelWithRegistry("model", null!));
+        Assert.Throws<ArgumentException>(() => context.CreateDataModelWithRegistry("model", registry));
+        Assert.Empty(context.GetDataModelNames());
+    }
+
+    private readonly record struct Quantity(int Value);
+    private sealed class Row
+    {
+        public Quantity Quantity { get; set; }
+    }
+}

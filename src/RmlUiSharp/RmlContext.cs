@@ -8,6 +8,7 @@ public sealed partial class RmlContext : IDisposable
 {
     private readonly Dictionary<string, RmlDataModel> _dataModels = new(StringComparer.Ordinal);
     internal RmlUi Ui { get; }
+    internal RmlDataModelRegistry DefaultDataRegistry { get; }
     /// <summary>Gets the native context name.</summary>
     public string Name { get; }
     /// <summary>Gets the effective renderer, or null when this context has no drawing backend.</summary>
@@ -16,7 +17,7 @@ public sealed partial class RmlContext : IDisposable
     public bool IsDisposed { get => field || Ui.IsDisposed; private set; }
 
     internal RmlContext(RmlUi ui, string name, IRmlRenderBackend? renderer) =>
-        (Ui, Name, Renderer) = (ui, name, renderer ?? ui.Renderer);
+        (Ui, Name, Renderer, DefaultDataRegistry) = (ui, name, renderer ?? ui.Renderer, new(ui, 0));
 
     /// <summary>Creates a named data model owned by this context.</summary>
     /// <remarks>Bind variables before loading documents that reference the model.</remarks>
@@ -35,12 +36,33 @@ public sealed partial class RmlContext : IDisposable
     public RmlDataModel CreateDataModel(string name, bool allowMissingVariables)
     {
         Guard();
+        return CreateDataModelCore(name, DefaultDataRegistry, allowMissingVariables);
+    }
+
+    /// <summary>Creates a data model that uses an explicit registry owned by this session.</summary>
+    /// <param name="name">The name documents use in their data-model attribute.</param>
+    /// <param name="registry">The shared register created with <see cref="RmlUi.CreateDataModelRegistry"/>.</param>
+    /// <param name="allowMissingVariables">Whether views can reference variables that will be bound later.</param>
+    /// <remarks>The context owns the model and its bound values. The session owns the registry and its definitions.</remarks>
+    public RmlDataModel CreateDataModelWithRegistry(string name, RmlDataModelRegistry registry, bool allowMissingVariables = false)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(registry);
+        if (!ReferenceEquals(registry.Ui, Ui))
+            throw new ArgumentException("The data model registry belongs to another RmlUi session.", nameof(registry));
+        return CreateDataModelCore(name, registry, allowMissingVariables);
+    }
+
+    private RmlDataModel CreateDataModelCore(string name, RmlDataModelRegistry registry, bool allowMissingVariables)
+    {
         name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
-        var id = allowMissingVariables ? Native.ModelCreateAllowMissing(Name, name) : Native.ModelCreate(Name, name);
+        var id = registry.Id != 0
+            ? Native.ModelCreateWithRegistry(Name, name, registry.Id, allowMissingVariables)
+            : allowMissingVariables ? Native.ModelCreateAllowMissing(Name, name) : Native.ModelCreate(Name, name);
         try
         {
             Ui.Check(id);
-            var model = new RmlDataModel(this, name, id);
+            var model = new RmlDataModel(this, name, id, registry);
             _dataModels.Add(name, model);
             return model;
         }

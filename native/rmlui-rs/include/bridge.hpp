@@ -141,6 +141,8 @@ class Engine {
     Rml::StringList pseudo_classes;
     int64_t next_id = 1;
     int64_t next_model_id = 1;
+    std::unordered_map<std::string, DataModelRegistry> default_model_registries;
+    std::unordered_map<int64_t, DataModelRegistry> shared_model_registries;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
     DataVariableWriter lua_data_variable_writer = nullptr;
     DataVariableInspector lua_data_variable_inspector = nullptr;
@@ -160,9 +162,6 @@ class Engine {
     bool has_retired_models = false;
     std::unique_ptr<DataBindingRegistry, decltype(&destroy_data_binding_registry)> data_binding_registry{
         nullptr, destroy_data_binding_registry};
-    std::unordered_map<std::string, std::unordered_map<int64_t, RegisteredScalarDefinition*>> scalar_definitions;
-    // The native context's DataTypeRegister owns the definitions. This is only an exact-name lookup.
-    std::unordered_map<std::string, std::unordered_map<std::string, DataListMapDefinition*>> list_map_definitions;
     int64_t debugger_generation = 0;
     bool debugger_active = false;
     std::string debugger_host;
@@ -379,6 +378,8 @@ public:
         filter_instancers.clear();
         font_effect_instancers.clear();
         models.clear();
+        default_model_registries.clear();
+        shared_model_registries.clear();
     }
     void register_inline_event_instancer(size_t create, size_t notify, size_t process) {
         if (inline_event_instancer) throw std::invalid_argument("An inline event listener instancer is already registered.");
@@ -853,12 +854,11 @@ public:
             debugger_active = false;
         }
         Rml::RemoveContext(str(name));
-        scalar_definitions.erase(str(name));
-        list_map_definitions.erase(str(name));
         for (auto it = models.begin(); it != models.end();) {
             if (it->second->context_name == str(name)) it = models.erase(it);
             else ++it;
         }
+        default_model_registries.erase(str(name));
         collect();
         inputs.remove(str(name));
     }
@@ -885,13 +885,24 @@ public:
     int64_t model_create_allow_missing(rust::Str context_name, rust::Str name) {
         return create_data_model(context_name, name, true);
     }
-    int64_t create_data_model(rust::Str context_name, rust::Str name, bool allow_missing_variables) {
+    void register_data_model_registry(int64_t id) {
+        if (id <= 0 || shared_model_registries.count(id))
+            throw std::invalid_argument("Invalid or duplicate data model registry.");
+        DataModelRegistry registry;
+        registry.native = Rml::MakeUnique<Rml::DataTypeRegister>();
+        shared_model_registries.emplace(id, std::move(registry));
+    }
+    int64_t model_create_with_registry(rust::Str context_name, rust::Str name, int64_t registry_id, bool allow_missing_variables) {
+        return create_data_model(context_name, name, allow_missing_variables, &shared_model_registries.at(registry_id));
+    }
+    int64_t create_data_model(rust::Str context_name, rust::Str name, bool allow_missing_variables, DataModelRegistry* shared = nullptr) {
         collect_retired_models();
         auto& ctx = context(context_name);
-        auto created = ctx.CreateDataModel(str(name), nullptr, allow_missing_variables);
+        auto& registry = shared ? *shared : default_model_registries[str(context_name)];
+        auto created = ctx.CreateDataModel(str(name), registry.native.get(), allow_missing_variables);
         if (!created) throw std::runtime_error("Could not create data model: " + str(name));
         try {
-            auto item = std::make_unique<DataModel>(ctx, str(context_name), str(name), created);
+            auto item = std::make_unique<DataModel>(ctx, str(context_name), str(name), created, registry);
             auto id = next_model_id++;
             models.emplace(id, std::move(item));
             return id;
@@ -967,7 +978,7 @@ public:
     void model_register_list_map_definition(int64_t id, rust::Str name, size_t source, size_t read) {
         auto& current = model(id);
         auto definition = Rml::MakeUnique<DataListMapDefinition>(read_data_list_map(source, read));
-        auto& definitions = list_map_definitions[current.context_name];
+        auto& definitions = current.registry.list_maps;
         auto inserted = definitions.emplace(str(name), definition.get());
         if (!inserted.second) throw std::invalid_argument("The data list map definition already exists.");
         try {
@@ -980,10 +991,9 @@ public:
     }
     void model_bind_list_map(int64_t id, rust::Str name, rust::Str definition, size_t source, size_t read) {
         auto& current = model(id);
-        const auto context = list_map_definitions.find(current.context_name);
-        if (context == list_map_definitions.end()) throw std::invalid_argument("Unknown data list map definition.");
-        const auto registered = context->second.find(str(definition));
-        if (registered == context->second.end()) throw std::invalid_argument("Unknown data list map definition.");
+        const auto& definitions = current.registry.list_maps;
+        const auto registered = definitions.find(str(definition));
+        if (registered == definitions.end()) throw std::invalid_argument("Unknown data list map definition.");
         current.bind_list_map(str(name), *registered->second, read_data_list_map(source, read));
     }
     void model_replace_list_map(int64_t id, rust::Str name, size_t source, size_t read) {
@@ -996,7 +1006,7 @@ public:
         auto& current = model(id);
         auto definition = Rml::MakeUnique<RegisteredScalarDefinition>(kind,
             reinterpret_cast<RegisteredScalarDefinition::Read>(read), reinterpret_cast<RegisteredScalarDefinition::Write>(write));
-        auto& definitions = scalar_definitions[current.context_name];
+        auto& definitions = current.registry.scalars;
         auto inserted = definitions.emplace(token, definition.get());
         if (!inserted.second) throw std::runtime_error("Scalar registration token is already bound.");
         try {
@@ -1009,7 +1019,7 @@ public:
     }
     void model_bind_scalar(int64_t id, rust::Str name, int64_t definition, int64_t token, bool writable) {
         auto& current = model(id);
-        current.bind_scalar(str(name), *scalar_definitions.at(current.context_name).at(definition), token, writable);
+        current.bind_scalar(str(name), *current.registry.scalars.at(definition), token, writable);
     }
     void model_bind_typed_func(int64_t id, rust::Str name, int64_t token, int32_t kind, size_t read, size_t write, bool writable) {
         auto& current = model(id);
@@ -1127,7 +1137,7 @@ public:
     }
     void model_tree_registered_scalar(int64_t id, int64_t token, int64_t definition, size_t read, size_t write) {
         auto& current = model(id);
-        const auto* registered = scalar_definitions.at(current.context_name).at(definition);
+        const auto* registered = current.registry.scalars.at(definition);
         current.store_tree_node(token, Rml::MakeUnique<TreeRegisteredScalar>(*registered, token,
             reinterpret_cast<TreeRegisteredScalar::Read>(read), reinterpret_cast<TreeRegisteredScalar::Write>(write)));
     }

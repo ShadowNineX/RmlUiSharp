@@ -13,9 +13,9 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 | `IsVariableDirty`, `DirtyVariable`, `DirtyAllVariables` | Available as `IsDirty`, `DirtyVariable`, and `DirtyAll` with session and lifetime validation. |
 | `GetModelHandle` | Partial. `RmlDataModel` combines the managed constructor and handle roles without exposing either native object. |
 | `Bind`, `BindFunc` | Partial through managed scalar values, scalar lists, `BindRows`, `BindStructure`, `BindStructures`, attributed properties and `BindFunc<T>`. Supported managed scalar types and object-row shapes are narrower than arbitrary native variables. |
-| `BindEventCallback`, `RegisterTransformFunc` | Partial through `BindEventCallback`, `[RmlCommand]` and `RegisterTransform`. Managed argument and result variants are restricted, and synchronous callbacks cannot re-enter RmlUi. Transforms apply to the owning context. |
+| `BindEventCallback`, `RegisterTransformFunc` | Partial through `BindEventCallback`, `[RmlCommand]` and `RegisterTransform`. Managed argument and result variants are restricted, and synchronous callbacks cannot re-enter RmlUi. Transforms apply to models using the same native registry. |
 | `BindCustomDataVariable`, `RegisterArray`, `RegisterStruct` | Partial through registered native scalar bindings, typed reference structures, root arrays of scalar lists, and root structs or arrays of structs with scalar and nested value members. `BindMap` installs a model-owned native structure with runtime scalar members. `BindMapRows` installs an array whose rows can have different sets of scalar members. `ReplaceMap` and `ReplaceMapRows` publish new contents without rebinding the root. Arbitrary native variables and container types remain unavailable. |
-| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Partial through `RmlDataModel.RegisterScalar<T, TValue>` and `BindScalar<T>`. Native RmlUi owns and reuses context-scoped scalar definitions for strings, Booleans, signed and unsigned integers, floating-point values, vectors and colors. Arbitrary native definitions and direct registry access remain gaps. |
+| `RegisterScalar`, `RegisterCustomDataVariableDefinition`, `GetDataTypeRegister` | Partial through `RmlDataModel.RegisterScalar<T, TValue>` and `BindScalar<T>`. Native RmlUi owns scalar definitions for strings, Booleans, signed and unsigned integers, floating-point values, vectors and colors. Models can use the context default registry or an explicit session-owned registry. Arbitrary native definitions and direct raw registry access remain gaps. |
 
 ## DataStructHandle.h
 
@@ -31,11 +31,11 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Register` | Partial through `RmlDataModel.RegisterTransform`, which registers a managed transform for the context and restricts values to supported managed variants. |
-| `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native context registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
+| `Register` | Partial through `RmlDataModel.RegisterTransform`, which shares managed transforms within the model's selected registry and restricts values to supported managed variants. |
+| `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
 | `RegisterDefinition` | Partial through `RegisterScalar<T, TValue>`, which registers a native definition for a managed scalar. Root bindings use `BindScalar`, `BindScalars` or `BindScalarLists`. Explicit structure schemas use `MemberScalar` or `CollectionOfScalars`. Caller-created C++ definitions and arbitrary native family IDs remain open. |
-| `GetDefinition` | Partial through `RmlContext.GetRegisteredScalarDefinition<T>`, which describes the managed scalar registered for that CLR type, including its native variant representation and whether it can decode assignments. Lookup of arbitrary native C++ template types remains open. |
-| `GetTransformFuncRegister` | Partial through context-wide `RegisterTransform` and `TryInvokeTransform` on a model. These operations use the owning context's native registry. Direct access to the register object remains open. |
+| `GetDefinition` | Partial through `RmlContext.GetRegisteredScalarDefinition<T>` and `RmlDataModelRegistry.GetRegisteredScalarDefinition<T>`, which describe the scalar registered for a CLR type in the default or explicit registry. Lookup of arbitrary native C++ template types remains open. |
+| `GetTransformFuncRegister` | Partial through `RegisterTransform` and `TryInvokeTransform` on a model. These operations use the same registry as the model's data expressions. Direct access to the register object remains open. |
 
 ## DataVariable.h
 

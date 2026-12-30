@@ -8,6 +8,11 @@ internal static unsafe partial class Native
     internal static partial long ModelCreate(string contextName, string name);
     [LibraryImport(Library, EntryPoint = "rml_model_create_allow_missing", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ModelCreateAllowMissing(string contextName, string name);
+    [LibraryImport(Library, EntryPoint = "rml_register_data_model_registry")]
+    internal static partial long RegisterDataModelRegistry(long id);
+    [LibraryImport(Library, EntryPoint = "rml_model_create_with_registry", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelCreateWithRegistry(string contextName, string name, long registryId,
+        [MarshalAs(UnmanagedType.U1)] bool allowMissingVariables);
     [LibraryImport(Library, EntryPoint = "rml_snapshot_data_model_names", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long SnapshotDataModelNames(string contextName, nuint destination, nuint visitor);
     [LibraryImport(Library, EntryPoint = "rml_model_remove")]

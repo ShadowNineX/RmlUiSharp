@@ -1695,6 +1695,14 @@ mod ffi {
             context_name: &str,
             name: &str,
         ) -> Result<i64>;
+        fn register_data_model_registry(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn model_create_with_registry(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            name: &str,
+            registry_id: i64,
+            allow_missing_variables: bool,
+        ) -> Result<i64>;
         fn snapshot_data_model_names(
             self: Pin<&mut Engine>,
             context_name: &str,
@@ -3839,6 +3847,15 @@ export!(
 );
 export!(model_create(context_name: str, name: str));
 export!(model_create_allow_missing(context_name: str, name: str));
+export!(register_data_model_registry(id: i64));
+export!(
+    model_create_with_registry(
+        context_name: str,
+        name: str,
+        registry_id: i64,
+        allow_missing_variables: bool,
+    )
+);
 export!(snapshot_data_model_names(context_name: str, destination: usize, visitor: usize));
 export!(model_remove(id: i64));
 export!(remove_named_data_model(context_name: str, name: str));

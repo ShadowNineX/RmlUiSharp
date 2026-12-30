@@ -410,6 +410,10 @@ When your engine tracks changes itself, you can bind a plain class and call `mod
 
 ### Register custom scalars
 
+The default type registry belongs to one context. To share scalar definitions, list-map definitions and transforms between selected models in the same session, create a registry with `ui.CreateDataModelRegistry()` and create each model with `context.CreateDataModelWithRegistry(name, registry)`. Register the definitions and transforms through one of those models before binding them in the others. Registrations survive the registrar model and its context. Each model retains its own bound values and event callbacks.
+
+Models created without an explicit registry continue to use their context's default registry, including Lua-created models. Lua can still attach bindings to an existing C# model by name. Managed structure schema recipes registered with `RegisterDataStructure` stay on the context that defined them. Custom scalar members within those schemas use the bound model's selected registry.
+
 Register a managed scalar type once through a model in the context. Bind it into any model in that context, including models created after the registering model is disposed. Choose an `int`, `bool`, or `string` representation.
 
 ```csharp

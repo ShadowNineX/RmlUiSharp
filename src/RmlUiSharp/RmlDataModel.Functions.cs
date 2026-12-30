@@ -78,18 +78,18 @@ public sealed partial class RmlDataModel
         return this;
     }
 
-    /// <summary>Registers a transform for every model in this context, including future models.</summary>
-    /// <remarks>RmlUi keeps this registration until context disposal. Names must be unique in the context.
+    /// <summary>Registers a transform for every model that uses this model's registry, including future models.</summary>
+    /// <remarks>RmlUi keeps this registration for the lifetime of the selected registry. Names must be unique in the registry.
     /// Keep transforms free of side effects and calls into RmlUi.</remarks>
     public RmlDataModel RegisterTransform(string name, RmlDataTransform transform)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(transform);
-        _context.RegisterTransform(_id, RmlUi.Name(name), transform);
+        _registry.RegisterTransform(_id, RmlUi.Name(name), transform);
         return this;
     }
 
-    /// <summary>Invokes a native transform registered in this model's context.</summary>
+    /// <summary>Invokes a native transform registered in this model's registry.</summary>
     /// <param name="name">The transform name, including a built-in name such as <c>round</c>.</param>
     /// <param name="arguments">Values supported by RmlUi variants, in the order the transform accepts them.</param>
     /// <param name="result">An owned result with its native value type, or null for an empty variant.</param>
@@ -135,28 +135,6 @@ public sealed partial class RmlDataModel
                 throw new ArgumentException($"Several methods bind to command '{name}'.", nameof(source));
         }
         return commands;
-    }
-}
-
-public sealed partial class RmlContext
-{
-    private readonly Dictionary<string, long> _transformTokens = new(StringComparer.Ordinal);
-
-    internal void RegisterTransform(long modelId, string name, RmlDataTransform transform)
-    {
-        // TransformFuncRegister::Register returns void and cannot replace a registered function.
-        if (name is "round" or "format" or "to_lower" or "to_upper" || _transformTokens.ContainsKey(name))
-            throw new ArgumentException($"A transform named '{name}' is already registered.", nameof(name));
-        var token = Ui.NextFunctionToken();
-        Ui.Check(Native.ModelRegisterTransform(modelId, name, token));
-        Ui.Transforms.Add(token, transform);
-        _transformTokens.Add(name, token);
-    }
-
-    private void DetachTransforms()
-    {
-        foreach (var token in _transformTokens.Values) Ui.Transforms.Remove(token);
-        _transformTokens.Clear();
     }
 }
 

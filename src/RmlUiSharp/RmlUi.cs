@@ -671,6 +671,8 @@ public sealed partial class RmlUi : IDisposable
             }
             finally
             {
+                foreach (var registry in _dataModelRegistries) registry.Detach();
+                _dataModelRegistries.Clear();
                 Properties.Clear();
                 IndexedScalarSlots.Clear();
                 _contexts.Clear();

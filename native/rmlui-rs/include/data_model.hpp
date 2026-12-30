@@ -121,12 +121,20 @@ public:
 #include "data_map.hpp"
 #include "data_list_map.hpp"
 
+struct DataModelRegistry {
+    // Null selects the native context's own default register.
+    Rml::UniquePtr<Rml::DataTypeRegister> native;
+    std::unordered_map<int64_t, RegisteredScalarDefinition*> scalars;
+    std::unordered_map<std::string, DataListMapDefinition*> list_maps;
+};
+
 struct DataModel {
     Rml::Context* native_context;
     std::string context_name;
     std::string model_name;
     Rml::DataModelConstructor constructor;
     Rml::DataModelHandle handle;
+    DataModelRegistry& registry;
     DataValueDefinition value_definition;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<DataMapDefinition>> maps;
@@ -139,9 +147,10 @@ struct DataModel {
     std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::VariableDefinition>> pending_tree;
 
-    DataModel(Rml::Context& owner, std::string context, std::string name, Rml::DataModelConstructor model)
+    DataModel(Rml::Context& owner, std::string context, std::string name, Rml::DataModelConstructor model,
+              DataModelRegistry& registry)
         : native_context(&owner), context_name(std::move(context)), model_name(std::move(name)),
-          constructor(model), handle(model.GetModelHandle()) {}
+          constructor(model), handle(model.GetModelHandle()), registry(registry) {}
 
     bool contains(const std::string& name) const {
         return values.count(name) || maps.count(name) || map_rows.count(name) || arrays.count(name) || trees.count(name) ||

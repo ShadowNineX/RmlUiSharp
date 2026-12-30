@@ -141,7 +141,7 @@ public sealed partial class RmlDataModel
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(configure);
         AttachProperty(RmlProperty.FromValueStructures(name, items,
-            schema => RmlValueStructure<T>.Configure(schema, configure, canReplace: true), _context));
+            schema => RmlValueStructure<T>.Configure(schema, configure, canReplace: true), _context, _registry));
         return this;
     }
 }

@@ -42,7 +42,7 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
-    /// <summary>Adds a member that uses the owning context's registered scalar definition.</summary>
+    /// <summary>Adds a member that uses the model's registered scalar definition.</summary>
     /// <typeparam name="TValue">The managed type previously registered with <see cref="RmlDataModel.RegisterScalar{T,TValue}"/>.</typeparam>
     /// <param name="name">RML member name.</param>
     /// <param name="get">Reads the member from its containing object.</param>
@@ -133,7 +133,7 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
-    /// <summary>Adds a nested array whose items use a scalar definition registered in this context.</summary>
+    /// <summary>Adds a nested array whose items use a scalar definition registered for this model.</summary>
     /// <typeparam name="TValue">The registered managed scalar type.</typeparam>
     /// <param name="name">RML member name.</param>
     /// <param name="get">Reads the collection from its containing object. Null collections appear empty.</param>
@@ -230,7 +230,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(configure);
-        AttachProperty(RmlProperty.FromStructure(name, "", () => source, configure, _context));
+        AttachProperty(RmlProperty.FromStructure(name, "", () => source, configure, _context, _registry));
         return this;
     }
 
@@ -249,7 +249,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(get);
         ArgumentNullException.ThrowIfNull(configure);
-        AttachProperty(RmlProperty.FromStructure(name, "", get, configure, _context));
+        AttachProperty(RmlProperty.FromStructure(name, "", get, configure, _context, _registry));
         return this;
     }
 
@@ -265,7 +265,7 @@ public sealed partial class RmlDataModel
         RmlUi.Name(name);
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(configure);
-        AttachProperty(RmlProperty.FromStructures(name, "", () => items, configure, _context));
+        AttachProperty(RmlProperty.FromStructures(name, "", () => items, configure, _context, _registry));
         return this;
     }
 
@@ -309,9 +309,9 @@ internal sealed partial class RmlProperty
 {
     internal RmlDataTree? Tree { get; private init; }
     internal static RmlProperty FromStructure<T>(string name, string member, Func<T> get,
-        Action<RmlStructure<T>> configure, RmlContext? context = null) where T : class
+        Action<RmlStructure<T>> configure, RmlContext? context = null, RmlDataModelRegistry? registry = null) where T : class
     {
-        var tree = new RmlDataTree(context);
+        var tree = new RmlDataTree(context, registry);
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
@@ -320,9 +320,9 @@ internal sealed partial class RmlProperty
     }
 
     internal static RmlProperty FromStructures<T>(string name, string member, Func<IReadOnlyList<T>?> get,
-        Action<RmlStructure<T>> configure, RmlContext? context = null) where T : class
+        Action<RmlStructure<T>> configure, RmlContext? context = null, RmlDataModelRegistry? registry = null) where T : class
     {
-        var tree = new RmlDataTree(context);
+        var tree = new RmlDataTree(context, registry);
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
@@ -340,9 +340,9 @@ internal sealed partial class RmlProperty
         return FromTree(name, tree, member);
     }
     internal static RmlProperty FromValueStructures<T>(string name, IReadOnlyList<T> items,
-        Action<RmlStructure<RmlValueStructure<T>.Source>> configure, RmlContext context) where T : struct
+        Action<RmlStructure<RmlValueStructure<T>.Source>> configure, RmlContext context, RmlDataModelRegistry registry) where T : struct
     {
-        var tree = new RmlDataTree(context);
+        var tree = new RmlDataTree(context, registry);
         var schema = new RmlStructure<RmlValueStructure<T>.Source>(tree);
         configure(schema);
         schema.Validate();
@@ -412,9 +412,10 @@ internal sealed class TreeRefresh
     }
 }
 
-internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
+internal sealed class RmlDataTree(RmlContext? context = null, RmlDataModelRegistry? registry = null) : IRmlCollection
 {
     private RmlContext? _schemaContext = context;
+    private RmlDataModelRegistry? _scalarRegistry = registry;
     private readonly HashSet<Type> _activeSchemas = [];
 
     internal void ApplyRegistered<T>(RmlStructure<T> schema) where T : class
@@ -446,9 +447,9 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
     internal RegisteredScalar<T> GetRegisteredScalar<T>()
     {
         RequireConfiguring();
-        if (_schemaContext?.ScalarDefinitions.GetValueOrDefault(typeof(T)) is RegisteredScalar<T> definition)
+        if (_scalarRegistry?.ScalarDefinitions.GetValueOrDefault(typeof(T)) is RegisteredScalar<T> definition)
             return definition;
-        throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this context.");
+        throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this model's registry.");
     }
 
     internal void Configure(TreeDefinition definition, Action<TreeRefresh> stage)
@@ -456,6 +457,7 @@ internal sealed class RmlDataTree(RmlContext? context = null) : IRmlCollection
         (Definition, _stage) = (definition, stage);
         _configured = true;
         _schemaContext = null; // No schema registry is needed after a native model definition has been constructed.
+        _scalarRegistry = null;
     }
 
     internal void OnDispose(Action clear) => _clear.Add(clear);

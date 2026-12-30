@@ -23,14 +23,14 @@ public sealed partial class RmlDataModel
 {
     private readonly List<long> _scalarSlots = [];
 
-    /// <summary>Registers a custom scalar type in this model's native context.</summary>
+    /// <summary>Registers a custom scalar type in this model's native registry.</summary>
     /// <typeparam name="T">The managed scalar type.</typeparam>
     /// <typeparam name="TValue">The native representation. Use string, bool, int, uint, long, ulong, float, double,
     /// <see cref="Vector2"/>, <see cref="Vector3"/>, <see cref="Vector4"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</typeparam>
     /// <param name="encode">Encodes a value on the UI thread.</param>
     /// <param name="decode">Decodes assignments on the UI thread, or null for a read-only type.</param>
     /// <returns>This data model.</returns>
-    /// <remarks>All models in the context share the registration until context disposal. Callbacks must avoid re-entering RmlUi.
+    /// <remarks>Models using the same registry share the registration. Callbacks must avoid re-entering RmlUi.
     /// Numeric assignments reject overflow and nonfinite values. Vector and color assignments require the same native type.</remarks>
     public RmlDataModel RegisterScalar<T, TValue>(Func<T, TValue> encode, RmlTryDecodeScalar<T, TValue>? decode = null)
     {
@@ -46,10 +46,10 @@ public sealed partial class RmlDataModel
                 apply(result);
                 return true;
             }, typeof(TValue));
-        if (!_context.ScalarDefinitions.TryAdd(typeof(T), definition))
-            throw new InvalidOperationException($"{typeof(T)} already has a registered scalar definition in this context.");
+        if (!_registry.ScalarDefinitions.TryAdd(typeof(T), definition))
+            throw new InvalidOperationException($"{typeof(T)} already has a registered scalar definition in this registry.");
         try { ui.Check(Native.ModelRegisterScalar(_id, token, kind, Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback)); }
-        catch { _context.ScalarDefinitions.Remove(typeof(T)); throw; }
+        catch { _registry.ScalarDefinitions.Remove(typeof(T)); throw; }
         return this;
     }
 
@@ -72,7 +72,7 @@ public sealed partial class RmlDataModel
     }
 
     /// <summary>Binds a variable through a registered native scalar definition.</summary>
-    /// <typeparam name="T">The managed type previously registered in this context.</typeparam>
+    /// <typeparam name="T">The managed type previously registered in this model's registry.</typeparam>
     /// <param name="name">The name to expose to RML.</param>
     /// <param name="get">Obtains the current value on the UI thread.</param>
     /// <param name="set">Applies accepted assignments, or null for a read-only binding.</param>
@@ -82,8 +82,8 @@ public sealed partial class RmlDataModel
         Guard();
         ArgumentNullException.ThrowIfNull(get);
         name = RmlUi.Name(name);
-        if (!_context.ScalarDefinitions.TryGetValue(typeof(T), out var registered))
-            throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this context.");
+        if (!_registry.ScalarDefinitions.TryGetValue(typeof(T), out var registered))
+            throw new InvalidOperationException($"No scalar definition for {typeof(T)} is registered in this registry.");
         var definition = (RegisteredScalar<T>)registered;
         if (set is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
@@ -163,17 +163,13 @@ public sealed partial class RmlDataModel
 
 public sealed partial class RmlContext
 {
-    internal Dictionary<Type, object> ScalarDefinitions { get; } = [];
-
-    /// <summary>Gets the definition of a custom scalar registered through any model in this context.</summary>
+    /// <summary>Gets the definition of a custom scalar in this context's default registry.</summary>
     /// <typeparam name="T">The managed type used when registering the scalar.</typeparam>
-    /// <returns>An owned snapshot, or null when this context has no matching custom registration.</returns>
+    /// <returns>An owned snapshot, or null when the default registry has no matching custom registration.</returns>
     public RmlDataScalarDefinition? GetRegisteredScalarDefinition<T>()
     {
         Guard();
-        return ScalarDefinitions.GetValueOrDefault(typeof(T)) is RegisteredScalar<T> definition
-            ? new(typeof(T), definition.Representation, definition.Decode is not null)
-            : null;
+        return DefaultDataRegistry.GetRegisteredScalarDefinition<T>();
     }
 }
 

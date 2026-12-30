@@ -7,10 +7,12 @@ namespace RmlUiSharp;
 public sealed partial class RmlDataModel : IDisposable
 {
     private readonly RmlContext _context;
+    private readonly RmlDataModelRegistry _registry;
     private readonly long _id;
     private bool _disposed;
 
-    internal RmlDataModel(RmlContext context, string name, long id) => (_context, Name, _id) = (context, name, id);
+    internal RmlDataModel(RmlContext context, string name, long id, RmlDataModelRegistry registry) =>
+        (_context, Name, _id, _registry) = (context, name, id, registry);
 
     /// <summary>Gets the model name used by the RML data-model attribute.</summary>
     public string Name { get; }

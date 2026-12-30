@@ -87,8 +87,7 @@ public sealed partial class RmlContext
         var models = _dataModels.Values.ToArray();
         _dataModels.Clear();
         _dataStructures.Clear();
-        ScalarDefinitions.Clear();
-        DetachTransforms();
+        DefaultDataRegistry.Detach();
         Exception? failure = null;
         foreach (var model in models)
         {
