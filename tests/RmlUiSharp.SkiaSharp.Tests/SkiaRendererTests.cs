@@ -64,6 +64,39 @@ public class SkiaRendererTests
     }
 
     [Fact]
+    public void CompiledGeometryReusesImmutableVerticesWithDifferentTexturesAndDrawingState()
+    {
+        using var bitmap = new SKBitmap(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var renderer = SkiaRenderer.FromBitmap(bitmap);
+        renderer.Canvas.Clear(SKColors.Transparent);
+        var vertices = Quad(new(255, 255, 255));
+        var indices = (int[])Indices.Clone();
+        nuint geometry = renderer.CompileGeometry(vertices, indices);
+        Assert.NotEqual((nuint)0, geometry);
+        Array.Clear(vertices);
+        Array.Clear(indices);
+
+        nuint first = renderer.GenerateTexture([255, 0, 0, 255, 0, 0, 255, 255], 2, 1);
+        renderer.RenderGeometry(geometry, Vector2.Zero, first);
+        Assert.InRange(bitmap.GetPixel(1, 3).Red, (byte)221, (byte)225);
+        Assert.InRange(bitmap.GetPixel(5, 3).Blue, (byte)221, (byte)225);
+        renderer.ReleaseTexture(first);
+
+        nuint second = renderer.GenerateTexture(
+            [0, 0, 255, 255, 0, 0, 255, 255, 255, 255, 0, 255, 255, 255, 0, 255], 4, 1);
+        renderer.SetTransform(Matrix4x4.CreateTranslation(2, 0, 0));
+        renderer.SetScissor(new(4, 8, 6, 8));
+        renderer.RenderGeometry(geometry, new(0, 8), second);
+        Assert.Equal(0, bitmap.GetPixel(3, 10).Alpha);
+        Assert.Equal(SKColors.Blue, bitmap.GetPixel(4, 10));
+        Assert.Equal(SKColors.Yellow, bitmap.GetPixel(8, 10));
+        Assert.Equal(0, bitmap.GetPixel(10, 10).Alpha);
+
+        renderer.ReleaseGeometry(geometry);
+        Assert.Throws<ArgumentException>(() => renderer.RenderGeometry(geometry, Vector2.Zero, second));
+    }
+
+    [Fact]
     public void AppliesTransformAndTranslation()
     {
         using var bitmap = new SKBitmap(32, 32, SKColorType.Rgba8888, SKAlphaType.Premul);
@@ -89,6 +122,11 @@ public class SkiaRendererTests
             <rml><head><style>body { margin: 0; background-color: #ff0000; width: 20px; height: 20px; }</style></head><body></body></rml>
             """).Show();
         context.Update().Render();
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(5, 5));
+
+        ui.ReleaseCompiledGeometry(renderer);
+        canvas.Clear(SKColors.Transparent);
+        context.Render();
         Assert.Equal(SKColors.Red, bitmap.GetPixel(5, 5));
     }
 

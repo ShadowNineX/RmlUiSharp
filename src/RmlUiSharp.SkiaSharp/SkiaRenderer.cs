@@ -5,14 +5,16 @@ namespace RmlUiSharp.SkiaSharp;
 
 /// <summary>Renders RmlUi triangles to a host-owned Skia canvas.</summary>
 /// <remarks>Use on the RmlUi session thread. Dispose after the session releases its textures.</remarks>
-public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
+public sealed partial class SkiaRenderer : IRmlCompiledGeometryRenderer, IDisposable
 {
     private readonly Dictionary<nuint, SKImage> _textures = [];
+    private readonly Dictionary<nuint, SKVertices> _geometry = [];
     private readonly Func<string, SKBitmap?> _load;
     private readonly Func<SKImage?>? _snapshot;
     private readonly bool _canSnapshot;
     private bool _ownsCanvas;
     private nuint _next;
+    private nuint _nextGeometry;
     private RmlClip? _clip;
     private Matrix4x4 _transform = Matrix4x4.Identity;
     private bool _disposed;
@@ -64,27 +66,68 @@ public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
         SKShader? effect, bool vertexAlphaOnly = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        var image = GetTextureImage(texture);
+        using var mesh = CreateMesh(vertices, indices, vertexAlphaOnly);
+        if (mesh is not null) DrawMesh(mesh, translation, image, effect);
+    }
+
+    /// <inheritdoc />
+    public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var mesh = CreateMesh(vertices, indices);
+        if (mesh is null) return 0;
+        try
+        {
+            var handle = checked(++_nextGeometry);
+            _geometry.Add(handle, mesh);
+            return handle;
+        }
+        catch { mesh.Dispose(); throw; }
+    }
+
+    /// <inheritdoc />
+    public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_geometry.TryGetValue(geometry, out var mesh)) throw new ArgumentException("Unknown geometry handle.", nameof(geometry));
+        DrawMesh(mesh, translation, GetTextureImage(texture), null);
+    }
+
+    /// <inheritdoc />
+    public void ReleaseGeometry(nuint geometry)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_geometry.Remove(geometry, out var mesh)) mesh.Dispose();
+    }
+
+    private SKImage? GetTextureImage(nuint texture) => texture == 0 ? null : _textures.GetValueOrDefault(texture)
+        ?? throw new ArgumentException("Unknown texture handle.", nameof(texture));
+
+    private static SKVertices? CreateMesh(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, bool vertexAlphaOnly = false)
+    {
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
-        SKImage? image = texture == 0 ? null : _textures.GetValueOrDefault(texture)
-            ?? throw new ArgumentException("Unknown texture handle.", nameof(texture));
+        if (indices.IsEmpty) return null;
         var points = new SKPoint[indices.Length];
         var colors = new SKColor[indices.Length];
-        var coordinates = image is null && effect is null ? null : new SKPoint[indices.Length];
+        var coordinates = new SKPoint[indices.Length];
         for (int i = 0; i < indices.Length; i++)
         {
             if ((uint)indices[i] >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
             var v = vertices[indices[i]];
             points[i] = new(v.Position.X, v.Position.Y);
             colors[i] = vertexAlphaOnly ? new SKColor(255, 255, 255, v.Color.Alpha) : Straight(v.Color);
-            if (coordinates is not null) coordinates[i] = effect is null
-                ? new(v.TexCoord.X * image!.Width, v.TexCoord.Y * image.Height)
-                : new(v.TexCoord.X, v.TexCoord.Y);
+            coordinates[i] = new(v.TexCoord.X, v.TexCoord.Y);
         }
-        if (indices.IsEmpty) return;
-        using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, coordinates, colors);
+        return SKVertices.CreateCopy(SKVertexMode.Triangles, points, coordinates, colors);
+    }
+
+    private void DrawMesh(SKVertices mesh, Vector2 translation, SKImage? image, SKShader? effect)
+    {
         using var paint = new SKPaint { IsAntialias = false, Color = SKColors.White };
+        // Map image pixels into the mesh's normalized UV space. A retained mesh can use any image.
         using var shader = image?.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat,
-            new SKSamplingOptions(SKFilterMode.Linear));
+            new SKSamplingOptions(SKFilterMode.Linear), SKMatrix.CreateScale(1f / image.Width, 1f / image.Height));
         paint.Shader = effect ?? shader;
         var canvas = CurrentCanvas;
         int save = canvas.Save();
@@ -162,6 +205,8 @@ public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        foreach (var mesh in _geometry.Values) mesh.Dispose();
+        _geometry.Clear();
         foreach (var image in _textures.Values) image.Dispose();
         _textures.Clear();
         DisposeEffects();
