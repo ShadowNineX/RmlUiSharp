@@ -6,6 +6,47 @@ namespace RmlUiSharp.Tests;
 public sealed class CallbackTextureDrawingTests
 {
     [Fact]
+    public void RenderPreparesTheSharedManagerViewportBeforeGeneratingTheTexture()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var first = ui.CreateContext("callback-viewport-first", 80, 60);
+        using var sibling = ui.CreateContext("callback-viewport-sibling", 120, 90, renderer);
+        var firstManager = first.GetRenderManager();
+        var siblingManager = sibling.GetRenderManager();
+        Assert.True(firstManager.SharesResourcesWith(siblingManager));
+
+        var generations = new List<(RmlRenderManagerIdentity Manager, (int, int) Viewport, int DrawCount)>();
+        using var source = RmlCallbackTextureSource.FromFactoryWithContext(factory =>
+        {
+            generations.Add((factory.ManagerIdentity, factory.Viewport, renderer.Draws.Count));
+            return new((nuint)(70 + generations.Count), 4, 4);
+        });
+        using var texture = source.GetTexture(siblingManager);
+        ui.RegisterElementInstancer("callback-paint", _ => new Behavior(draw =>
+            Assert.True(draw.DrawWithTexture(texture, Triangle, [0, 1, 2]))));
+        using var firstDocument = first.LoadDocumentFromMemory(Markup).Show();
+        using var siblingDocument = sibling.LoadDocumentFromMemory(Markup).Show();
+        Assert.Empty(generations);
+
+        sibling.Resize(140, 110).Update();
+        first.Update();
+        Assert.Equal((140, 110), firstManager.GetViewport());
+        first.Render();
+        Assert.Equal((firstManager.Identity, (80, 60), 0), Assert.Single(generations));
+        Assert.Equal((nuint)71, Assert.Single(renderer.Draws));
+
+        ui.ReleaseTextures(renderer);
+        Assert.Equal((nuint)71, Assert.Single(renderer.ReleasedTextures));
+        Assert.Equal((80, 60), siblingManager.GetViewport());
+        sibling.Render();
+        Assert.Equal(
+            [(firstManager.Identity, (80, 60), 0), (firstManager.Identity, (140, 110), 1)],
+            generations);
+        Assert.Equal([(nuint)71, (nuint)72], renderer.Draws);
+    }
+
+    [Fact]
     public void RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive()
     {
         var renderer = new Recorder();
