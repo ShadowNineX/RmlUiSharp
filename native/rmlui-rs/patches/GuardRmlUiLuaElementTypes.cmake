@@ -57,6 +57,9 @@ namespace Lua {]=] binding "${binding}")
 		{
 			if (auto* slot = sharp_lua::test_owned_value<T>(L, narg))
 				return &slot->value;
+			// Vector2i constructors and context getters always return owned copies.
+			if constexpr (std::is_same_v<T, Rml::Vector2i>)
+				return nullptr;
 		}
 		if constexpr (sharp_lua::element_view<T>)
 			return sharp_lua::check_element<T>(L, narg);]=] binding "${binding}")
@@ -113,7 +116,7 @@ namespace Lua {]=] binding "${binding}")
 			if constexpr (sharp_lua::element_view<T>)
 				sharp_lua::protect_element_closure(L);]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/Lua/LuaType.inl" "${binding}"
-        "1008a0fdfdff72cc4f25c30b5c20a8a75a326697a235a46c1301e22dea5d4838")
+        "85728de6c8cc6cabcfb3f5c623982a2838003e0f7b82a3ba8667f466faadca55")
 
     sharp_read_pinned_rmlui_source("${source}/Lua/Utilities.h"
         "846e69a3b6485940b116d231c32c3a13e5920c2173a056f87d87210fd48b5e97" binding)

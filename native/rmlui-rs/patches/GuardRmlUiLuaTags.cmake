@@ -43,8 +43,14 @@ function(sharp_guard_rmlui_lua_tags lua baseline ownership output)
 	RMLUI_CHECK_OBJ(lei);
 	Factory::RegisterElementInstancer(tag, lei);
 	return 0;]=] [=[	return sharp_lua::register_lua_tag(L);]=] binding "${binding}")
+    string(REPLACE [=[	Vector2i* dimensions = LuaType<Vector2i>::check(L, 2);
+	Context* new_context = CreateContext(name, *dimensions);
+	if (new_context == nullptr || dimensions == nullptr)]=] [=[	Vector2i* dimensions = LuaType<Vector2i>::check(L, 2);
+	RMLUI_CHECK_OBJ(dimensions);
+	Context* new_context = CreateContext(name, *dimensions);
+	if (new_context == nullptr)]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/RmlUi.cpp" "${binding}"
-        "e1141f53a4f1dccb9da4cafd8755946412323f26dbb49a9661fad926a1aaa547")
+        "ec52f846866fd4b3cc45dafaa1ec3c7c16b7502d017cafc2caded4c16208fe32")
 
     sharp_read_pinned_rmlui_source("${lua}/ElementInstancer.cpp"
         "b0c4f098daac93bb96ad25adef778ffd8e10f2d5b91ce20a4e262f3602bafb37" binding)

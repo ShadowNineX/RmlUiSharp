@@ -178,8 +178,13 @@ function(sharp_guard_rmlui_lua_element_receivers source ownership output)
 	if (sharp_lua::lua_tag_instancer_depth)
 		return luaL_error(L, "Cannot update an RmlUi context during Lua element instancing");
 	lua_pushboolean(L, obj->Update());]=] binding "${binding}")
+    string(REPLACE [=[	Vector2i* dim = LuaType<Vector2i>::check(L, 2);
+	cont->SetDimensions(*dim);]=] [=[	Vector2i* dim = LuaType<Vector2i>::check(L, 2);
+	if (!dim)
+		return luaL_argerror(L, 2, "live Vector2i required");
+	cont->SetDimensions(*dim);]=] binding "${binding}")
     sharp_write_guarded_rmlui_source("${output}/Context.cpp" "${binding}"
-        "d94ba7eb73b95151afdea2bdd997c7094a905dcc442122793660e3b2018278a5")
+        "aed2996ebfa54b1cffb4f8212c6f5613b7157b0c81c2c4b067aec5a7f465aad2")
 
     sharp_read_pinned_rmlui_source("${ownership}/ContextDocumentsProxy.cpp"
         "dc21d18aa3bf6b03f925f244d42279a662337357042d91fe857e5d7dbb334776" binding)

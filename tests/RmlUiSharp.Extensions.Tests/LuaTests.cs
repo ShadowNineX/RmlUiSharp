@@ -1394,7 +1394,7 @@ public sealed class LuaTests
             local linear = Colourf.new(0.125, 0.25, 0.5, 0.75)
             assert(not pcall(function() scalar:take(point) end))
             assert(not pcall(function() scalar.value = tint end))
-            assert(not pcall(function() copies:take(Vector2i.new(1, 2)) end))
+            assert(not pcall(function() copies:take(rmlui.contexts) end))
             assert(not pcall(function() copies.value = scalar end))
             assert(not pcall(function() copies:take(point, {}) end))
             point.x, tint.green, linear.alpha = 8, 24, 0.5
@@ -1782,6 +1782,96 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaIntegerVectorsPreserveComponentsAndPassToNativeContexts()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        (int X, int Y) original = (16_777_217, -16_777_219);
+
+        ui.SetLuaGlobalVariant("integer_point", original)
+            .SetLuaGlobalVariant("integer_dimensions", (160, 120))
+            .ExecuteLua("""
+                assert(getmetatable(integer_point) == Vector2i)
+                assert(integer_point.x == 16777217 and integer_point.y == -16777219)
+                local context = assert(rmlui:CreateContext('lua-integer-dimensions', integer_dimensions))
+                context.dimensions = Vector2i.new(180, 130)
+                copied_dimensions = context.dimensions
+                copied_dimensions.x = 1
+                assert(context.dimensions.x == 180)
+                extreme_point = Vector2i.new(-2147483648, 2147483647)
+                """);
+
+        var snapshot = Assert.IsType<(int X, int Y)>(ui.GetLuaGlobalVariant("integer_point"));
+        Assert.Equal(original, snapshot);
+        Assert.Equal((int.MinValue, int.MaxValue), Assert.IsType<(int, int)>(ui.GetLuaGlobalVariant("extreme_point")));
+        Assert.Equal((1, 130), Assert.IsType<(int, int)>(ui.GetLuaGlobalVariant("copied_dimensions")));
+
+        using var chunk = ui.CompileLua("""
+            local point = ...
+            assert(getmetatable(point) == Vector2i and not rawequal(point, integer_point))
+            point.x = point.x + 2
+            integer_point.y = 42
+            return point
+            """);
+        Assert.Equal((16_777_219, original.Y), Assert.IsType<(int, int)>(Assert.Single(chunk.Invoke([original], 1))));
+        Assert.Equal(original, snapshot);
+        Assert.Equal((original.X, 42), Assert.IsType<(int, int)>(ui.GetLuaGlobalVariant("integer_point")));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void LuaIntegerVectorCallbacksReuseTheVectorAndColorArgumentOptIn()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        int unoptedCalls = 0;
+        (int X, int Y) received = default;
+        ui.BindLuaObject("scalar_only", new object(), new RmlLuaObject<object>()
+            .Method("echo", (_, _) => ++unoptedCalls));
+        ui.BindLuaObject("integer_vectors", new object(), new RmlLuaObject<object>()
+            .AllowVectorAndColorArguments()
+            .Method("echo", (_, arguments) => Assert.IsType<(int, int)>(arguments[0]))
+            .Property("value", _ => received, (_, value) => received = Assert.IsType<(int, int)>(value)));
+
+        ui.ExecuteLua("""
+            local original = Vector2i.new(16777217, -16777219)
+            assert(not pcall(function() scalar_only:echo(original) end))
+            local copy = integer_vectors:echo(original)
+            assert(getmetatable(copy) == Vector2i and not rawequal(copy, original))
+            assert(copy.x == original.x and copy.y == original.y)
+            integer_vectors.value = original
+            original.x = 1
+            local captured = integer_vectors.value
+            assert(getmetatable(captured) == Vector2i and captured.x == 16777217 and captured.y == -16777219)
+            """);
+
+        Assert.Equal(0, unoptedCalls);
+        Assert.Equal((16_777_217, -16_777_219), received);
+    }
+
+    [Fact]
+    public void FinalizedLuaIntegerVectorsCannotResizeOrCreateContexts()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-integer-finalized", 100, 80);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['lua-integer-finalized']
+            finalized_integer = Vector2i.new(300, 240)
+            debug.getmetatable(finalized_integer).__gc(finalized_integer)
+            assert(rmlui:CreateContext('lua-integer-uncreated', finalized_integer) == nil)
+            assert(not pcall(function() context.dimensions = finalized_integer end))
+            assert(context.dimensions.x == 100 and context.dimensions.y == 80)
+            """);
+
+        Assert.Null(ui.GetLuaGlobalVariant("finalized_integer"));
+        using var chunk = ui.CompileLua("return finalized_integer");
+        Assert.Throws<RmlException>(() => chunk.Invoke([], 1));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void OwnedLuaValueReadsRejectFinalizedRetaggedAndForeignUserdata()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -1792,7 +1882,7 @@ public sealed class LuaTests
             debug.getmetatable(finalized).__gc(finalized)
             retagged = Colourf.new(1, 0.5, 0.25, 0.75)
             debug.setmetatable(retagged, {})
-            foreign = Vector2i.new(1, 2)
+            foreign = rmlui.contexts
             owned = Colourb.new(4, 3, 2, 1)
             """);
         foreach (var name in new[] { "finalized", "retagged", "foreign" })

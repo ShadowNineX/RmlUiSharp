@@ -19,7 +19,7 @@ namespace sharp_lua {
 // Lua 5.5 limits fixed-result calls to 250 results. Use the same limit for every supported ABI.
 constexpr int max_result_count = 250;
 
-enum Kind : int { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF };
+enum Kind : int { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2 };
 
 struct Value {
     const char* text = nullptr;
@@ -70,6 +70,12 @@ inline bool push_value(lua_State* state, const Value& value) {
     case Boolean: lua_pushboolean(state, value.integer != 0); return true;
     case Number: lua_pushnumber(state, value.number); return true;
     case String: lua_pushlstring(state, value.text, value.length); return true;
+    case IntegerVector2: {
+        int32_t xy[2];
+        if (!value.text || value.length != sizeof(xy)) return false;
+        std::memcpy(xy, value.text, sizeof(xy));
+        return push_owned_value(state, Rml::Vector2i(xy[0], xy[1]));
+    }
     case Integer:
 #if LUA_VERSION_NUM >= 503
         if (value.integer < (std::numeric_limits<lua_Integer>::min)() || value.integer > (std::numeric_limits<lua_Integer>::max)()) return false;
@@ -131,6 +137,10 @@ inline bool read_owned_components(lua_State* state, int index, Value& wire, Valu
         const auto& v = slot->value;
         const float channels[] = {v.x, v.y};
         storage.copy(wire, Vector2, channels);
+    } else if (auto* slot = test_owned_value<Rml::Vector2i>(state, index)) {
+        const auto& v = slot->value;
+        const int32_t channels[] = {v.x, v.y};
+        storage.copy(wire, IntegerVector2, channels);
     } else if (auto* slot = test_owned_value<Rml::Colourb>(state, index)) {
         const auto& c = slot->value;
         const Rml::byte channels[] = {c.red, c.green, c.blue, c.alpha};
@@ -219,7 +229,10 @@ inline int access_global(lua_State* state, Request& request) {
 #endif
     lua_pushstring(state, request.name);
     if (request.action == Action::SetGlobal) {
-        if (request.variant) {
+        if (request.arguments) {
+            // The core Variant only stores floating-point vectors.
+            if (!push_value(state, *request.arguments)) return 0;
+        } else if (request.variant) {
             try {
                 if (!push_variant(state, *request.variant)) return 0;
             } catch (const std::bad_alloc&) { return 0; }
@@ -455,6 +468,8 @@ extern "C" SHARP_EXPORT int rmlui_lua_set_global(const char* name, const sharp_l
         if (value->kind == sharp_lua::Index) {
             if (value->integer < -1 || value->integer >= (std::numeric_limits<int>::max)()) return 0;
             request.index = static_cast<int>(value->integer);
+        } else if (value->kind == sharp_lua::IntegerVector2) {
+            request.arguments = value;
         } else {
             if (!sharp_lua::make_variant(*value, variant)) return 0;
             request.variant = &variant;

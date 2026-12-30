@@ -10,7 +10,7 @@ namespace sharp_lua {
 
 template <typename T>
 inline constexpr bool owned_value_type = std::is_same_v<T, Rml::Vector2f> ||
-    std::is_same_v<T, Rml::Colourb> || std::is_same_v<T, Rml::Colourf>;
+    std::is_same_v<T, Rml::Vector2i> || std::is_same_v<T, Rml::Colourb> || std::is_same_v<T, Rml::Colourf>;
 
 template <typename T>
 inline char owned_value_cookie;
