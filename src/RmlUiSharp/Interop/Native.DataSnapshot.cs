@@ -1,0 +1,10 @@
+using System.Runtime.InteropServices;
+
+namespace RmlUiSharp.Interop;
+
+internal static partial class Native
+{
+    [LibraryImport(Library, EntryPoint = "rml_model_publish_data_tree", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ModelPublishDataTree(long id, string name, nuint source, nuint read,
+        [MarshalAs(UnmanagedType.U1)] bool replace);
+}

@@ -1,5 +1,13 @@
 #pragma once
 
+inline bool is_data_map_key(std::string_view key) {
+    const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
+    return !key.empty() && letter(key.front()) &&
+        std::all_of(key.begin() + 1, key.end(), [&](char c) {
+            return letter(c) || (c >= '0' && c <= '9') || c == '_';
+        });
+}
+
 // Included by data_model.hpp after DataValueDefinition.
 class DataMapDefinition final : public Rml::VariableDefinition {
 public:
@@ -36,11 +44,7 @@ public:
         if (!destination || !wire || !wire->name) return 0;
         try {
             std::string_view key(wire->name);
-            const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); };
-            if (key.empty() || !letter(key.front()) ||
-                !std::all_of(key.begin() + 1, key.end(), [&](char c) {
-                    return letter(c) || (c >= '0' && c <= '9') || c == '_';
-                })) return 0;
+            if (!is_data_map_key(key)) return 0;
 
             using V = Rml::Variant;
             auto& members = *static_cast<Members*>(destination);

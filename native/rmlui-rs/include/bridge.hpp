@@ -966,6 +966,9 @@ public:
     void model_replace_map_rows(int64_t id, rust::Str name, size_t source, size_t read) {
         model(id).replace_map_rows(str(name), read_data_map_rows(source, read));
     }
+    void model_publish_data_tree(int64_t id, rust::Str name, size_t source, size_t read, bool replace) {
+        model(id).publish_data_tree(str(name), DataSnapshotNode::read(source, read), replace);
+    }
     static DataListMapDefinition::Members read_data_list_map(size_t source, size_t read) {
         using Insert = int (*)(void*, const char*, const double*, size_t) noexcept;
         using Read = int (*)(size_t, void*, Insert);

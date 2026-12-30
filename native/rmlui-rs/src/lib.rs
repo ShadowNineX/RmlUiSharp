@@ -482,6 +482,14 @@ mod ffi {
             source: usize,
             read: usize,
         ) -> Result<()>;
+        fn model_publish_data_tree(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            source: usize,
+            read: usize,
+            replace: bool,
+        ) -> Result<()>;
         fn model_register_list_map_definition(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3133,6 +3141,7 @@ export!(model_bind_map(id: i64, name: str, source: usize, writable: bool));
 export!(model_replace_map(id: i64, name: str, source: usize));
 export!(model_bind_map_rows(id: i64, name: str, source: usize, read: usize, writable: bool));
 export!(model_replace_map_rows(id: i64, name: str, source: usize, read: usize));
+export!(model_publish_data_tree(id: i64, name: str, source: usize, read: usize, replace: bool));
 export!(model_register_list_map_definition(id: i64, name: str, source: usize, read: usize));
 export!(model_bind_list_map(id: i64, name: str, definition: str, source: usize, read: usize));
 export!(model_replace_list_map(id: i64, name: str, source: usize, read: usize));

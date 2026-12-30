@@ -121,6 +121,7 @@ public:
 
 #include "data_map.hpp"
 #include "data_list_map.hpp"
+#include "data_snapshot.hpp"
 
 struct DataModelRegistry {
     // Null selects the native context's own default register.
@@ -146,6 +147,7 @@ struct DataModel {
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
     std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
+    std::unordered_map<std::string, std::unique_ptr<DataSnapshotNode>> snapshots;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::VariableDefinition>> pending_tree;
 
     DataModel(Rml::Context& owner, std::string context, std::string name, Rml::DataModelConstructor model,
@@ -155,7 +157,7 @@ struct DataModel {
 
     bool contains(const std::string& name) const {
         return values.count(name) || maps.count(name) || map_rows.count(name) || arrays.count(name) || trees.count(name) ||
-            registered_scalars.count(name) || list_maps.count(name) || int_constants.count(name);
+            registered_scalars.count(name) || list_maps.count(name) || int_constants.count(name) || snapshots.count(name);
     }
 
     void bind_map(const std::string& name, DataMapDefinition::Members members, bool writable) {
@@ -198,6 +200,29 @@ struct DataModel {
         auto prepared = entry->second->prepare(rows);
         handle.DirtyVariable(name);
         entry->second->replace(prepared);
+    }
+
+    void publish_data_tree(const std::string& name, std::unique_ptr<DataSnapshotNode> snapshot, bool replace) {
+        if (replace) {
+            const auto existing = snapshots.find(name);
+            if (existing == snapshots.end()) throw std::runtime_error("Unknown data tree snapshot: " + name);
+            if (existing->second->Type() != snapshot->Type())
+                throw std::invalid_argument("The data tree root kind cannot change.");
+            // Dirtying may allocate. Keep the bound root address and publish by nonthrowing swap.
+            handle.DirtyVariable(name);
+            existing->second->replace_contents(*snapshot);
+            return;
+        }
+
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        const auto entry = snapshots.emplace(name, std::move(snapshot)).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, entry->second->variable()))
+                throw std::runtime_error("Could not bind data tree snapshot: " + name);
+        } catch (...) {
+            snapshots.erase(entry);
+            throw;
+        }
     }
 
     void bind_list_map(const std::string& name, DataListMapDefinition& definition, DataListMapDefinition::Members members) {
