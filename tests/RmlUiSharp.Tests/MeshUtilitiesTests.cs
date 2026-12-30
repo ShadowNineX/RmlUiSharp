@@ -104,6 +104,67 @@ public sealed class MeshUtilitiesTests
     }
 
     [Fact]
+    public void CombineRebasesGeneratedTrianglesAndDrawsTheOwnedResult()
+    {
+        var quad = RmlMeshUtilities.GenerateQuad(new(2, 3), new(7, 11), Tint, new(0.25f, 0.125f), new(0.75f, 0.5f));
+        var box = new RmlRenderBox(new(80, 60), new(7, -5), new(3, 4, 5, 6), new(12, 16, 18, 14));
+        var rounded = RmlMeshUtilities.GenerateBackground(box, new(128, 0, 0, 128));
+        var empty = RmlMeshUtilities.GenerateBackground(box, default);
+        var line = RmlMeshUtilities.GenerateLine(new(4, 5), new(2, 3), new(0, 64, 0, 64));
+        var quadIndices = quad.Indices.ToArray();
+        var roundedIndices = rounded.Indices.ToArray();
+        var lineIndices = line.Indices.ToArray();
+
+        var mesh = RmlMesh.Combine(quad, empty, rounded, line);
+
+        Assert.Equal([.. quad.Vertices, .. rounded.Vertices, .. line.Vertices], mesh.Vertices.ToArray());
+        Assert.Equal([
+            .. quadIndices,
+            .. roundedIndices.Select(index => index + quad.Vertices.Length),
+            .. lineIndices.Select(index => index + quad.Vertices.Length + rounded.Vertices.Length)
+        ], mesh.Indices.ToArray());
+        Assert.Equal(quadIndices, quad.Indices.ToArray());
+        Assert.Equal(roundedIndices, rounded.Indices.ToArray());
+        Assert.Equal(lineIndices, line.Indices.ToArray());
+        AssertValidIndices(mesh);
+
+        var renderer = new MeshRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        ui.RegisterElementInstancer("native-mesh", _ => new MeshElement(mesh));
+        using var context = ui.CreateContext("combined-native-mesh", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><native-mesh style='display:block;width:40px;height:20px;'/></body></rml>").Show();
+        context.Update().Render();
+
+        Assert.Equal(mesh.Vertices.ToArray(), Assert.Single(renderer.Draws));
+        Assert.Equal(mesh.Indices.ToArray(), Assert.Single(renderer.IndexDraws));
+    }
+
+    [Fact]
+    public void CombineAcceptsEmptyInputsAndRejectsNullParts()
+    {
+        var empty = RmlMesh.Combine();
+        Assert.True(empty.IsEmpty);
+        Assert.Empty(empty.Vertices.ToArray());
+        Assert.Empty(empty.Indices.ToArray());
+        Assert.True(RmlMesh.Combine(empty, empty).IsEmpty);
+        Assert.Throws<ArgumentNullException>(() => RmlMesh.Combine(empty, null!));
+    }
+
+    [Fact]
+    public void CombineRejectsAggregatesThatExceedTheArrayLimit()
+    {
+        var quad = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, Tint);
+        var smallParts = new RmlMesh[8192];
+        Array.Fill(smallParts, quad);
+        var part = RmlMesh.Combine(smallParts);
+        var largeParts = new RmlMesh[Array.MaxLength / part.Indices.Length + 1];
+        Array.Fill(largeParts, part);
+
+        Assert.Throws<ArgumentException>(() => RmlMesh.Combine(largeParts));
+    }
+
+    [Fact]
     public void CustomElementCanGenerateAndDrawMeshInsideRenderCallback()
     {
         var renderer = new MeshRenderer();
@@ -133,15 +194,19 @@ public sealed class MeshUtilitiesTests
     private sealed class MeshRenderer : IRmlRenderer
     {
         public List<RmlVertex[]> Draws { get; } = [];
+        public List<int[]> IndexDraws { get; } = [];
 
-        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        {
             Draws.Add(vertices.ToArray());
+            IndexDraws.Add(indices.ToArray());
+        }
     }
 
-    private sealed class MeshElement : IRmlCustomElement
+    private sealed class MeshElement(RmlMesh? source = null) : IRmlCustomElement
     {
         private RmlElementGeometry? _geometry;
-        public RmlMesh? Source { get; private set; }
+        public RmlMesh? Source { get; private set; } = source;
 
         public void OnRender(RmlElementRenderContext context)
         {

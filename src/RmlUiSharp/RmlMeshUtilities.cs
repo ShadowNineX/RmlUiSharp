@@ -25,6 +25,43 @@ public sealed class RmlMesh
     /// <summary>Gets whether the generators emitted any triangles.</summary>
     public bool IsEmpty => _indices.Length == 0;
 
+    /// <summary>Combines owned meshes in draw order, rebasing each part's indices into the combined vertices.</summary>
+    /// <param name="meshes">Mesh parts to combine. All vertices must use the same coordinate space.</param>
+    /// <returns>An owned mesh, which is empty when the supplied parts contain no triangles.</returns>
+    /// <remarks>Draw the result with one texture and renderer state. Vertex positions, colors, and UVs are copied as supplied.</remarks>
+    /// <exception cref="ArgumentNullException">A mesh part is null.</exception>
+    /// <exception cref="ArgumentException">A part has invalid triangle indices, or the combined buffers exceed the array limit.</exception>
+    public static RmlMesh Combine(params ReadOnlySpan<RmlMesh> meshes)
+    {
+        long vertexCount = 0, indexCount = 0;
+        foreach (var mesh in meshes)
+        {
+            ArgumentNullException.ThrowIfNull(mesh, nameof(meshes));
+            if (mesh._indices.Length % 3 != 0)
+                throw new ArgumentException("Expected triangle index lists.", nameof(meshes));
+            vertexCount += mesh._vertices.Length;
+            indexCount += mesh._indices.Length;
+        }
+        if (vertexCount > Array.MaxLength || indexCount > Array.MaxLength)
+            throw new ArgumentException("The combined mesh exceeds the array limit.", nameof(meshes));
+
+        var vertices = new RmlVertex[(int)vertexCount];
+        var indices = new int[(int)indexCount];
+        int vertexOffset = 0, indexOffset = 0;
+        foreach (var mesh in meshes)
+        {
+            mesh.Vertices.CopyTo(vertices.AsSpan(vertexOffset));
+            foreach (int index in mesh.Indices)
+            {
+                if ((uint)index >= (uint)mesh._vertices.Length)
+                    throw new ArgumentException("A mesh index is outside its vertex buffer.", nameof(meshes));
+                indices[indexOffset++] = vertexOffset + index;
+            }
+            vertexOffset += mesh._vertices.Length;
+        }
+        return new(vertices, indices);
+    }
+
     /// <summary>Copies this mesh into a retained geometry description for a custom element.</summary>
     /// <param name="textureSource">An optional texture path resolved against the element's document.</param>
     /// <returns>Geometry ready for <see cref="RmlElementRenderContext.Draw(RmlElementGeometry)"/>.</returns>
