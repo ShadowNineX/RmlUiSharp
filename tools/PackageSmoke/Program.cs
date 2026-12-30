@@ -230,6 +230,15 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     if (customDocument.Root.GetChildSnapshot(0) is not { ElementId: "probe", IsDomChild: true })
         throw new InvalidOperationException("The packaged child snapshot did not identify a DOM child.");
     var eventId = ui.RegisterEventType("smoke-resolve-elements", true, true);
+    probe.SetClass("selected").SetPseudoClass("checked");
+    var inspectedEndpoint = false;
+    using var endpointReader = context.InterceptWithEndpoints("smoke-resolve-elements", (_, elements) =>
+    {
+        inspectedEndpoint = elements.CurrentTarget.IsContextRoot && elements.Target.HasClass("selected") &&
+            elements.Target.HasPseudoClass("checked") &&
+            elements.Target.TryGetAttribute("label", out var label) && label is "probe";
+        return RmlEventPropagation.Continue;
+    }, capture: true);
     RmlEventElements endpoints = default;
     var interruptible = true;
     var payload = false;
@@ -242,7 +251,7 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
         endpoints = elements;
     }, capture: true);
     if (!probe.DispatchEvent("smoke-resolve-elements", new Dictionary<string, object?>(), interruptible: false, bubbles: false) ||
-        interruptible || endpoints.Target.Element?.ElementId != "probe" ||
+        !inspectedEndpoint || interruptible || endpoints.Target.Element?.ElementId != "probe" ||
         !ReferenceEquals(endpoints.CurrentTarget.ContextRoot, context.RootElement))
         throw new InvalidOperationException("The packaged event listener did not preserve dispatch options and endpoints.");
     if (!probe.DispatchEvent(eventId, new Dictionary<string, object?> { ["payload"] = "TrUe", ["number"] = 42 }) ||
