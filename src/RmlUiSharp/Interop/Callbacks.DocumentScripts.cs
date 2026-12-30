@@ -25,8 +25,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         catch (Exception ex)
         {
             ui.Capture(ex);
-            // A failing managed loader has already handled this request and must not fall through.
-            return 1;
+            return -1;
         }
     }
 

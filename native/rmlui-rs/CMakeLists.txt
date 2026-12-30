@@ -134,7 +134,9 @@ else()
     # guarded private header, including builds without the Lua factory overlay.
     set(factory_checksum "45d38ab60bfee8e23f59655b2d9674880abeaf391d42e7e16637e09af60f0000")
     sharp_read_pinned_rmlui_source("${rmlui_source_core}/Factory.cpp" "${factory_checksum}" factory_source)
-    sharp_write_guarded_rmlui_source("${rmlui_guarded_core}/Factory.cpp" "${factory_source}" "${factory_checksum}")
+    sharp_guard_rmlui_document_factory(factory_source)
+    sharp_write_guarded_rmlui_source("${rmlui_guarded_core}/Factory.cpp" "${factory_source}"
+        "c0c0e266d5d332a0b516aa6a4e5abaff78deceb11521cd447a83530a1d3ef719")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/DataViewDefault.h")
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
@@ -146,7 +148,7 @@ foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp D
     set_source_files_properties("${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${original_source_dir}")
     target_sources(rmlui_core PRIVATE "${rmlui_guarded_core}/${source}")
 endforeach()
-foreach(source ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp)
+foreach(source ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp Factory.cpp)
     set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endforeach()
@@ -157,7 +159,7 @@ set_source_files_properties("${document_scripting_source}" TARGET_DIRECTORY rmlu
 target_sources(rmlui_core PRIVATE "${document_scripting_source}")
 
 if(SHARP_LUA)
-    foreach(source Core.cpp Element.cpp Event.cpp Factory.cpp)
+    foreach(source Core.cpp Element.cpp Event.cpp)
         set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
             INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
     endforeach()

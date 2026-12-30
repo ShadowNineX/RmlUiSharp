@@ -1912,6 +1912,45 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void FailingManagedLoaderDiscardsLuaInitiatedDocumentsAndSkipsLaterScripts()
+    {
+        var scripts = new List<string?>();
+        var failure = new IOException("loader failed during Lua document load");
+        using var ui = RmlUi.CreateBuilder().WithLua().WithFileInterface(path => path switch
+        {
+            "outer.rml" => new MemoryStream("""
+                <rml><head>
+                  <script>nested = rmlui.contexts.loading:LoadDocument('inner.rml')</script>
+                  <script>after_outer_failure = true</script>
+                </head><body id="outer"/></rml>
+                """u8.ToArray()),
+            "inner.rml" => new MemoryStream("""
+                <rml><head>
+                  <script>fail</script>
+                  <script>after_inner_failure = true</script>
+                </head><body id="inner"/></rml>
+                """u8.ToArray()),
+            _ => null
+        }).WithDocumentScriptLoader(script =>
+        {
+            scripts.Add(script.Content?.Trim());
+            if (script.Content?.Trim() == "fail") throw failure;
+            return false;
+        }).Build();
+        using var context = ui.CreateContext("loading", 200, 150);
+
+        Assert.Same(failure, Assert.Throws<IOException>(() =>
+            ui.ExecuteLua("outer_result = rmlui.contexts.loading:LoadDocument('outer.rml')")));
+        Assert.Equal(0, context.DocumentCount);
+        Assert.Equal(["nested = rmlui.contexts.loading:LoadDocument('inner.rml')", "fail"], scripts);
+        ui.ExecuteLua("assert(nested == nil and outer_result == nil and after_inner_failure == nil and after_outer_failure == nil)");
+
+        using var recovered = context.LoadDocumentFromMemory("<rml><head><script>recovered = true</script></head><body/></rml>");
+        ui.ExecuteLua("assert(recovered == true)");
+        Assert.Equal(1, context.DocumentCount);
+    }
+
+    [Fact]
     public void ProcessHeaderRunsInlineAndLinkedScriptsInNativeOrder()
     {
         var opened = new List<string>();

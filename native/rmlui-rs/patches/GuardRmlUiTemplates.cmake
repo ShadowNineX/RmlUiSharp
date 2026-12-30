@@ -141,14 +141,31 @@ function(sharp_guard_rmlui_templates source_core output_core)
     string(REPLACE "#include \"DocumentHeader.h\"" "#include \"DocumentHeader.h\"\n#include \"document_scripting.hpp\""
         document "${document}")
     string(REPLACE "LoadInlineScript(script.content, script.path, script.line);"
-        "sharp::load_document_script(*this, &script.content, script.path, script.line);" document "${document}")
+        "if (!sharp::load_document_script(*this, &script.content, script.path, script.line))\n\t\t\t\tbreak;" document "${document}")
     string(REPLACE "LoadExternalScript(script.path);"
-        "sharp::load_document_script(*this, nullptr, script.path, 0);" document "${document}")
+        "if (!sharp::load_document_script(*this, nullptr, script.path, 0))\n\t\t\t\tbreak;" document "${document}")
 
-    set(document_checksum "32a94a7d53c985ed5fef42a02039c6c153f5e7e33faec95492454d4c17e33310")
+    set(document_checksum "23cbe5c77c11bdb2526ca58bdb46bad1cc5dce9fcab6038a1e950318a705e319")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element_document(document)
-        set(document_checksum "021a4568f8462a1624228efce6c894805ada5eaf47b2c7ea7d478acf1d45519d")
+        set(document_checksum "457aedba935f378062ffd234845cfc8528ebf4940412054123572c4513f575ed")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}" "${document_checksum}")
+endfunction()
+
+function(sharp_guard_rmlui_document_factory factory_var)
+    set(factory "${${factory_var}}")
+    string(REPLACE [=[#include "../../Include/RmlUi/Core/Factory.h"]=] [=[#include "../../Include/RmlUi/Core/Factory.h"
+#include "document_scripting.hpp"]=] factory "${factory}")
+    string(REPLACE [=[	XMLParser parser(element.get());
+	parser.Parse(stream);
+
+	return element;]=] [=[	sharp::DocumentScriptLoad script_load;
+	XMLParser parser(element.get());
+	parser.Parse(stream);
+	if (!script_load.succeeded())
+		return nullptr;
+
+	return element;]=] factory "${factory}")
+    set(${factory_var} "${factory}" PARENT_SCOPE)
 endfunction()

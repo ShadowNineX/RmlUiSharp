@@ -72,7 +72,7 @@ using var ui = RmlUi.CreateBuilder()
 
 The callback runs during document loads, header replay and explicit calls to `RmlDocument.LoadInlineScript` and `LoadExternalScript`. It receives owned strings with the document source URL, inline text and its native source path and line, or the external path. RmlUi resolves external links in headers and templates before calling the loader. Explicit external calls pass the supplied path directly. Native reparses during stylesheet reload can also request scripts and have a null context name.
 
-The loader cannot call RmlUi APIs during the callback. A loader exception propagates from the initiating managed call. A failed initial managed load discards the document.
+The loader cannot call RmlUi APIs during the callback. A loader exception stops the remaining header scripts and propagates from the initiating managed call. An initial load with a failed loader discards the incomplete document before it can enter the context. A load initiated by Lua returns `nil` to Lua before the exception propagates to C#.
 
 ## Compile a reusable chunk
 

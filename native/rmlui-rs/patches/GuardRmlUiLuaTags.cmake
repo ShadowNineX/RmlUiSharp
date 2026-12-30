@@ -28,8 +28,9 @@ void RestoreExactSlot(const String& name, ElementInstancer* expected, Slot previ
 } // namespace SharpLuaTags
 
 void Factory::RegisterElementInstancer(const String& name, ElementInstancer* instancer)]=] binding "${binding}")
+    sharp_guard_rmlui_document_factory(binding)
     sharp_write_guarded_rmlui_source("${output}/Factory.cpp" "${binding}"
-        "e6f55c7d9ce15d85406ea24c00562ccf92c10e9dd56e45bb6ca74fd08490e6a8")
+        "9c8b03ac918443625f5ddde05c36d0179253e4ddc46d6e777bfc8589984abcd2")
 endfunction()
 
 function(sharp_guard_rmlui_lua_tags lua baseline ownership output)
