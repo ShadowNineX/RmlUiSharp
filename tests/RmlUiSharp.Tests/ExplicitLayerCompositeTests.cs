@@ -147,9 +147,11 @@ public sealed class ExplicitLayerCompositeTests
         using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
         var current = RmlElementLayerTarget.Current;
         var parent = RmlElementLayerTarget.Parent;
+        var clearBounds = new RmlClip(0, 0, 20, 20);
+        // The clipped sibling renders before the filter enters and pushes its native layer.
+        ui.RegisterElementInstancer("clip-seed", _ => new Behavior(draw => Assert.Equal(clearBounds, draw.State.Scissor)));
         ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
         {
-            var clearBounds = new RmlClip(0, 0, 20, 20);
             Assert.Equal(clearBounds, Assert.Single(renderer.PushScissors));
             draw.SetScissor(null);
             Assert.True(draw.TryDrawOffscreenLayer(layer =>
@@ -164,11 +166,10 @@ public sealed class ExplicitLayerCompositeTests
         }));
         using var document = context.LoadDocumentFromMemory("""
             <rml><body style="margin:0">
-                <div style="position:relative;width:20px;height:20px;clip:always">
-                    <div style="width:60px;height:60px;">
-                        <div style="width:40px;height:40px;filter:opacity(0.7)">
-                            <composite-layer style="display:block;width:20px;height:20px;clip:none"/>
-                        </div>
+                <div style="position:absolute;left:0;top:0;z-index:0;width:20px;height:20px;overflow:hidden;clip:always">
+                    <clip-seed style="display:block;width:60px;height:10px;"/>
+                    <div style="width:40px;height:40px;filter:opacity(0.7)">
+                        <composite-layer style="display:block;width:20px;height:20px;clip:none"/>
                     </div>
                 </div>
             </body></rml>
