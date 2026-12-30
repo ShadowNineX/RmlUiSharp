@@ -14,6 +14,55 @@
   },
   "entries": [
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const Property* GetProperty(PropertyId id)",
+        "const Property* GetLocalProperty(PropertyId id)",
+        "bool SetProperty(PropertyId id, const Property& property)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleViewTests.cs",
+      "testMethod": "RetainedStylePropertiesPreserveTheNativeValueAndSourceAfterDocumentDisposal",
+      "scope": "Copies concrete local, inherited, default and resolved cascaded values. Checks missing and unresolved entries, preserves their native units and source, and reapplies retained properties after closing the source document."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "T GetParameter(const String& key, const T& default_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs",
+      "testMethod": "EventVariantEnumsConvertThroughACheckedSignedIntegralValue",
+      "scope": "A deferred event snapshot converts compatible parameters through a signed 64-bit intermediate and returns the supplied fallback when the result cannot fit in the requested enum."
+    },
+    {
+      "header": "Core/Variant.h",
+      "signatures": [
+        "bool GetInto(T& value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs",
+      "testMethod": "StandaloneEnumReadsRespectEveryUnderlyingIntegerWidth",
+      "scope": "Owned snapshots convert through the native signed 64-bit enum intermediate. All eight CLR enum backing widths are checked."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) = 0",
+        "virtual void RenderGeometry(CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture) = 0",
+        "virtual void ReleaseGeometry(CompiledGeometryHandle geometry) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaRendererTests.cs",
+      "testMethod": "CompiledGeometryReusesImmutableVerticesWithDifferentTexturesAndDrawingState",
+      "scope": "One retained Skia mesh samples different texture dimensions, respects viewport drawing state and rejects rendering its released handle. Native context invalidation releases and rebuilds retained geometry."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterFilterInstancer(const String& name, FilterInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFilterTests.cs",
+      "testMethod": "ReplacingFactoryPreservesActiveCompiledFiltersAndReusesParsedDeclarations",
+      "scope": "Replacement uses the existing grammar for ordinary and backdrop filters while active instances retain their handles. New elements use the replacement with cached and fresh sheets across two managers, and resources retire once."
+    },
+    {
       "header": "Core/Factory.h",
       "signatures": [
         "static void RegisterDecoratorInstancer(const String& name, DecoratorInstancer* instancer)"
