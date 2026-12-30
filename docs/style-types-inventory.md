@@ -17,6 +17,8 @@ The named native getters below map to computed snapshots, resolved values or fla
 
 `font_family`, `cursor`, `font_face_handle`, `font_size`, `letter_spacing`, `has_letter_spacing`, `has_font_effect`, `font_style`, `font_weight`, `font_kerning`, `pointer_events`, `focus`, `text_align`, `text_decoration`, `text_transform`, `white_space`, `word_break`, `color`, `opacity`, `line_height`, `language`, `direction`.
 
+`RmlComputedStyle.LineHeight` reads the resolved pixels from `line_height`. `LineHeightInheritance` copies the native inheritance value as a unitless font-size multiplier or resolved pixels. RmlUi normalizes percentages to multipliers when computing line height.
+
 `min_width`, `max_width`, `min_height`, `max_height`, `vertical_align`, `animation`, `transition`, `perspective`, `perspective_origin_x`, `perspective_origin_y`, `transform`, `transform_origin_x`, `transform_origin_y`, `transform_origin_z`, `has_local_transform`, `has_local_perspective`, `align_content`, `align_items`, `align_self`, `flex_direction`, `flex_wrap`, `justify_content`, `flex_grow`, `flex_shrink`, `flex_basis`.
 
 `border_top_left_radius`, `border_top_right_radius`, `border_bottom_right_radius`, `border_bottom_left_radius`, `border_radius`, `text_overflow`, `text_overflow_string`, `clip`, `drag`, `tab_index`, `image_color`, `row_gap`, `column_gap`, `overscroll_behavior`, `scrollbar_margin`, `has_mask_image`, `has_filter`, `has_backdrop_filter`, `has_box_shadow`, `CopyNonInherited`, `CopyInherited`.

@@ -27,7 +27,7 @@ public readonly record struct RmlComputedLength(RmlComputedLengthUnit Unit, floa
 
 /// <summary>Read-only snapshot of resolved values from RmlUi's native ComputedValues object.</summary>
 /// <remarks>Update the context before reading. Percentages and auto may remain unresolved until layout.
-/// The snapshot owns copies of its values. Ordinary values have no declaration source or cascade specificity. Flags are prefixed with @.</remarks>
+/// The snapshot owns copies of its values. Ordinary values have no declaration source or cascade specificity. Computed metadata is prefixed with @.</remarks>
 public sealed class RmlComputedStyle
 {
     internal RmlComputedStyle(IReadOnlyDictionary<string, RmlStyleProperty> properties,
@@ -35,7 +35,7 @@ public sealed class RmlComputedStyle
         IReadOnlyList<RmlComputedTransformPrimitive> transform) =>
         (Properties, Animations, Transitions, Transform) = (properties, animations, transitions, transform);
 
-    /// <summary>Named values and computed flags. The snapshot does not change as styles are updated.</summary>
+    /// <summary>Named values and computed metadata. The snapshot does not change as styles are updated.</summary>
     public IReadOnlyDictionary<string, RmlStyleProperty> Properties { get; }
     /// <summary>Keyframe animation declarations in their native order. An empty list means no animations are declared.</summary>
     public IReadOnlyList<RmlComputedAnimation> Animations { get; }
@@ -43,7 +43,7 @@ public sealed class RmlComputedStyle
     public RmlComputedTransitionList Transitions { get; }
     /// <summary>Primitives of the element's computed local transform in native order. Layout-dependent operands retain their units.</summary>
     public IReadOnlyList<RmlComputedTransformPrimitive> Transform { get; }
-    /// <summary>Gets one computed value by its RCSS property name or computed flag name.</summary>
+    /// <summary>Gets one computed value by its RCSS property name or computed metadata name.</summary>
     public RmlStyleProperty this[string name] => Properties[name];
     /// <summary>Looks up a computed length, including unresolved percentages and auto.</summary>
     public RmlComputedLength GetLength(string name)
@@ -82,6 +82,8 @@ public sealed class RmlComputedStyle
     public float FontSize => GetNumber("font-size");
     /// <summary>Computed line height in pixels.</summary>
     public float LineHeight => GetNumber("line-height");
+    /// <summary>Line height passed to inheriting elements as a unitless font-size multiplier or resolved pixels.</summary>
+    public RmlNumericValue LineHeightInheritance => this["@line-height-inheritance"].NumericValue;
     /// <summary>Computed effective opacity.</summary>
     public float Opacity => GetNumber("opacity");
     /// <summary>Computed foreground color.</summary>

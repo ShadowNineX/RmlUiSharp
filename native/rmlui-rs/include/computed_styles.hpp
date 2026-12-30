@@ -64,7 +64,11 @@ void send_computed_style(Rml::Element& element, WriteProperty write, uintptr_t d
     keyword("pointer-events", v.pointer_events()); keyword("focus", v.focus()); keyword("text-align", v.text_align());
     keyword("text-decoration", v.text_decoration()); keyword("text-transform", v.text_transform());
     keyword("white-space", v.white_space()); keyword("word-break", v.word_break()); keyword("direction", v.direction());
-    number("opacity", v.opacity()); px("line-height", v.line_height().value);
+    number("opacity", v.opacity());
+    const auto line_height = v.line_height();
+    px("line-height", line_height.value);
+    emit("@line-height-inheritance", Rml::Property(line_height.inherit_value,
+        line_height.inherit_type == Rml::Style::LineHeight::Number ? Rml::Unit::NUMBER : Rml::Unit::PX));
     const auto vertical = v.vertical_align();
     if (vertical.type == Rml::Style::VerticalAlign::Length) px("vertical-align", vertical.value);
     else keyword("vertical-align", vertical.type);

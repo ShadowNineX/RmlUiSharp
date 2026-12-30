@@ -59,6 +59,43 @@ public sealed class ComputedStyleTests
         Assert.Equal(RmlComputedLengthUnit.Percentage, style.Width.Unit);
     }
 
+    [Theory]
+    [InlineData("150%", 15, 1.5f, RmlUnit.Number)]
+    [InlineData("1.5em", 30, 30f, RmlUnit.Px)]
+    public void ComputedLineHeightRetainsTheNativeInheritanceUnit(string declaration, float inheritedHeight,
+        float inheritanceValue, RmlUnit inheritanceUnit)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("computed-line-height", 200, 200);
+        using var document = context.LoadDocumentFromMemory($$"""
+            <rml><head><style>
+            body { font-size: 20px; }
+            #number { line-height: 1.5; }
+            #relative { line-height: {{declaration}}; }
+            span { font-size: 10px; }
+            </style></head><body>
+            <div id="number"><span id="number-child">a</span></div>
+            <div id="relative"><span id="relative-child">b</span></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var number = document["number"].GetComputedStyle();
+        var relative = document["relative"].GetComputedStyle();
+        var numberChild = document["number-child"].GetComputedStyle();
+        var relativeChild = document["relative-child"].GetComputedStyle();
+        document.Dispose();
+
+        Assert.Equal(30, number.LineHeight);
+        Assert.Equal(30, relative.LineHeight);
+        Assert.Equal(15, numberChild.LineHeight);
+        Assert.Equal(inheritedHeight, relativeChild.LineHeight);
+        Assert.Equal(new RmlNumericValue(1.5f, RmlUnit.Number), number.LineHeightInheritance);
+        Assert.Equal(number.LineHeightInheritance, numberChild.LineHeightInheritance);
+        Assert.Equal(new RmlNumericValue(inheritanceValue, inheritanceUnit), relative.LineHeightInheritance);
+        Assert.Equal(relative.LineHeightInheritance, relativeChild.LineHeightInheritance);
+    }
+
     [Fact]
     public void InheritedVariableUpdatesRecomputeFontMetricsBeforeRelativeDependents()
     {
