@@ -12,14 +12,22 @@
 
   <ItemGroup>
     <ProjectReference Include="../RmlUiSharp.Generators/RmlUiSharp.Generators.csproj"
-                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" />
-    <None Include="../RmlUiSharp.Generators/bin/$(Configuration)/netstandard2.0/RmlUiSharp.Generators.dll"
-          Pack="true" PackagePath="analyzers/dotnet/cs/" Visible="false" />
+                      ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" PackAnalyzer="true" />
     <RmlNative Include="rmlui_rs;rmlui_engine;rmlui_debugger" />
     <InternalsVisibleTo Include="RmlUiSharp.Svg;RmlUiSharp.Lottie;RmlUiSharp.Lua;RmlUiSharp.Lua51;RmlUiSharp.Lua52;RmlUiSharp.Lua53;RmlUiSharp.Lua55;RmlUiSharp.LuaJit;RmlUiSharp.OpenGL;RmlUiSharp.Direct3D11;RmlUiSharp.SdlGpu;RmlUiSharp.Vulkan;RmlUiSharp.Direct3D12" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../licenses/*.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
+
+  <Target Name="IncludeRmlGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="@(ProjectReference->WithMetadataValue('PackAnalyzer', 'true'))" Targets="GetTargetPath"
+             RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+      <Output TaskParameter="TargetOutputs" ItemName="_RmlGeneratorOutput" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_RmlGeneratorOutput)" Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="BuildRmlUi" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and '$(RmlUiPrebuilt)' != 'true'">
     <PropertyGroup Condition="'$(CARGO_TARGET_DIR)' != ''">
