@@ -165,6 +165,43 @@ public sealed partial class RmlUi
         return this;
     }
 
+    /// <summary>Replaces the callbacks on a registered managed XML node handler for subsequent parses.</summary>
+    /// <param name="tag">The registered custom tag name, compared without ASCII case distinctions.</param>
+    /// <param name="handler">The replacement callbacks with the original parser context and child handler settings.</param>
+    /// <returns>This session for further configuration.</returns>
+    /// <remarks>Call on the session thread between parses. Keep <see cref="RmlXmlNodeHandler.IncludeParserContext"/>,
+    /// <see cref="RmlXmlNodeHandler.ChildHandler"/>, and the presence of <see cref="RmlXmlNodeHandler.SelectChildHandler"/>
+    /// as registered. A configured selector may return different choices after replacement.</remarks>
+    /// <exception cref="RmlException">The tag has no managed handler or the replacement changes its native parser settings.</exception>
+    public RmlUi ReplaceXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
+    {
+        Guard();
+        Name(tag);
+        ArgumentNullException.ThrowIfNull(handler);
+        Check(Native.GetXmlNodeHandler(tag, out nuint token));
+        if (token == 0 || !_xmlNodeHandlers.TryGetValue(token, out var current))
+            throw new RmlException("The tag has no managed XML node handler registration.");
+        if (current.IncludeParserContext != handler.IncludeParserContext ||
+            !SameXmlChildHandler(current.ChildHandler, handler.ChildHandler) ||
+            (current.SelectChildHandler is null) != (handler.SelectChildHandler is null))
+            throw new RmlException("The replacement must keep the original XML parser context and child handler settings.");
+
+        // Native parser frames borrow the adapter. Keep its registry entry and replace only the callbacks under its token.
+        _xmlNodeHandlers[token] = handler;
+        return this;
+    }
+
+    private static bool SameXmlChildHandler(string? current, string? replacement)
+    {
+        if (current == replacement) return true;
+        if (current is null || replacement is null || current.Length != replacement.Length) return false;
+        for (int i = 0; i < current.Length; i++)
+            if (AsciiLower(current[i]) != AsciiLower(replacement[i])) return false;
+        return true;
+
+        static char AsciiLower(char c) => char.IsAsciiLetterUpper(c) ? (char)(c + ('a' - 'A')) : c;
+    }
+
     /// <summary>Looks up an explicit tag in the current session's native XML node handler registry.</summary>
     /// <param name="tag">The tag name, compared without ASCII case distinctions.</param>
     /// <param name="managedHandler">The registered managed callbacks, or null for a native handler or a missing tag.</param>

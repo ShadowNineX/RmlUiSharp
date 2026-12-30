@@ -512,4 +512,97 @@ public sealed class XmlNodeHandlerTests
         ui.RegisterXmlNodeHandler("Flight-Slot", new());
         Assert.Throws<RmlException>(() => ui.RegisterXmlNodeHandler("flight-slot", new()));
     }
+
+    [Fact]
+    public void ReplacesCallbacksBetweenParsesAndKeepsTheActiveFramesConsistent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("replace-xml-handler", 100, 100);
+        const string markup = "<rml><body><mutable-node id='slot'>contents<inherited id='child'/></mutable-node></body></rml>";
+        var calls = new List<string>();
+        var replacement = new RmlXmlNodeHandler(
+            start =>
+            {
+                calls.Add($"new start {start.Name}");
+                Assert.Equal("body", start.ParserContext?.Frame.TagName);
+                return RmlXmlNodeCreation.UseParent;
+            },
+            end => calls.Add($"new end {end.ClosingName}"),
+            data =>
+            {
+                calls.Add($"new data {data.Text}");
+                Assert.Equal("mutable-node", data.ParserContext?.Frame.TagName);
+                return RmlXmlNodeDataAction.Suppress;
+            })
+        {
+            IncludeParserContext = true,
+            ChildHandler = "MUTABLE-NODE",
+            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseDefault
+        };
+        var original = new RmlXmlNodeHandler(
+            start =>
+            {
+                calls.Add($"old start {start.Name}");
+                if (start.Name == "mutable-node")
+                    Assert.Throws<InvalidOperationException>(() => ui.ReplaceXmlNodeHandler("mutable-node", replacement));
+                return RmlXmlNodeCreation.CreateElement;
+            },
+            end => calls.Add($"old end {end.ClosingName}"),
+            data =>
+            {
+                calls.Add($"old data {data.Text}");
+                return RmlXmlNodeDataAction.Forward;
+            })
+        {
+            IncludeParserContext = true,
+            ChildHandler = "mutable-node",
+            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseConfigured
+        };
+        ui.RegisterXmlNodeHandler("mutable-node", original);
+
+        using var first = context.LoadDocumentFromMemory(markup);
+        Assert.Equal(["old start mutable-node", "old data contents", "old start inherited", "old end inherited", "old end mutable-node"], calls);
+        Assert.Equal("contents", first["slot"].TextContent);
+        Assert.True(ui.TryGetXmlNodeHandler("mutable-node", out var before));
+        Assert.Same(original, before);
+
+        calls.Clear();
+        Assert.Same(ui, ui.ReplaceXmlNodeHandler("Mutable-Node", replacement));
+        Assert.True(ui.TryGetXmlNodeHandler("MUTABLE-NODE", out var after));
+        Assert.Same(replacement, after);
+        using var second = context.LoadDocumentFromMemory(markup);
+        Assert.Equal(["new start mutable-node", "new data contents", "new end mutable-node"], calls);
+        Assert.Equal("body", second["child"].Parent?.TagName);
+        Assert.Equal("mutable-node", first["child"].Parent?.TagName);
+    }
+
+    [Fact]
+    public void RejectsChangesToNativeXmlHandlerSettingsAndKeepsTheCurrentCallbacks()
+    {
+        using var ui = RmlUi.Create();
+        var original = new RmlXmlNodeHandler { IncludeParserContext = true, ChildHandler = "replacement-probe" };
+        ui.RegisterXmlNodeHandler("replacement-probe", original);
+
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { IncludeParserContext = false }));
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { ChildHandler = null }));
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with
+        {
+            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseConfigured
+        }));
+        Assert.True(ui.TryGetXmlNodeHandler("replacement-probe", out var current));
+        Assert.Same(original, current);
+    }
+
+    [Theory]
+    [InlineData("head")]
+    [InlineData("title")]
+    [InlineData("SELECT")]
+    [InlineData("svg")]
+    [InlineData("lottie")]
+    [InlineData("unregistered-node")]
+    public void ReplacesOnlyExplicitlyRegisteredManagedHandlers(string tag)
+    {
+        using var ui = RmlUi.Create();
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler(tag, new()));
+    }
 }
