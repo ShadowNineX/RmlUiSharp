@@ -9,6 +9,15 @@ namespace RmlUiSharp;
 /// Trigonometric angles are in radians.</remarks>
 public static partial class RmlMatrix
 {
+    /// <summary>Divides each of the 16 matrix coefficients by the given scalar.</summary>
+    /// <param name="matrix">The matrix whose coefficients are divided.</param>
+    /// <param name="divisor">The scalar divisor, including zero and non-finite values under IEEE 754 rules.</param>
+    public static Matrix4x4 Divide(Matrix4x4 matrix, float divisor) => new(
+        matrix.M11 / divisor, matrix.M12 / divisor, matrix.M13 / divisor, matrix.M14 / divisor,
+        matrix.M21 / divisor, matrix.M22 / divisor, matrix.M23 / divisor, matrix.M24 / divisor,
+        matrix.M31 / divisor, matrix.M32 / divisor, matrix.M33 / divisor, matrix.M34 / divisor,
+        matrix.M41 / divisor, matrix.M42 / divisor, matrix.M43 / divisor, matrix.M44 / divisor);
+
     /// <summary>Creates a diagonal matrix with one independent factor on each homogeneous axis.</summary>
     /// <param name="x">Diagonal x component.</param>
     /// <param name="y">Diagonal y component.</param>

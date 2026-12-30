@@ -6,6 +6,46 @@ namespace RmlUiSharp.Tests;
 public sealed class MatrixTests
 {
     [Fact]
+    public void ScalarDivisionPreservesCoefficientOrderAndSigns()
+    {
+        var matrix = new Matrix4x4(2, -4, 6, -8, 10, -12, 14, -16, 18, -20, 22, -24, 26, -28, 30, -32);
+        var expected = new Matrix4x4(-1, 2, -3, 4, -5, 6, -7, 8, -9, 10, -11, 12, -13, 14, -15, 16);
+
+        Assert.Equal(expected, RmlMatrix.Divide(matrix, -2f));
+    }
+
+    [Fact]
+    public void ScalarDivisionKeepsFiniteQuotientsWhenTheReciprocalWouldOverflow()
+    {
+        const float tiny = float.Epsilon;
+        var matrix = Matrix4x4.Identity with { M11 = tiny, M12 = -tiny, M13 = 2 * tiny };
+
+        var quotient = RmlMatrix.Divide(matrix, tiny);
+
+        Assert.Equal(1f, quotient.M11);
+        Assert.Equal(-1f, quotient.M12);
+        Assert.Equal(2f, quotient.M13);
+        Assert.Equal(0f, quotient.M14);
+        Assert.True(float.IsPositiveInfinity(quotient.M22));
+    }
+
+    [Fact]
+    public void ScalarDivisionFollowsIeeeRulesForZeroAndNonFiniteDivisors()
+    {
+        var matrix = Matrix4x4.Identity with { M12 = -2f };
+
+        var dividedByZero = RmlMatrix.Divide(matrix, -0f);
+        Assert.True(float.IsNegativeInfinity(dividedByZero.M11));
+        Assert.True(float.IsPositiveInfinity(dividedByZero.M12));
+        Assert.True(float.IsNaN(dividedByZero.M13));
+
+        var dividedByInfinity = RmlMatrix.Divide(matrix, float.PositiveInfinity);
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(dividedByInfinity.M11));
+        Assert.Equal(int.MinValue, BitConverter.SingleToInt32Bits(dividedByInfinity.M12));
+        Assert.True(float.IsNaN(RmlMatrix.Divide(matrix, float.NaN).M11));
+    }
+
+    [Fact]
     public void PinnedInverseRoundTripsAnAsymmetricHomogeneousTransform()
     {
         var matrix = RmlMatrix.FromRows(new(2, 1, 0, 3), new(0, 1, 2, -1), new(1, 0, 1, 4), new(1, 2, 0, -4));
