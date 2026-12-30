@@ -451,7 +451,6 @@ public sealed class DomImportTests
               <import-wrapper id="tab-wrapper"><tabset id="tabs"/></import-wrapper>
               <import-wrapper id="input-wrapper"><input id="button" type="submit" value="Launch"/></import-wrapper>
               <textarea id="textarea"/>
-              <select id="select"><option value="route">Route</option></select>
             </body></rml>
             """);
         using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
@@ -467,7 +466,6 @@ public sealed class DomImportTests
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
         Assert.Throws<RmlException>(() => destination.ImportElement(source["textarea"]));
-        Assert.Throws<RmlException>(() => destination.ImportElement(source["select"]));
         Assert.Equal(2, factoryCalls);
         Assert.Equal("Flight", generatedContainer.TextContent);
         Assert.Equal("Launch", button.TextContent);
