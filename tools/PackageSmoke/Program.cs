@@ -161,6 +161,11 @@ using (var enumModel = context.CreateDataModel("smoke-enum").BindFunc("day", () 
         throw new InvalidOperationException("The packaged enum binding did not round-trip an exact native scalar.");
 }
 
+var quad = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, new(255, 255, 255));
+var combined = RmlMesh.Combine(quad, quad);
+if (combined.Vertices.Length != 8 || combined.Indices.Length != 12 || combined.Indices[6] != quad.Indices[0] + 4)
+    throw new InvalidOperationException("The packaged mesh builder did not rebase the second quad.");
+
 int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);
 int receivedRootEvent = 0;
 using (context.Subscribe(rootEventId, e => receivedRootEvent = e.Id))

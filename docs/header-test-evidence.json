@@ -14,6 +14,125 @@
   },
   "entries": [
     {
+      "header": "Core/Elements/ElementFormControlInput.h",
+      "signatures": [
+        "void GetSelection(int* selection_start, int* selection_end, String* selected_text) const",
+        "void Select()",
+        "void SetCompositionRange(int range_start, int range_end)",
+        "void SetSelectionRange(int selection_start, int selection_end)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit",
+      "scope": "Native input selection requires focus, returns the selected UTF-8 scalar range and drives a real host composition commit and cancellation."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "int Add(const String& rml, const String& value, int before = -1, bool selectable = true)",
+        "void Remove(int index)",
+        "void RemoveAll()",
+        "void SetValue(const String& value) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles",
+      "scope": "Markup options preserve nested labels, order and disabled state. Native value selection updates checked state, removal releases selected or remaining handles and invalid indices have no effect."
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const BoxShadowList& src, BoxShadowList& dest)",
+        "RMLUICORE_API static bool Convert(const ColorStopList& src, ColorStopList& dest)",
+        "static bool Convert(const SourceType& src, DestType& dest)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantDecorationTests.cs",
+      "testMethod": "TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown",
+      "scope": "Native typed reads copy color-stop and box-shadow lists, preserve actual empty lists and select defaults for unsupported cross-type conversion. The owned result survives attribute replacement and session teardown."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static DecoratorInstancer* GetDecoratorInstancer(const String& name)",
+        "static ElementInstancer* GetElementInstancer(const String& tag)",
+        "static FilterInstancer* GetFilterInstancer(const String& name)",
+        "static FontEffectInstancer* GetFontEffectInstancer(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs",
+      "testMethod": "FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots",
+      "scope": "Native lookups discover foreign SVG ownership while keeping same-name managed effect types independent. Owned values survive session teardown without allowing stale lookup views to access replacements."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "void CopyInherited(const ComputedValues& parent)",
+        "void CopyNonInherited(const ComputedValues& other)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "RemovingLocalStylesRestoresInheritedValuesAndNonInheritedDefaults",
+      "scope": "After an initial live style update, removing local declarations triggers native inherited copying and noninherited default copying. Later parent changes propagate without mutating earlier snapshots."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "void color (Colourb value)",
+        "void font_kerning (FontKerning value)",
+        "void font_size (float value)",
+        "void font_style (FontStyle value)",
+        "void font_weight (FontWeight value)",
+        "void line_height (LineHeight value)",
+        "void text_align (TextAlign value)",
+        "void text_decoration (TextDecoration value)",
+        "void text_transform (TextTransform value)",
+        "void word_break (WordBreak value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedTypographyTests.cs",
+      "testMethod": "ComputedTypographyCopiesInheritedValuesAndLocalOverrides",
+      "scope": "Native authored rule evaluation updates the exact typography setters and the managed snapshot observes the resulting inherited and local values."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "BoxArea GetClipArea() const",
+        "float GetScrollHeight()",
+        "float GetScrollWidth()",
+        "void ScrollTo(Vector2f offset, ScrollBehavior behavior = ScrollBehavior::Instant)",
+        "void SetClipArea(BoxArea clip_area)",
+        "void SetScrollableOverflowRectangle(Vector2f scrollable_overflow_rectangle, bool clamp_scroll_offset)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementScrollStateTests.cs",
+      "testMethod": "ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy",
+      "scope": "Native clip area changes move the descendant scissor. Explicit scrollable dimensions and independent axes preserve no-clamp behavior, unchanged-size early return and clamping after a size change."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetClosestScrollableContainer()",
+        "void ScrollIntoView(ScrollIntoViewOptions options)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementScrollStateTests.cs",
+      "testMethod": "ScrollIntoViewAlignsBothAxesAndRespectsScrollableAncestors",
+      "scope": "Native nearest scroll container resolution and the options overload preserve the two axis alignments and choose between closest and all ancestors."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "inline Column GetColumn(int i) noexcept",
+        "inline Row GetRow(int i) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "MatrixRowAndColumnReplacementsPreserveTheOriginalValue",
+      "scope": "Managed value-copy reads and replacements match the pinned logical row and column coordinates. Native mutable reference access remains scoped to C++."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "void SetColumns(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept",
+        "void SetRows(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MatrixTests.cs",
+      "testMethod": "MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns",
+      "scope": "Managed value factories match the pinned row and column assignment convention, including distinct row-major and column-major copies of asymmetric input."
+    },
+    {
       "header": "Core/Element.h",
       "signatures": [
         "void AddBox(const Box& box, Vector2f offset)",

@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1004 spellings have exact linked evidence. 273 have no exact link, including 8 classified internal.
+1043 spellings have exact linked evidence. 234 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1004 |
-| Needs exact evidence | 265 |
+| Exact evidence linked | 1043 |
+| Needs exact evidence | 226 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -87,8 +87,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ComputedValues.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Needs exact evidence** · `void CopyInherited(const ComputedValues& parent)` · line 394 · No exact evidence
-- [ ] **Needs exact evidence** · `void CopyNonInherited(const ComputedValues& other)` · line 389 · No exact evidence
+- [x] **Exact evidence linked** · `void CopyInherited(const ComputedValues& parent)` · line 394 · [`RemovingLocalStylesRestoresInheritedValuesAndNonInheritedDefaults`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
+- [x] **Exact evidence linked** · `void CopyNonInherited(const ComputedValues& other)` · line 389 · [`RemovingLocalStylesRestoresInheritedValuesAndNonInheritedDefaults`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
 - [x] **Exact evidence linked** · `AlignContent align_content() const` · line 268 · [`FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `AlignItems align_items() const` · line 269 · [`FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `AlignSelf align_self() const` · line 270 · [`FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
@@ -129,7 +129,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Clip clip() const` · line 285 · [`NumericAndKeywordClipPoliciesControlTheNativeScissor`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
 - [x] **Exact evidence linked** · `void clip (Clip value)` · line 375 · [`NumericAndKeywordClipPoliciesControlTheNativeScissor`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
 - [x] **Exact evidence linked** · `Colourb color() const` · line 245 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void color (Colourb value)` · line 348 · No exact evidence
+- [x] **Exact evidence linked** · `void color (Colourb value)` · line 348 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `LengthPercentage column_gap() const` · line 290 · [`FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `void column_gap (LengthPercentage value)` · line 364 · [`FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `String cursor() const` · line 230 · [`InheritedPointerAndFocusPoliciesDriveHitTestingCursorAndTabNavigation`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
@@ -153,13 +153,13 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `void font_face_handle (FontFaceHandle value)` · line 334 · No exact evidence
 - [x] **Exact evidence linked** · `String font_family() const` · line 229 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `FontKerning font_kerning() const` · line 237 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void font_kerning (FontKerning value)` · line 340 · No exact evidence
+- [x] **Exact evidence linked** · `void font_kerning (FontKerning value)` · line 340 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `float font_size() const` · line 232 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void font_size (float value)` · line 335 · No exact evidence
+- [x] **Exact evidence linked** · `void font_size (float value)` · line 335 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `FontStyle font_style() const` · line 235 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void font_style (FontStyle value)` · line 338 · No exact evidence
+- [x] **Exact evidence linked** · `void font_style (FontStyle value)` · line 338 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `FontWeight font_weight() const` · line 236 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void font_weight (FontWeight value)` · line 339 · No exact evidence
+- [x] **Exact evidence linked** · `void font_weight (FontWeight value)` · line 339 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `bool has_backdrop_filter() const` · line 295 · [`EffectsKeepIndependentPresenceAcrossElementsAndUpdates`](../tests/RmlUiSharp.Tests/ComputedEffectsTests.cs)
 - [x] **Exact evidence linked** · `void has_backdrop_filter (bool value)` · line 383 · [`EffectsKeepIndependentPresenceAcrossElementsAndUpdates`](../tests/RmlUiSharp.Tests/ComputedEffectsTests.cs)
 - [x] **Exact evidence linked** · `bool has_box_shadow() const` · line 296 · [`EffectsKeepIndependentPresenceAcrossElementsAndUpdates`](../tests/RmlUiSharp.Tests/ComputedEffectsTests.cs), [`ReadbackKeepsStraightColorsAndDistinguishesAutoFromZeroZIndex`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
@@ -188,7 +188,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `void left (LengthPercentageAuto value)` · line 313 · [`PositionedSnapshotKeepsIndependentInsetsAndOverflowPolicy`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `float letter_spacing() const` · line 233 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `LineHeight line_height() const` · line 247 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs), [`ComputedLineHeightRetainsTheNativeInheritanceUnit`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
-- [ ] **Needs exact evidence** · `void line_height (LineHeight value)` · line 350 · No exact evidence
+- [x] **Exact evidence linked** · `void line_height (LineHeight value)` · line 350 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `LengthPercentageAuto margin_bottom() const` · line 198 · [`ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 - [x] **Exact evidence linked** · `void margin_bottom (LengthPercentageAuto value)` · line 304 · [`ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 - [x] **Exact evidence linked** · `LengthPercentageAuto margin_left() const` · line 199 · [`ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
@@ -240,14 +240,14 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `TabIndex tab_index() const` · line 287 · [`InheritedPointerAndFocusPoliciesDriveHitTestingCursorAndTabNavigation`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
 - [x] **Exact evidence linked** · `void tab_index (TabIndex value)` · line 377 · [`InheritedPointerAndFocusPoliciesDriveHitTestingCursorAndTabNavigation`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
 - [x] **Exact evidence linked** · `TextAlign text_align() const` · line 240 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void text_align (TextAlign value)` · line 343 · No exact evidence
+- [x] **Exact evidence linked** · `void text_align (TextAlign value)` · line 343 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `TextDecoration text_decoration() const` · line 241 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void text_decoration (TextDecoration value)` · line 344 · No exact evidence
+- [x] **Exact evidence linked** · `void text_decoration (TextDecoration value)` · line 344 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `TextOverflow text_overflow() const` · line 283 · [`ComputedTextOverflowAndVerticalAlignKeepTheirNativeValueKinds`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `void text_overflow (TextOverflow value)` · line 374 · [`ComputedTextOverflowAndVerticalAlignKeepTheirNativeValueKinds`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `String text_overflow_string() const` · line 284 · [`ComputedTextOverflowAndVerticalAlignKeepTheirNativeValueKinds`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `TextTransform text_transform() const` · line 242 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void text_transform (TextTransform value)` · line 345 · No exact evidence
+- [x] **Exact evidence linked** · `void text_transform (TextTransform value)` · line 345 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `LengthPercentageAuto top() const` · line 204 · [`PositionedSnapshotKeepsIndependentInsetsAndOverflowPolicy`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `void top (LengthPercentageAuto value)` · line 310 · [`PositionedSnapshotKeepsIndependentInsetsAndOverflowPolicy`](../tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs)
 - [x] **Exact evidence linked** · `TransformPtr transform() const` · line 262 · [`ComputedAnimationsAndTransitionsAreOwnedSnapshotsOfNativeDeclarations`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
@@ -267,7 +267,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `LengthPercentageAuto width() const` · line 194 · [`ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 - [x] **Exact evidence linked** · `void width (LengthPercentageAuto value)` · line 300 · [`ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 - [x] **Exact evidence linked** · `WordBreak word_break() const` · line 244 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
-- [ ] **Needs exact evidence** · `void word_break (WordBreak value)` · line 347 · No exact evidence
+- [x] **Exact evidence linked** · `void word_break (WordBreak value)` · line 347 · [`ComputedTypographyCopiesInheritedValuesAndLocalOverrides`](../tests/RmlUiSharp.Tests/ComputedTypographyTests.cs)
 - [x] **Exact evidence linked** · `NumberAuto z_index() const` · line 208 · [`ReadbackKeepsStraightColorsAndDistinguishesAutoFromZeroZIndex`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 - [x] **Exact evidence linked** · `void z_index (NumberAuto value)` · line 314 · [`ReadbackKeepsStraightColorsAndDistinguishesAutoFromZeroZIndex`](../tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs)
 
@@ -514,8 +514,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `float GetClientLeft()` · line 353 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `float GetClientTop()` · line 357 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `float GetClientWidth()` · line 360 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L92)
-- [ ] **Needs exact evidence** · `BoxArea GetClipArea() const` · line 109 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L73)
-- [ ] **Needs exact evidence** · `Element* GetClosestScrollableContainer()` · line 574 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L103)
+- [x] **Exact evidence linked** · `BoxArea GetClipArea() const` · line 109 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L73)
+- [x] **Exact evidence linked** · `Element* GetClosestScrollableContainer()` · line 574 · [`ScrollIntoViewAlignsBothAxesAndRespectsScrollableAncestors`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L103)
 - [x] **Exact evidence linked** · `const ComputedValues& GetComputedValues() const` · line 591 · [`InheritedVariableUpdatesRecomputeFontMetricsBeforeRelativeDependents`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`RemovingAndRestoringAnInheritedFontShorthandUpdatesRelativeLengths`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L106)
 - [x] **Exact evidence linked** · `Vector2f GetContainingBlock()` · line 223 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L76)
 - [x] **Exact evidence linked** · `Context* GetContext() const` · line 323 · [`InspectsAndChangesRealElementTree`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs) · Inventory [Available](api-inventory.md?plain=1#L87)
@@ -560,10 +560,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Vector2f GetRelativeOffset(BoxArea area = BoxArea::Content)` · line 97 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L72)
 - [x] **Exact evidence linked** · `RenderBox GetRenderBox(BoxArea fill_area = BoxArea::Padding, int index = 0)` · line 135 · [`ReplacingMainBoxClearsIndexedFragmentsAndKeepsEarlierSnapshots`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L74)
 - [x] **Exact evidence linked** · `RenderManager* GetRenderManager() const` · line 326 · [`ElementManagerFollowsNativeAttachment`](../tests/RmlUiSharp.Tests/RenderManagerTests.cs) · Inventory [Available](api-inventory.md?plain=1#L89)
-- [ ] **Needs exact evidence** · `float GetScrollHeight()` · line 398 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L92)
+- [x] **Exact evidence linked** · `float GetScrollHeight()` · line 398 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `float GetScrollLeft()` · line 383 · [`IndependentScrollAxesClampAndDispatchOnlyWhenChanged`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L94)
 - [x] **Exact evidence linked** · `float GetScrollTop()` · line 389 · [`IndependentScrollAxesClampAndDispatchOnlyWhenChanged`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L94)
-- [ ] **Needs exact evidence** · `float GetScrollWidth()` · line 395 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L92)
+- [x] **Exact evidence linked** · `float GetScrollWidth()` · line 395 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `ElementStyle* GetStyle() const` · line 402 · [`SpecifiedAndResolvedDeclarationsAreDistinctAndInlineCopiesAreIndependent`](../tests/RmlUiSharp.Tests/ElementStyleViewTests.cs), [`RelativeLengthsUseNativeLayoutAndDirtyStateFollowsUpdates`](../tests/RmlUiSharp.Tests/ElementStyleViewTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L93)
 - [ ] **Needs exact evidence** · `virtual const StyleSheet* GetStyleSheet() const` · line 80 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L71)
 - [x] **Exact evidence linked** · `const String& GetTagName() const` · line 334 · [`ReadsNativeRootIdentityAndLiveViewportBounds`](../tests/RmlUiSharp.Tests/ContextRootElementTests.cs), [`SnapshotsDomAndRetainedChildrenInNativeOrderWithoutBorrowingThem`](../tests/RmlUiSharp.Tests/ElementChildSnapshotTests.cs), [`EndpointTagAndFocusPseudoClassReflectEachDispatch`](../tests/RmlUiSharp.Tests/EventEndpointTests.cs) · Inventory [Available](api-inventory.md?plain=1#L90)
@@ -592,15 +592,15 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `ElementPtr ReplaceChild(ElementPtr inserted_element, Element* replaced_element)` · line 519 · [`HitTestingDoesNotTransferOwnershipOfScrollbarParts`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L68)
 - [ ] **Needs exact evidence** · `float ResolveLength(NumericValue value)` · line 214 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L82)
 - [x] **Exact evidence linked** · `float ResolveNumericValue(NumericValue value, float base_value)` · line 220 · [`FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Available](api-inventory.md?plain=1#L82)
-- [ ] **Needs exact evidence** · `void ScrollIntoView(ScrollIntoViewOptions options)` · line 495 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L100)
+- [x] **Exact evidence linked** · `void ScrollIntoView(ScrollIntoViewOptions options)` · line 495 · [`ScrollIntoViewAlignsBothAxesAndRespectsScrollableAncestors`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L100)
 - [ ] **Needs exact evidence** · `void ScrollIntoView(bool align_with_top = true)` · line 499 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L100)
-- [ ] **Needs exact evidence** · `void ScrollTo(Vector2f offset, ScrollBehavior behavior = ScrollBehavior::Instant)` · line 504 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L100)
+- [x] **Exact evidence linked** · `void ScrollTo(Vector2f offset, ScrollBehavior behavior = ScrollBehavior::Instant)` · line 504 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L100)
 - [x] **Exact evidence linked** · `void SetAttribute(const String& name, const T& value)` · line 287 · [`TypedAndBulkValuesRoundTripAsIndependentSnapshots`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L86)
 - [x] **Exact evidence linked** · `void SetAttributes(const ElementAttributes& attributes)` · line 308 · [`TypedAndBulkValuesRoundTripAsIndependentSnapshots`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L88)
 - [x] **Exact evidence linked** · `void SetBox(const Box& box)` · line 118 · [`ReplacingMainBoxClearsIndexedFragmentsAndKeepsEarlierSnapshots`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L74)
 - [x] **Exact evidence linked** · `void SetClass(const String& class_name, bool activate)` · line 65 · [`DirectQueriesUseExactNamesAndBreadthFirstDescendants`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `void SetClassNames(const String& class_names)` · line 72 · [`InspectsAndChangesRealElementTree`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs) · Inventory [Available](api-inventory.md?plain=1#L70)
-- [ ] **Needs exact evidence** · `void SetClipArea(BoxArea clip_area)` · line 106 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L73)
+- [x] **Exact evidence linked** · `void SetClipArea(BoxArea clip_area)` · line 106 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L73)
 - [x] **Exact evidence linked** · `void SetId(const String& id)` · line 341 · [`InspectsAndChangesRealElementTree`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs) · Inventory [Available](api-inventory.md?plain=1#L90)
 - [x] **Exact evidence linked** · `virtual void SetInnerRML(const String& rml)` · line 448 · [`TargetDestructionEndsDispatchAndPreservesEarlierSnapshots`](../tests/RmlUiSharp.Extensions.Tests/LuaEventLifetimeTests.cs) · Inventory [Available](api-inventory.md?plain=1#L97)
 - [ ] **Needs exact evidence** · `void SetInstancer(ElementInstancer* instancer)` · line 583 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L104)
@@ -610,7 +610,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `void SetPseudoClass(const String& pseudo_class, bool activate)` · line 266 · [`PseudoClassesAreSnapshotsAndAllNamesAreValidated`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L84)
 - [x] **Exact evidence linked** · `void SetScrollLeft(float scroll_left)` · line 386 · [`IndependentScrollAxesClampAndDispatchOnlyWhenChanged`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L94)
 - [x] **Exact evidence linked** · `void SetScrollTop(float scroll_top)` · line 392 · [`IndependentScrollAxesClampAndDispatchOnlyWhenChanged`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L94)
-- [ ] **Needs exact evidence** · `void SetScrollableOverflowRectangle(Vector2f scrollable_overflow_rectangle, bool clamp_scroll_offset)` · line 115 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L73)
+- [x] **Exact evidence linked** · `void SetScrollableOverflowRectangle(Vector2f scrollable_overflow_rectangle, bool clamp_scroll_offset)` · line 115 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L73)
 
 ### `Core/ElementDocument.h`
 
@@ -715,12 +715,12 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Elements/ElementFormControlInput.h) · [control-inventory.md](control-inventory.md)
 
-- [ ] **Needs exact evidence** · `void GetSelection(int* selection_start, int* selection_end, String* selected_text) const` · line 47 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `void GetSelection(int* selection_start, int* selection_end, String* selected_text) const` · line 47 · [`ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `String GetValue() const override` · line 26 · [`ImportRestoresLiveRangeValueAndCreatesAnIndependentDestinationSlider`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`ImportRejectsRangeStateThatTheFactoryCannotRestore`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`TextInputsStylePlaceholdersWithoutChangingTheControlValue`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Available](control-inventory.md?plain=1#L33)
 - [x] **Exact evidence linked** · `bool IsSubmitted() override` · line 32 · [`ImportRecreatesCheckboxStateAndLeavesFocusWithTheSource`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Available](control-inventory.md?plain=1#L33)
-- [ ] **Needs exact evidence** · `void Select()` · line 36 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L34)
-- [ ] **Needs exact evidence** · `void SetCompositionRange(int range_start, int range_end)` · line 53 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L34)
-- [ ] **Needs exact evidence** · `void SetSelectionRange(int selection_start, int selection_end)` · line 41 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `void Select()` · line 36 · [`ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `void SetCompositionRange(int range_start, int range_end)` · line 53 · [`ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `void SetSelectionRange(int selection_start, int selection_end)` · line 41 · [`ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `void SetValue(const String& value) override` · line 29 · [`ImportRestoresLiveRangeValueAndCreatesAnIndependentDestinationSlider`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`ImportRejectsRangeStateThatTheFactoryCannotRestore`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`TextInputsStylePlaceholdersWithoutChangingTheControlValue`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs) · Inventory [Available](control-inventory.md?plain=1#L33)
 
 ### `Core/Elements/ElementFormControlSelect.h`
@@ -728,7 +728,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Elements/ElementFormControlSelect.h) · [control-inventory.md](control-inventory.md)
 
 - [x] **Exact evidence linked** · `int Add(ElementPtr element, int before = -1)` · line 58 · [`ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L44)
-- [ ] **Needs exact evidence** · `int Add(const String& rml, const String& value, int before = -1, bool selectable = true)` · line 53 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L44)
+- [x] **Exact evidence linked** · `int Add(const String& rml, const String& value, int before = -1, bool selectable = true)` · line 53 · [`SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L44)
 - [x] **Exact evidence linked** · `void CancelSelectBox()` · line 71 · [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `int GetNumOptions()` · line 44 · [`ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`LuaElementProxiesReadLiveSnapshotValuesAndExpireWithTheDocument`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L43)
 - [x] **Exact evidence linked** · `Element* GetOption(int index)` · line 41 · [`ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`LuaElementProxiesReadLiveSnapshotValuesAndExpireWithTheDocument`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L43)
@@ -736,10 +736,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `String GetValue() const override` · line 26 · [`ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`ImportRejectsLiveSelectStateThatCannotBeRecreated`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs), [`SelectDataValueSynchronizesTheModelAndSelectedOption`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L42)
 - [x] **Exact evidence linked** · `void HideSelectBox()` · line 69 · [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `bool IsSelectBoxVisible()` · line 73 · [`ImportRejectsLiveSelectStateThatCannotBeRecreated`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `void Remove(int index)` · line 61 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L45)
-- [ ] **Needs exact evidence** · `void RemoveAll()` · line 64 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L45)
+- [x] **Exact evidence linked** · `void Remove(int index)` · line 61 · [`SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L45)
+- [x] **Exact evidence linked** · `void RemoveAll()` · line 64 · [`SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L45)
 - [x] **Exact evidence linked** · `void SetSelection(int selection)` · line 33 · [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs), [`SelectDataValueSynchronizesTheModelAndSelectedOption`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L43)
-- [ ] **Needs exact evidence** · `void SetValue(const String& value) override` · line 29 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L42)
+- [x] **Exact evidence linked** · `void SetValue(const String& value) override` · line 29 · [`SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L42)
 - [x] **Exact evidence linked** · `void ShowSelectBox()` · line 67 · [`CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L46)
 
 ### `Core/Elements/ElementFormControlTextArea.h`
@@ -833,10 +833,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `static void ClearStyleSheetCache()` · line 133 · [`ClearingStyleSheetCacheRefreshesLinkedVirtualRulesAndKeepsLiveSheets`](../tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L41)
 - [x] **Exact evidence linked** · `static void ClearTemplateCache()` · line 135 · [`ClearingTemplateCacheReloadsVirtualBodyAndScriptWithoutChangingOpenDocuments`](../tests/RmlUiSharp.Tests/DocumentScriptTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L42)
-- [ ] **Needs exact evidence** · `static DecoratorInstancer* GetDecoratorInstancer(const String& name)` · line 98 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
-- [ ] **Needs exact evidence** · `static ElementInstancer* GetElementInstancer(const String& tag)` · line 63 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L36)
-- [ ] **Needs exact evidence** · `static FilterInstancer* GetFilterInstancer(const String& name)` · line 108 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
-- [ ] **Needs exact evidence** · `static FontEffectInstancer* GetFontEffectInstancer(const String& name)` · line 118 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
+- [x] **Exact evidence linked** · `static DecoratorInstancer* GetDecoratorInstancer(const String& name)` · line 98 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
+- [x] **Exact evidence linked** · `static ElementInstancer* GetElementInstancer(const String& tag)` · line 63 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L36)
+- [x] **Exact evidence linked** · `static FilterInstancer* GetFilterInstancer(const String& name)` · line 108 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
+- [x] **Exact evidence linked** · `static FontEffectInstancer* GetFontEffectInstancer(const String& name)` · line 118 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
 - [x] **Exact evidence linked** · `static const SmallUnorderedSet<String>& GetStructuralDataViewAttributeNames()` · line 184 · [`CapturesOriginalMarkupAndRebindsRenderedChildren`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L46)
 - [ ] **Needs exact evidence** · `static void Initialise()` · line 40 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `static ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler)` · line 53 · [`ContextFactoryObservesCreationAndReleaseWhileDeclineKeepsNativeContext`](../tests/RmlUiSharp.Tests/ObjectInstancerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L37)
@@ -1000,10 +1000,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static const ThisType FromColumns(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 221 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L56)
 - [x] **Exact evidence linked** · `static const ThisType FromRowMajor(const ComponentType* components) noexcept` · line 224 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L56)
 - [x] **Exact evidence linked** · `static const ThisType FromRows(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 218 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L56)
-- [ ] **Needs exact evidence** · `inline Column GetColumn(int i) noexcept` · line 253 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L57)
+- [x] **Exact evidence linked** · `inline Column GetColumn(int i) noexcept` · line 253 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline ConstColumn GetColumn(int i) const noexcept` · line 259 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline ConstRow GetRow(int i) const noexcept` · line 238 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
-- [ ] **Needs exact evidence** · `inline Row GetRow(int i) noexcept` · line 232 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L57)
+- [x] **Exact evidence linked** · `inline Row GetRow(int i) noexcept` · line 232 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [ ] **Needs exact evidence** · `inline static const ThisType& Identity() noexcept` · line 400 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `bool Invert() noexcept` · line 279 · [`PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`PinnedInversionPreservesSingularInputAndPropagatesNonfiniteValues`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L55)
 - [ ] **Needs exact evidence** · `inline PackedAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 92 · No exact evidence
@@ -1020,9 +1020,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static ThisType ScaleY(Component y) noexcept` · line 439 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L50)
 - [x] **Exact evidence linked** · `static ThisType ScaleZ(Component z) noexcept` · line 440 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L50)
 - [x] **Exact evidence linked** · `inline void SetColumn(int i, const VectorType& vec) noexcept` · line 265 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
-- [ ] **Needs exact evidence** · `void SetColumns(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 271 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L57)
+- [x] **Exact evidence linked** · `void SetColumns(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 271 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline void SetRow(int i, const VectorType& vec) noexcept` · line 244 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
-- [ ] **Needs exact evidence** · `void SetRows(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 250 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L57)
+- [x] **Exact evidence linked** · `void SetRows(const VectorType& vec0, const VectorType& vec1, const VectorType& vec2, const VectorType& vec3) noexcept` · line 250 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `static ThisType Skew(Component angle_x, Component angle_y) noexcept` · line 451 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `static ThisType SkewX(Component angle) noexcept` · line 452 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `static ThisType SkewY(Component angle) noexcept` · line 453 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
@@ -1556,9 +1556,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const AnimationList& src, AnimationList& dest)` · line 88 · No exact evidence
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const AnimationList& src, String& dest)` · line 93 · [`ConstructedAnimationsUseNormalStyleApplicationAndRetainPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const BoxShadowList& src, BoxShadowList& dest)` · line 142 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const BoxShadowList& src, BoxShadowList& dest)` · line 142 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const BoxShadowList& src, String& dest)` · line 147 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const ColorStopList& src, ColorStopList& dest)` · line 131 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const ColorStopList& src, ColorStopList& dest)` · line 131 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const ColorStopList& src, String& dest)` · line 136 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Colourb& src, String& dest)` · line 54 · [`VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`ByteColorConversionUsesTheNativeRcssConverter`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs)
 - [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const DecoratorsPtr& src, DecoratorsPtr& dest)` · line 99 · No exact evidence
@@ -1573,7 +1573,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)` · line 82 · [`ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
 - [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)` · line 77 · No exact evidence
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Unit& src, String& dest)` · line 49 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)
-- [ ] **Needs exact evidence** · `static bool Convert(const SourceType& src, DestType& dest)` · line 25 · No exact evidence
+- [x] **Exact evidence linked** · `static bool Convert(const SourceType& src, DestType& dest)` · line 25 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [ ] **Needs exact evidence** · `inline T FromString(const String& string, T default_value = T())` · line 37 · No exact evidence
 - [x] **Exact evidence linked** · `inline String ToString(const T& value, String default_value = String())` · line 29 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)
 
