@@ -52,6 +52,51 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void HeldScrollbarArrowRepeatsOnTheHostClockUntilRelease()
+    {
+        var clock = new Clock { Time = 1 };
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("scrollbar-repeat", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin:0; }
+            #host { display:block; width:100px; height:80px; overflow-y:scroll; }
+            #content { display:block; height:500px; }
+            scrollbarvertical { width:12px; }
+            scrollbarvertical sliderarrowinc { display:block; width:12px; height:8px; }
+            </style></head><body><div id="host"><div id="content"/></div></body></rml>
+            """).Show();
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        context.Update();
+
+        var host = document["host"];
+        var bar = Assert.IsType<RmlScrollbar>(host.GetScrollbar(RmlScrollbarOrientation.Vertical)).Bounds;
+        var x = (int)(bar.X + bar.Width / 2);
+        var y = (int)(bar.Y + bar.Height - 4);
+        Assert.Equal("sliderarrowinc", context.GetElementAtPoint(new(x, y))?.TagName);
+
+        Assert.Equal(0f, host.ScrollTop);
+        context.MouseMove(x, y);
+        context.MouseDown();
+        var afterPress = host.ScrollTop;
+        Assert.True(afterPress > 0);
+
+        clock.Time += .25;
+        host.UpdateScrollbarArrows();
+        Assert.Equal(afterPress, host.ScrollTop);
+
+        clock.Time += .30;
+        host.UpdateScrollbarArrows();
+        var afterRepeat = host.ScrollTop;
+        Assert.True(afterRepeat > afterPress);
+
+        context.MouseUp();
+        clock.Time += .25;
+        host.UpdateScrollbarArrows();
+        Assert.Equal(afterRepeat, host.ScrollTop);
+    }
+
+    [Fact]
     public void HitTestingDoesNotTransferOwnershipOfScrollbarParts()
     {
         using var ui = RmlUi.Create();
