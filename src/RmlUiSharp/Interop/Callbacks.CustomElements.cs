@@ -91,7 +91,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private enum ElementNotification
     {
         Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged,
-        PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved
+        PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ElementDefaultActionData
+    {
+        public EventData* Event;
+        public int* RunBase;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -140,14 +147,14 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static long CreateElementInstance(long factory, byte* tag, byte* parent, byte* parentId,
-        VariantData* attributes, nuint count, int* hasScriptObject)
+        VariantData* attributes, nuint count, int* features)
     {
         using var scope = Host.EnterCallback();
         try
         {
             var token = Host.CreateCustomElement(factory, new(Utf8(tag), parent is null ? null : Utf8(parent),
-                parentId is null ? null : Utf8(parentId), SnapshotDictionary(attributes, count)), out var associated);
-            *hasScriptObject = associated ? 1 : 0;
+                parentId is null ? null : Utf8(parentId), SnapshotDictionary(attributes, count)), out var enabled);
+            *features = (int)enabled;
             return token;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
@@ -183,6 +190,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                     break;
                 case ElementNotification.ChildAdded: element.OnChildAdded(((ElementChildData*)values)->Snapshot()); break;
                 case ElementNotification.ChildRemoved: element.OnChildRemoved(((ElementChildData*)values)->Snapshot()); break;
+                case ElementNotification.DefaultActionPolicy:
+                    var decision = (ElementDefaultActionData*)values;
+                    if (element is IRmlDefaultActionPolicy policy && !policy.ShouldRunBaseDefaultAction(Snapshot(decision->Event)))
+                        *decision->RunBase = 0;
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }

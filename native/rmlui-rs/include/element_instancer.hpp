@@ -891,9 +891,11 @@ struct ElementCallbacks {
 
 enum class ElementNotification : int32_t {
     Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged,
-    PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved
+    PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy
 };
 
+enum class CustomElementFeatures : int32_t { ScriptObject = 1, DefaultActionPolicy = 2 };
+struct ElementDefaultActionData { const EventData* event; int32_t* run_base; };
 struct ElementPseudoClassData { const char* name; int32_t enabled; };
 struct ElementChildData { const char* tag; const char* id; int32_t depth; };
 
@@ -902,7 +904,7 @@ class ManagedElement final : public Rml::Element {
     const int64_t token;
     const Rml::String& instancer_name;
     const Rml::ElementInstancer& owner_instancer;
-    const bool has_script_object;
+    const int32_t features;
     mutable unsigned char script_marker = 0;
     std::unordered_set<ManagedElement*>& instances;
     RenderManagerIdentity& resources;
@@ -922,10 +924,10 @@ class ManagedElement final : public Rml::Element {
 
 public:
     ManagedElement(const Rml::String& tag, const ElementCallbacks& cb, int64_t token,
-        const Rml::String& instancer_name, const Rml::ElementInstancer& owner_instancer, bool has_script_object,
+        const Rml::String& instancer_name, const Rml::ElementInstancer& owner_instancer, int32_t features,
         std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
         : Rml::Element(tag), cb(cb), token(token), instancer_name(instancer_name), owner_instancer(owner_instancer),
-          has_script_object(has_script_object),
+          features(features),
           instances(instances), resources(resources) { instances.insert(this); }
 
     const Rml::String& get_instancer_name() const { return instancer_name; }
@@ -937,7 +939,7 @@ public:
     }
 
     Rml::ScriptObject GetScriptObject() const override {
-        return has_script_object ? &script_marker : nullptr;
+        return (features & int32_t(CustomElementFeatures::ScriptObject)) ? &script_marker : nullptr;
     }
 
     int64_t script_object_token() const {
@@ -980,7 +982,16 @@ public:
     }
 
     void ProcessDefaultAction(Rml::Event& event) override {
-        Rml::Element::ProcessDefaultAction(event);
+        int32_t run_base = 1;
+        if (features & int32_t(CustomElementFeatures::DefaultActionPolicy)) {
+            visit_event(event, [&](const EventData* data) {
+                // Both pointers live only through notify. A throwing policy leaves the native default intact.
+                const ElementDefaultActionData decision{data, &run_base};
+                notify(ElementNotification::DefaultActionPolicy, &decision, 1);
+                return 0;
+            });
+        }
+        if (run_base) Rml::Element::ProcessDefaultAction(event);
         visit_event(event, [this](const EventData* data) {
             cb.default_action(token, data);
             return 0;
@@ -1076,14 +1087,14 @@ public:
         const auto values = named_values(attributes);
         const char* parent_tag = parent ? parent->GetTagName().c_str() : nullptr;
         const char* parent_id = parent ? parent->GetId().c_str() : nullptr;
-        int32_t has_script_object = 0;
+        int32_t features = 0;
         const auto instance = cb.create_with_script
-            ? cb.create_with_script(factory, tag.c_str(), parent_tag, parent_id, values.data(), values.size(), &has_script_object)
+            ? cb.create_with_script(factory, tag.c_str(), parent_tag, parent_id, values.data(), values.size(), &features)
             : cb.create(factory, tag.c_str(), parent_tag, parent_id, values.data(), values.size());
         if (instance <= 0) return nullptr;
 
         try {
-            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, name, *this, has_script_object != 0, instances, resources));
+            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, name, *this, features, instances, resources));
         } catch (...) {
             cb.release(instance);
             throw;

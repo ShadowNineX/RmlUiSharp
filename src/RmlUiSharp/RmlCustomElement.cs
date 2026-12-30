@@ -78,10 +78,29 @@ public interface IRmlCustomElement
     /// RmlUi still applies its native visibility, pointer-events and ancestor clipping rules.
     /// Do not re-enter the session from this callback. An exception rejects the hit and is reported to the calling operation.</remarks>
     bool? IsPointWithinElement(RmlElementHitTest hit) => null;
-    /// <summary>Observes the native default-action event after the base element's behavior.</summary>
+    /// <summary>Observes the event after the base default action has run or been skipped by <see cref="IRmlDefaultActionPolicy"/>.</summary>
     void OnDefaultAction(RmlEvent value) { }
     /// <summary>Releases the behavior when its element is destroyed or setup fails after the factory returns it.</summary>
     void OnRelease() { }
+}
+
+/// <summary>Lets a custom element decide whether to run RmlUi's base default action for each event.</summary>
+public interface IRmlDefaultActionPolicy : IRmlCustomElement
+{
+    /// <summary>Decides whether to apply the base behavior before <see cref="IRmlCustomElement.OnDefaultAction"/>.</summary>
+    /// <param name="value">An owned snapshot of the event at this element's default-action phase.</param>
+    /// <returns>True to run the base action. False skips it for this element only.</returns>
+    /// <remarks>This decision does not stop propagation. The observer still runs in either case.
+    /// Do not re-enter RmlUi. If the callback throws, the base action runs and the calling operation reports the exception.</remarks>
+    bool ShouldRunBaseDefaultAction(RmlEvent value);
+}
+
+[Flags]
+internal enum CustomElementFeatures
+{
+    None = 0,
+    ScriptObject = 1,
+    DefaultActionPolicy = 2
 }
 
 /// <summary>Immutable indexed triangles that a custom element can draw across multiple frames.</summary>
@@ -390,9 +409,9 @@ public sealed partial class RmlUi
         return this;
     }
 
-    internal long CreateCustomElement(long factory, RmlElementInstantiation instance, out bool hasScriptObject)
+    internal long CreateCustomElement(long factory, RmlElementInstantiation instance, out CustomElementFeatures features)
     {
-        hasScriptObject = false;
+        features = CustomElementFeatures.None;
         var behavior = _elementFactories[factory](instance);
         if (behavior is null) return 0;
         try
@@ -400,7 +419,8 @@ public sealed partial class RmlUi
             var scriptObject = behavior.ScriptObject;
             var token = checked(++_nextCustomElement);
             _customElements.Add(token, new(behavior, scriptObject));
-            hasScriptObject = scriptObject is not null;
+            if (scriptObject is not null) features |= CustomElementFeatures.ScriptObject;
+            if (behavior is IRmlDefaultActionPolicy) features |= CustomElementFeatures.DefaultActionPolicy;
             return token;
         }
         catch (Exception error)
