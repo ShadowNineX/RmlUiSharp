@@ -7,6 +7,32 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void ManagedMapLeavesRemainWritableBesideLuaRootsAndRetireWithTheModel()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-map-lua", 100, 50);
+        using var model = context.CreateDataModel("shared")
+            .BindMap("settings", new Dictionary<string, object?> { ["title"] = "Managed" });
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-map-lua']
+            mixed = assert(context:OpenDataModel('shared', {lua_title = 'Lua', group = {key = 'Keep'}}))
+            """);
+
+        var title = context.GetWritableDataModelVariable("shared", "settings").Member("title");
+        var owning = model.Variable("settings").Member("title");
+        Assert.True(title.TrySetValue("Updated"));
+        Assert.True(owning.TryGetValue(out var updated));
+        Assert.Equal("Updated", updated);
+        Assert.False(context.GetWritableDataModelVariable("shared", "group").TrySetValue("overwrite"));
+        Assert.Throws<RmlException>(() => model.BindMap("lua_title", new Dictionary<string, object?>()));
+        ui.ExecuteLua("assert(mixed.group.key == 'Keep' and mixed.lua_title == 'Lua')");
+
+        ui.ExecuteLua("rmlui.contexts['native-map-lua']:CloseDataModel('shared')");
+        Assert.Throws<ObjectDisposedException>(() => owning.TryGetValue(out _));
+        Assert.False(title.TryGetValue(out _));
+    }
+
+    [Fact]
     public void NamedLuaProxyInspectionReadsExistingLeavesWithoutPopulatingTheCache()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

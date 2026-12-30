@@ -6,10 +6,12 @@
 #include <RmlUi/Core/Variant.h>
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -115,6 +117,8 @@ public:
     }
 };
 
+#include "data_map.hpp"
+
 struct DataModel {
     Rml::Context* native_context;
     std::string context_name;
@@ -123,6 +127,7 @@ struct DataModel {
     Rml::DataModelHandle handle;
     DataValueDefinition value_definition;
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
+    std::unordered_map<std::string, std::unique_ptr<DataMapDefinition>> maps;
     std::unordered_set<std::string> int_constants;
     std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
@@ -135,8 +140,29 @@ struct DataModel {
           constructor(model), handle(model.GetModelHandle()) {}
 
     bool contains(const std::string& name) const {
-        return values.count(name) || arrays.count(name) || trees.count(name) ||
+        return values.count(name) || maps.count(name) || arrays.count(name) || trees.count(name) ||
             registered_scalars.count(name) || int_constants.count(name);
+    }
+
+    void bind_map(const std::string& name, DataMapDefinition::Members members, bool writable) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto entry = maps.emplace(name, std::make_unique<DataMapDefinition>(std::move(members), writable)).first;
+        auto* definition = entry->second.get();
+        try {
+            if (!constructor.BindCustomDataVariable(name, {definition, definition}))
+                throw std::runtime_error("Could not bind data map: " + name);
+        } catch (...) {
+            maps.erase(entry);
+            throw;
+        }
+    }
+
+    void replace_map(const std::string& name, DataMapDefinition::Members members) {
+        const auto entry = maps.find(name);
+        if (entry == maps.end()) throw std::runtime_error("Unknown data map: " + name);
+        // Dirtying may allocate. Do it before the nonthrowing swap publishes the prepared snapshot.
+        handle.DirtyVariable(name);
+        entry->second->replace(members);
     }
 
     void bind_int_constant(const std::string& name, int32_t value) {

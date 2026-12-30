@@ -409,6 +409,19 @@ mod ffi {
             token: i64,
             writable: bool,
         ) -> Result<()>;
+        fn model_bind_map(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            source: usize,
+            writable: bool,
+        ) -> Result<()>;
+        fn model_replace_map(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            source: usize,
+        ) -> Result<()>;
         fn model_dirty_variable(self: Pin<&mut Engine>, id: i64, name: &str) -> Result<()>;
         fn snapshot_data_variable_kinds(
             self: Pin<&mut Engine>,
@@ -2916,6 +2929,8 @@ export!(add_text_line(id: i64, text: str, x: f32, y: f32));
 export!(suppress_text_auto_layout(id: i64));
 export!(snapshot_text_lines(id: i64, destination: usize, visitor: usize));
 export!(model_bind_property(id: i64, name: str, kind: i32, token: i64, writable: bool));
+export!(model_bind_map(id: i64, name: str, source: usize, writable: bool));
+export!(model_replace_map(id: i64, name: str, source: usize));
 export!(model_register_scalar(id: i64, token: i64, kind: i32, read: usize, write: usize));
 export!(model_bind_scalar(id: i64, name: str, definition: i64, token: i64, writable: bool));
 export!(model_dirty_variable(id: i64, name: str));

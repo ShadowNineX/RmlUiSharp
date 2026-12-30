@@ -895,6 +895,18 @@ public:
     void model_bind_int_constant(int64_t id, rust::Str name, int32_t value) {
         model(id).bind_int_constant(str(name), value);
     }
+    DataMapDefinition::Members read_data_map(size_t source) const {
+        DataMapDefinition::Members members;
+        if (!source || !cb.read_dictionary(source, &members, DataMapDefinition::insert))
+            throw std::runtime_error("Could not read the scalar data map.");
+        return members;
+    }
+    void model_bind_map(int64_t id, rust::Str name, size_t source, bool writable) {
+        model(id).bind_map(str(name), read_data_map(source), writable);
+    }
+    void model_replace_map(int64_t id, rust::Str name, size_t source) {
+        model(id).replace_map(str(name), read_data_map(source));
+    }
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
     }
