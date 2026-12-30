@@ -103,6 +103,52 @@ public sealed class StyleSheetContainerTests
     }
 
     [Fact]
+    public void ComposedStylesheetsPreserveThemeAndDensityRulesAcrossDocumentContexts()
+    {
+        using var ui = RmlUi.Create();
+        using var standard = ui.CreateContext("standard-density", 200, 100).SetTheme("night");
+        using var highDensity = ui.CreateContext("high-density", 200, 100).SetTheme("night").SetScale(2);
+        using var baseSheet = ui.LoadStyleSheetFromMemory(BaseSheet, "ui/base.rcss");
+        using var theme = ui.LoadStyleSheetFromMemory("""
+            @media (theme: night) { #box { width:50px; } }
+            """, "ui/theme.rcss");
+        using var density = ui.LoadStyleSheetFromMemory("""
+            @media (theme: night) and (min-resolution: 2x) { #box { width:70px; } }
+            """, "ui/density.rcss");
+        using var combined = baseSheet.Combine(theme);
+        Assert.Same(combined, combined.Merge(density));
+        baseSheet.Dispose();
+        theme.Dispose();
+        density.Dispose();
+
+        using var first = standard.LoadDocumentFromMemory(Document).Show().SetStyleSheetContainer(combined);
+        using var second = highDensity.LoadDocumentFromMemory(Document).Show().SetStyleSheetContainer(combined);
+        standard.Update();
+        highDensity.Update();
+        var standardBox = first["box"];
+        var highDensityBox = second["box"];
+
+        AssertWidthFrom(standardBox, 50, "ui/theme.rcss");
+        AssertWidthFrom(highDensityBox, 70, "ui/density.rcss");
+        Assert.Equal(10, standardBox.Bounds.Height);
+        Assert.Equal(10, highDensityBox.Bounds.Height);
+
+        highDensity.SetTheme("night", false).Update();
+        AssertWidthFrom(highDensityBox, 20, "ui/base.rcss");
+        AssertWidthFrom(standardBox, 50, "ui/theme.rcss");
+
+        standard.SetScale(2).Update();
+        AssertWidthFrom(standardBox, 70, "ui/density.rcss");
+        AssertWidthFrom(highDensityBox, 20, "ui/base.rcss");
+
+        static void AssertWidthFrom(RmlElement element, float width, string source)
+        {
+            Assert.Equal(width, element.Bounds.Width);
+            Assert.Equal(source, element.GetLocalStyleProperty(RmlPropertyId.Width)?.Source?.Path);
+        }
+    }
+
+    [Fact]
     public void MediaRulesAreCompiledSeparatelyForEachDocumentContext()
     {
         using var ui = RmlUi.Create();
