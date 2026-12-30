@@ -6,6 +6,7 @@
 #include "render_element_targets.hpp"
 #include "render_manager_identity.hpp"
 #include "render_layer_scope.hpp"
+#include "manual_text.hpp"
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
@@ -807,6 +808,17 @@ struct ElementMeshWriter {
             return 1;
         } catch (...) { return -1; }
     }
+
+    static int draw_text(ElementMeshWriter* writer, const char* text, size_t text_size,
+                         const char* family, size_t family_size, int size, int style, int weight,
+                         const char* language, size_t language_size, int direction, int kerning, float spacing,
+                         float x, float y, const Rml::Colourb* color, float opacity, int use_element_effects,
+                         int* advance) noexcept {
+        if (!writer || !writer->manager) return -1;
+        return draw_manual_text(writer->element, *writer->manager, text, text_size, family, family_size,
+            size, style, weight, language, language_size, direction, kerning, spacing, x, y, *color,
+            opacity, use_element_effects != 0, *advance);
+    }
 };
 
 struct ElementRenderOperations {
@@ -838,6 +850,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::composite_layers) composite_layers;
     decltype(&ElementMeshWriter::apply_target_clip) apply_target_clip;
     decltype(&ElementMeshWriter::apply_target_transform) apply_target_transform;
+    decltype(&ElementMeshWriter::draw_text) draw_text;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -977,7 +990,7 @@ protected:
             ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
             ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope,
             ElementMeshWriter::read_active_clip_mask, ElementMeshWriter::composite_layers,
-            ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform};
+            ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform, ElementMeshWriter::draw_text};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

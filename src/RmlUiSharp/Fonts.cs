@@ -262,6 +262,18 @@ public sealed partial class RmlUi
     {
         Guard();
         Text(text);
+        string language = ValidateFontQuery(family, size, style, weight, shaping);
+
+        var found = Check(Native.MeasureText(text, family, size, (int)style, (int)weight, language,
+            (int)shaping.Direction, (int)shaping.Kerning, shaping.LetterSpacing, (uint)(previousCharacter?.Value ?? 0),
+            out var metrics, out var advance)) != 0;
+        measurement = found ? new(metrics.ToManaged(), advance) : default;
+        return found;
+    }
+
+    internal string ValidateFontQuery(string family, int size, RmlFontStyle style, RmlFontWeight weight,
+        RmlTextShapingContext shaping)
+    {
         Name(family);
         string language = Text(shaping.Language ?? "", nameof(shaping));
         // The bundled engine eagerly rasterizes the ASCII set when opening a size.
@@ -273,11 +285,7 @@ public sealed partial class RmlUi
         if (!float.IsFinite(shaping.LetterSpacing))
             throw new ArgumentOutOfRangeException(nameof(shaping));
 
-        var found = Check(Native.MeasureText(text, family, size, (int)style, (int)weight, language,
-            (int)shaping.Direction, (int)shaping.Kerning, shaping.LetterSpacing, (uint)(previousCharacter?.Value ?? 0),
-            out var metrics, out var advance)) != 0;
-        measurement = found ? new(metrics.ToManaged(), advance) : default;
-        return found;
+        return language;
     }
 
     private readonly Dictionary<ulong, Func<IRmlRenderBackend, RmlTexture>> _fontTextureFactories = [];

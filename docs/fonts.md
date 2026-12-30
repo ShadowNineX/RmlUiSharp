@@ -37,6 +37,20 @@ Family lookup uses RmlUi's ASCII lowercase conversion. Request a weight from 1 t
 
 Pass `previousCharacter` as a `System.Text.Rune` to kern against the preceding run. Omitting it passes zero. Shaping support depends on the engine. Bundled FreeType truncates spacing to whole pixels and clamps the running advance to the signed 32-bit range after each glyph. A negative final width becomes zero. For an element's computed font and shaping settings, use `element.MeasureText(text)`.
 
+## Draw a run in a custom element
+
+Use `TryDrawText` during a custom element's `OnRender` callback. The baseline is relative to the content box in pixels. The active engine generates a single run and renders its meshes with the element's current transform, clip and layer.
+
+```csharp
+public void OnRender(RmlElementRenderContext context)
+{
+    context.TryDrawText("Flight", "Inter", 18, new(4, 22), new(255, 255, 255), out _,
+        shaping: new(Language: "en"));
+}
+```
+
+The requested family, size, slant, weight and shaping describe the run. The explicit opacity applies to the supplied straight-alpha color and the element's computed `font-effect` list. Set `useElementFontEffects` to `false` to omit that list. A missing face returns `false` and a zero advance. A resolved run can have an advance without drawing triangles, as with spaces. The operation performs a fresh font lookup and geometry generation each time. Font textures remain managed by the active engine and the element's render manager. The call releases its temporary geometry before returning. Font or renderer callback exceptions propagate from the enclosing render call.
+
 ## Custom engine
 
 `WithFontEngine` replaces the default engine for the entire session. The engine owns its face and effect handles, with zero meaning no match. `LoadFontFace` receives either a path or borrowed bytes. Copy bytes that must outlive the callback. For debugger text, load the normal and italic faces supplied from memory under the `rmlui-debugger-font` family. `ResolveFace` supplies a handle for a family, style, weight and size. Provide matching metrics, measurement and geometry. Each call to `GenerateText` supplies one line. The line's text color is premultiplied and already includes opacity. Apply the separate opacity to font effects when generating their meshes.

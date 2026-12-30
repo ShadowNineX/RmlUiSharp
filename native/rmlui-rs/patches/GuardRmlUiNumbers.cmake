@@ -66,8 +66,8 @@ function(sharp_guard_rmlui_numbers source_core output_core)
     sharp_write_guarded_rmlui_source("${output_core}/ElementEffects.cpp" "${effects}"
         "92f0787aff032fc9a235dc3e2ec8c1d01b435da7ca1f9b2a11c115c57b5fa454")
 
-    # A glyph's advance and kerning are font-dependent. Widen all three additions in
-    # GetStringWidth and bound the subtotal after each glyph, even for long runs.
+    # A glyph's advance and kerning are font-dependent. Widen the additions and
+    # bound the subtotal after each glyph in both measurement and geometry generation.
     sharp_read_pinned_rmlui_source("${source_core}/FontEngineDefault/FontFaceHandleDefault.cpp"
         "ba935cc21d8484d7c2a67057bdef89e13562b970b639fedf995d6cde7b55c332" face)
     string(REPLACE "#include <numeric>" "#include <climits>\n#include <cmath>\n#include <numeric>" face "${face}")
@@ -78,8 +78,13 @@ function(sharp_guard_rmlui_numbers source_core output_core)
     string(REPLACE "\t\twidth += (int)text_shaping_context.letter_spacing;"
         "\t\twidth = std::clamp<long long>(width + letter_spacing, INT_MIN, INT_MAX);" face "${face}")
     string(REPLACE "return Math::Max(width, 0);" "return int(std::clamp<long long>(width, 0, INT_MAX));" face "${face}")
+    string(REPLACE "long long width = 0;" "long long line_width = 0;" geometry_setup "${width_setup}")
+    string(REPLACE "int line_width = 0;" "${geometry_setup}" face "${face}")
+    string(REPLACE "\t\t\tline_width += (int)text_shaping_context.letter_spacing;"
+        "\t\t\tline_width = std::clamp<long long>(line_width + letter_spacing, INT_MIN, INT_MAX);" face "${face}")
+    string(REPLACE "return Math::Max(line_width, 0);" "return int(std::clamp<long long>(line_width, 0, INT_MAX));" face "${face}")
     sharp_write_guarded_rmlui_source("${output_core}/FontEngineDefault/FontFaceHandleDefault.cpp" "${face}"
-        "fe0e07e01a03c5edbba49b9e0d724e4ff3a5e44bd0a41c68d0b7d7c00b8180f3")
+        "6b8e621906f150aea2fcc584a2fbeb05625b13eece0cb75cb6896ffddebe882e")
 
     # RCSS source metadata and diagnostics use signed int line numbers. Keep
     # parsing beyond INT_MAX while retaining the last representable line.
