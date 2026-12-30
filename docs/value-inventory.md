@@ -51,7 +51,8 @@ The inline `Colour` constructors and arithmetic/operator implementations back th
 | `Rotate`, `RotateX`, `RotateY`, `RotateZ` | Available through `CreateFromAxisAngle` and `CreateRotationX/Y/Z`. Angles are in radians. Axis-angle rotation preserves axis components below the native normalization threshold. |
 | `Skew`, `SkewX`, `SkewY` | Available through `CreateSkew` and its axis-specific factories. Angles are in radians. |
 | `Compose` | Available through `Compose` using component arguments or an `RmlDecomposedTransform` snapshot. It preserves the native translation accumulation, quaternion and shear coefficients. In 6.3, the xy step also reapplies the yz shear if the xz step was skipped. |
-| `Transpose`, `Invert`, `Determinant`, `Identity` | Partial through `Matrix4x4.Transpose`, `Matrix4x4.Invert`, `GetDeterminant` and `Matrix4x4.Identity`. Inversion and determinant use .NET's numerical implementation. |
+| `Transpose`, `Identity` | Partial through `Matrix4x4.Transpose` and `Matrix4x4.Identity`. These return owned values. |
+| `Invert`, `Determinant` | Available through `RmlMatrix.TryInvert` and `RmlMatrix.GetDeterminant`, using the bundled column-major RmlUi build's single-precision cofactor order. A computed zero determinant leaves the input in the out result. |
 | `FromRows`, `FromColumns`, `FromRowMajor`, `FromColumnMajor` | Available through the corresponding `RmlMatrix` factories. Their arguments use RmlUi's mathematical row and column order. The returned matrix uses the managed renderer layout. |
 | `GetRow`, `SetRow`, `SetRows`, `GetColumn`, `SetColumn`, `SetColumns` | Available through `GetRow`, `GetColumn`, `WithRow`, `WithColumn`, `FromRows` and `FromColumns`. Reads return copies, and replacements return a new matrix in the managed renderer layout. |
 | `data` | Partial. `CopyToRowMajor` and `CopyToColumnMajor` write into caller-owned storage in RmlUi order. Borrowed native storage views and raw pointers remain private. |

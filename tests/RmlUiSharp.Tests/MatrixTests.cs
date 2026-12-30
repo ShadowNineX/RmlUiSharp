@@ -6,6 +6,46 @@ namespace RmlUiSharp.Tests;
 public sealed class MatrixTests
 {
     [Fact]
+    public void PinnedInverseRoundTripsAnAsymmetricHomogeneousTransform()
+    {
+        var matrix = RmlMatrix.FromRows(new(2, 1, 0, 3), new(0, 1, 2, -1), new(1, 0, 1, 4), new(1, 2, 0, -4));
+        var expected = RmlMatrix.FromRows(new(-3.5f, -2.5f, 5, 3), new(4.25f, 2.75f, -5.5f, -3),
+            new(-1.5f, -.5f, 2, 1), new(1.25f, .75f, -1.5f, -1));
+
+        Assert.Equal(-4f, RmlMatrix.GetDeterminant(matrix));
+        Assert.True(RmlMatrix.TryInvert(matrix, out var inverse));
+        Assert.Equal(expected, inverse);
+        var point = new Vector4(2, -1, 3, 1);
+        Assert.Equal(point, Vector4.Transform(Vector4.Transform(point, matrix), inverse));
+    }
+
+    [Fact]
+    public void PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse()
+    {
+        float large = MathF.ScaleB(1f, 60), small = MathF.ScaleB(1f, -80);
+        var matrix = RmlMatrix.CreateDiagonal(large, large, small, small);
+
+        Assert.Equal(MathF.ScaleB(1f, -40), RmlMatrix.GetDeterminant(matrix));
+        Assert.True(RmlMatrix.TryInvert(matrix, out var inverse));
+        Assert.Equal(RmlMatrix.CreateDiagonal(1f / large, 1f / large, 1f / small, 1f / small), inverse);
+    }
+
+    [Fact]
+    public void PinnedInversionPreservesSingularInputAndPropagatesNonfiniteValues()
+    {
+        var singular = RmlMatrix.FromRows(new(2, 1, 0, 3), new(0, 1, 2, -1), new(1, 0, 1, 4), new(2, 1, 0, 3));
+        Assert.Equal(0f, RmlMatrix.GetDeterminant(singular));
+        var matrix = singular;
+        Assert.False(RmlMatrix.TryInvert(matrix, out matrix));
+        Assert.Equal(singular, matrix);
+
+        var nonfinite = Matrix4x4.Identity with { M11 = float.NaN };
+        Assert.True(float.IsNaN(RmlMatrix.GetDeterminant(nonfinite)));
+        Assert.True(RmlMatrix.TryInvert(nonfinite, out var inverse));
+        Assert.True(float.IsNaN(inverse.M11));
+    }
+
+    [Fact]
     public void MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns()
     {
         float[] rows = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 1];
