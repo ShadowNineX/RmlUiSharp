@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**919 spellings** have at least one linked behavioral test. **358 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**924 spellings** have at least one linked behavioral test. **353 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -96,7 +96,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Property.h` | 3 checked · [style-inventory.md](style-inventory.md) | 1 / 3 |
 | `Core/PropertyDefinition.h` | 9 checked · [style-inventory.md](style-inventory.md) | 9 / 9 |
 | `Core/PropertyDictionary.h` | 18 checked · [effect-inventory.md](effect-inventory.md) | 18 / 18 |
-| `Core/PropertyIdSet.h` | 8 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 9 |
+| `Core/PropertyIdSet.h` | 8 checked · [style-types-inventory.md](style-types-inventory.md) | 5 / 9 |
 | `Core/PropertyParser.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 1 / 1 |
 | `Core/PropertySpecification.h` | 11 checked · [effect-inventory.md](effect-inventory.md) | 14 / 14 |
 | `Core/Rectangle.h` | 26 checked · [value-inventory.md](value-inventory.md) | 29 / 29 |

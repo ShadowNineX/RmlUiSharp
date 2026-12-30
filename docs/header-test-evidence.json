@@ -14,6 +14,28 @@
   },
   "entries": [
     {
+      "header": "Core/PropertyIdSet.h",
+      "signatures": [
+        "void Insert(PropertyId id)",
+        "bool Empty() const",
+        "bool Contains(PropertyId id) const",
+        "inline PropertyIdSetIterator begin() const",
+        "inline PropertyIdSetIterator end() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyIdSetTests.cs",
+      "testMethod": "NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands",
+      "scope": "Native local property and specification snapshots handle empty sets, custom property membership and ordered deduplication through overlapping recursive shorthand definitions."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyIdSetTests.cs",
+      "testMethod": "NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands",
+      "scope": "The native shorthand specification returns a deduplicated ordered set of underlying properties for overlapping recursively registered definitions."
+    },
+    {
       "header": "Core/ComputedValues.h",
       "signatures": [
         "AlignContent align_content() const",

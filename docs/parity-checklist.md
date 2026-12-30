@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-919 spellings have exact linked evidence. 358 have no exact link, including 8 classified internal.
+924 spellings have exact linked evidence. 353 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 919 |
-| Needs exact evidence | 350 |
+| Exact evidence linked | 924 |
+| Needs exact evidence | 345 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1128,14 +1128,14 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyIdSet.h) · [style-types-inventory.md](style-types-inventory.md)
 
 - [ ] **Needs exact evidence** · `void Clear()` · line 33 · No exact evidence
-- [ ] **Needs exact evidence** · `bool Contains(PropertyId id) const` · line 41 · No exact evidence
-- [ ] **Needs exact evidence** · `bool Empty() const` · line 40 · No exact evidence
+- [x] **Exact evidence linked** · `bool Contains(PropertyId id) const` · line 41 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
+- [x] **Exact evidence linked** · `bool Empty() const` · line 40 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
 - [ ] **Needs exact evidence** · `inline PropertyIdSetIterator Erase(PropertyIdSetIterator it)` · line 78 · No exact evidence
 - [ ] **Needs exact evidence** · `void Erase(PropertyId id)` · line 34 · No exact evidence
-- [ ] **Needs exact evidence** · `void Insert(PropertyId id)` · line 27 · No exact evidence
+- [x] **Exact evidence linked** · `void Insert(PropertyId id)` · line 27 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
 - [ ] **Needs exact evidence** · `size_t Size() const` · line 43 · No exact evidence
-- [ ] **Needs exact evidence** · `inline PropertyIdSetIterator begin() const` · line 73 · No exact evidence
-- [ ] **Needs exact evidence** · `inline PropertyIdSetIterator end() const` · line 74 · No exact evidence
+- [x] **Exact evidence linked** · `inline PropertyIdSetIterator begin() const` · line 73 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
+- [x] **Exact evidence linked** · `inline PropertyIdSetIterator end() const` · line 74 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
 
 ### `Core/PropertyParser.h`
 
@@ -1457,7 +1457,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `static const ShorthandDefinition* GetShorthand(const String& shorthand_name)` · line 60 · No exact evidence · Inventory [Available](style-inventory.md?plain=1#L66)
 - [x] **Exact evidence linked** · `static ShorthandId GetShorthandId(const String& shorthand_name)` · line 71 · [`ShorthandIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `static const String& GetShorthandName(ShorthandId id)` · line 73 · [`ShorthandIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
-- [x] **Exact evidence linked** · `static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)` · line 76 · [`ShorthandDefinitionsRetainOrderAndNestedRulesForAllBuiltIns`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs), [`BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle`](../tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs) · Inventory [Available](style-inventory.md?plain=1#L65)
+- [x] **Exact evidence linked** · `static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)` · line 76 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs), [`ShorthandDefinitionsRetainOrderAndNestedRulesForAllBuiltIns`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs), [`BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle`](../tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs) · Inventory [Available](style-inventory.md?plain=1#L65)
 - [ ] **Needs exact evidence** · `static void Initialise()` · line 15 · No exact evidence · Inventory [Partial](style-inventory.md?plain=1#L62)
 - [x] **Exact evidence linked** · `static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)` · line 68 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationIterationsPreserveDefinedNativeFloatRounding`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationIterationsRejectNonFiniteAndOutOfRangeValues`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`CustomShorthandExpandsToRegisteredProperties`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs), [`RcssColorsClampBeforeByteConversion`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`RcssPolarAndCartesianColorsUseTheNativeAxisLimits`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`RcssColorsRejectNaNByteChannels`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`ColorStopsAndShadowsShareTheSafeColorParser`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L68)
 - [x] **Exact evidence linked** · `static bool RegisterParser(const String& parser_name, PropertyParser* parser)` · line 24 · [`ManagedParserReceivesParametersAndReturnsNativeTypedValues`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L63)
