@@ -8,7 +8,7 @@ This inventory compares the pinned headers with the managed surface. Available m
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `RegisterCDATATag`, `IsCDATATag`, `RegisterInnerXMLAttribute` | Available through `RmlXmlParser.RegisterCDataTag`, `IsCDataTag` and `RegisterInnerXmlAttribute`. Rules are applied to a fresh native base parser for each call. |
+| `RegisterCDATATag`, `IsCDATATag`, `RegisterInnerXMLAttribute` | Available through `RmlXmlParser.RegisterCDataTag`, `IsCDataTag` and `RegisterInnerXmlAttribute`. Rules are applied to a fresh native base parser for each call. `RmlElement.InstanceElementStreamWithCData` adds per-call CDATA tags when appending actual DOM children with the native document parser. |
 | `Parse` | Available through `RmlUi.CreateXmlParser().Parse`. It accepts a caller-owned UTF-8 stream, reads from its current position and invokes the visitor synchronously. RmlUi buffers the input before parsing. |
 | `GetLineNumber`, `GetLineNumberOpenTag`, `HandleElementStart`, `HandleElementEnd`, `HandleData` | Available through owned event snapshots with `RmlXmlLocation`, tag attributes and `RmlXmlDataKind`. The parse result also includes the end location. |
 

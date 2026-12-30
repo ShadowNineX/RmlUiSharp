@@ -104,6 +104,8 @@ parent.InstanceElementStream(snippet);
 
 Both factory parsing methods append children. The text method runs RmlUi translation and can interpret markup and data expressions. For literal text, use `parent.AppendChild(document.CreateTextNode(text))`. The stream method uses RmlUi's XML parser, so the stream can contain a wrapper such as `<body><p>Ready</p></body>`. Check the logging callback for diagnostics even when the native parser returns true.
 
+Use `parent.InstanceElementStreamWithCData(snippet, ["raw-note"])` to add character data tags for one append. A registered node handler can consume the raw contents as `RmlXmlDataKind.CData` and suppress ordinary processing.
+
 Use `ui.IsStructuralDataView("for")` to check a view type. `ui.GetStructuralDataViewAttributeNames()` returns the registered attribute names with their prefix, including `data-for`.
 
 ## Custom elements

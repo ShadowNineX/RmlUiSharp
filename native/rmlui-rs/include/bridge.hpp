@@ -1481,6 +1481,13 @@ public:
         InputStream stream(files, handle, str(source));
         return Rml::Factory::InstanceElementStream(&node(parent), &stream);
     }
+    bool instance_element_stream_with_cdata(int64_t parent, size_t handle, rust::Str source, rust::Str tags) {
+        InputStream stream(files, handle, str(source));
+        Rml::XMLParser parser(&node(parent));
+        register_xml_names(tags, [&parser](const Rml::String& tag) { parser.RegisterCDATATag(tag); });
+        parser.Parse(&stream);
+        return true;
+    }
     int64_t load_style_sheet(rust::Str path) {
         auto file = str(path);
         require_resource_file_path(file);

@@ -57,4 +57,7 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_instance_element_stream", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long InstanceElementStream(long parent, nuint handle, string source);
+
+    [LibraryImport(Library, EntryPoint = "rml_instance_element_stream_with_cdata", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long InstanceElementStreamWithCData(long parent, nuint handle, string source, string tags);
 }

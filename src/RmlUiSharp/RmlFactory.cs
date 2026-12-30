@@ -95,18 +95,52 @@ public sealed partial class RmlElement
     /// <param name="stream">Readable UTF-8 RML starting at the current position. The caller retains ownership.</param>
     /// <param name="sourceUrl">Source URL for parser diagnostics and relative paths. Overrides an <see cref="RmlMemoryStream"/> source URL or <see cref="FileStream"/> name when supplied.</param>
     /// <returns>The native factory's result. Parser diagnostics can still be emitted for malformed RML.</returns>
-    public bool InstanceElementStream(Stream stream, string? sourceUrl = null)
+    public bool InstanceElementStream(Stream stream, string? sourceUrl = null) =>
+        InstanceElementStreamCore(stream, sourceUrl, null);
+
+    /// <summary>Appends RML to this element with additional character data tags for this parse.</summary>
+    /// <param name="stream">Readable UTF-8 RML starting at the current position. The caller retains ownership.</param>
+    /// <param name="cdataTags">Tag names that this parse treats as character data, compared without ASCII case distinctions.</param>
+    /// <param name="sourceUrl">Source URL for parser diagnostics and relative paths. Overrides an <see cref="RmlMemoryStream"/> source URL or <see cref="FileStream"/> name when supplied.</param>
+    /// <returns>The native factory's result. Parser diagnostics can still be emitted for malformed RML.</returns>
+    /// <remarks>The rules supplement the session's persistent tags. A custom node handler receives the raw contents as
+    /// <see cref="RmlXmlDataKind.CData"/> and can suppress default processing. The default handler can interpret the data as markup.</remarks>
+    public bool InstanceElementStreamWithCData(Stream stream, IReadOnlyList<string> cdataTags, string? sourceUrl = null)
+    {
+        ArgumentNullException.ThrowIfNull(cdataTags);
+        return InstanceElementStreamCore(stream, sourceUrl, cdataTags);
+    }
+
+    private bool InstanceElementStreamCore(Stream stream, string? sourceUrl, IReadOnlyList<string>? cdataTags)
     {
         var parent = Id;
         ArgumentNullException.ThrowIfNull(stream);
         string source;
+        string rules;
         nuint handle;
         using (Ui.EnterCallback())
         {
             source = RmlContext.StreamSourceUrl(stream, sourceUrl);
+            rules = cdataTags is null ? "" : string.Join('\n', cdataTags.Select(ValidateCDataTag));
             handle = Ui.Streams.Open(stream, owned: false);
         }
-        try { return Ui.Check(Native.InstanceElementStream(parent, handle, source)) != 0; }
+        try
+        {
+            long status = rules.Length == 0
+                ? Native.InstanceElementStream(parent, handle, source)
+                : Native.InstanceElementStreamWithCData(parent, handle, source, rules);
+            return Ui.Check(status) != 0;
+        }
         finally { Ui.Streams.Close(handle); }
+    }
+
+    private static string ValidateCDataTag(string tag)
+    {
+        const string parameter = "cdataTags";
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag, parameter);
+        RmlUi.Utf8Text(tag, parameter);
+        if (tag.AsSpan().IndexOfAny(" \t\r\n/<>=\"'".AsSpan()) >= 0)
+            throw new ArgumentException("Expected a single XML tag name.", parameter);
+        return tag;
     }
 }

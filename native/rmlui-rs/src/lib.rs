@@ -1396,6 +1396,13 @@ mod ffi {
             handle: usize,
             source: &str,
         ) -> Result<bool>;
+        fn instance_element_stream_with_cdata(
+            self: Pin<&mut Engine>,
+            parent: i64,
+            handle: usize,
+            source: &str,
+            tags: &str,
+        ) -> Result<bool>;
         fn describe_effect_property(
             self: Pin<&mut Engine>,
             kind: i32,
@@ -3681,6 +3688,7 @@ export!(structural_attribute_at(index: i32));
 export!(instance_element(parent: i64, instancer: str, tag: str, source: usize));
 export!(instance_element_text(parent: i64, text: str));
 export!(instance_element_stream(parent: i64, handle: usize, source: str));
+export!(instance_element_stream_with_cdata(parent: i64, handle: usize, source: str, tags: str));
 export!(
     effect_declaration_snapshot(
         kind: i32,

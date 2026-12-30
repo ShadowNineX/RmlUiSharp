@@ -69,6 +69,44 @@ public sealed class FactoryTests
     }
 
     [Fact]
+    public void StreamFactoryAppliesCDataRulesOnlyToTheConfiguredAppend()
+    {
+        var captured = new List<RmlXmlNodeData>();
+        using var ui = RmlUi.Create();
+        ui.RegisterXmlNodeHandler("raw-note", new(OnData: data =>
+        {
+            if (data.Kind != RmlXmlDataKind.CData) return RmlXmlNodeDataAction.Forward;
+            captured.Add(data);
+            return RmlXmlNodeDataAction.Suppress;
+        }));
+        using var context = ui.CreateContext("factory-cdata", 300, 160);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='configured'/><div id='ordinary'/></body></rml>");
+        var configured = document["configured"];
+        var ordinary = document["ordinary"];
+        using var stream = RmlMemoryStream.FromReadOnly("skip<raw-note><strong>flight</strong></raw-note>"u8, "views/notes.rml");
+        stream.Position = 4;
+
+        Assert.Throws<ArgumentException>(() => configured.InstanceElementStreamWithCData(stream, ["raw-note\nstrong"]));
+        Assert.Equal(4, stream.Position);
+        Assert.True(configured.InstanceElementStreamWithCData(stream, ["RAW-NOTE"]));
+        var configuredNote = Assert.IsType<RmlElement>(configured.GetChild(0));
+        Assert.Equal("raw-note", configuredNote.TagName);
+        Assert.Equal(0, configuredNote.ChildCount);
+        var data = Assert.Single(captured);
+        Assert.Equal("<strong>flight</strong>", data.Text);
+        Assert.Equal("views/notes.rml", data.Location.SourceUrl);
+
+        stream.Position = 4;
+        Assert.True(ordinary.InstanceElementStream(stream));
+        var ordinaryNote = Assert.IsType<RmlElement>(ordinary.GetChild(0));
+        var strong = Assert.IsType<RmlElement>(ordinaryNote.GetChild(0));
+        Assert.Equal("strong", strong.TagName);
+        Assert.Equal("flight", strong.TextContent);
+        Assert.Single(captured);
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
     public void StreamFactoryReportsTheMemorySourceAndAnExplicitOverride()
     {
         var sources = new List<string>();
