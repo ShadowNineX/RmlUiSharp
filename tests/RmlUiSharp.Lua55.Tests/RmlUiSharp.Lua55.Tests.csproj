@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/RmlUiSharp.Lua55/RmlUiSharp.Lua55.csproj" />
     <Compile Include="../RmlUiSharp.Extensions.Tests/LuaTests.cs" Link="LuaTests.cs" />
+    <Compile Include="../RmlUiSharp.Extensions.Tests/DragEventLuaTests.cs" Link="DragEventLuaTests.cs" />
+    <Compile Include="../RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs" Link="LuaNamedVariableTests.cs" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />
   </ItemGroup>
