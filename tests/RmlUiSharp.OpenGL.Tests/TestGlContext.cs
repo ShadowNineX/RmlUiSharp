@@ -7,7 +7,7 @@ internal abstract class TestGlContext : IDisposable
     public abstract string Version { get; }
     public abstract nint GetProcAddress(string name);
     public abstract int GetInteger(uint name);
-    public abstract (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel();
+    public abstract (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel(int x = 32, int y = 32);
     public abstract void Dispose();
 
     public static TestGlContext Create(bool modern)
@@ -93,11 +93,11 @@ internal sealed unsafe partial class GlxContext : TestGlContext
     public override nint GetProcAddress(string name) => GlxGetProcAddress(name);
     public override int GetInteger(uint name) { GlGetIntegerv(name, out int value); return value; }
 
-    public override (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
+    public override (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel(int x, int y)
     {
         byte* pixel = stackalloc byte[4];
         GlFinish();
-        GlReadPixels(32, 32, 1, 1, 0x1908, 0x1401, pixel);
+        GlReadPixels(x, y, 1, 1, 0x1908, 0x1401, pixel);
         return (pixel[0], pixel[1], pixel[2], pixel[3]);
     }
 

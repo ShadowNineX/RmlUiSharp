@@ -183,11 +183,11 @@ internal sealed partial class WglContext : TestGlContext
     public override nint GetProcAddress(string name) => WglGetProcAddress(name);
     public override int GetInteger(uint name) { GlGetIntegerv(name, out int value); return value; }
 
-    public override unsafe (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
+    public override unsafe (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel(int x, int y)
     {
         byte* pixel = stackalloc byte[4];
         GlFinish();
-        GlReadPixels(32, 32, 1, 1, 0x1908, 0x1401, pixel);
+        GlReadPixels(x, y, 1, 1, 0x1908, 0x1401, pixel);
         return (pixel[0], pixel[1], pixel[2], pixel[3]);
     }
 
