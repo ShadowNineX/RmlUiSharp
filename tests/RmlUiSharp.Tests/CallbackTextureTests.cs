@@ -64,6 +64,72 @@ public sealed class CallbackTextureTests
     }
 
     [Fact]
+    public void ContextFactoryReadsTheLiveViewportOnEachAttemptAndGuardsRmlUi()
+    {
+        var renderer = new TextureRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("callback-live-viewport", 80, 60);
+        var manager = context.GetRenderManager();
+        var viewports = new List<(int Width, int Height)>();
+        using var texture = manager.MakeCallbackTextureWithContext(draw =>
+        {
+            Assert.Same(renderer, draw.Renderer);
+            Assert.Equal(manager.Identity, draw.ManagerIdentity);
+            Assert.Throws<InvalidOperationException>(() => context.GetRenderManager());
+            viewports.Add(draw.Viewport);
+            return viewports.Count == 1 ? default : new(101, 2, 1);
+        });
+
+        Assert.Empty(viewports);
+        context.Resize(96, 72);
+        Assert.Equal((0, 0), texture.GetDimensions());
+        context.Resize(128, 96);
+        Assert.Equal((2, 1), texture.GetDimensions());
+        Assert.Equal([(96, 72), (128, 96)], viewports);
+    }
+
+    [Fact]
+    public void SharedContextFactoryUsesEachGeneratingManagerAfterTheOriginCloses()
+    {
+        var firstRenderer = new TextureRenderer();
+        var secondRenderer = new TextureRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build();
+        using var origin = ui.CreateContext("callback-context-origin", 80, 60);
+        using var sibling = ui.CreateContext("callback-context-sibling", 120, 90, firstRenderer);
+        using var other = ui.CreateContext("callback-context-other", 200, 150, secondRenderer);
+        var originManager = origin.GetRenderManager();
+        var siblingManager = sibling.GetRenderManager();
+        var otherManager = other.GetRenderManager();
+        var observed = new List<(IRmlRenderBackend Renderer, RmlRenderManagerIdentity Manager, (int, int) Viewport)>();
+        using var source = RmlCallbackTextureSource.FromFactoryWithContext(draw =>
+        {
+            observed.Add((draw.Renderer, draw.ManagerIdentity, draw.Viewport));
+            return new((nuint)(100 + observed.Count), draw.Viewport.Width, draw.Viewport.Height);
+        });
+
+        using var unused = source.GetTexture(originManager);
+        using var otherView = source.GetTexture(otherManager);
+        Assert.Empty(observed);
+        origin.Dispose();
+        Assert.True(unused.IsDisposed);
+        sibling.Resize(140, 110);
+        other.Resize(240, 180);
+        using var siblingView = source.GetTexture(siblingManager);
+        Assert.Equal((140, 110), siblingView.GetDimensions());
+        Assert.Equal((240, 180), otherView.GetDimensions());
+
+        ui.ReleaseTextures(firstRenderer);
+        sibling.Resize(160, 120);
+        Assert.Equal((160, 120), siblingView.GetDimensions());
+        Assert.Equal((240, 180), otherView.GetDimensions());
+        Assert.Equal(
+            [(firstRenderer, originManager.Identity, (140, 110)),
+             (secondRenderer, otherManager.Identity, (240, 180)),
+             (firstRenderer, siblingManager.Identity, (160, 120))],
+            observed);
+    }
+
+    [Fact]
     public void DisposalWorksAfterOriginClosesAndAfterNativeManagerRetires()
     {
         var renderer = new TextureRenderer();

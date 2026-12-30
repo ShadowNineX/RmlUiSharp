@@ -4,6 +4,28 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
+/// <summary>Creates a texture handle using the native render manager's information for this invocation.</summary>
+/// <param name="context">The generating manager's identity, viewport and renderer.</param>
+/// <returns>A fresh handle with positive dimensions, or a zero handle to retry later.</returns>
+public delegate RmlTexture RmlCallbackTextureContextFactory(scoped RmlCallbackTextureContext context);
+
+/// <summary>Read-only information about the render manager generating a callback texture.</summary>
+/// <remarks>The factory can use the renderer directly. The usual restrictions on re-entering RmlUi apply.</remarks>
+public readonly ref struct RmlCallbackTextureContext
+{
+    internal RmlCallbackTextureContext(IRmlRenderBackend renderer, RmlRenderManagerIdentity managerIdentity,
+        (int Width, int Height) viewport) => (Renderer, ManagerIdentity, Viewport) = (renderer, managerIdentity, viewport);
+
+    /// <summary>Gets the backend that owns the generated handle.</summary>
+    public IRmlRenderBackend Renderer { get; }
+
+    /// <summary>Gets the native render manager's session-scoped identity.</summary>
+    public RmlRenderManagerIdentity ManagerIdentity { get; }
+
+    /// <summary>Gets the native manager's viewport in pixels at the time of generation.</summary>
+    public (int Width, int Height) Viewport { get; }
+}
+
 public sealed partial class RmlRenderManager
 {
     internal (RmlCallbackTexture Texture, long ManagerId) PrepareLayerCapture(RmlUi ui)
@@ -46,21 +68,44 @@ public sealed partial class RmlRenderManager
     public RmlCallbackTexture MakeCallbackTexture(Func<IRmlRenderBackend, RmlTexture> createTexture) =>
         new(this, _context, MakeCallbackTextureResource(createTexture), ownsResource: true);
 
-    // These callbacks hold a regular GC handle. Native ownership begins only when accepted is set.
-    internal unsafe RmlCallbackTexture.Resource MakeCallbackTextureResource(Func<IRmlRenderBackend, RmlTexture> createTexture) // sonda-ignore: cs/unsafe-code
+    /// <summary>Creates a lazy callback texture with access to the generating native manager's information.</summary>
+    /// <param name="createTexture">Returns a fresh renderer handle with positive dimensions, or zero to retry later.</param>
+    /// <returns>A unique lazy texture that owns each valid handle the factory returns.</returns>
+    public RmlCallbackTexture MakeCallbackTextureWithContext(RmlCallbackTextureContextFactory createTexture) =>
+        new(this, _context, MakeCallbackTextureResourceWithContext(createTexture), ownsResource: true);
+
+    internal RmlCallbackTexture.Resource MakeCallbackTextureResource(Func<IRmlRenderBackend, RmlTexture> createTexture)
     {
         _context.Guard();
         ArgumentNullException.ThrowIfNull(createTexture);
+        return MakeFactoryTexture(createTexture, null);
+    }
+
+    internal RmlCallbackTexture.Resource MakeCallbackTextureResourceWithContext(RmlCallbackTextureContextFactory createTexture)
+    {
+        _context.Guard();
+        ArgumentNullException.ThrowIfNull(createTexture);
+        return MakeFactoryTexture(null, createTexture);
+    }
+
+    // The GC handle's ownership moves to native only when accepted is set.
+    private unsafe RmlCallbackTexture.Resource MakeFactoryTexture(Func<IRmlRenderBackend, RmlTexture>? createTexture, // sonda-ignore: cs/unsafe-code
+        RmlCallbackTextureContextFactory? createWithContext)
+    {
         var renderer = Renderer ?? throw new InvalidOperationException("The render manager has no backend.");
         var ui = _context.Ui;
         var rendererId = ui.GetRegisteredCallbackTextureRendererId(renderer);
-        var state = new GCHandle<CallbackTextureFactory>(new(ui, renderer, createTexture));
+        var state = new GCHandle<CallbackTextureFactory>(new(ui, renderer, Identity, createTexture, createWithContext));
         int accepted = 0;
         try
         {
-            long texture = ui.Check(Native.MakeFactoryCallbackTexture(_context.Name, _id, rendererId,
-                GCHandle<CallbackTextureFactory>.ToIntPtr(state), &GenerateCallbackTexture, &DropCallbackTexture, out accepted));
-            return new(_id, texture);
+            nint userData = GCHandle<CallbackTextureFactory>.ToIntPtr(state);
+            long result = createWithContext is null
+                ? Native.MakeFactoryCallbackTexture(_context.Name, _id, rendererId, userData,
+                    &GenerateCallbackTexture, &DropCallbackTexture, out accepted)
+                : Native.MakeContextCallbackTexture(_context.Name, _id, rendererId, userData,
+                    &GenerateCallbackTextureWithContext, &DropCallbackTexture, out accepted);
+            return new(_id, ui.Check(result));
         }
         finally
         {
@@ -68,17 +113,27 @@ public sealed partial class RmlRenderManager
         }
     }
 
-    private sealed record CallbackTextureFactory(RmlUi Ui, IRmlRenderBackend Renderer, Func<IRmlRenderBackend, RmlTexture> CreateTexture);
+    private sealed record CallbackTextureFactory(RmlUi Ui, IRmlRenderBackend Renderer, RmlRenderManagerIdentity ManagerIdentity,
+        Func<IRmlRenderBackend, RmlTexture>? CreateTexture, RmlCallbackTextureContextFactory? CreateWithContext);
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe nuint GenerateCallbackTexture(nint state, int* width, int* height) => // sonda-ignore: cs/unsafe-code
+        GenerateFactoryTexture(state, default, width, height);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static unsafe nuint GenerateCallbackTextureWithContext(nint state, int viewportWidth, int viewportHeight, // sonda-ignore: cs/unsafe-code
+        int* width, int* height) => GenerateFactoryTexture(state, (viewportWidth, viewportHeight), width, height);
+
     // The output pointers belong to the native callback and are used synchronously.
-    private static unsafe nuint GenerateCallbackTexture(nint state, int* width, int* height) // sonda-ignore: cs/unsafe-code
+    private static unsafe nuint GenerateFactoryTexture(nint state, (int Width, int Height) viewport, int* width, int* height) // sonda-ignore: cs/unsafe-code
     {
         var factory = GCHandle<CallbackTextureFactory>.FromIntPtr(state).Target!;
         using var scope = factory.Ui.EnterCallback();
         try
         {
-            var texture = factory.CreateTexture(factory.Renderer);
+            var texture = factory.CreateWithContext is { } contextual
+                ? contextual(new(factory.Renderer, factory.ManagerIdentity, viewport))
+                : factory.CreateTexture!(factory.Renderer);
             if (texture.Handle == 0) return 0;
             *width = texture.Width;
             *height = texture.Height;

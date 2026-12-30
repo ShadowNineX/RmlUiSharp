@@ -12,6 +12,10 @@ internal static unsafe partial class Native // sonda-ignore: cs/unsafe-code
     internal static partial long MakeFactoryCallbackTexture(string context, long manager, int renderer, nint state,
         delegate* unmanaged[Cdecl]<nint, int*, int*, nuint> generate, delegate* unmanaged[Cdecl]<nint, void> drop, out int accepted);
 
+    [LibraryImport(Library, EntryPoint = "rml_make_context_callback_texture", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long MakeContextCallbackTexture(string context, long manager, int renderer, nint state,
+        delegate* unmanaged[Cdecl]<nint, int, int, int*, int*, nuint> generate, delegate* unmanaged[Cdecl]<nint, void> drop, out int accepted);
+
     [LibraryImport(Library, EntryPoint = "rml_callback_texture_dimensions", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long CallbackTextureDimensions(string context, long manager, long texture, out int width, out int height);
 

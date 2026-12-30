@@ -20,6 +20,18 @@ public sealed class RmlCallbackTextureSource : IDisposable
         _create = manager => manager.MakeCallbackTextureResource(createTexture);
     }
 
+    private RmlCallbackTextureSource(Func<RmlRenderManager, RmlCallbackTexture.Resource> createResource) =>
+        _create = createResource;
+
+    /// <summary>Creates a shared lazy texture source whose factory can inspect each generating native manager.</summary>
+    /// <param name="createTexture">Returns a fresh renderer handle with positive dimensions, or zero to retry later.</param>
+    /// <returns>A source that lazily creates a separate texture per native manager.</returns>
+    public static RmlCallbackTextureSource FromFactoryWithContext(RmlCallbackTextureContextFactory createTexture)
+    {
+        ArgumentNullException.ThrowIfNull(createTexture);
+        return new((RmlRenderManager manager) => manager.MakeCallbackTextureResourceWithContext(createTexture));
+    }
+
     /// <summary>Creates a source from tightly packed premultiplied RGBA8 pixels, copied during construction.</summary>
     /// <param name="pixels">Four bytes per pixel in row order.</param>
     /// <param name="width">Positive pixel width.</param>

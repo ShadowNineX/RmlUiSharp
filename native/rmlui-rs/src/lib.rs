@@ -295,6 +295,16 @@ mod ffi {
             drop: usize,
             accepted: &mut i32,
         ) -> Result<i64>;
+        fn make_context_callback_texture(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            renderer_id: i32,
+            state: usize,
+            generate: usize,
+            drop: usize,
+            accepted: &mut i32,
+        ) -> Result<i64>;
         fn callback_texture_dimensions(
             self: Pin<&mut Engine>,
             name: &str,
@@ -2845,6 +2855,17 @@ unsafe extern "C" fn rml_make_pixel_callback_texture(
 
 export!(
     make_factory_callback_texture(
+        name: str,
+        id: i64,
+        renderer_id: i32,
+        state: usize,
+        generate: usize,
+        drop: usize,
+        accepted: out_int,
+    )
+);
+export!(
+    make_context_callback_texture(
         name: str,
         id: i64,
         renderer_id: i32,

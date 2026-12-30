@@ -655,19 +655,29 @@ public:
         return render_manager_identities.make_pixel_texture(context(name).GetRenderManager(), id,
             pixels.data(), pixels.size(), width, height);
     }
-    int64_t make_factory_callback_texture(rust::Str name, int64_t id, int32_t renderer_id, size_t state,
-                                          size_t generate, size_t drop, int32_t& accepted) {
-        auto& manager = context(name).GetRenderManager();
+    Rml::RenderInterface& callback_factory_backend(Rml::RenderManager& manager, int32_t renderer_id) {
         auto* backend = match_renderer(renderer_id);
-        const auto known = std::find_if(renderers.begin(), renderers.end(), [&](const Backend& entry) {
+        const auto known = std::find_if(renderers.begin(), renderers.end(), [&manager](const Backend& entry) {
             return entry.manager == &manager;
         });
         // Lua creates contexts through Core without an explicit renderer.
         const auto* actual = known == renderers.end() ? Rml::GetRenderInterface() : known->interface_ptr;
         if (!backend || backend != actual)
             throw std::invalid_argument("The callback factory renderer must belong to this context.");
-        return render_manager_identities.make_factory_texture(manager, *backend, id,
+        return *backend;
+    }
+    int64_t make_factory_callback_texture(rust::Str name, int64_t id, int32_t renderer_id, size_t state,
+                                          size_t generate, size_t drop, int32_t& accepted) {
+        auto& manager = context(name).GetRenderManager();
+        return render_manager_identities.make_factory_texture(manager, callback_factory_backend(manager, renderer_id), id,
             reinterpret_cast<void*>(state), reinterpret_cast<RenderManagerIdentity::Generate>(generate),
+            reinterpret_cast<RenderManagerIdentity::Drop>(drop), accepted);
+    }
+    int64_t make_context_callback_texture(rust::Str name, int64_t id, int32_t renderer_id, size_t state,
+                                          size_t generate, size_t drop, int32_t& accepted) {
+        auto& manager = context(name).GetRenderManager();
+        return render_manager_identities.make_factory_texture(manager, callback_factory_backend(manager, renderer_id), id,
+            reinterpret_cast<void*>(state), reinterpret_cast<RenderManagerIdentity::GenerateWithContext>(generate),
             reinterpret_cast<RenderManagerIdentity::Drop>(drop), accepted);
     }
     void callback_texture_dimensions(rust::Str name, int64_t id, int64_t texture, int32_t& width, int32_t& height) {

@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -57,6 +58,7 @@ class RenderManagerIdentity {
 
 public:
     using Generate = uintptr_t (*)(void*, int32_t*, int32_t*);
+    using GenerateWithContext = uintptr_t (*)(void*, int32_t, int32_t, int32_t*, int32_t*);
     using Drop = void (*)(void*);
     int64_t remember(Rml::RenderManager& manager) {
         auto entry = managers.find(&manager);
@@ -96,8 +98,9 @@ public:
         });
     }
 
+    template <typename Generator>
     int64_t make_factory_texture(Rml::RenderManager& manager, Rml::RenderInterface& backend, int64_t id, void* state,
-                                 Generate generate, Drop drop, int32_t& accepted) {
+                                 Generator generate, Drop drop, int32_t& accepted) {
         if (!state || !generate || !drop)
             throw std::invalid_argument("Invalid callback texture factory.");
         // shared_ptr calls the deleter even if it cannot allocate its control block.
@@ -105,7 +108,14 @@ public:
         std::shared_ptr<void> owner(state, drop);
         return make_texture(manager, id, [owner = std::move(owner), generate, &backend](const Rml::CallbackTextureInterface& texture) {
             Rml::Vector2i dimensions(0, 0);
-            if (const auto handle = generate(owner.get(), &dimensions.x, &dimensions.y)) {
+            uintptr_t handle;
+            if constexpr (std::is_same_v<Generator, GenerateWithContext>) {
+                const auto viewport = texture.GetRenderManager().GetViewport();
+                handle = generate(owner.get(), viewport.x, viewport.y, &dimensions.x, &dimensions.y);
+            } else {
+                handle = generate(owner.get(), &dimensions.x, &dimensions.y);
+            }
+            if (handle) {
                 if (dimensions.x > 0 && dimensions.y > 0)
                     texture.SetTextureHandle(handle, dimensions);
                 else
