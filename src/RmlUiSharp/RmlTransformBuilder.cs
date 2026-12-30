@@ -10,6 +10,21 @@ public sealed class RmlTransformBuilder
 {
     private readonly List<Native.TransformPrimitiveData> _primitives = [];
 
+    /// <summary>Gets the number of primitives in the builder.</summary>
+    public int Count => _primitives.Count;
+
+    /// <summary>Creates a builder containing a copy of the snapshot's local transform.</summary>
+    /// <param name="style">The computed style to copy from.</param>
+    /// <exception cref="NotSupportedException">The transform contains an animation-only decomposed matrix.</exception>
+    public static RmlTransformBuilder FromComputedStyle(RmlComputedStyle style)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        var builder = new RmlTransformBuilder();
+        foreach (var primitive in style.Transform)
+            builder.Add(primitive);
+        return builder;
+    }
+
     /// <summary>Appends a primitive from typed operands and returns this builder.</summary>
     /// <param name="kind">An authored transform primitive kind.</param>
     /// <param name="operands">Operands in the corresponding RCSS function order, with explicit units.</param>
@@ -18,6 +33,39 @@ public sealed class RmlTransformBuilder
     /// <remarks>For example, use a length or percent for X and Y translation, a length for Z translation,
     /// degrees or radians for angles, and unitless numbers for scales and matrix entries.</remarks>
     public RmlTransformBuilder Add(RmlTransformPrimitiveKind kind, params ReadOnlySpan<RmlNumericValue> operands)
+    {
+        _primitives.Add(PreparePrimitive(kind, operands));
+        return this;
+    }
+
+    /// <summary>Inserts a typed primitive at the specified index and returns this builder.</summary>
+    /// <param name="index">Zero-based index. Use <see cref="Count"/> to append.</param>
+    /// <param name="kind">An authored transform primitive kind.</param>
+    /// <param name="operands">Operands in the corresponding RCSS function order, with explicit units.</param>
+    public RmlTransformBuilder Insert(int index, RmlTransformPrimitiveKind kind, params ReadOnlySpan<RmlNumericValue> operands)
+    {
+        _primitives.Insert(index, PreparePrimitive(kind, operands));
+        return this;
+    }
+
+    /// <summary>Replaces an existing primitive at the specified index and returns this builder.</summary>
+    /// <param name="index">Zero-based index of the primitive to replace.</param>
+    /// <param name="kind">An authored transform primitive kind.</param>
+    /// <param name="operands">Operands in the corresponding RCSS function order, with explicit units.</param>
+    public RmlTransformBuilder ReplaceAt(int index, RmlTransformPrimitiveKind kind, params ReadOnlySpan<RmlNumericValue> operands)
+    {
+        _primitives[index] = PreparePrimitive(kind, operands);
+        return this;
+    }
+
+    /// <summary>Removes the primitive at the specified zero-based index and returns this builder.</summary>
+    public RmlTransformBuilder RemoveAt(int index)
+    {
+        _primitives.RemoveAt(index);
+        return this;
+    }
+
+    private static Native.TransformPrimitiveData PreparePrimitive(RmlTransformPrimitiveKind kind, ReadOnlySpan<RmlNumericValue> operands)
     {
         if (kind == RmlTransformPrimitiveKind.DecomposedMatrix4)
             throw new NotSupportedException("Decomposed transform matrices are animation snapshots.");
@@ -32,8 +80,7 @@ public sealed class RmlTransformBuilder
             operands[i].Validate();
             primitive.Operands[i] = operands[i];
         }
-        _primitives.Add(primitive);
-        return this;
+        return primitive;
     }
 
     /// <summary>Appends a computed primitive snapshot and returns this builder.</summary>

@@ -94,4 +94,6 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | --- | --- |
 | `GetNumPrimitives`, `GetPrimitive`, `GetPrimitives` | Partial through the read-only `RmlComputedStyle.Transform` snapshot array, which retains primitive types and unit-bearing operands. |
 | `MakeProperty` | Available through `RmlTransformBuilder.Build`, which calls the native helper and returns a session-owned `RmlParsedProperty` for element styles and animations. |
-| `ClearPrimitives`, `AddPrimitive` | Partial through fluent builder mutations before construction. In-place mutation of a native transform already owned by a property remains open. |
+| `ClearPrimitives`, `AddPrimitive` | Partial through fluent builder mutations before construction. A builder can copy the element's computed primitives and edit its own list. Native transforms attached to properties stay engine-owned. |
+
+Use `RmlTransformBuilder.FromComputedStyle(element.GetComputedStyle())` to copy a live transform after a context update. Edit the copy with `Insert`, `ReplaceAt`, `RemoveAt` or `Clear`, then build and apply a new property. The original computed snapshot and any applied transform values are independent of builder edits. Decomposed animation matrices remain read-only.

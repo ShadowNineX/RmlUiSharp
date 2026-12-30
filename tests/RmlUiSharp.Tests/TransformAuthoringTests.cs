@@ -163,6 +163,52 @@ public sealed class TransformAuthoringTests
     }
 
     [Fact]
+    public void EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder()
+    {
+        var renderer = new TransformRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("edit-transform-copy", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; }
+                .box { position: absolute; left: 0; top: 0; width: 40px; height: 20px;
+                       background-color: red; transform-origin: 0px 0px; }
+            </style></head><body><div class="box" id="edited"/><div class="box" id="original"/></body></rml>
+            """).Show();
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Transform, "translateX(25%) scaleY(3)", out var property));
+        using var originalProperty = property;
+        var target = document["edited"].SetStyle(originalProperty);
+        var other = document["original"].SetStyle(originalProperty);
+        context.Update();
+
+        var snapshot = target.GetComputedStyle();
+        var builder = RmlTransformBuilder.FromComputedStyle(snapshot);
+        Assert.Equal(2, builder.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.ReplaceAt(0, RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(float.NaN, RmlUnit.Percent)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.RemoveAt(2));
+        Assert.Same(builder, builder.ReplaceAt(0, RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(50, RmlUnit.Percent))
+            .Insert(0, RmlTransformPrimitiveKind.ScaleX, new RmlNumericValue(2, RmlUnit.Number)).RemoveAt(2));
+
+        using var edited = builder.Build(ui);
+        builder.Clear();
+        Assert.Equal(0, builder.Count);
+        target.SetStyle(edited);
+        context.Update().Render();
+
+        var changed = target.GetComputedStyle().Transform;
+        Assert.Equal([RmlTransformPrimitiveKind.ScaleX, RmlTransformPrimitiveKind.TranslateX], changed.Select(primitive => primitive.Kind));
+        Assert.Equal(new RmlNumericValue(50, RmlUnit.Percent), Assert.Single(changed[1].Operands));
+        var unchanged = other.GetComputedStyle().Transform;
+        Assert.Equal([RmlTransformPrimitiveKind.TranslateX, RmlTransformPrimitiveKind.ScaleY], unchanged.Select(primitive => primitive.Kind));
+        Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), Assert.Single(unchanged[0].Operands));
+        Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), Assert.Single(snapshot.Transform[0].Operands));
+        Assert.Equal(2, renderer.DrawTransforms.Count);
+        Assert.Contains(Matrix4x4.CreateScale(1, 3, 1) * Matrix4x4.CreateTranslation(10, 0, 0), renderer.DrawTransforms);
+        Assert.Contains(Matrix4x4.CreateTranslation(20, 0, 0) * Matrix4x4.CreateScale(2, 1, 1), renderer.DrawTransforms);
+    }
+
+    [Fact]
     public void BuilderDeclinesNonFiniteAndUnsupportedPrimitiveInputs()
     {
         var builder = new RmlTransformBuilder();
