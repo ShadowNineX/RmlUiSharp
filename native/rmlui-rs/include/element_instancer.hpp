@@ -550,21 +550,24 @@ struct ElementMeshWriter {
         } catch (...) { return 0; }
     }
 
+    static bool read_clip_mask(const Rml::ClipMaskGeometry& mask, ElementClipMaskData& result) {
+        if (!mask.geometry || !*mask.geometry) return false;
+        const auto& mesh = mask.geometry->GetMesh();
+        result = {int(mask.operation), mask.transform != nullptr, mask.absolute_offset.x, mask.absolute_offset.y, {},
+            mesh.vertices.data(), mesh.vertices.size(), mesh.indices.data(), mesh.indices.size()};
+        if (mask.transform) {
+            const auto column_major = Rml::ColumnMajorMatrix4f(*mask.transform);
+            std::memcpy(result.transform, column_major.data(), sizeof(result.transform));
+        }
+        return true;
+    }
+
     static int read_active_clip_mask(const ElementMeshWriter* writer, size_t index, ElementClipMaskData* result) noexcept {
         if (!writer || !writer->manager || !result) return -1;
         const auto& masks = writer->manager->GetState().clip_mask_list;
         if (index >= masks.size()) return 0;
-        const auto& mask = masks[index];
-        if (!mask.geometry || !*mask.geometry) return -1;
-        const auto& mesh = mask.geometry->GetMesh();
-        *result = {int(mask.operation), mask.transform != nullptr, mask.absolute_offset.x, mask.absolute_offset.y, {},
-            mesh.vertices.data(), mesh.vertices.size(), mesh.indices.data(), mesh.indices.size()};
-        if (mask.transform) {
-            const auto column_major = Rml::ColumnMajorMatrix4f(*mask.transform);
-            std::memcpy(result->transform, column_major.data(), sizeof(result->transform));
-        }
         // The managed caller copies the mesh spans before making any other draw operation.
-        return 1;
+        return read_clip_mask(masks[index], *result) ? 1 : -1;
     }
 
     static int read_state(ElementMeshWriter* writer, ElementRenderStateData* result) noexcept {
@@ -689,6 +692,24 @@ struct ElementMeshWriter {
             if (!target) return 0;
             writer->state_dirty = true;
             return Rml::ElementUtilities::ApplyTransform(*target) ? 1 : 0;
+        } catch (...) { return -1; }
+    }
+
+    static int query_target_clip(const ElementMeshWriter* writer, int64_t id, int force_self,
+        std::array<int32_t, 4>* scissor, void* destination, int (*visit)(void*, const ElementClipMaskData*)) noexcept {
+        try {
+            auto* target = writer ? writer->drawing_target(id) : nullptr;
+            if (!target) return 0;
+            auto region = Rml::Rectanglei::MakeInvalid();
+            Rml::ClipMaskGeometryList masks;
+            const bool has_scissor = Rml::ElementUtilities::GetClippingRegion(target, region, &masks, force_self != 0);
+            if (has_scissor) *scissor = {region.Left(), region.Top(), region.Width(), region.Height()};
+            for (const auto& mask : masks) {
+                ElementClipMaskData data;
+                if (!read_clip_mask(mask, data) || !visit(destination, &data)) return -1;
+            }
+            // A transformed clip can have masks even when RmlUi reports no scissor.
+            return has_scissor ? 2 : 1;
         } catch (...) { return -1; }
     }
 
@@ -851,6 +872,7 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::apply_target_clip) apply_target_clip;
     decltype(&ElementMeshWriter::apply_target_transform) apply_target_transform;
     decltype(&ElementMeshWriter::draw_text) draw_text;
+    decltype(&ElementMeshWriter::query_target_clip) query_target_clip;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -990,7 +1012,8 @@ protected:
             ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
             ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope,
             ElementMeshWriter::read_active_clip_mask, ElementMeshWriter::composite_layers,
-            ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform, ElementMeshWriter::draw_text};
+            ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform, ElementMeshWriter::draw_text,
+            ElementMeshWriter::query_target_clip};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

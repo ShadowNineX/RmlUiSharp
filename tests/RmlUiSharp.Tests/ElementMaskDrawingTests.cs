@@ -267,6 +267,85 @@ public sealed class ElementMaskDrawingTests
         Assert.Equal([0, 1, 2], snapshots[1].Mesh.Indices.ToArray());
     }
 
+    [Fact]
+    public void QueryingATransformedClipCopiesMaskWithoutChangingDrawingState()
+    {
+        var renderer = new Recorder();
+        RmlElement target = null!, plain = null!, foreign = null!;
+        RmlElementClippingSnapshot? savedClipping = null;
+        int beforeTarget = 0, afterTarget = 0;
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            ui.RegisterElementInstancer("before-clip", _ => new Behavior(draw =>
+            {
+                beforeTarget++;
+                Assert.Null(draw.GetElementClipping(target, forceClipSelf: true));
+            }));
+            ui.RegisterElementInstancer("after-clip", _ => new Behavior(draw =>
+            {
+                afterTarget++;
+                draw.SetScissor(new RmlClip(1, 1, 20, 15));
+                draw.ApplyClipMask(RmlClipMaskOperation.Set, Triangle, [0, 1, 2]);
+                var previousState = draw.State;
+                var stateCalls = renderer.StateCalls;
+                var maskCalls = renderer.Masks.Count;
+
+                Assert.Null(draw.GetElementClipping(foreign, forceClipSelf: true));
+                var unclipped = Assert.IsType<RmlElementClippingSnapshot>(draw.GetElementClipping(plain));
+                Assert.Null(unclipped.Scissor);
+                Assert.Empty(unclipped.Masks);
+                var rectangle = Assert.IsType<RmlElementClippingSnapshot>(draw.GetElementClipping(plain, forceClipSelf: true));
+                Assert.Equal(new RmlClip(12, 6, 8, 8), rectangle.Scissor);
+                Assert.Empty(rectangle.Masks);
+                savedClipping = Assert.IsType<RmlElementClippingSnapshot>(draw.GetElementClipping(target, forceClipSelf: true));
+                Assert.Null(savedClipping.Scissor);
+                var mask = Assert.Single(savedClipping.Masks);
+                Assert.Equal(RmlClipMaskOperation.Set, mask.Operation);
+                Assert.Equal(Matrix4x4.CreateTranslation(8, 4, 0), mask.Transform);
+                Assert.False(mask.Mesh.IsEmpty);
+
+                Assert.Equal(previousState, draw.State);
+                Assert.Equal(stateCalls, renderer.StateCalls);
+                Assert.Equal(maskCalls, renderer.Masks.Count);
+                Assert.Equal(Triangle, Assert.Single(draw.GetActiveClipMasks()).Mesh.Vertices.ToArray());
+
+                Assert.True(draw.TryApplyElementClipping(target, forceClipSelf: true));
+                Assert.Equal(savedClipping.Scissor, draw.State.Scissor);
+                var applied = Assert.Single(draw.GetActiveClipMasks());
+                Assert.Equal(mask.Operation, applied.Operation);
+                Assert.Equal(mask.Translation, applied.Translation);
+                Assert.Equal(mask.Transform, applied.Transform);
+                Assert.Equal(mask.Mesh.Vertices.ToArray(), applied.Mesh.Vertices.ToArray());
+                Assert.Equal(mask.Mesh.Indices.ToArray(), applied.Mesh.Indices.ToArray());
+                Assert.True(renderer.Masks.Count > maskCalls);
+            }));
+
+            using var context = ui.CreateContext("clip-query", 40, 30);
+            using var foreignContext = ui.CreateContext("foreign-clip-query", 40, 30);
+            using var foreignDocument = foreignContext.LoadDocumentFromMemory("<rml><body><div id='foreign'/></body></rml>").Show();
+            foreign = foreignDocument["foreign"];
+            foreignContext.Update().Render();
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                    body { margin: 0; }
+                    before-clip, after-clip { position: absolute; width: 40px; height: 30px; clip: none; }
+                    before-clip { z-index: 0; }
+                    after-clip { z-index: 2; }
+                    #target, #plain { position: absolute; width: 8px; height: 8px; z-index: 1; }
+                    #target { left: 0; top: 0; transform: translate(8px, 4px); border-radius: 4px; }
+                    #plain { left: 12px; top: 6px; }
+                </style></head><body><before-clip/><div id="target"/><div id="plain"/><after-clip/></body></rml>
+                """).Show();
+            target = document["target"];
+            plain = document["plain"];
+            context.Update().Render();
+        }
+
+        Assert.Equal(1, beforeTarget);
+        Assert.Equal(1, afterTarget);
+        Assert.False(Assert.Single(Assert.IsType<RmlElementClippingSnapshot>(savedClipping).Masks).Mesh.IsEmpty);
+    }
+
     private const string Markup = """
         <rml><body style="margin:0"><mask-draw style="display:block;width:20px;height:20px;clip:none"/></body></rml>
         """;
