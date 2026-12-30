@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "b4bbc5e0d988531022d1a16f6b2bccc71eaf8dd6",
+    "sourceRevision": "d3f535f0516d16844087f15bfc5a9c4cd100c1b4",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi45-final.log and artifacts/ci-parity/windows-abi45-packages.log",
-    "result": "ABI 45 passed 3,262 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 416 distinct Core managed import names resolved against the rebuilt Windows bridge.",
-    "platformQualification": "ABI 44 at 869d21c passed the five hosted RID jobs and Sonda at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. Hosted qualification of ABI 45 is tracked separately."
+    "log": "artifacts/ci-parity/windows-abi46.log and artifacts/ci-parity/windows-abi46-packages.log",
+    "result": "ABI 46 passed 3,284 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 418 distinct Core managed import names resolved against the rebuilt Windows bridge.",
+    "platformQualification": "ABI 44 at 869d21c passed all five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180. SDL GPU Metal pixel tests passed on hosted macOS ARM64. The Intel macOS runner skipped the Metal tests because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. The ABI 45 hosted run is https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52666847041. Hosted qualification of ABI 46 is tracked separately."
   },
   "entries": [
     {
@@ -5880,6 +5880,107 @@
       "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
       "testMethod": "CreationUsesVertexAlphaWithoutTintingTheProceduralColor",
       "scope": "Skia raster readback verifies that creation ignores the vertex RGB and scales coverage by alpha. A gradient still uses vertex tint."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)",
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "NamedReadOnlyAddressResolvesManagedCollectionNotifications",
+      "scope": "A named address reports the live array size and indexed definitions through collection edits. Empty arrays have size zero. Missing or non-array addresses have no size."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)",
+        "StringList ReflectMemberNames() override",
+        "DataVariableType Type() const",
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters",
+      "scope": "Named addresses copy native definition metadata without invoking getters. The retained definition survives model replacement and context disposal, and later inspections resolve the replacement."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)",
+        "DataVariableType Type() const",
+        "int Size() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement",
+      "scope": "A named Lua model supports read-only definition inspection and replacement by exact name. Lua proxy and scalar definitions can report scalar and have no native array size."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetTextInputHandler(TextInputHandler* text_input_handler)",
+        "RMLUICORE_API TextInputHandler* GetTextInputHandler()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "ReplacingAndClearingDefaultRetainExistingContextHandlers",
+      "scope": "Replacing and clearing the managed session default changes the registered native handler for future contexts. Existing native editors still activate, deactivate and destroy through the handler chosen at creation."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "TextInputHandler* GetTextInputHandler() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "ReplacingAndClearingDefaultRetainExistingContextHandlers",
+      "scope": "Earlier contexts and explicit per-context overrides retain their original text input handlers when the default changes or clears."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetTextInputHandler(TextInputHandler* text_input_handler)",
+        "RMLUICORE_API TextInputHandler* GetTextInputHandler()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "DefaultHandlerCanBeEnabledAfterStartupAndClearedForNewNativeContexts",
+      "scope": "Runtime registration enables native IME callbacks in a session started without a managed handler. Clearing affects new contexts and keeps ordinary text input working."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "TextInputHandler* GetTextInputHandler() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaCreatedContextsRetainTheTextInputDefaultFromCreation",
+      "scope": "Contexts created from Lua are discovered through the native registry and retain the startup handler, replacement handler or cleared default from their own creation."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetParentNode() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "ReadsLiveAncestryThroughUntrackedElementsToTheContextRoot",
+      "scope": "Synchronous inspection reads anonymous and previously untracked ancestors through the root. Copied attributes survive document close, and a class on an ancestor can stop propagation."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "ReadsLiveAncestryThroughUntrackedElementsToTheContextRoot",
+      "scope": "An ancestry walk from the native target reaches the same synthetic context root as the current capture endpoint. Reentrant dispatch is rejected."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetParentNode() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
+      "testMethod": "DetachedSubtreeAncestorsStopAtTheirOwnTopmostElement",
+      "scope": "Event-time ancestry follows a detached subtree's actual parent and stops at its detached root."
     }
   ]
 }
