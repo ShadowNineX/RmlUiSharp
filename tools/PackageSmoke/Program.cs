@@ -9,6 +9,8 @@ SmokeRendererPackages();
 #endif
 if (RmlStringUtilities.DecodeRml("&lt;&#128640;") != "<🚀")
     throw new InvalidOperationException("The packaged native string utilities did not decode RML entities.");
+if (!RmlVariant.TryConvert("1.25px, -2", out Vector2 ownedVector) || ownedVector != new Vector2(1.25f, -2))
+    throw new InvalidOperationException("The packaged owned variant converter did not parse a vector before session startup.");
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
@@ -125,6 +127,14 @@ using (var lateDocument = context.LoadDocumentFromMemory(
         context.GetDataModelNames() is not ["late"] ||
         !late.GetVariableKinds().TryGetValue("caption", out var captionKind) || captionKind != RmlDataVariableKind.Scalar)
         throw new InvalidOperationException("The packaged data model lost a late-bound variable or its registry entry.");
+}
+using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
+    new Dictionary<string, object?> { ["value"] = "first" }))
+{
+    var address = context.GetDataModelVariable("smoke-map", "settings").Member("value");
+    map.ReplaceMap("settings", new Dictionary<string, object?> { ["value"] = "updated" });
+    if (!address.TryGetValue(out var value) || value is not "updated")
+        throw new InvalidOperationException("The packaged native map did not resolve replaced members through a live address.");
 }
 #if SMOKE_LUA
 using (var savedContext = ui.CreateContext("smoke-retired-context", 32, 32))
