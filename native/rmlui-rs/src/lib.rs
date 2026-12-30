@@ -1603,6 +1603,11 @@ mod ffi {
             visitor: usize,
         ) -> Result<()>;
         fn model_remove(self: Pin<&mut Engine>, id: i64) -> Result<()>;
+        fn remove_named_data_model(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            name: &str,
+        ) -> Result<bool>;
         fn model_bind_int_constant(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3670,6 +3675,7 @@ export!(model_create(context_name: str, name: str));
 export!(model_create_allow_missing(context_name: str, name: str));
 export!(snapshot_data_model_names(context_name: str, destination: usize, visitor: usize));
 export!(model_remove(id: i64));
+export!(remove_named_data_model(context_name: str, name: str));
 export!(model_bind(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));
 export!(model_bind_int_constant(id: i64, name: str, value: i32));
 export!(model_set(id: i64, name: str, kind: i32, text: str, number: f64, boolean: bool));

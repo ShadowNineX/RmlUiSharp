@@ -902,6 +902,11 @@ public:
             throw std::runtime_error("Could not remove data model.");
         models.erase(id);
     }
+    bool remove_named_data_model(rust::Str context_name, rust::Str name) {
+        const bool removed = context(context_name).RemoveDataModel(str(name));
+        if (removed) collect_retired_models();
+        return removed;
+    }
     void model_bind(int64_t id, rust::Str name, int32_t kind, rust::Str text, double number, bool boolean) {
         model(id).bind(str(name), kind, str(text), number, boolean);
     }

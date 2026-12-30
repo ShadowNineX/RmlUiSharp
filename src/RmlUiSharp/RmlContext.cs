@@ -96,6 +96,19 @@ public sealed partial class RmlContext : IDisposable
         return true;
     }
 
+    /// <summary>Removes the current native data model registered under an exact name in this context.</summary>
+    /// <param name="name">The case-sensitive native name. Names supplied by native extensions can be empty.</param>
+    /// <returns>True when the model was removed, or false if there was no matching model.</returns>
+    /// <remarks>Includes C#-created models and models created by native extensions. Removal invalidates the
+    /// model's bindings and detaches its views and controllers. If a managed teardown callback throws, the exception
+    /// propagates after native removal.</remarks>
+    /// <exception cref="EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
+    public bool RemoveNativeDataModel(string name)
+    {
+        Guard();
+        return Ui.Check(Native.RemoveNamedDataModel(Name, RmlUi.Utf8Text(name))) != 0;
+    }
+
     private (int Width, int Height, float Scale, double Delay) Info()
     {
         Guard();

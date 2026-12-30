@@ -237,6 +237,39 @@ public sealed class PluginTests
         healthy.ReleaseDetached();
     }
 
+    [Fact]
+    public void NativeModelRemovalCompletesBeforeReportingADestroyCallbackFailure()
+    {
+        var plugin = new RecordingPlugin { Events = RmlPluginEvents.DataModel };
+        using var ui = RmlUi.CreateBuilder().WithPlugin(plugin).Build();
+        using var context = ui.CreateContext("native-model-destroy-callback", 100, 50);
+        using var previous = context.CreateDataModel("shared").Bind("title", "Previous");
+        var previousVariable = previous.Variable("title");
+        var failure = new FormatException("Model teardown failed");
+        plugin.DestroyingModel = (contextName, name) =>
+        {
+            Assert.Equal(context.Name, contextName);
+            Assert.Equal("shared", name);
+            Assert.Throws<InvalidOperationException>(() => context.RemoveNativeDataModel(name));
+            Assert.Throws<InvalidOperationException>(() => context.CreateDataModel(name));
+            throw failure;
+        };
+
+        Assert.Same(failure, Assert.Throws<FormatException>(() => context.RemoveNativeDataModel("shared")));
+        plugin.DestroyingModel = null;
+        Assert.Equal((context.Name, "shared"), Assert.Single(plugin.ModelsDestroyed));
+        Assert.True(previous.IsDisposed);
+        Assert.Null(context.GetDataModel("shared"));
+        Assert.Empty(context.GetDataModelNames());
+        Assert.False(context.RemoveNativeDataModel("shared"));
+        Assert.Throws<ObjectDisposedException>(() => previousVariable.TryGetValue(out _));
+
+        using var replacement = context.CreateDataModel("shared").Bind("title", "Replacement");
+        previous.Dispose();
+        Assert.Same(replacement, context.GetDataModel("shared"));
+        Assert.Equal("Replacement", replacement.GetString("title"));
+    }
+
     private sealed class EmptyPlugin : IRmlPlugin;
 
     private sealed class RecordingPlugin : IRmlPlugin
@@ -245,6 +278,7 @@ public sealed class PluginTests
         public string? Fail { get; set; }
         public InvalidOperationException Error { get; } = new("plugin callback failed");
         public Action? CreatingContext { get; set; }
+        public Action<string, string>? DestroyingModel { get; set; }
         public int Initializations { get; private set; }
         public int Shutdowns { get; private set; }
         public List<string> ContextsCreated { get; } = [];
@@ -274,6 +308,10 @@ public sealed class PluginTests
         public void OnElementCreate(RmlPluginElement element) { ElementsCreated.Add(element); MaybeFail("element"); }
         public void OnElementDestroy(RmlPluginElement element) => ElementsDestroyed.Add(element);
         public void OnDataModelCreate(string contextName, string name) { ModelsCreated.Add((contextName, name)); MaybeFail("model"); }
-        public void OnDataModelDestroy(string contextName, string name) => ModelsDestroyed.Add((contextName, name));
+        public void OnDataModelDestroy(string contextName, string name)
+        {
+            ModelsDestroyed.Add((contextName, name));
+            DestroyingModel?.Invoke(contextName, name);
+        }
     }
 }

@@ -894,6 +894,101 @@ public sealed class LuaTests
         Assert.Equal("other", unrelated.GetString("title"));
     }
 
+    [Fact]
+    public void NativeModelRemovalUsesExactUnicodeAndEmptyNames()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("remove-native-model", 200, 80);
+        using var other = ui.CreateContext("remove-native-model-other", 200, 80);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['remove-native-model']
+            local other = rmlui.contexts['remove-native-model-other']
+            removed_named_model = assert(context:OpenDataModel('航路\nLua', {title = 'Named'}))
+            removed_empty_model = assert(context:OpenDataModel('', {title = 'Empty name'}))
+            assert(context:OpenDataModel(' ', {}))
+            assert(context:OpenDataModel(string.char(255), {}))
+            assert(other:OpenDataModel('航路\nLua', {title = 'Other context'}))
+            """);
+
+        const string name = "航路\nLua";
+        var empty = context.GetDataModelVariable("", "title");
+        Assert.True(empty.TryGetValue(out var emptyTitle));
+        Assert.Equal("Empty name", emptyTitle);
+        Assert.False(context.RemoveDataModel(name));
+        Assert.Throws<ArgumentException>(() => context.RemoveDataModel(""));
+        Assert.False(context.RemoveNativeDataModel("航路\nlua"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.RemoveNativeDataModel("\uD800"));
+        Assert.Throws<ArgumentException>(() => context.RemoveNativeDataModel("bad\0name"));
+        Assert.True(context.RemoveNativeDataModel(name));
+        Assert.True(context.RemoveNativeDataModel(""));
+        Assert.True(context.RemoveNativeDataModel(" "));
+        Assert.False(context.RemoveNativeDataModel(name));
+        Assert.False(context.RemoveNativeDataModel(""));
+        Assert.False(empty.TryGetValue(out _));
+        Assert.True(other.GetDataModelVariable(name, "title").TryGetValue(out var otherTitle));
+        Assert.Equal("Other context", otherTitle);
+        ui.ExecuteLua("""
+            assert(not pcall(function() return removed_named_model.title end))
+            assert(not pcall(function() return removed_empty_model.title end))
+            rmlui.contexts['remove-native-model']:CloseDataModel(string.char(255))
+            """);
+        Assert.Empty(context.GetDataModelNames());
+    }
+
+    [Fact]
+    public void NativeModelRemovalRetiresMixedAliasesAndPreservesASameNameReplacement()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("remove-mixed-model", 200, 80);
+        var source = new ObservedDataModel();
+        using var previous = context.CreateDataModel("shared", source);
+        var previousVariable = previous.Variable("title");
+        var named = context.GetDataModelVariable("shared", "title");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['remove-mixed-model']
+            removed_alias = assert(context:OpenDataModel('shared', {caption = 'old', data = {child = {value = 'old'}}}))
+            removed_proxy = removed_alias.data.child
+            """);
+        using var previousDocument = context.LoadDocumentFromMemory("""
+            <rml><body data-model='shared'><p id='text'>{{title}} / {{caption}}</p></body></rml>
+            """).Show();
+        context.Update();
+        Assert.True(source.IsObserved);
+        Assert.Equal("original / old", previousDocument["text"].TextContent);
+
+        Assert.True(context.RemoveNativeDataModel("shared"));
+        Assert.True(previous.IsDisposed);
+        Assert.False(source.IsObserved);
+        Assert.Null(context.GetDataModel("shared"));
+        Assert.False(named.TryGetValue(out _));
+        Assert.Throws<ObjectDisposedException>(() => previousVariable.TryGetValue(out _));
+
+        using var replacement = context.CreateDataModel("shared").Bind("title", "Replacement");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['remove-mixed-model']
+            replacement_alias = assert(context:OpenDataModel('shared', {caption = 'fresh', data = {child = {value = 'fresh'}}}))
+            local function assert_closed(ok, message)
+                assert(not ok and string.find(message, 'DataModel closed', 1, true))
+            end
+            assert_closed(pcall(function() return removed_alias.caption end))
+            removed_alias = nil
+            collectgarbage('collect')
+            assert_closed(pcall(function() return removed_proxy.value end))
+            assert_closed(pcall(function() removed_proxy.value = 'changed' end))
+            assert(replacement_alias.data.child.value == 'fresh')
+            """);
+        previous.Dispose();
+        Assert.Same(replacement, context.GetDataModel("shared"));
+        Assert.True(named.TryGetValue(out var current));
+        Assert.Equal("Replacement", current);
+        using var replacementDocument = context.LoadDocumentFromMemory("""
+            <rml><body data-model='shared'><p id='text'>{{title}} / {{caption}}</p></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("original / old", previousDocument["text"].TextContent);
+        Assert.Equal("Replacement / fresh", replacementDocument["text"].TextContent);
+    }
+
     private sealed class ObservedDataModel : System.ComponentModel.INotifyPropertyChanged
     {
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
