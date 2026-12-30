@@ -328,7 +328,8 @@ public sealed partial class RmlContext : IDisposable
     /// <param name="y">Vertical wheel delta.</param>
     /// <param name="x">Horizontal wheel delta.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi leaves the wheel input unhandled. False when a listener stops propagation,
+    /// the wheel cancels autoscroll, or RmlUi finds a scrollable container.</returns>
     public bool MouseWheel(float y, float x = 0, RmlModifiers modifiers = default) =>
         Process(Native.Wheel(InputTarget, x, y, (int)modifiers));
 

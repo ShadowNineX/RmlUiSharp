@@ -125,6 +125,60 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void MouseWheelPreservesBothAxesAndReportsNativeConsumption()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("wheel-consumption", 300, 240);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              #outer { display:block; width:120px; height:120px; overflow:scroll; }
+              #inner { display:block; width:100px; height:100px; overflow:scroll; }
+              #content { display:block; width:400px; height:400px; }
+              #space { display:block; width:300px; height:300px; }
+              scrollbarvertical { width:10px; }
+              scrollbarhorizontal { height:10px; }
+            </style></head><body><div id="outer"><div id="inner"><div id="content"/></div><div id="space"/></div></body></rml>
+            """).Show();
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        context.Update();
+
+        var outer = document["outer"];
+        var inner = document["inner"];
+        var wheel = new List<(float X, float Y)>();
+        using var subscription = inner.Subscribe("mousescroll", e =>
+            wheel.Add((e.GetParameter("wheel_delta_x", float.NaN), e.GetParameter("wheel_delta_y", float.NaN))));
+        context.MouseMove(20, 20);
+        Assert.Equal("content", context.HoverElement?.ElementId);
+
+        Assert.False(context.MouseWheel(y: .5f, x: .25f));
+        Assert.Equal((.25f, .5f), Assert.Single(wheel));
+        Assert.Equal((20f, 40f), inner.ScrollOffset);
+        Assert.Equal((0f, 0f), outer.ScrollOffset);
+
+        Assert.False(context.MouseWheel(.25f));
+        Assert.Equal((0f, .25f), wheel[1]);
+        Assert.Equal((20f, 60f), inner.ScrollOffset);
+
+        using (inner.Intercept("mousescroll", _ => RmlEventPropagation.Stop))
+        {
+            Assert.False(context.MouseWheel(1f, 1f));
+            Assert.Equal((20f, 60f), inner.ScrollOffset);
+        }
+
+        inner.ScrollTo(10000, 10000);
+        var limit = inner.ScrollOffset;
+        Assert.False(context.MouseWheel(1f, 1f));
+        Assert.Equal(limit, inner.ScrollOffset);
+        Assert.Equal((0f, 0f), outer.ScrollOffset);
+
+        context.MouseLeave();
+        var eventCount = wheel.Count;
+        Assert.True(context.MouseWheel(1f));
+        Assert.Equal(eventCount, wheel.Count);
+    }
+
+    [Fact]
     public void ScrollToClampsAndDefaultBehaviorCanBeInstant()
     {
         using var ui = RmlUi.Create();
