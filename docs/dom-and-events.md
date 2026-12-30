@@ -69,7 +69,7 @@ destination["list"].AppendChild(item);
 context.Update();
 ```
 
-Adoption accepts plain elements, text, and managed custom elements when the source context has no data models. A supported subtree is free of native widgets, non-DOM children, model attachments, model declarations and structural bindings. Ordinary data views and controllers bind to the destination parent's model on insertion. The destination context's next update refreshes decorators, masks, filters and backdrop filters, including assets resolved relative to its document. If validation fails, the detached subtree stays with its current document.
+Adoption accepts plain elements, text, and managed custom elements when the source context has no data models. Across contexts, a plain leaf or text node created directly with `CreateElement` or `CreateTextNode` is also eligible with source models if it has never been inserted. A supported subtree is free of native widgets, non-DOM children, model attachments, model declarations and structural bindings. Ordinary data views and controllers bind to the destination parent's model on insertion. The destination context's next update refreshes decorators, masks, filters and backdrop filters, including assets resolved relative to its document. If validation fails, the detached subtree stays with its current document.
 
 ### Raw text nodes
 

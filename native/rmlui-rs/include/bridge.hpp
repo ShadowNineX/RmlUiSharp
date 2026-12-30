@@ -2369,21 +2369,27 @@ public:
             throw std::runtime_error("Cannot create element: " + str(tag));
         return remember(parent.AppendChild(std::move(child)));
     }
+    static bool is_plain_leaf(const Rml::Element& element) {
+        return (typeid(element) == typeid(Rml::Element) || typeid(element) == typeid(Rml::ElementText)) &&
+            element.GetNumChildren(true) == 0;
+    }
+    int64_t hold_new_document_element(Rml::ElementPtr element, Rml::ElementDocument& doc) {
+        const bool fresh = is_plain_leaf(*element) && !element->GetOwnerDocument() && !element->GetDataModel();
+        auto id = remember(element.get());
+        tree.hold(id, std::move(element), doc, fresh);
+        return id;
+    }
     int64_t create_element(int64_t doc_id, rust::Str tag) {
         auto& doc = document(doc_id);
         auto element = doc.CreateElement(str(tag));
         if (!element) throw std::runtime_error("Cannot create element: " + str(tag));
-        auto id = remember(element.get());
-        tree.hold(id, std::move(element), doc);
-        return id;
+        return hold_new_document_element(std::move(element), doc);
     }
     int64_t create_text_node(int64_t doc_id, rust::Str text) {
         auto& doc = document(doc_id);
         auto element = doc.CreateTextNode(str(text));
         if (!element) throw std::runtime_error("Cannot create text node.");
-        auto id = remember(element.get());
-        tree.hold(id, std::move(element), doc);
-        return id;
+        return hold_new_document_element(std::move(element), doc);
     }
     int64_t clone_element(int64_t id) {
         auto& original = node(id);
@@ -2445,8 +2451,10 @@ public:
                 from->GetDensityIndependentPixelRatio() != to->GetDensityIndependentPixelRatio())
                 throw std::invalid_argument("Adoption across contexts requires equal dimensions and density ratios.");
         }
-        // A detached element can still be known to a source model, even when its model pointer is null.
-        if (!from->GetDataModels().empty())
+        // A detached element can still be known to a source model after removal. Only direct leaf
+        // creation records freshness, and taking that leaf for insertion consumes the record.
+        if (!from->GetDataModels().empty() &&
+            !(from != to && tree.is_fresh_plain_leaf(source_id) && is_plain_leaf(source)))
             throw std::invalid_argument("Adoption requires a source context without data models.");
 
         const auto& structural_bindings = Rml::Factory::GetStructuralDataViewAttributeNames();

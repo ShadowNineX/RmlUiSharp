@@ -15,6 +15,7 @@ class ElementTree {
     struct Detached {
         Rml::ElementPtr root;
         Rml::ObserverPtr<Rml::Element> document;
+        bool fresh_plain_leaf = false;
     };
     std::unordered_map<int64_t, Detached> roots;
 
@@ -32,10 +33,12 @@ public:
         roots.at(id).document = document.GetObserverPtr();
     }
 
-    void hold(int64_t id, Rml::ElementPtr root, Rml::ElementDocument& document) {
+    bool is_fresh_plain_leaf(int64_t id) const { return roots.at(id).fresh_plain_leaf; }
+
+    void hold(int64_t id, Rml::ElementPtr root, Rml::ElementDocument& document, bool fresh_plain_leaf = false) {
         if (!root || root->GetParentNode())
             throw std::runtime_error("Expected a detached element root.");
-        auto result = roots.emplace(id, Detached{std::move(root), document.GetObserverPtr()});
+        auto result = roots.emplace(id, Detached{std::move(root), document.GetObserverPtr(), fresh_plain_leaf});
         if (!result.second) throw std::runtime_error("Detached element is already owned.");
     }
 

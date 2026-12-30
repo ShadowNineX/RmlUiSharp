@@ -101,7 +101,7 @@ public sealed class CrossContextAdoptionTests
     }
 
     [Fact]
-    public void RejectsDifferentManagersScalesAndSourceModelsBeforeTransferring()
+    public void RejectsDifferentManagersAndScalesBeforeTransferring()
     {
         using var ui = RmlUi.CreateBuilder().WithRenderer(new Renderer()).Build();
         using var from = ui.CreateContext("original", 100, 100);
@@ -116,11 +116,65 @@ public sealed class CrossContextAdoptionTests
         sameRenderer.SetScale(2);
         Assert.Throws<RmlException>(() => destination.AdoptElement(element));
         sameRenderer.SetScale(1);
-        using (from.CreateDataModel("model"))
-            Assert.Throws<RmlException>(() => destination.AdoptElement(element));
-
         source.Root.AppendChild(element);
         Assert.Same(from, element.Context);
+    }
+
+    [Fact]
+    public void FreshDetachedLeavesBindOnlyWhenInsertedIntoTheDestination()
+    {
+        using var ui = RmlUi.Create();
+        using var from = ui.CreateContext("fresh-source", 100, 100);
+        using var to = ui.CreateContext("fresh-destination", 100, 100);
+        using var sourceModel = from.CreateDataModel("deck").Bind("caption", "source");
+        using var destinationModel = to.CreateDataModel("deck").Bind("caption", "destination");
+        using var source = from.LoadDocumentFromMemory("<rml><body data-model='deck'/></rml>");
+        using var destination = to.LoadDocumentFromMemory("<rml><body data-model='deck'><div id='slot'/></body></rml>");
+        var leaf = source.CreateElement("div").SetAttribute("data-attr-title", "caption")
+            .SetAttribute("data-event-click", "caption = 'selected'");
+        var text = source.CreateTextNode("detached text");
+        Assert.False(leaf.ApplyDataViewsAndControllers());
+
+        Assert.Same(leaf, destination.AdoptElement(leaf));
+        Assert.Same(text, destination.AdoptElement(text));
+        Assert.True(leaf.IsDetached);
+        Assert.True(text.IsDetached);
+        leaf.DispatchEvent("click");
+        to.Update();
+        Assert.Null(leaf.GetAttribute("title"));
+        Assert.Equal("destination", destinationModel.GetString("caption"));
+
+        var slot = destination["slot"];
+        slot.AppendChild(leaf);
+        slot.AppendChild(text);
+        to.Update();
+        Assert.Equal("destination", leaf.GetAttribute("title"));
+        Assert.Equal("detached text", slot.TextContent);
+        leaf.Click();
+        to.Update();
+        Assert.Equal("selected", leaf.GetAttribute("title"));
+        Assert.Equal("source", sourceModel.GetString("caption"));
+    }
+
+    [Fact]
+    public void PreviouslyInsertedLeafCannotUseTheFreshAdoptionException()
+    {
+        using var ui = RmlUi.Create();
+        using var from = ui.CreateContext("previous-source", 100, 100);
+        using var to = ui.CreateContext("previous-destination", 100, 100);
+        using var model = from.CreateDataModel("deck").Bind("caption", "source");
+        using var source = from.LoadDocumentFromMemory("<rml><body data-model='deck'/></rml>");
+        using var destination = to.CreateDocument();
+        var leaf = source.CreateElement("div").SetAttribute("data-attr-title", "caption");
+        source.Root.AppendChild(leaf);
+        from.Update();
+        Assert.Equal("source", leaf.GetAttribute("title"));
+
+        var detached = source.Root.RemoveChild(leaf).RemoveAttribute("data-attr-title").RemoveAttribute("title");
+        Assert.Throws<RmlException>(() => destination.AdoptElement(detached));
+        Assert.True(detached.IsDetached);
+        source.Root.AppendChild(detached);
+        Assert.Same(source, detached.OwnerDocument);
     }
 
     [Fact]
