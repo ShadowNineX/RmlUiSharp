@@ -141,10 +141,10 @@ else()
     sharp_write_guarded_rmlui_source("${rmlui_guarded_core}/Factory.cpp" "${factory_source}"
         "c0c0e266d5d332a0b516aa6a4e5abaff78deceb11521cd447a83530a1d3ef719")
 endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/DataViewDefault.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/DataViewDefault.h" "${rmlui_source_core}/FontEffect.cpp")
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
                Context.cpp EventDispatcher.cpp Elements/ElementForm.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp PropertyParserColour.cpp PropertyParserAnimation.cpp PropertySpecification.cpp
-               DataViewDefault.cpp ElementText.cpp ElementStyle.cpp Factory.cpp RenderManager.cpp ${lua_borrow_sources})
+               DataViewDefault.cpp ElementText.cpp PropertyParserFontEffect.cpp ElementStyle.cpp Factory.cpp RenderManager.cpp ${lua_borrow_sources})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     get_filename_component(original_source_dir "${rmlui_source_core}/${source}" DIRECTORY)

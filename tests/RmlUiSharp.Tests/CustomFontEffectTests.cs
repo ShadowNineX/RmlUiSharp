@@ -5,7 +5,7 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class CustomFontEffectTests
 {
-    private sealed class Effect(bool unique, Action? onRelease = null) : IRmlCustomFontEffect
+    private sealed class Effect(bool unique, Action? onRelease = null, byte pixel = 173) : IRmlCustomFontEffect
     {
         public RmlColor Color => new(255, 0, 0);
         public RmlEffectLayer Layer => RmlEffectLayer.Back;
@@ -31,7 +31,7 @@ public sealed class CustomFontEffectTests
                 var row = texture.GetRow(y);
                 Assert.Equal(texture.Width * 4, row.Length);
                 Assert.All(row.ToArray(), b => Assert.Equal(0, b));
-                row.Fill(173);
+                row.Fill(pixel);
             }
         }
         public void OnRelease()
@@ -92,6 +92,7 @@ public sealed class CustomFontEffectTests
         {
             Assert.Throws<RmlException>(() => ui.RegisterFontEffectInstancer("custom-text", [new("tint", "notacolor", "color")], _ => null));
             Assert.Null(ui.GetFontEffectSpecification("custom-text"));
+            Assert.Throws<RmlException>(() => ui.ReplaceFontEffectInstancer("custom-text", _ => null));
             ui.RegisterFontEffectInstancer("custom-text", [new("tint", "red", "color")], _ => new Effect(false));
             var spec = Assert.IsType<RmlEffectSpecification>(ui.GetFontEffectSpecification("custom-text"));
             Assert.Equal(new RmlColor(255, 0, 0), spec.GetDefaultValue("tint")!.Value);
@@ -99,9 +100,83 @@ public sealed class CustomFontEffectTests
             Assert.Equal(new RmlColor(0, 0, 255), parsed[spec.GetPropertyId("tint")!.Value].Value);
             Assert.Throws<RmlException>(() => ui.RegisterFontEffectInstancer("custom-text", [new("tint", "red", "color")], _ => null));
             Assert.Throws<RmlException>(() => ui.RegisterFontEffectInstancer("shadow", [new("tint", "red", "color")], _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceFontEffectInstancer("shadow", _ => null));
+            Assert.Throws<ArgumentNullException>(() => ui.ReplaceFontEffectInstancer("custom-text", null!));
+            Assert.Same(ui, ui.ReplaceFontEffectInstancer("custom-text", _ => null));
         }
         using var next = RmlUi.Create();
         Assert.Null(next.GetFontEffectSpecification("custom-text"));
+        Assert.Throws<RmlException>(() => next.ReplaceFontEffectInstancer("custom-text", _ => null));
+    }
+
+    [Fact]
+    public void ReplacingFactorySeparatesFreeTypeAtlasesAcrossGenerationsAndKeepsParsedEffects()
+    {
+        const string markup = """
+            <rml><head><style>
+            body { font-family: demo; font-size: 20px; font-effect: custom-text(3px), outline(1px #0f0); }
+            </style></head><body><div>Glyph</div></body></rml>
+            """;
+        var renderer = new FontRenderer();
+        var red = new RmlColor(255, 0, 0);
+        var green = new RmlColor(0, 255, 0);
+        var effects = new List<Effect>();
+        Effect Create(IReadOnlyDictionary<string, RmlStyleProperty> values, byte pixel)
+        {
+            Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), values["x"].NumericValue);
+            Assert.Equal(new RmlNumericValue(3, RmlUnit.Px), values["y"].NumericValue);
+            var effect = new Effect(true, pixel: pixel);
+            effects.Add(effect);
+            return effect;
+        }
+
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo");
+            ui.RegisterFontEffectInstancer("custom-text", [new("x", "1px", "length"), new("y", "2px", "length")],
+                values => Create(values, 73), RmlShorthandType.Replicate);
+            using var context = ui.CreateContext("replace-fontfx", 120, 80);
+            using var original = context.LoadDocumentFromMemory(markup, "original.rml").Show();
+            context.Update().Render();
+            var first = Assert.Single(renderer.Draws, d => d.Color == red).Texture;
+            var outline = Assert.Single(renderer.Draws, d => d.Color == green).Texture;
+            Assert.Contains((byte)73, renderer.Atlas[first]);
+
+            Assert.Same(ui, ui.ReplaceFontEffectInstancer("custom-text", values => Create(values, 149)));
+            renderer.Draws.Clear();
+            context.Update().Render();
+            Assert.Single(effects);
+            Assert.Equal(first, Assert.Single(renderer.Draws, d => d.Color == red).Texture);
+
+            using var replacement = context.LoadDocumentFromMemory(markup, "replacement.rml").Show();
+            renderer.Draws.Clear();
+            context.Update().Render();
+            var second = Assert.Single(renderer.Draws, d => d.Color == red && d.Texture != first).Texture;
+            Assert.Contains((byte)149, renderer.Atlas[second]);
+            Assert.True(effects[1].Generates > 0);
+
+            using var equivalent = context.LoadDocumentFromMemory(markup, "equivalent.rml").Show();
+            renderer.Draws.Clear();
+            context.Update().Render();
+            Assert.Equal(3, effects.Count);
+            Assert.Equal(0, effects[2].Metrics);
+            Assert.Equal(0, effects[2].Generates);
+            Assert.Single(renderer.Draws, d => d.Color == red && d.Texture == first);
+            Assert.Equal(2, renderer.Draws.Count(d => d.Color == red && d.Texture == second));
+            Assert.Equal(3, renderer.Draws.Count(d => d.Color == green && d.Texture == outline));
+
+            ui.ReplaceFontEffectInstancer("custom-text", values => Create(values, 211));
+            using var next = context.LoadDocumentFromMemory(markup, "next.rml").Show();
+            renderer.Draws.Clear();
+            context.Update().Render();
+            var third = Assert.Single(renderer.Draws, d => d.Color == red && d.Texture != first && d.Texture != second).Texture;
+            Assert.Contains((byte)211, renderer.Atlas[third]);
+            Assert.Equal(4, effects.Count);
+            Assert.All(effects, effect => Assert.Equal(0, effect.Releases));
+            Assert.Empty(renderer.Released);
+        }
+        Assert.All(effects, effect => Assert.Equal(1, effect.Releases));
+        Assert.Equal(renderer.Atlas.Keys.Order(), renderer.Released.Order());
     }
 
     [Theory]

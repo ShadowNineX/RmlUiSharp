@@ -659,6 +659,7 @@ public sealed partial class RmlUi : IDisposable
             _filterRegistrations.Clear();
             _customFilters.Clear();
             _fontEffectFactories.Clear();
+            _fontEffectRegistrations.Clear();
             _customFontEffects.Clear();
             _managedPlugins.Clear();
             _inputs.Clear();

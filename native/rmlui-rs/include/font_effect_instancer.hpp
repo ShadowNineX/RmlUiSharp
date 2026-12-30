@@ -4,7 +4,7 @@
 #include <cstring>
 
 namespace sharp {
-struct FontEffectConfiguration { Rml::Colourb color; int32_t layer, unique_texture; };
+struct FontEffectConfiguration { Rml::Colourb color; int32_t layer, unique_texture; uint32_t generation; };
 struct GlyphMetrics { int32_t x, y, width, height; };
 struct GlyphView {
     const uint8_t* bitmap;
@@ -28,6 +28,8 @@ public:
         : cb(cb), token(token), unique_texture(config.unique_texture != 0) {
         SetColour(config.color);
         SetLayer(Rml::FontEffect::Layer(config.layer));
+        // The guarded RCSS parser folds this generation into its type and property hash.
+        SetFingerprint(config.generation);
     }
     ~ManagedFontEffect() override { cb.release(token); }
     bool HasUniqueTexture() const override { return unique_texture; }

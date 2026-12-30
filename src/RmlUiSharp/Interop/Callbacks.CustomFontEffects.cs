@@ -6,7 +6,7 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     [StructLayout(LayoutKind.Sequential)]
-    internal readonly record struct FontEffectConfiguration(RmlColor Color, RmlEffectLayer Layer, int UniqueTexture);
+    internal readonly record struct FontEffectConfiguration(RmlColor Color, RmlEffectLayer Layer, int UniqueTexture, uint Generation);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct GlyphView

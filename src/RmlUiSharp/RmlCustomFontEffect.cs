@@ -115,8 +115,8 @@ public readonly unsafe ref struct RmlGlyphEffectTexture // sonda-ignore: cs/unsa
 }
 
 /// <summary>Managed implementation of a native RCSS font effect such as a custom outline or shadow.</summary>
-/// <remarks>All callbacks are synchronous and must not re-enter RmlUi. Effects must be deterministic for their RCSS
-/// properties: RmlUi may reuse the texture for effects with the same native property fingerprint.</remarks>
+/// <remarks>All callbacks are synchronous and must not re-enter RmlUi. Within one factory generation,
+/// equivalent RCSS properties must produce equivalent effects because RmlUi can reuse their glyph textures.</remarks>
 public interface IRmlCustomFontEffect
 {
     /// <summary>Effect geometry color, in straight-alpha RGBA8.</summary>
@@ -135,7 +135,10 @@ public interface IRmlCustomFontEffect
 
 public sealed partial class RmlUi
 {
-    private readonly Dictionary<long, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?>> _fontEffectFactories = [];
+    private readonly record struct FontEffectFactory(Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?> Create,
+        uint Generation);
+    private readonly Dictionary<long, FontEffectFactory> _fontEffectFactories = [];
+    private readonly Dictionary<string, long> _fontEffectRegistrations = new(StringComparer.Ordinal);
     private readonly Dictionary<long, IRmlCustomFontEffect> _customFontEffects = [];
     private long _nextFontEffectFactory, _nextCustomFontEffect;
 
@@ -150,18 +153,47 @@ public sealed partial class RmlUi
         RequireStyleName(name);
         ArgumentNullException.ThrowIfNull(factory);
         var token = checked(++_nextFontEffectFactory);
-        _fontEffectFactories.Add(token, factory);
+        _fontEffectFactories.Add(token, new(factory, 0));
+        bool reservedName = false;
+        bool registered = false;
         try
         {
             RegisterEffectSchema("font-effect", properties, shorthand, (ptr, count) =>
-                Check(Native.RegisterFontEffectInstancer(name, token, ptr, count, shorthand,
-                    Callbacks.FontEffectCreateCallback, Callbacks.FontEffectReleaseCallback, Callbacks.FontEffectMetricsCallback, Callbacks.FontEffectGenerateCallback)));
+            {
+                reservedName = _fontEffectRegistrations.TryAdd(name, token);
+                if (!reservedName)
+                    throw new RmlException("Font effect instancer name is already registered or invalid.");
+                var result = Native.RegisterFontEffectInstancer(name, token, ptr, count, shorthand,
+                    Callbacks.FontEffectCreateCallback, Callbacks.FontEffectReleaseCallback, Callbacks.FontEffectMetricsCallback, Callbacks.FontEffectGenerateCallback);
+                // A managed parser error can be surfaced after the native factory commits.
+                registered = result >= 0;
+                Check(result);
+            });
         }
-        catch
+        catch when (!registered)
         {
+            if (reservedName) _fontEffectRegistrations.Remove(name);
             _fontEffectFactories.Remove(token);
             throw;
         }
+        return this;
+    }
+
+    /// <summary>Replaces the factory used when parsing future declarations of a managed font effect.</summary>
+    /// <param name="name">The registered custom RCSS font effect name.</param>
+    /// <param name="factory">Creates a font effect from properties parsed by the existing registration.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Existing declarations retain their instances and glyph textures. The replacement keeps the
+    /// original property definitions, parsers and shorthand, and starts a new native fingerprint generation.</remarks>
+    /// <exception cref="RmlException">The name has no managed font effect registration.</exception>
+    public RmlUi ReplaceFontEffectInstancer(string name, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomFontEffect?> factory)
+    {
+        Guard();
+        RequireStyleName(name);
+        ArgumentNullException.ThrowIfNull(factory);
+        if (!_fontEffectRegistrations.TryGetValue(name, out long token))
+            throw new RmlException("The font effect has no managed instancer registration.");
+        _fontEffectFactories[token] = new(factory, checked(_fontEffectFactories[token].Generation + 1));
         return this;
     }
 
@@ -169,11 +201,12 @@ public sealed partial class RmlUi
         out Callbacks.FontEffectConfiguration configuration)
     {
         configuration = default;
-        var effect = _fontEffectFactories[factory](properties);
+        var registration = _fontEffectFactories[factory];
+        var effect = registration.Create(properties);
         if (effect is null) return 0;
         var layer = effect.Layer;
         if (!Enum.IsDefined(layer)) throw new ArgumentOutOfRangeException(nameof(layer));
-        configuration = new(effect.Color, layer, effect.HasUniqueTexture ? 1 : 0);
+        configuration = new(effect.Color, layer, effect.HasUniqueTexture ? 1 : 0, registration.Generation);
         var token = checked(++_nextCustomFontEffect);
         _customFontEffects.Add(token, effect);
         return token;

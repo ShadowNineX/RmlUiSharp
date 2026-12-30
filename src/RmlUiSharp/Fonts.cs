@@ -88,7 +88,7 @@ public readonly record struct RmlTextShapingContext(string? Language = null, Rml
 public readonly record struct RmlTextMeasurement(RmlFontMetrics Metrics, int Advance);
 
 /// <summary>Describes one font effect used while generating glyph geometry.</summary>
-/// <param name="Fingerprint">Native hash of the effect type and properties used to generate geometry and texture data.</param>
+/// <param name="Fingerprint">Native hash of the effect type, properties and managed factory generation.</param>
 /// <param name="Color">Effect color in straight-alpha RGBA.</param>
 /// <param name="Layer">Effect layer.</param>
 [StructLayout(LayoutKind.Sequential)]

@@ -206,7 +206,9 @@ Implement `IRmlFilterParameterRenderer.CompileFilterWithParameters` to receive a
 
 ## Custom font effects
 
-`RegisterFontEffectInstancer` creates effects for anonymous native `font-effect` declarations. The default FreeType font engine uses the managed metrics and texture hooks. The color and layer are captured at creation; the native parser computes a property fingerprint, so equivalent property values must produce equivalent effects. Shared textures support offsets without generating new glyph bitmaps.
+`RegisterFontEffectInstancer` creates effects when RmlUi parses anonymous `font-effect` declarations. The default FreeType font engine uses the managed metrics and texture hooks. Color and layer are captured at creation. Shared textures support offsets without generating new glyph bitmaps.
+
+`ReplaceFontEffectInstancer` changes the factory for future parses and keeps the original property definitions, parsers and shorthand. Existing declarations retain their effects and glyph atlases. Reparse or reload a stylesheet to use the replacement. Each replacement changes the native fingerprint even for identical RCSS. Within one factory generation, equivalent property values must produce equivalent effects because FreeType can reuse the same atlas.
 
 ```csharp
 ui.RegisterFontEffectInstancer("offset-text", [new("offset", "2px", "length"), new("tint", "red", "color")],
