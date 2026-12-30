@@ -123,6 +123,61 @@ public sealed class CompiledStyleSheetTests
     }
 
     [Fact]
+    public void CompiledMergesReplaceNamedResourcesAndKeepPreviouslyReadSnapshots()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("compiled-resource-merge", 160, 120);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>").Show();
+        var box = document["box"];
+        using var original = ui.LoadStyleSheetFromMemory(Rules, "ui/base.rcss", 5);
+        using var later = ui.LoadStyleSheetFromMemory("""
+            @decorator shine : vertical-gradient {
+                start-color: #00ff00;
+                stop-color: #0000ff;
+            }
+            @spritesheet overlay {
+                src: /assets/new-icons.tga;
+                pilot: 1px 2px 6px 8px;
+                resolution: 4x;
+            }
+            #box { width: 40px; }
+            """, "ui/overlay.rcss", 31);
+        Assert.True(original.UpdateCompiledStyleSheet(context));
+        Assert.True(later.UpdateCompiledStyleSheet(context));
+        var firstSheet = Assert.IsAssignableFrom<RmlStyleSheet>(original.GetCompiledStyleSheet());
+        var laterSheet = Assert.IsAssignableFrom<RmlStyleSheet>(later.GetCompiledStyleSheet());
+
+        using var combined = firstSheet.Combine(laterSheet);
+        var replacedDecorator = Assert.IsType<RmlNamedDecorator>(combined.GetNamedDecorator("shine"));
+        var replacedSprite = Assert.IsType<RmlSprite>(combined.GetSprite("pilot"));
+        var startColor = Assert.IsType<byte>(ui.GetDecoratorSpecification("vertical-gradient")!.GetPropertyId("start-color"));
+        Assert.Equal("vertical-gradient", replacedDecorator.Type);
+        Assert.Equal(new RmlColor(0, 255, 0), replacedDecorator.Properties[startColor].Value);
+        Assert.Equal("overlay", replacedSprite.SheetName);
+        Assert.Equal("ui/overlay.rcss", replacedSprite.DefinitionSource);
+        Assert.Equal("/assets/new-icons.tga", replacedSprite.ImageSource);
+        Assert.Equal(.25f, replacedSprite.DisplayScale);
+        Assert.Equal(new RmlBounds(1, 2, 6, 8), replacedSprite.Rectangle);
+        Assert.Contains(combined.GetElementProperties(box), property => property.Name == "width" && property.NumericValue.Number == 40);
+
+        Assert.Same(combined, combined.Merge(firstSheet));
+        Assert.Equal("horizontal-gradient", combined.GetNamedDecorator("shine")!.Type);
+        Assert.Equal("icons", combined.GetSprite("pilot")!.SheetName);
+        Assert.Equal("ui/base.rcss", combined.GetSprite("pilot")!.DefinitionSource);
+        Assert.Contains(combined.GetElementProperties(box), property => property.Name == "width" && property.NumericValue.Number == 10);
+        Assert.Same(combined, combined.BuildNodeIndex());
+        Assert.Contains(combined.GetElementProperties(box), property => property.Name == "height" && property.NumericValue.Number == 12);
+
+        original.Dispose();
+        later.Dispose();
+        Assert.Equal("icons", combined.GetSprite("pilot")!.SheetName);
+        Assert.Equal("vertical-gradient", replacedDecorator.Type);
+        Assert.Equal(new RmlColor(0, 255, 0), replacedDecorator.Properties[startColor].Value);
+        Assert.Equal("ui/overlay.rcss", replacedSprite.DefinitionSource);
+        Assert.Equal(new RmlBounds(1, 2, 6, 8), replacedSprite.Rectangle);
+    }
+
+    [Fact]
     public void BorrowedContainerViewTracksRecompiledMediaRules()
     {
         using var ui = RmlUi.Create();
