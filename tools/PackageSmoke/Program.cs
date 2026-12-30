@@ -177,6 +177,11 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
     map.ReplaceMapRows("rows", [new Dictionary<string, object?> { ["label"] = "new row" }]);
     if (!row.TryGetValue(out var label) || label is not "new row")
         throw new InvalidOperationException("The packaged native map array did not expose replaced rows at existing addresses.");
+    context.Update();
+    if (context.IsDataModelVariableDirty("smoke-map", "rows") ||
+        !context.DirtyDataModelVariable("smoke-map", "rows") ||
+        !context.IsDataModelVariableDirty("smoke-map", "rows"))
+        throw new InvalidOperationException("The packaged named root did not update its native dirty state.");
 }
 using (var removedModel = context.CreateDataModel("smoke-native-removal").Bind("ready", true))
 {
@@ -241,9 +246,20 @@ var replacementHandler = new RmlXmlNodeHandler();
 ui.ReplaceXmlNodeHandler("smoke-node", replacementHandler);
 if (!ui.TryGetXmlNodeHandler("smoke-node", out registeredHandler) || !ReferenceEquals(registeredHandler, replacementHandler))
     throw new InvalidOperationException("The packaged XML handler retained its previous callbacks after replacement.");
+ui.RegisterXmlNodeHandler("smoke-control", new() { SelectElementTag = _ => "input" });
+using (var selectedInput = context.LoadDocumentFromMemory(
+    "<rml><body><smoke-control id='control' type='text' value='ready'/></body></rml>"))
+{
+    var control = selectedInput["control"];
+    if (control.TagName != "input" || control.Value != "ready")
+        throw new InvalidOperationException("The packaged XML handler did not instantiate the selected native widget.");
+}
 var localSpecification = ui.CreatePropertySpecification("smoke-options")
     .RegisterProperty(3, "thickness", "2px", "length")
     .RegisterProperty(12, "radius", "6px", "length");
+if (!localSpecification.View.TryParseValue(3, "9px", out var directLocal, out _) ||
+    directLocal.NumericValue != new RmlNumericValue(9, RmlUnit.Px))
+    throw new InvalidOperationException("The packaged local property definition did not parse a direct value.");
 using (var declarations = localSpecification.View.CreatePropertyDictionary())
 using (var overrides = localSpecification.View.CreatePropertyDictionary())
 {
