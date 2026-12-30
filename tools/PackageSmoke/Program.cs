@@ -105,6 +105,12 @@ using (var submission = context.LoadDocumentFromMemory(
     var fields = submission["form"].GetFormSubmissionValues("action", "search");
     if (fields.Count != 2 || fields["action"] != "search" || fields["query"] != "rocket")
         throw new InvalidOperationException("The packaged form preview did not return native submission fields.");
+
+    int eventId = ui.RegisterEventType("smoke-finished", interruptible: true, bubbles: true);
+    int deliveredId = 0;
+    using var subscription = submission["form"].Subscribe(eventId, e => deliveredId = e.Id);
+    if (!submission["form"].DispatchEvent(eventId, new Dictionary<string, object?>()) || deliveredId != eventId)
+        throw new InvalidOperationException("The packaged listener did not receive the registered event ID.");
 }
 using (var late = context.CreateDataModel("late", allowMissingVariables: true))
 using (var lateDocument = context.LoadDocumentFromMemory(
@@ -127,17 +133,23 @@ using (var savedContext = ui.CreateContext("smoke-retired-context", 32, 32))
     savedContext.Dispose();
     ui.ExecuteLua("assert(not pcall(function() return smoke_saved_context.dimensions.x end))");
 }
-using (var sharedModel = context.CreateDataModel("smoke-shared"))
+using (var sharedModel = context.CreateDataModel("smoke-shared").Bind("caption", "initial"))
 {
     ui.ExecuteLua("""
         smoke_context = rmlui.contexts['package-smoke']
-        smoke_alias = assert(smoke_context:OpenDataModel('smoke-shared', { row = { first = 1 } }))
+        smoke_alias = assert(smoke_context:OpenDataModel('smoke-shared', { row = { first = 1 }, ready = false }))
         smoke_row = smoke_alias.row
         assert(smoke_row.first == 1)
         smoke_row.first = nil
         smoke_row.second = 2
         assert(smoke_row.first == nil and smoke_row.second == 2)
         """);
+    if (!context.GetWritableDataModelVariable("smoke-shared", "ready").TrySetValue(true) ||
+        context.GetWritableDataModelVariable("smoke-shared", "row").TrySetValue("rejected") ||
+        !context.GetWritableDataModelVariable("smoke-shared", "caption").TrySetValue("updated") ||
+        sharedModel.GetString("caption") != "updated")
+        throw new InvalidOperationException("The packaged writer did not distinguish native Lua and managed variables.");
+    ui.ExecuteLua("assert(smoke_alias.ready == true and smoke_alias.row.second == 2)");
     sharedModel.Dispose();
     using var replacementModel = context.CreateDataModel("smoke-shared").Bind("ready", true);
     ui.ExecuteLua("""
