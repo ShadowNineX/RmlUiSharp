@@ -11,6 +11,8 @@ if (RmlStringUtilities.DecodeRml("&lt;&#128640;") != "<🚀")
     throw new InvalidOperationException("The packaged native string utilities did not decode RML entities.");
 if (!RmlVariant.TryConvert("1.25px, -2", out Vector2 ownedVector) || ownedVector != new Vector2(1.25f, -2))
     throw new InvalidOperationException("The packaged owned variant converter did not parse a vector before session startup.");
+if (!RmlVariant.ContentEquals(ownedVector, new Vector2(1.25f, -2)) || RmlVariant.ContentEquals(1, 1u))
+    throw new InvalidOperationException("The packaged variant equality did not preserve exact storage types.");
 if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.Tuesday)
     throw new InvalidOperationException("The packaged owned variant converter did not convert an enum.");
 var renderer = new SmokeRenderer();
@@ -99,12 +101,30 @@ if (!ui.TryParseStyleValue("length", "18px", out var standaloneLength) ||
     throw new InvalidOperationException("The packaged standalone parser did not preserve the parsed length.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
+int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);
+int receivedRootEvent = 0;
+using (context.Subscribe(rootEventId, e => receivedRootEvent = e.Id))
+{
+    if (!context.DispatchEvent(rootEventId, new Dictionary<string, object?>()) || receivedRootEvent != rootEventId)
+        throw new InvalidOperationException("The packaged context did not dispatch an event to its document-free root.");
+}
 var smokeManager = context.GetRenderManager();
 if (smokeManager.GetViewport() != (128, 128))
     throw new InvalidOperationException("The packaged render manager did not report its native viewport.");
 var smokeTexture = smokeManager.GetTexture(new("unused-smoke-texture.tga"));
 if (!smokeTexture.SharesTextureWith(smokeManager.GetTexture(new("unused-smoke-texture.tga"))))
     throw new InvalidOperationException("The packaged render manager did not recognize the shared texture cache entry.");
+bool sawTextureContext = false;
+using (var contextTexture = smokeManager.MakeCallbackTextureWithContext(info =>
+{
+    sawTextureContext = info.ManagerIdentity == smokeManager.Identity && info.Viewport == (128, 128) &&
+        ReferenceEquals(info.Renderer, renderer);
+    return default;
+}))
+{
+    if (contextTexture.GetDimensions() != (0, 0) || !sawTextureContext)
+        throw new InvalidOperationException("The packaged texture callback did not receive its generating render manager.");
+}
 if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
     context.HitTest(new(-1, -1)) != default)
     throw new InvalidOperationException("The packaged hit test did not distinguish the context root from no target.");
@@ -423,6 +443,10 @@ using (var view = context.LoadViewFromMemory("""
     context.Update();
     if (view.Document.GetStyleSheet()?.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(19, RmlUnit.Px))
         throw new InvalidOperationException("The package did not reload and match a stylesheet.");
+    view.Document.ClearStyleSheetContainer();
+    context.Update();
+    if (view.Document.GetStyleSheet() is not null || view.Document.GetStyleSheetContainer() is not null)
+        throw new InvalidOperationException("The packaged bridge did not clear the native stylesheet container.");
     if (!ui.IsStructuralDataView("for") || ui.GetFilterSpecification("brightness")?.GetPropertyId("value") is null)
         throw new InvalidOperationException("The package could not inspect the factory registry.");
     var ease = new RmlTween(static t => t * t);
