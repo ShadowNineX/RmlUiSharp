@@ -19,7 +19,22 @@ class ElementTree {
     };
     std::unordered_map<int64_t, Detached> roots;
 
+    static void clear_font_faces(Rml::Element& element) {
+        // The accessor returns a const view of the mutable computed values owned by this element.
+        const_cast<Rml::Style::ComputedValues&>(element.GetComputedValues()).font_face_handle(0);
+        const int children = element.GetNumChildren(true);
+        for (int i = 0; i < children; ++i)
+            clear_font_faces(*element.GetChild(i));
+    }
+
 public:
+    void clear_detached_font_faces() {
+        // Core only clears attached trees on font release. Inserting a detached root dirties
+        // inherited font properties, so the next context update resolves its subtree again.
+        for (const auto& pair : roots)
+            clear_font_faces(*pair.second.root);
+    }
+
     Rml::ElementDocument& require_detached_root(int64_t id, const Rml::Element& element) const {
         const auto it = roots.find(id);
         if (it == roots.end() || it->second.root.get() != &element)

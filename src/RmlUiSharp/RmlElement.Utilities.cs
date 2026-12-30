@@ -19,7 +19,7 @@ public sealed partial class RmlElement
     /// <summary>Copies metrics for the font face currently resolved for this element.</summary>
     /// <param name="metrics">The copied metrics, or the default value if no face is resolved.</param>
     /// <returns>Whether the element has a resolved font face.</returns>
-    /// <remarks>Update the context before reading metrics after a style change. The result can outlive the element and session.</remarks>
+    /// <remarks>Update the context after a style change or reattaching an element whose font resources were released. The result can outlive the element and session.</remarks>
     public bool TryGetFontMetrics(out RmlFontMetrics metrics)
     {
         var found = Ui.Check(Native.ElementFontMetrics(Id, out var value)) != 0;

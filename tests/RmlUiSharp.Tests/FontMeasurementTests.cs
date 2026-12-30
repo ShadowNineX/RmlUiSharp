@@ -53,9 +53,11 @@ public sealed class FontMeasurementTests
             var child = document["child"];
             var measureCalls = engine.MeasureCalls;
             var metricsCalls = engine.MetricsCalls;
+            var resolveCalls = engine.ResolveCalls;
             Assert.False(document["missing"].TryGetFontMetrics(out var missing));
             Assert.Equal(default(RmlFontMetrics), missing);
             Assert.Equal(metricsCalls, engine.MetricsCalls);
+            Assert.Equal(resolveCalls, engine.ResolveCalls);
             Assert.True(child.TryGetFontMetrics(out first));
             Assert.Equal((nuint)71, engine.LastMetricsFace);
             Assert.Equal(measureCalls, engine.MeasureCalls);
@@ -70,6 +72,65 @@ public sealed class FontMeasurementTests
 
         Assert.Equal(new RmlFontMetrics(13, 9.5f, 3, 15, 5, 2, 1, false), first);
         Assert.Equal(new RmlFontMetrics(19, 13, 4, 22, 7, 3, 1.5f, true), second);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReleaseClearsDetachedFontFacesUntilTheReattachedTreeUpdates(bool releaseRenderManagers)
+    {
+        var engine = new ResolvedFaceProbe();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("font-metrics-release", 120, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="font-family: deck; font-size: 13px">
+                <div id="parent"><div id="child"/></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+        var parent = document["parent"];
+        var child = document["child"];
+        var nonDomChild = parent.AppendChild(document.CreateElement("div"), dom: false);
+        context.Update();
+        Assert.True(child.TryGetFontMetrics(out var initial));
+        Assert.Equal((nuint)71, engine.LastMetricsFace);
+        Assert.True(nonDomChild.TryGetFontMetrics(out _));
+        document.Root.RemoveChild(parent);
+
+        if (releaseRenderManagers)
+            ui.ReleaseRenderManagers();
+        else
+            ui.ReleaseFontResources();
+
+        var measureCalls = engine.MeasureCalls;
+        var metricsCalls = engine.MetricsCalls;
+        var resolveCalls = engine.ResolveCalls;
+        Assert.False(parent.TryGetFontMetrics(out var detachedParent));
+        Assert.Equal(default(RmlFontMetrics), detachedParent);
+        Assert.False(child.TryGetFontMetrics(out var detachedChild));
+        Assert.Equal(default(RmlFontMetrics), detachedChild);
+        Assert.False(nonDomChild.TryGetFontMetrics(out var detachedNonDomChild));
+        Assert.Equal(default(RmlFontMetrics), detachedNonDomChild);
+        Assert.Equal(0, child.MeasureText("stale face"));
+        Assert.Equal(metricsCalls, engine.MetricsCalls);
+        Assert.Equal(measureCalls, engine.MeasureCalls);
+        Assert.Equal(resolveCalls, engine.ResolveCalls);
+        document.Root.AppendChild(parent);
+        resolveCalls = engine.ResolveCalls;
+        Assert.False(child.TryGetFontMetrics(out var reattached));
+        Assert.Equal(default(RmlFontMetrics), reattached);
+        Assert.Equal(metricsCalls, engine.MetricsCalls);
+        Assert.Equal(measureCalls, engine.MeasureCalls);
+        Assert.Equal(resolveCalls, engine.ResolveCalls);
+
+        context.Update();
+        Assert.True(child.TryGetFontMetrics(out var updated));
+        Assert.Equal((nuint)171, engine.LastMetricsFace);
+        Assert.Equal(initial with { Ascent = initial.Ascent + 1 }, updated);
+        Assert.True(parent.TryGetFontMetrics(out var updatedParent));
+        Assert.Equal(updated, updatedParent);
+        Assert.True(nonDomChild.TryGetFontMetrics(out var updatedNonDomChild));
+        Assert.Equal(updated, updatedNonDomChild);
     }
 
     [Theory]
@@ -225,26 +286,32 @@ public sealed class FontMeasurementTests
 
     private sealed class ResolvedFaceProbe : IRmlFontEngine
     {
-        public int MeasureCalls, MetricsCalls;
+        private int _generation;
+        public int MeasureCalls, MetricsCalls, ResolveCalls;
         public nuint LastMetricsFace;
 
-        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) =>
-            (family, size) switch
+        public void ReleaseFontResources() => _generation++;
+
+        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size)
+        {
+            ResolveCalls++;
+            return (family, size) switch
             {
-                ("deck", 13) => 71,
-                ("deck", 19) => 72,
+                ("deck", 13) => (nuint)(71 + 100 * _generation),
+                ("deck", 19) => (nuint)(72 + 100 * _generation),
                 _ => 0
             };
+        }
 
         public RmlFontMetrics GetMetrics(nuint face)
         {
             MetricsCalls++;
             LastMetricsFace = face;
-            return face switch
+            return (face - (nuint)(100 * _generation)) switch
             {
-                71 => new(13, 9.5f, 3, 15, 5, 2, 1, false),
-                72 => new(19, 13, 4, 22, 7, 3, 1.5f, true),
-                _ => throw new InvalidOperationException("Unexpected font face.")
+                71 => new(13, 9.5f + _generation, 3, 15, 5, 2, 1, false),
+                72 => new(19, 13 + _generation, 4, 22, 7, 3, 1.5f, true),
+                _ => throw new InvalidOperationException("The font face is no longer live.")
             };
         }
 

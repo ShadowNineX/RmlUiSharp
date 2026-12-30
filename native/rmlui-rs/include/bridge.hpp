@@ -629,6 +629,7 @@ public:
             }
             if (!used) backend.manager = nullptr;
         }
+        tree.clear_detached_font_faces();
         Rml::ReleaseRenderManagers();
     }
     int64_t render_manager_identity(rust::Str name, int64_t node_id) {
@@ -756,7 +757,10 @@ public:
             parameters["value"] = str(value);
         return node(id).DispatchEvent(str(type), parameters);
     }
-    void release_fonts() { Rml::ReleaseFontResources(); }
+    void release_fonts() {
+        tree.clear_detached_font_faces();
+        Rml::ReleaseFontResources();
+    }
 
     bool measure_text(rust::Str text, rust::Str family, int size, int style, int weight, rust::Str language,
                       int direction, int kerning, float spacing, uint32_t previous, Metrics* metrics, int* advance) {
