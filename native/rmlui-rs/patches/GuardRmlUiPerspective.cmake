@@ -18,7 +18,7 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 
     sharp_read_pinned_rmlui_source("${source_core}/Element.cpp"
         "bfd84b10bd476d926cfe741ef984998ae3f1f910ea099c834aecb0fa05798f65" element)
-    string(REPLACE "#include <cmath>" "#include \"render_element_targets.hpp\"\n#include <cmath>\n#include <limits>"
+    string(REPLACE "#include <cmath>" "#include \"render_element_targets.hpp\"\n#include \"text_attribute_style.hpp\"\n#include <cmath>\n#include <limits>"
         element "${element}")
     string(REPLACE "\t\t\tOnRender();" "\t\t\tsharp::record_rendered_element(this);\n\t\t\tOnRender();" element "${element}")
     set(attribute_before [=[void Element::RemoveAttribute(const String& name)
@@ -32,24 +32,28 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 	auto it = attributes.find(name);
 	if (it != attributes.end())
 	{
-		if ((name == "lang" || name == "dir") && it->second.GetType() == Variant::STRING)
+		if (name == "lang" || name == "dir")
 		{
-			const bool is_language = name == "lang";
-			const auto id = is_language ? PropertyId::RmlUi_Language : PropertyId::RmlUi_Direction;
+			const auto id = name == "lang" ? PropertyId::RmlUi_Language : PropertyId::RmlUi_Direction;
 			const Property* property = meta->style.GetLocalStyleProperties().GetProperty(id);
-
-			// Attribute mappings are unparsed inline values. An authored RCSS property
-			// can replace one, even with the same value, and must survive the removal.
-			if (property && property->parser_index == -1)
-			{
-				const bool matches_attribute = is_language ? property->unit == Unit::STRING && property->value == it->second
-					: property->unit == Unit::KEYWORD && property->ToString() == it->second.GetReference<String>();
-				if (matches_attribute)
-					meta->style.RemoveProperty(id);
-			}
+			if (property && sharp::is_text_attribute_style(*property))
+				meta->style.RemoveProperty(id);
 		}
 		attributes.erase(it);]=])
     string(REPLACE "${attribute_before}" "${attribute_guarded}" element "${element}")
+    string(REPLACE [=[meta->style.SetProperty(PropertyId::RmlUi_Language, Property(value.GetReference<String>(), Unit::STRING));]=]
+        [=[meta->style.SetProperty(PropertyId::RmlUi_Language, sharp::mark_text_attribute_style(Property(value.GetReference<String>(), Unit::STRING)));]=]
+        element "${element}")
+    foreach(direction Auto Ltr Rtl)
+        string(REPLACE "meta->style.SetProperty(PropertyId::RmlUi_Direction, Property(Style::Direction::${direction}));"
+            "meta->style.SetProperty(PropertyId::RmlUi_Direction, sharp::mark_text_attribute_style(Property(Style::Direction::${direction})));"
+            element "${element}")
+    endforeach()
+    string(REPLACE [=[return meta->style.SetProperty(id, property);]=]
+        [=[return sharp::set_authored_inline_property(meta->style, id, property);]=] element "${element}")
+    # Cloning copies existing inline values, including their attribute ownership.
+    string(REPLACE [=[clone->SetProperty(id_property.first, id_property.second);]=]
+        [=[clone->GetStyle()->SetProperty(id_property.first, id_property.second);]=] element "${element}")
     set(element_before [=[			else
 				vanish.y = pos.y + computed.perspective_origin_y().value;
 		}]=])
@@ -182,10 +186,10 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
 	}]=])
     string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
-    set(element_checksum "9957c04b1f727a5eb7eb83cb8ba002b22cd2355835f73056119458625f643e1c")
+    set(element_checksum "04106c744cae45e5a6ee0381b9beb8ecda62ffef211a72b02a5a1160aa3e9821")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element(element)
-        set(element_checksum "88d9db402e1d37bd0b46b56bb01b7b5363a7c7cc3b68be1c6a74c80e334c0d16")
+        set(element_checksum "df6749186ad5232a62d5180d31a1d7106f7df605d0a44658debb471181a30962")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}" "${element_checksum}")
 endfunction()

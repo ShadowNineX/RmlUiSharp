@@ -1,5 +1,6 @@
 #include "element_style_view.hpp"
 #include "ElementStyle.h"
+#include "text_attribute_style.hpp"
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/PropertyDefinition.h>
 #include <RmlUi/Core/StyleSheet.h>
@@ -64,7 +65,7 @@ void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDic
     for (const auto& [id, value] : properties.GetProperties()) {
         if (value.unit == Rml::Unit::SHORTHAND_PLACEHOLDER && !supported_placeholders.Contains(id))
             throw std::invalid_argument("Style dictionary contains an orphaned shorthand placeholder.");
-        if (!staged.SetProperty(id, value))
+        if (!set_authored_inline_property(staged, id, value))
             throw std::invalid_argument("Style dictionary contains an unregistered inline property.");
     }
     for (const auto& [name, value] : properties.GetCustomProperties()) {

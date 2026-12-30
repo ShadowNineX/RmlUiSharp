@@ -366,6 +366,109 @@ public sealed class FontTests
     }
 
     [Theory]
+    [InlineData("invalid", false)]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    public void RemovingMalformedTextAttributesClearsTheirLastAcceptedShaping(string direction, bool useNonStringAttributes)
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("malformed-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { font-family: demo; font-size: 16px; }</style></head>
+            <body lang="en" dir="ltr"><div id="target" lang="ar" dir="rtl">Ship</div></body></rml>
+            """).Show();
+        var target = doc["target"];
+        var shaped = new RmlTextRun(11, "Ship", "ar", RmlDirection.RightToLeft, RmlKerning.Auto, 0);
+
+        context.Update().Render();
+        Assert.Equal(shaped, Assert.Single(engine.GeneratedRuns).Run);
+        if (useNonStringAttributes)
+            target.SetAttribute("lang", 1).SetAttribute("dir", 2);
+        else
+            target.SetAttribute("dir", direction);
+        context.Update();
+
+        var computed = target.GetComputedStyle();
+        Assert.Equal("ar", computed.GetString("language"));
+        Assert.Equal(RmlDirection.RightToLeft, computed.GetKeyword<RmlDirection>("direction"));
+
+        engine.GeneratedRuns.Clear();
+        engine.Measurements.Clear();
+        renderer.Draws.Clear();
+        target.RemoveAttribute("lang").RemoveAttribute("dir");
+        context.Update().Render();
+
+        var inherited = shaped with { Language = "en", Direction = RmlDirection.LeftToRight };
+        Assert.Equal(inherited, Assert.Single(engine.GeneratedRuns).Run);
+        Assert.Contains((inherited, 0), engine.Measurements);
+        Assert.Single(renderer.Draws);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReapplyingSavedTextStylesKeepsThemAfterAttributeRemoval(bool useDictionary)
+    {
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(new RecordingRenderer()).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("saved-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { font-family: demo; font-size: 16px; }</style></head>
+            <body lang="en" dir="ltr"><div id="target" lang="ar" dir="rtl">Ship</div></body></rml>
+            """).Show();
+        var target = doc["target"];
+        Assert.True(target.TryGetParsedLocalStyleProperty(RmlPropertyId.Language, out var language));
+        using var savedLanguage = language;
+        Assert.True(target.TryGetParsedLocalStyleProperty(RmlPropertyId.Direction, out var direction));
+        using var savedDirection = direction;
+        Assert.Equal(-1, savedLanguage.Value.ParserIndex);
+        Assert.Equal(-1, savedDirection.Value.ParserIndex);
+        Assert.Null(savedLanguage.Value.Source);
+        Assert.Null(savedDirection.Value.Source);
+
+        if (useDictionary)
+        {
+            using var saved = target.GetStyle().CopyInlineDeclarations();
+            target.SetStyles(saved);
+        }
+        else
+        {
+            target.SetStyle(savedLanguage).SetStyle(savedDirection);
+        }
+
+        target.RemoveAttribute("lang").RemoveAttribute("dir");
+        context.Update().Render();
+
+        var authored = new RmlTextRun(11, "Ship", "ar", RmlDirection.RightToLeft, RmlKerning.Auto, 0);
+        Assert.Equal(authored, Assert.Single(engine.GeneratedRuns).Run);
+        Assert.Contains((authored, 0), engine.Measurements);
+    }
+
+    [Fact]
+    public void CloningTextAttributesKeepsTheirInlineValuesRemovable()
+    {
+        using var ui = RmlUi.CreateBuilder().Build();
+        using var context = ui.CreateContext("cloned-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><body><div id="target" lang="ar" dir="rtl">Ship</div></body></rml>
+            """);
+        var target = doc["target"];
+        var clone = target.Clone();
+        Assert.Equal("ar", clone.GetLocalStyleProperty("-rmlui-language")?.Value);
+        Assert.Equal((int)RmlDirection.RightToLeft, clone.GetLocalStyleProperty("-rmlui-direction")?.Value);
+
+        clone.RemoveAttribute("lang").RemoveAttribute("dir");
+
+        Assert.Null(clone.GetLocalStyleProperty("-rmlui-language"));
+        Assert.Null(clone.GetLocalStyleProperty("-rmlui-direction"));
+        Assert.Equal("ar", target.GetLocalStyleProperty("-rmlui-language")?.Value);
+        Assert.Equal((int)RmlDirection.RightToLeft, target.GetLocalStyleProperty("-rmlui-direction")?.Value);
+        clone.ReleaseDetached();
+    }
+
+    [Theory]
     [InlineData(true, "A🚀B…")]
     [InlineData(false, "A...")]
     public void CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun(bool hasEllipsis, string expected)
