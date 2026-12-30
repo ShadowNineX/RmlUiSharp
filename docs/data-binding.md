@@ -356,7 +356,7 @@ Use `context.GetDataModelVariable("Lua", "title").TryGetValue(out var title)` to
 
 Use `context.GetWritableDataModelVariable("Lua", "title").TrySetValue("Ready")` to assign a named variable. Managed models use their usual binding conversions, including writable structure members and array entries. Lua model writes support existing Boolean, number and string variables. Supply a Boolean, a string encodable as UTF-8, an `int` or a finite `float` or `double`. Unsupported native definitions and rejected variants return false. A CLR value without a managed variant representation or a Lua write with invalid text encoding can throw. Lua tables, userdata, nil and Lua proxy children cannot be changed through this address. An accepted write marks the native root dirty, so the next context update refreshes its views.
 
-Lua debug hooks are suspended during the internal storage operation. Subsequent Lua calls use the previously registered hook and its configured mask and count.
+When Lua adds variables to a model created in C#, both writable address types use the definition of the addressed variable. Managed bindings retain their conversions, and Lua variables use the checked Lua assignment. Lua debug hooks are suspended during the internal storage operation. Subsequent Lua calls use the previously registered hook and its configured mask and count.
 
 Call `model.GetVariableKinds()` to discover the root variables bound to a model and whether each is a scalar, array, or structure. The read-only snapshot leaves values unevaluated and stays valid after the model is disposed. Event callbacks belong to a separate native registry.
 

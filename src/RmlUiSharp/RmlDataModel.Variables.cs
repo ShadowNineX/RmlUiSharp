@@ -77,7 +77,11 @@ public sealed class RmlDataVariable
     /// <returns>False for a missing address, read-only or nonscalar variable, or a rejected native conversion.</returns>
     /// <remarks>Exceptions from managed conversions and setters propagate to the caller.</remarks>
     public bool TrySetValue(object? value) =>
-        _model.AccessVariable(_root, Operation.Set, new([.. _path, value])) != 0;
+        WriteSucceeded(_model.AccessVariable(_root, Operation.Set, new([.. _path, value], isDataVariableWrite: true)));
+
+    internal static bool WriteSucceeded(long result) => result == 2
+        ? throw new System.Text.EncoderFallbackException("The Lua data variable string contains invalid UTF-16.")
+        : result != 0;
 }
 
 public sealed partial class RmlDataModel

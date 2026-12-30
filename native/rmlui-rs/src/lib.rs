@@ -442,8 +442,8 @@ mod ffi {
             root: &str,
             transfer: usize,
             read: usize,
-            setter: usize,
-        ) -> Result<bool>;
+        ) -> Result<i64>;
+        fn register_lua_data_variable_writer(self: Pin<&mut Engine>, writer: usize) -> Result<()>;
         fn model_access_variable(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2940,9 +2940,9 @@ export!(
         root: str,
         transfer: usize,
         read: usize,
-        setter: usize,
     )
 );
+export!(register_lua_data_variable_writer(writer: usize));
 export!(
     model_access_variable(
         id: i64,

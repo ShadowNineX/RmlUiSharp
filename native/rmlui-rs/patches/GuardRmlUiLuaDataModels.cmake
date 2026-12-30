@@ -804,28 +804,34 @@ bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 
     string(REPLACE [=[} // namespace Lua
 } // namespace Rml
-]=] [=[static bool SetNamedLuaDataVariable(Context& context, DataVariable& variable, const Variant& value)
+]=] [=[static sharp::DataVariableWriteResult WriteLuaDataVariable(Context& context, DataVariable& variable, const Variant* value)
 {
+	using Result = sharp::DataVariableWriteResult;
 	const auto* definition = Detail::DataVariableAccessor::GetDefinition(variable);
 	auto* state = Interpreter::GetLuaState();
-	for (auto* model = tracked_models; state && model; model = model->next)
+	for (auto* model = tracked_models; model; model = model->next)
 	{
-		if (model->context == &context && model->native_state == state && model->objectDef == definition)
-			return model->objectDef->SetNamed(variable, value);
+		if (model->objectDef != definition)
+			continue;
+		if (!state || model->context != &context || model->native_state != state)
+			return Result::Rejected;
+		if (!value)
+			return Result::InvalidText;
+		return model->objectDef->SetNamed(variable, *value) ? Result::Written : Result::Rejected;
 	}
-	return false;
+	return Result::Unrecognized;
 }
 
 } // namespace Lua
 } // namespace Rml
 
-bool sharp_lua::try_set_named_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant& value) noexcept
+sharp::DataVariableWriteResult sharp_lua::write_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant* value) noexcept
 {
-	try { return Rml::Lua::SetNamedLuaDataVariable(context, variable, value); }
-	catch (...) { return false; }
+	try { return Rml::Lua::WriteLuaDataVariable(context, variable, value); }
+	catch (...) { return sharp::DataVariableWriteResult::Rejected; }
 }
 ]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "fa212bb23f9a2784bc2c52f2a400b907fd26c4c0fc64787d3a2cd71e4a8001ae")
+        "094768a448dae65cb99b1f823faacac059c07ec0da0fd1164c43eba5ca55364b")
 endfunction()

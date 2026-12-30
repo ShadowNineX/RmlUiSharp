@@ -62,7 +62,8 @@ public sealed class RmlReadOnlyDataVariable
         _context.AccessNamedDataVariable(_modelName, _root, operation, transfer);
 
     internal bool TrySetValue(object? value) =>
-        _context.AccessNamedDataVariable(_modelName, _root, RmlDataVariable.Operation.Set, new([.. _path, value])) != 0;
+        RmlDataVariable.WriteSucceeded(_context.AccessNamedDataVariable(_modelName, _root, RmlDataVariable.Operation.Set,
+            new([.. _path, value], isDataVariableWrite: true)));
 }
 
 public sealed partial class RmlContext
@@ -93,19 +94,9 @@ public sealed partial class RmlContext
         using var handle = new GCHandle<TransformTransfer>(transfer);
         var source = (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle);
         if (operation == RmlDataVariable.Operation.Set)
-        {
-            if (Ui.LuaNamedDataVariableSetter == 0) return 0;
-            if (transfer.Arguments[^1] is string value) RmlUi.Utf8Text(value, nameof(value));
-            return Ui.Check(Native.WriteNamedDataVariable(Name, modelName, root, source,
-                Callbacks.ReadTransformArgumentsCallback, Ui.LuaNamedDataVariableSetter));
-        }
+            return Ui.Check(Native.WriteNamedDataVariable(Name, modelName, root, source, Callbacks.ReadTransformArgumentsCallback));
 
         return Ui.Check(Native.InspectNamedDataVariable(Name, modelName, root, operation,
             source, Callbacks.ReadTransformArgumentsCallback, Callbacks.WriteTransformResultCallback));
     }
-}
-
-public sealed partial class RmlUi
-{
-    internal nuint LuaNamedDataVariableSetter { get; set; }
 }

@@ -7,6 +7,61 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void MixedModelWritesDispatchByTheResolvedVariableDefinition()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("mixed-model-write", 240, 100);
+        var managedTitle = "Managed";
+        using var model = context.CreateDataModel("shared")
+            .BindFunc("managed_title", () => managedTitle, value => managedTitle = value);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['mixed-model-write']
+            mixed = assert(context:OpenDataModel('shared', {lua_title = 'Lua', group = {key = 'Keep'}}))
+            """);
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model='shared'>
+                <p id='managed'>{{managed_title}}</p><p id='lua'>{{lua_title}}</p><p id='group'>{{group.key}}</p>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("Managed", document["managed"].TextContent);
+        Assert.Equal("Lua", document["lua"].TextContent);
+        Assert.Equal("Keep", document["group"].TextContent);
+
+        var group = context.GetWritableDataModelVariable("shared", "group");
+        var luaTitle = context.GetWritableDataModelVariable("shared", "lua_title");
+        Assert.False(group.TrySetValue("overwrite"));
+        Assert.False(model.Variable("group").TrySetValue("overwrite"));
+        Assert.False(luaTitle.TrySetValue(new Vector3(1, 2, 3)));
+        Assert.False(model.Variable("lua_title").TrySetValue(null));
+        Assert.Throws<EncoderFallbackException>(() => luaTitle.TrySetValue("\uD800"));
+        Assert.Throws<EncoderFallbackException>(() => model.Variable("lua_title").TrySetValue("\uD800"));
+        Assert.False(model.IsDirty("managed_title"));
+        ui.ExecuteLua("assert(mixed.group.key == 'Keep' and mixed.lua_title == 'Lua')");
+
+        Assert.True(luaTitle.TrySetValue("Named"));
+        Assert.False(model.IsDirty("managed_title"));
+        context.Update();
+        Assert.Equal("Named", document["lua"].TextContent);
+        Assert.Equal("Managed", document["managed"].TextContent);
+
+        var managed = context.GetWritableDataModelVariable("shared", "managed_title");
+        Assert.True(managed.TrySetValue("Managed update"));
+        Assert.Equal("Managed update", managedTitle);
+        Assert.True(model.IsDirty("managed_title"));
+        Assert.True(model.Variable("lua_title").TrySetValue("Direct"));
+        context.Update();
+        Assert.Equal("Managed update", document["managed"].TextContent);
+        Assert.Equal("Direct", document["lua"].TextContent);
+        Assert.Equal("Keep", document["group"].TextContent);
+        ui.ExecuteLua("assert(mixed.group.key == 'Keep' and mixed.lua_title == 'Direct')");
+
+        Assert.True(model.Variable("managed_title").TrySetValue("\uD800"));
+        Assert.Equal("\uFFFD", managedTitle);
+    }
+
+    [Fact]
     public void NamedLuaWritePreservesTheUserDebugHookWithoutInvokingIt()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

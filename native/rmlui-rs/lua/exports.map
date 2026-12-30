@@ -16,6 +16,6 @@
     rmlui_lua_stack_depth;
     rmlui_lua_matches_state;
     rmlui_lua_bind_object;
-    rmlui_lua_named_data_variable_setter;
+    rmlui_lua_data_variable_writer;
   local: *;
 };

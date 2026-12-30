@@ -16,7 +16,10 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_write_named_data_variable", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long WriteNamedDataVariable(string contextName, string modelName, string root,
-        nuint transfer, nuint read, nuint setter);
+        nuint transfer, nuint read);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_lua_data_variable_writer")]
+    internal static partial long RegisterLuaDataVariableWriter(nuint writer);
 
     [LibraryImport(Library, EntryPoint = "rml_model_access_variable", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ModelAccessVariable(long id, string root, RmlDataVariable.Operation operation,

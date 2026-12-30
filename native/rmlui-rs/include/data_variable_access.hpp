@@ -1,10 +1,9 @@
 #pragma once
 
 #include "data_model.hpp"
+#include "data_variable_write.hpp"
 
 namespace sharp {
-
-using NamedDataVariableSetter = bool (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant&) noexcept;
 
 inline void write_data_variable_kinds(const Rml::DataModelConstructor& constructor, size_t destination, size_t visitor) {
     using Visit = int (*)(size_t, const char*, int32_t);
@@ -19,26 +18,33 @@ inline void write_data_variable_kinds(const Rml::DataModelConstructor& construct
 inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor, Rml::DataModelHandle* writable,
                                     const Rml::String& root, int32_t operation,
                                     size_t transfer, size_t read, size_t write,
-                                    NamedDataVariableSetter setter = nullptr, Rml::Context* context = nullptr) {
+                                    DataVariableWriter writer = nullptr, Rml::Context* context = nullptr,
+                                    bool managed_root = false) {
     using Append = int (*)(void*, const VariantData*) noexcept;
     using Read = int (*)(size_t, void*, Append);
     using Write = int (*)(size_t, const VariantData*);
 
-    if (operation < 0 || operation > 3 || (operation == 3 ? !writable : !write) || !read || (setter && !context))
+    if (operation < 0 || operation > 3 || (operation == 3 ? !writable : !write) || !read || (writer && !context))
         throw std::invalid_argument("Invalid data variable access operation.");
     const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
     const auto found = variables.find(root);
     if (found == variables.end()) return 0;
 
-    Rml::VariantList arguments;
-    if (!reinterpret_cast<Read>(read)(transfer, &arguments, [](void* destination, const VariantData* wire) noexcept {
+    struct VariableArguments {
+        Rml::VariantList values;
+        bool invalid_text = false;
+    } input;
+    if (!reinterpret_cast<Read>(read)(transfer, &input, [](void* destination, const VariantData* wire) noexcept {
         try {
             Rml::Variant value;
             if (!VariantData::assign(&value, wire)) return 0;
-            static_cast<Rml::VariantList*>(destination)->push_back(std::move(value));
+            auto& args = *static_cast<VariableArguments*>(destination);
+            args.invalid_text = wire->type == Rml::Variant::STRING && wire->integer != 0;
+            args.values.push_back(std::move(value));
             return 1;
         } catch (...) { return 0; }
     })) throw std::runtime_error("Could not read the data variable address or value.");
+    const auto& arguments = input.values;
     if (operation == 3 && arguments.empty())
         throw std::invalid_argument("Missing data variable value.");
 
@@ -86,11 +92,20 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         send(value);
         return 1;
     }
-    case 3:
+    case 3: {
         if (variable.Type() != Kind::Scalar) return 0;
-        if (setter ? !setter(*context, variable, arguments.back()) : !variable.Set(arguments.back())) return 0;
+        const auto& value = arguments.back();
+        using Result = DataVariableWriteResult;
+        const auto result = writer ? writer(*context, variable, input.invalid_text ? nullptr : &value) : Result::Unrecognized;
+        if (result == Result::InvalidText) return 2; // The managed caller reports an encoding failure.
+        if (result == Result::Unrecognized) {
+            if (!managed_root || !variable.Set(value)) return 0;
+        } else if (result != Result::Written) {
+            return 0;
+        }
         writable->DirtyVariable(root);
         return 1;
+    }
     }
     throw std::invalid_argument("Invalid data variable operation.");
 }

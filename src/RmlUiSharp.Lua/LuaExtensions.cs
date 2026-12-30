@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using RmlUiSharp.Interop;
 
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories)]
 
@@ -175,8 +176,8 @@ public static partial class LuaExtensions
     private static partial int InitializeLua();
     [LibraryImport(Library, EntryPoint = "rmlui_initialize_lua_state")]
     private static partial int InitializeState(nint state);
-    [LibraryImport(Library, EntryPoint = "rmlui_lua_named_data_variable_setter")]
-    private static partial nuint NamedDataVariableSetter();
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_writer")]
+    private static partial nuint DataVariableWriter();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_create_state")]
     internal static partial nint CreateState();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_close_state")]
@@ -203,7 +204,7 @@ public static partial class LuaExtensions
         public RmlUiBuilder WithLua() => builder.Register("Lua", () =>
         {
             var status = InitializeLua();
-            if (status == 1) RmlUi.Current.LuaNamedDataVariableSetter = NamedDataVariableSetter();
+            if (status == 1) RmlUi.Current.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
             return status;
         });
 
@@ -219,7 +220,7 @@ public static partial class LuaExtensions
                 var status = InitializeState(RmlUi.Current.RetainPluginHandle(state));
                 if (status == StateAlreadyAttached)
                     throw new InvalidOperationException("This Lua state has already attached to an RmlUi session. Create a new RmlLuaState for each session.");
-                if (status == 1) RmlUi.Current.LuaNamedDataVariableSetter = NamedDataVariableSetter();
+                if (status == 1) RmlUi.Current.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
                 return status;
             });
         }

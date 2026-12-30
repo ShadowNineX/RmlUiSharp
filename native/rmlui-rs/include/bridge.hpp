@@ -140,6 +140,7 @@ class Engine {
     int64_t next_id = 1;
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
+    DataVariableWriter lua_data_variable_writer = nullptr;
 
     class DataModelLifetime final : public Rml::Plugin {
         Engine& engine;
@@ -911,7 +912,16 @@ public:
     int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
                                   size_t transfer, size_t read, size_t write) {
         auto& current = model(id);
-        return access_data_variable(current.constructor, &current.handle, str(root), operation, transfer, read, write);
+        const auto name = str(root);
+        constexpr int32_t set = 3;
+        const bool managed_root = operation == set && current.contains(name);
+        return access_data_variable(current.constructor, &current.handle, name, operation, transfer, read, write,
+            lua_data_variable_writer, current.native_context, managed_root);
+    }
+    void register_lua_data_variable_writer(size_t writer) {
+        if (!writer || lua_data_variable_writer)
+            throw std::invalid_argument("Invalid Lua data variable writer registration.");
+        lua_data_variable_writer = reinterpret_cast<DataVariableWriter>(writer);
     }
     bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                   size_t transfer, size_t read, size_t write) {
@@ -925,17 +935,17 @@ public:
         if (found == data_models.end()) return 0;
         return access_data_variable(found->second, nullptr, str(root), operation, transfer, read, write);
     }
-    bool write_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
-                                   size_t transfer, size_t read, size_t setter) {
-        if (!setter) return false;
+    int64_t write_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
+                                      size_t transfer, size_t read) {
+        if (!lua_data_variable_writer) return 0;
         auto& current = context(context_name);
         const auto data_models = current.GetDataModels();
         const auto found = data_models.find(str(model_name));
-        if (found == data_models.end()) return false;
+        if (found == data_models.end()) return 0;
         auto handle = found->second.GetModelHandle();
         constexpr int32_t set = 3;
         return access_data_variable(found->second, &handle, str(root), set, transfer, read, 0,
-            reinterpret_cast<NamedDataVariableSetter>(setter), &current) != 0;
+            lua_data_variable_writer, &current);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));
