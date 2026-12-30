@@ -236,6 +236,8 @@ jobs:
         run: dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages
       - name: Verify clean Windows consumers and package layouts
         run: dotnet run tools/verify.cs -- smoke artifacts/packages
+      - name: Verify each Lua package in a clean Windows consumer
+        run: dotnet run tools/verify.cs -- smoke-lua artifacts/packages
       - name: Verify Windows Native AOT package consumers
         shell: pwsh
         run: |
