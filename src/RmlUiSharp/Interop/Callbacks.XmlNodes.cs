@@ -98,6 +98,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             {
                 if (selection.UsesHead && creation != (int)RmlXmlNodeCreation.UseParent)
                     throw new RmlException("Selecting the XML head handler requires UseParent.");
+                if (selection.UsesTextArea && creation != (int)RmlXmlNodeCreation.UseParent)
+                    throw new RmlException("Selecting the XML textarea handler requires UseParent.");
                 var name = selection.Tag is { } tag ? Encoding.UTF8.GetBytes(tag) : [];
                 fixed (byte* bytes = name)
                 {
@@ -106,6 +108,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                         case -1: throw new OutOfMemoryException("Could not copy the selected XML child handler.");
                         case 0 when selection.UsesHead:
                             throw new RmlException("The registered XML head handler requires a direct child of the document head.");
+                        case 0 when selection.UsesTextArea:
+                            throw new RmlException("The registered XML textarea handler requires a direct child of a native textarea.");
                         case 0: throw new RmlException("The selected XML child handler must be a registered managed handler.");
                     }
                 }

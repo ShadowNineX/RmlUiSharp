@@ -4,6 +4,7 @@
 #include <Core/DocumentHeader.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Elements/ElementFormControlTextArea.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/XMLNodeHandler.h>
 #include <algorithm>
@@ -163,9 +164,11 @@ public:
         ChildSelection selection;
         if (visit_start) {
             const auto& frame = *parser->GetParseFrame();
-            if (frame.tag == "head" && parent == parent->GetOwnerDocument()) {
-                const auto* head = Rml::XMLParser::GetNodeHandler("head");
-                selection.allow_head = head && frame.node_handler == head && frame.child_handler == head;
+            if ((frame.tag == "head" && parent == parent->GetOwnerDocument()) ||
+                (frame.tag == "textarea" && ::rmlui_dynamic_cast<Rml::ElementFormControlTextArea*>(parent))) {
+                const auto* handler = Rml::XMLParser::GetNodeHandler(frame.tag);
+                if (handler && frame.node_handler == handler && frame.child_handler == handler)
+                    selection.allowed_native_tag = frame.tag;
             }
         }
         const int action = Emit(*parser, XmlEventView::Kind::Start, name, views, 0, &selection);
@@ -210,7 +213,7 @@ private:
 
     struct ChildSelection {
         std::optional<Rml::String> tag;
-        bool allow_head = false;
+        std::string_view allowed_native_tag;
     };
 
     static int SelectChildHandler(void* destination, const char* data, size_t size) noexcept {
@@ -218,9 +221,10 @@ private:
             auto& selection = *static_cast<ChildSelection*>(destination);
             Rml::String name;
             if (size && data[0] == '\0') {
-                // A managed tag cannot contain NUL. Only the explicit UseHead selection can request this handler.
-                if (!selection.allow_head || std::string_view(data + 1, size - 1) != "head") return 0;
-                name = "head";
+                // A managed tag cannot contain NUL. A built-in selection must match the validated parent handler.
+                const std::string_view requested(data + 1, size - 1);
+                if (requested.empty() || requested != selection.allowed_native_tag) return 0;
+                name = requested;
             } else if (size) {
                 name = Rml::StringUtilities::ToLower(Rml::String(data, size));
                 if (!dynamic_cast<ManagedXmlNodeHandler*>(Rml::XMLParser::GetNodeHandler(name))) return 0;

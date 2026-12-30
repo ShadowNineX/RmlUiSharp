@@ -137,6 +137,64 @@ public sealed class XmlNodeHandlerTests
         Assert.Equal(27, document["panel"].Bounds.Height);
     }
 
+    [Fact]
+    public void TransparentGroupInTextAreaUsesNativeTranslatedValueAndRestoresTheParentHandler()
+    {
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(new TextAreaTranslator()).Build();
+        Assert.True(ui.TryGetXmlNodeHandler("TEXTAREA", out var native));
+        Assert.Null(native);
+        ui.RegisterXmlNodeHandler("value-group", new(_ => RmlXmlNodeCreation.UseParent)
+        {
+            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseTextArea
+        });
+        var markers = new List<string>();
+        ui.RegisterXmlNodeHandler("value-marker", new(start =>
+        {
+            markers.Add(start.Name);
+            return RmlXmlNodeCreation.UseParent;
+        }));
+
+        using var context = ui.CreateContext("xml-textarea-group", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body>
+              <textarea id="grouped"><value-group><value-part id="part">Flight plan</value-part><value-marker/></value-group></textarea>
+              <textarea id="restored"><value-group><value-part>First</value-part></value-group><value-part>Last</value-part></textarea>
+              <value-part id="outside">Ordinary markup</value-part>
+            </body></rml>
+            """);
+
+        Assert.Equal("Translated flight plan", document["grouped"].Value);
+        Assert.Equal("Last", document["restored"].Value);
+        Assert.Equal(["value-marker"], markers);
+        Assert.Null(document.GetById("part"));
+        Assert.Equal("Ordinary markup", document["outside"].TextContent);
+    }
+
+    [Theory]
+    [InlineData("<rml><body><group/></body></rml>", true, false)]
+    [InlineData("<rml><body><textarea><value-part><group/></value-part></textarea></body></rml>", true, false)]
+    [InlineData("<rml><body><textarea><group/></textarea></body></rml>", false, false)]
+    [InlineData("<rml><body><textarea><group/></textarea></body></rml>", true, true)]
+    public void TextAreaSelectionRequiresAnExplicitTransparentGroupInsideANativeTextArea(string markup, bool transparent, bool named)
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterXmlNodeHandler("group", new(_ => transparent ? RmlXmlNodeCreation.UseParent : RmlXmlNodeCreation.CreateElement)
+        {
+            SelectChildHandler = _ => named ? RmlXmlChildHandlerSelection.UseManaged("textarea") : RmlXmlChildHandlerSelection.UseTextArea
+        });
+        using var context = ui.CreateContext("invalid-textarea-selection", 100, 100);
+        Assert.Throws<RmlException>(() => context.LoadDocumentFromMemory(markup));
+        Assert.Equal(0, context.DocumentCount);
+        using var recovered = context.LoadDocumentFromMemory("<rml><body><textarea id='recovered'>Recovered</textarea></body></rml>");
+        Assert.Equal("Recovered", recovered["recovered"].Value);
+    }
+
+    private sealed class TextAreaTranslator : IRmlSystemInterface
+    {
+        public (string Text, int Count)? TranslateString(string input) =>
+            input == "Flight plan" ? ("Translated flight plan", 1) : null;
+    }
+
     [Theory]
     [InlineData("<rml><body><group/></body></rml>", true, false)]
     [InlineData("<rml><head><group/></head><body/></rml>", false, false)]

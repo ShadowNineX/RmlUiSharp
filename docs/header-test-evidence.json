@@ -5092,6 +5092,27 @@
       "scope": "The selector rejects a group in the body, creation of a new element in the head, and selection of the native head through UseManaged. A failed parse leaves the context ready for a new document."
     },
     {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "static XMLNodeHandler* GetNodeHandler(const String& tag)",
+        "bool PushHandler(const String& tag)",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "TransparentGroupInTextAreaUsesNativeTranslatedValueAndRestoresTheParentHandler",
+      "scope": "A transparent group directly within a native textarea selects its registered handler. Inherited child markup sets the translated form value without adding a DOM node for the child. Explicit handlers retain priority, and sibling markup resumes the enclosing native handler."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "bool PushHandler(const String& tag)",
+        "const ParseFrame* GetParseFrame() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "TextAreaSelectionRequiresAnExplicitTransparentGroupInsideANativeTextArea",
+      "scope": "Textarea selection rejects a group in the body, an indirect child of a textarea, a nontransparent opening, and selection through UseManaged. A failed parse leaves the context ready for a new document."
+    },
+    {
       "header": "Core/Plugin.h",
       "signatures": [
         "virtual void OnDocumentLoad(ElementDocument* document)",
