@@ -119,6 +119,7 @@ public:
 };
 
 #include "data_map.hpp"
+#include "data_list_map.hpp"
 
 struct DataModel {
     Rml::Context* native_context;
@@ -130,6 +131,7 @@ struct DataModel {
     std::unordered_map<std::string, std::unique_ptr<DataValue>> values;
     std::unordered_map<std::string, std::unique_ptr<DataMapDefinition>> maps;
     std::unordered_map<std::string, std::unique_ptr<DataMapRowsDefinition>> map_rows;
+    std::unordered_map<std::string, std::unique_ptr<DataListMapDefinition::Slot>> list_maps;
     std::unordered_set<std::string> int_constants;
     std::unordered_map<std::string, std::unique_ptr<RegisteredScalarSlot>> registered_scalars;
     std::unordered_map<std::string, std::unique_ptr<DataArray>> arrays;
@@ -143,7 +145,7 @@ struct DataModel {
 
     bool contains(const std::string& name) const {
         return values.count(name) || maps.count(name) || map_rows.count(name) || arrays.count(name) || trees.count(name) ||
-            registered_scalars.count(name) || int_constants.count(name);
+            registered_scalars.count(name) || list_maps.count(name) || int_constants.count(name);
     }
 
     void bind_map(const std::string& name, DataMapDefinition::Members members, bool writable) {
@@ -186,6 +188,30 @@ struct DataModel {
         auto prepared = entry->second->prepare(rows);
         handle.DirtyVariable(name);
         entry->second->replace(prepared);
+    }
+
+    void bind_list_map(const std::string& name, DataListMapDefinition& definition, DataListMapDefinition::Members members) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        definition.validate(members);
+        auto slot = std::make_unique<DataListMapDefinition::Slot>(DataListMapDefinition::Slot{definition, std::move(members)});
+        auto entry = list_maps.emplace(name, std::move(slot)).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, {&definition, entry->second.get()}))
+                throw std::runtime_error("Could not bind data list map: " + name);
+        } catch (...) {
+            list_maps.erase(entry);
+            throw;
+        }
+    }
+
+    void replace_list_map(const std::string& name, DataListMapDefinition::Members members) {
+        const auto entry = list_maps.find(name);
+        if (entry == list_maps.end()) throw std::runtime_error("Unknown data list map: " + name);
+        auto& slot = *entry->second;
+        slot.definition.validate(members);
+        // Dirtying may allocate. Publish only after it succeeds.
+        handle.DirtyVariable(name);
+        slot.members.swap(members);
     }
 
     void bind_int_constant(const std::string& name, int32_t value) {

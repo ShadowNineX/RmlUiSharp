@@ -160,6 +160,8 @@ class Engine {
     std::unique_ptr<DataBindingRegistry, decltype(&destroy_data_binding_registry)> data_binding_registry{
         nullptr, destroy_data_binding_registry};
     std::unordered_map<std::string, std::unordered_map<int64_t, RegisteredScalarDefinition*>> scalar_definitions;
+    // The native context's DataTypeRegister owns the definitions. This is only an exact-name lookup.
+    std::unordered_map<std::string, std::unordered_map<std::string, DataListMapDefinition*>> list_map_definitions;
     int64_t debugger_generation = 0;
     bool debugger_active = false;
     std::string debugger_host;
@@ -851,6 +853,7 @@ public:
         }
         Rml::RemoveContext(str(name));
         scalar_definitions.erase(str(name));
+        list_map_definitions.erase(str(name));
         for (auto it = models.begin(); it != models.end();) {
             if (it->second->context_name == str(name)) it = models.erase(it);
             else ++it;
@@ -950,6 +953,40 @@ public:
     }
     void model_replace_map_rows(int64_t id, rust::Str name, size_t source, size_t read) {
         model(id).replace_map_rows(str(name), read_data_map_rows(source, read));
+    }
+    static DataListMapDefinition::Members read_data_list_map(size_t source, size_t read) {
+        using Insert = int (*)(void*, const char*, const double*, size_t) noexcept;
+        using Read = int (*)(size_t, void*, Insert);
+        DataListMapDefinition::Members members;
+        if (!source || !read ||
+            !reinterpret_cast<Read>(read)(source, &members, DataListMapDefinition::insert))
+            throw std::invalid_argument("Could not read the data list map.");
+        return members;
+    }
+    void model_register_list_map_definition(int64_t id, rust::Str name, size_t source, size_t read) {
+        auto& current = model(id);
+        auto definition = Rml::MakeUnique<DataListMapDefinition>(read_data_list_map(source, read));
+        auto& definitions = list_map_definitions[current.context_name];
+        auto inserted = definitions.emplace(str(name), definition.get());
+        if (!inserted.second) throw std::invalid_argument("The data list map definition already exists.");
+        try {
+            if (!current.constructor.GetDataTypeRegister()->RegisterDefinition(DataListMapDefinition::allocate_family(), std::move(definition)))
+                throw std::runtime_error("Could not register the data list map definition.");
+        } catch (...) {
+            definitions.erase(inserted.first);
+            throw;
+        }
+    }
+    void model_bind_list_map(int64_t id, rust::Str name, rust::Str definition, size_t source, size_t read) {
+        auto& current = model(id);
+        const auto context = list_map_definitions.find(current.context_name);
+        if (context == list_map_definitions.end()) throw std::invalid_argument("Unknown data list map definition.");
+        const auto registered = context->second.find(str(definition));
+        if (registered == context->second.end()) throw std::invalid_argument("Unknown data list map definition.");
+        current.bind_list_map(str(name), *registered->second, read_data_list_map(source, read));
+    }
+    void model_replace_list_map(int64_t id, rust::Str name, size_t source, size_t read) {
+        model(id).replace_list_map(str(name), read_data_list_map(source, read));
     }
     void model_bind_property(int64_t id, rust::Str name, int32_t kind, int64_t token, bool writable) {
         model(id).bind(str(name), kind, "", 0, false, &cb, token, writable);
