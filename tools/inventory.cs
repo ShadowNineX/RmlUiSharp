@@ -283,7 +283,8 @@ if (writeManifest || writeChecklist || checkChecklist)
     {
         var checklistPath = Path.Combine(root, "docs", "parity-checklist.md");
         var current = File.Exists(checklistPath) ? File.ReadAllText(checklistPath).ReplaceLineEndings("\n") : "";
-        var recordedDate = Regex.Match(current, @"(?m)^Updated ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(UTC\)\.$").Groups[1].Value;
+        var recordedDate = Regex.Match(current, @"(?m)^Updated ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(UTC\)\.$",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking).Groups[1].Value;
         var updated = DateOnly.FromDateTime(DateTime.UtcNow);
         if (!writeChecklist && !DateOnly.TryParseExact(recordedDate, "yyyy-MM-dd",
                 CultureInfo.InvariantCulture, DateTimeStyles.None, out updated))
