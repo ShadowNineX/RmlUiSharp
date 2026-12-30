@@ -110,6 +110,43 @@ public sealed class ControlTests
     }
 
     [Fact]
+    public void TextAreaWordWrapSwitchesTheNativeOverflowAxisWhileFocused()
+    {
+        using var ui = RmlUi.Create();
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "deck");
+        using var context = ui.CreateContext("textarea-wrap", 320, 200);
+        const string text = "alpha bravo charlie delta echo foxtrot golf hotel india juliet";
+        using var document = context.LoadDocumentFromMemory($$"""
+            <rml><head><style>
+              textarea { display:block; width:80px; height:55px; font-family:deck; font-size:16px; line-height:18px; }
+              scrollbarvertical { width:9px; }
+              scrollbarhorizontal { height:11px; }
+            </style></head><body><textarea id="area">{{text}}</textarea></body></rml>
+            """).Show();
+        context.Update();
+        var area = document["area"];
+        area.Focus().SetTextSelection(0, 5);
+        context.Update();
+        Assert.Equal(0f, area.GetScrollbarSize(RmlScrollbarOrientation.Horizontal));
+        Assert.Equal(9f, area.GetScrollbarSize(RmlScrollbarOrientation.Vertical));
+
+        Assert.Same(area, area.SetTextAreaWordWrap(false));
+        context.Update();
+        Assert.Equal(11f, area.GetScrollbarSize(RmlScrollbarOrientation.Horizontal));
+        Assert.Equal(0f, area.GetScrollbarSize(RmlScrollbarOrientation.Vertical));
+        Assert.Equal("area", context.FocusElement?.ElementId);
+        Assert.Equal(new RmlTextSelection(0, 5, "alpha"), area.TextSelection);
+
+        area.SetTextAreaWordWrap(true);
+        context.Update();
+        Assert.Equal(0f, area.GetScrollbarSize(RmlScrollbarOrientation.Horizontal));
+        Assert.Equal(9f, area.GetScrollbarSize(RmlScrollbarOrientation.Vertical));
+        Assert.Equal("area", context.FocusElement?.ElementId);
+        Assert.Equal(new RmlTextSelection(0, 5, "alpha"), area.TextSelection);
+        Assert.Equal(text, area.Value);
+    }
+
+    [Fact]
     public void SelectOptionsAreDocumentOwnedAndInvalidatedOnRemoval()
     {
         using var ui = RmlUi.Create();
