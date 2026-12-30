@@ -321,6 +321,7 @@ mod ffi {
             bubbles: bool,
             phase: i32,
         ) -> Result<i64>;
+        fn registered_event_name(self: Pin<&mut Engine>, id: i32) -> Result<String>;
         fn dispatch_event(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2847,6 +2848,7 @@ export!(release_manager_geometry(id: i64, geometry: i64));
 export!(snapshot_textures());
 export!(texture_source(index: i32));
 export!(register_event_type(name: str, interruptible: bool, bubbles: bool, phase: i32));
+export!(registered_event_name(id: i32));
 export!(dispatch_event(id: i64, kind: str, value: str, present: bool));
 export!(create_element(doc: i64, tag: str));
 export!(create_text_node(doc: i64, text: str));

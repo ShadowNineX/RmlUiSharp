@@ -37,6 +37,9 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_register_event_type", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterEventType(string name, [MarshalAs(UnmanagedType.U1)] bool interruptible, [MarshalAs(UnmanagedType.U1)] bool bubbles, int phase);
 
+    [LibraryImport(Library, EntryPoint = "rml_registered_event_name")]
+    internal static partial long RegisteredEventName(int id);
+
     [LibraryImport(Library, EntryPoint = "rml_dispatch_event", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DispatchEvent(long id, string type, string value, [MarshalAs(UnmanagedType.U1)] bool present);
 }

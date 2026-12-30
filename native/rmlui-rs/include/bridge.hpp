@@ -698,6 +698,7 @@ public:
     int64_t register_event_type(rust::Str name, bool interruptible, bool bubbles, int phase) {
         return int64_t(Rml::RegisterEventType(str(name), interruptible, bubbles, Rml::DefaultActionPhase(phase)));
     }
+    rust::String registered_event_name(int32_t id) { return registered_event_type(id); }
     bool dispatch_event(int64_t id, rust::Str type, rust::Str value, bool present) {
         Rml::Dictionary parameters;
         if (present)

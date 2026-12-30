@@ -52,6 +52,10 @@ Rml::EventId checked_event_id(int id) {
     throw std::invalid_argument("The event ID is not registered in this session.");
 }
 
+Rml::String registered_event_type(int id) {
+    return Rml::EventSpecificationInterface::Get(checked_event_id(id)).type;
+}
+
 Rml::EventPtr instance_projected_event(Rml::Element& target, Rml::Element* current, const Rml::String& type,
     const Rml::Dictionary& parameters, int phase) {
     const auto* doc = target.GetOwnerDocument();

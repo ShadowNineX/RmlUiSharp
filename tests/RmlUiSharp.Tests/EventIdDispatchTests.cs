@@ -35,4 +35,57 @@ public sealed class EventIdDispatchTests
         using var cancel = target.Intercept("selection", _ => RmlEventPropagation.StopImmediate);
         Assert.False(target.DispatchEvent(delivered.Id, values));
     }
+
+    [Fact]
+    public void ListensByRegisteredIdAndSharesExistingPropagationAndDisposal()
+    {
+        using var ui = RmlUi.Create();
+        int customId = ui.RegisterEventType("selection-by-id", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("named-event", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><button id='target'/></body></rml>").Show();
+        var target = document["target"];
+        var names = new List<string>();
+        var dispatchOrder = new List<string>();
+        int clickId;
+        {
+            var clicks = new List<RmlEvent>();
+            using var click = target.Subscribe("click", clicks.Add);
+            target.Click();
+            clickId = Assert.Single(clicks).Id;
+        }
+
+        Assert.Equal("click", ui.GetRegisteredEventName(clickId));
+        Assert.Equal("selection-by-id", ui.GetRegisteredEventName(customId));
+        Assert.Throws<RmlException>(() => context.Subscribe(customId + 65536, _ => { }));
+        Assert.Throws<RmlException>(() => target.Intercept(0, _ => RmlEventPropagation.Continue));
+        Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => target.Subscribe(default!, e => names.Add(e.Type))).ParamName);
+
+        using var builtIn = target.Subscribe(clickId, e => names.Add(e.Type));
+        using var capture = context.InterceptWithEndpoints(customId, (e, endpoints) =>
+        {
+            Assert.Equal(customId, e.Id);
+            Assert.True(endpoints.Target.Matches(target));
+            Assert.True(endpoints.CurrentTarget.IsContextRoot);
+            dispatchOrder.Add("capture");
+            return RmlEventPropagation.Continue;
+        }, capture: true);
+        using var deferred = target.SubscribeWithElements(customId, (e, endpoints) =>
+        {
+            Assert.Equal(customId, e.Id);
+            Assert.Equal("target", endpoints.Target.Element?.ElementId);
+            dispatchOrder.Add("target");
+        });
+        target.Click();
+        Assert.Equal(["click"], names);
+        Assert.True(target.DispatchEvent(customId, new Dictionary<string, object?>()));
+        Assert.Equal(["capture", "target"], dispatchOrder);
+
+        capture.Dispose();
+        deferred.Dispose();
+        using var cancel = target.Intercept(customId, _ => RmlEventPropagation.StopImmediate);
+        Assert.False(target.DispatchEvent(customId, new Dictionary<string, object?>()));
+        Assert.Equal(["capture", "target"], dispatchOrder);
+        context.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => context.Subscribe(customId, _ => { }));
+    }
 }

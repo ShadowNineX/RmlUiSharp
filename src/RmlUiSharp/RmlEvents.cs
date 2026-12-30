@@ -131,7 +131,7 @@ public sealed partial class RmlContext
 public sealed partial class RmlElement
 {
     /// <summary>Decides whether to continue an event while RmlUi is dispatching it.</summary>
-    /// <remarks>Do not call RmlUi from this handler. Use <see cref="Subscribe"/> for deferred DOM edits.</remarks>
+    /// <remarks>Do not call RmlUi from this handler. Use <see cref="Subscribe(string, Action{RmlEvent}, bool)"/> for deferred DOM edits.</remarks>
     public IDisposable Intercept(string eventType, Func<RmlEvent, RmlEventPropagation> handler, bool capture = false) =>
         Ui.Listen(Id, "", eventType, handler, capture);
 
