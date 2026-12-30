@@ -14,6 +14,191 @@
   },
   "entries": [
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Style::Display GetDisplay()",
+        "Style::Float GetFloat()",
+        "float GetLineHeight()",
+        "Style::Position GetPosition()",
+        "float GetZIndex() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementLayoutTests.cs",
+      "testMethod": "LiveInspectionReadsDefaultAndUpdatedElementModesAndMetrics",
+      "scope": "Native element inspection reports display, float, position, line height and z-index defaults and after a live style update."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio)",
+        "bool IsReplaced()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementLayoutTests.cs",
+      "testMethod": "IntrinsicDimensionsAndProjectionFollowNativeElementBehavior",
+      "scope": "An image reports its native intrinsic dimensions and replaced state while an ordinary element has no replacement or intrinsic size."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void EnableMouseCursor(bool enable)",
+        "const String& GetName() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "MouseCursorToggleSuppressesNotificationsAndResumesAtTheCurrentHover",
+      "scope": "Disabling the native cursor suppresses host callbacks while hover updates. Re-enabling reports the current cursor on a stationary update. Indexed lookup resolves the same Unicode-named context."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static DataControllerPtr InstanceDataController(const String& type_name, Element* element)",
+        "static void RegisterDataControllerInstancer(DataControllerInstancer* instancer, const String& type_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataInstancerTests.cs",
+      "testMethod": "RegisteredControllersSelectTheirDeclarationsAndReleaseOnDocumentUnload",
+      "scope": "The pinned factory applies each registered controller only to its matching declarative type and releases it when its document unloads while a sibling document remains bound."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool AddAnimationKey(const String& property_name, const Property& target_value, float duration, Tween tween = Tween{})",
+        "bool Animate(const String& property_name, const Property& target_value, float duration, Tween tween = Tween{}, int num_iterations = 1, bool alternate_direction = true, float delay = 0.0f, const Property* start_value = nullptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/AnimationTests.cs",
+      "testMethod": "AnimatesAndExtendsKeysUsingTheHostClock",
+      "scope": "Native named-property animation and key insertion use parsed property values and progress against the supplied host clock."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "PropertiesIteratorView IterateLocalProperties(Element* filter_inherited_by) const",
+        "void RemoveProperty(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "RemovingNamesClearsVariableShorthandsAndRevealsRuleValues",
+      "scope": "Removing an authored variable shorthand reveals the lower rule with its source. The existing declaration snapshot retains the unresolved text."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "const PropertyMap& GetLocalStyleProperties()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "PropertySnapshotsDistinguishInlineRulesAndInheritance",
+      "scope": "The native local property map snapshot reports authored inline values and excludes stylesheet and inherited rules."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "float ResolveLength(NumericValue value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "ResolutionUsesTheCurrentFontsAndDensity",
+      "scope": "Native resolution preserves element and root font units, density-independent units and physical length conversion after changes to context density."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual const StyleSheet* GetStyleSheet() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledStyleSheetTests.cs",
+      "testMethod": "DocumentAndElementViewsTrackDocumentLifetime",
+      "scope": "The element borrows the document's compiled native stylesheet view, while a detached element has no view. Managed lifetime follows the source document."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "String GetEventDispatcherSummary() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DispatcherSummaryTests.cs",
+      "testMethod": "DispatcherSummaryReflectsOnlyCurrentlyAttachedNativeListeners",
+      "scope": "Native summary counts active capture and bubble listeners by event name, excludes descendants and updates immediately after disposing each subscription."
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual size_t Read(String& buffer, size_t bytes) const",
+        "virtual bool Seek(long offset, int origin) const = 0",
+        "virtual size_t Write(const String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FactoryTests.cs",
+      "testMethod": "TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment",
+      "scope": "Factory markup insertion writes a native String to its temporary stream, rewinds that native stream and parses the full UTF-8 string through the native String read overload."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static bool InstanceElementText(Element* parent, const String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FactoryTests.cs",
+      "testMethod": "TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment",
+      "scope": "A real pinned Factory call appends a complete UTF-8 fragment including its trailing marker and preserves the existing DOM child order."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "FontFaceHandle font_face_handle() const",
+        "void font_face_handle (FontFaceHandle value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "FontFaceHandleTracksComputedFamilyAndFontResourceGeneration",
+      "scope": "Native computed font handle lookup, replacement and reset follow font family changes and resource eviction while element measurement uses the resulting face."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "String GetInnerRML() const",
+        "virtual void GetInnerRML(String& content) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FactoryTests.cs",
+      "testMethod": "TextAndStreamFactoriesAppendToExistingContentAndBorrowStreams",
+      "scope": "The returning native overload calls the virtual output overload to serialize the element's generic markup and text children into a managed string."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual void GetInnerRML(String& content) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "InlineSvgEditsPreserveChildXmlAndSkipExternalSourcesWithoutFileAccess",
+      "scope": "The returning overload uses the native SVG override and preserves inline XML while leaving externally sourced inner markup empty."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void SetInstancer(ContextInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ReplacingTheContextFactoryPreservesExistingReleaseActions",
+      "scope": "The pinned factory associates each created context with its native instancer, preserving the release action of existing contexts when the managed registration is replaced."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void SetInstancer(ElementInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "DetachedFactoryRetainsTypedAttributesAndReleasesExactlyOnce",
+      "scope": "The native factory associates a detached custom element with its instancer, and deterministic detached release reaches the corresponding managed behavior exactly once."
+    },
+    {
+      "header": "Core/StableVector.h",
+      "signatures": [
+        "T erase(StableVectorIndex index)",
+        "StableVectorIndex insert(T value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReplacingMeshPreservesSharedGeometryAndReleasesOnlyItsOldCompilation",
+      "scope": "Pinned render-manager insertion and erasure replace one live geometry resource while the sibling remains compiled and keeps its handle. Numeric storage indices remain private."
+    },
+    {
+      "header": "Core/StableVector.h",
+      "signatures": [
+        "void for_each(Func&& func)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs",
+      "testMethod": "ReleasingAllCompiledGeometryRebuildsBothManagersWithoutEvictingFileTextures",
+      "scope": "Native live-entry traversal releases compiled geometry across managers. The underlying geometry persists and recompiles on demand while file textures stay cached."
+    },
+    {
       "header": "Core/Elements/ElementFormControlInput.h",
       "signatures": [
         "void GetSelection(int* selection_start, int* selection_end, String* selected_text) const",
