@@ -501,6 +501,9 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
         .Add(RmlTransformPrimitiveKind.TranslateX, new RmlNumericValue(2, RmlUnit.Px)).Build(ui);
     probe.SetStyle(transform);
     context.Update().Render();
+    if (probe.TryGetFontMetrics(out var probeMetrics) != (probe.FontFaceHandle != 0) ||
+        probe.FontFaceHandle == 0 && probeMetrics != default)
+        throw new InvalidOperationException("The packaged font metrics lookup did not match the element's face.");
     if (probe.GetComputedStyle().Transform is not [{ Kind: RmlTransformPrimitiveKind.TranslateX }])
         throw new InvalidOperationException("The packaged typed transform did not reach computed style.");
     if (renderer.Draws == 0) throw new InvalidOperationException("The packaged custom element did not render geometry.");

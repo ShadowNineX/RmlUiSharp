@@ -51,7 +51,7 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## FontMetrics.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontMetrics.h). `RmlFontMetrics` provides a managed value for the native size, ascent, descent, line spacing, x-height, underline position, underline thickness and ellipsis flag. Font engine callbacks exchange this value without exposing the native struct pointer.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontMetrics.h). `RmlFontMetrics` provides a managed value for the native size, ascent, descent, line spacing, x-height, underline position, underline thickness and ellipsis flag. Font engine callbacks exchange this value without exposing the native struct pointer. `RmlElement.TryGetFontMetrics` copies metrics for the resolved font face without measuring a string. After font resource release, a detached tree needs to be attached and updated before it resolves a face again.
 
 ## ID.h
 

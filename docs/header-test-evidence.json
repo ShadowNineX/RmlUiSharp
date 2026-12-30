@@ -14,6 +14,25 @@
   },
   "entries": [
     {
+      "header": "Core/FontEngineInterface.h",
+      "signatures": [
+        "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "ElementMetricsUseTheInheritedResolvedFaceWithoutMeasuringText",
+      "scope": "A native lookup passes the element's inherited and reflowed face to the font engine. It copies all metrics without requesting a string width and retains the copy after shutdown."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseFontResources()",
+        "RMLUICORE_API void ReleaseRenderManagers()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontMeasurementTests.cs",
+      "testMethod": "ReleaseClearsDetachedFontFacesUntilTheReattachedTreeUpdates",
+      "scope": "Both native release paths retire the old custom face. A detached managed tree and its descendants do not use that face, and updating the reattached tree resolves the replacement."
+    },
+    {
       "header": "Core/Core.h",
       "signatures": [
         "RMLUICORE_API RenderInterface* GetRenderInterface()"
