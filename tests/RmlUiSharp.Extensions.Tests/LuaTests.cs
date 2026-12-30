@@ -1805,6 +1805,7 @@ public sealed class LuaTests
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         Assert.Throws<InvalidOperationException>(() => ui.RegisterEventListenerInstancer(_ => null));
+        Assert.Throws<InvalidOperationException>(() => ui.ReplaceEventListenerInstancer(_ => null));
         using var context = ui.CreateContext("app", 240, 160);
         using var document = context.LoadDocumentFromMemory("""
             <rml><head><title>Before</title></head><body><button id="launch" onclick="document.title = 'After'"/></body></rml>

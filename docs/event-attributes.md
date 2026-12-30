@@ -55,6 +55,8 @@ Use `OnAttach` and `OnDetach` for lifecycle notifications. Attribute replacement
 
 The factory and listener run during native work. Keep their callbacks on the session thread and avoid calling into RmlUi from them. Use `RmlElement.Subscribe` for deferred handlers that edit the DOM. An inline listener can return `Stop` or `StopImmediate` to cancel an interruptible event. The session accepts one inline listener factory, and Lua uses the same slot.
 
+Use `ReplaceEventListenerInstancer` to change a registered managed factory. The replacement creates listeners for fresh markup and for inline attributes added or changed on existing elements. Existing listeners continue receiving events until their normal detach. The Lua factory remains under the Lua plugin's ownership.
+
 ## Native event construction
 
 Use `RmlUi.RegisterEventInstancer` to receive a snapshot before RmlUi constructs an event. Return null for ordinary native construction, or return an `RmlEventInstancePlan` with an optional release action. RmlUi calls the factory when dispatch requires an event object, including native events with listeners or default actions.

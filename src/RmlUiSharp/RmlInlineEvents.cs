@@ -53,6 +53,23 @@ public sealed partial class RmlUi
         return this;
     }
 
+    /// <summary>Replaces the managed factory used to create native inline event listeners.</summary>
+    /// <param name="factory">Creates a listener from the attribute and element snapshot, or returns null to ignore it.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>The replacement applies to future listener instancing, including inline attributes changed on existing
+    /// elements. Previously attached listeners keep receiving events until RmlUi detaches them.</remarks>
+    /// <exception cref="InvalidOperationException">No managed inline listener factory is registered.</exception>
+    public RmlUi ReplaceEventListenerInstancer(Func<RmlInlineEventListenerContext, IRmlInlineEventListener?> factory)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(factory);
+        if (_inlineEventListenerFactory is null)
+            throw new InvalidOperationException("No managed inline event listener instancer is registered.");
+
+        _inlineEventListenerFactory = factory;
+        return this;
+    }
+
     internal ulong CreateInlineEventListener(RmlInlineEventListenerContext context)
     {
         if (_inlineEventListenerFactory?.Invoke(context) is not { } listener) return 0;

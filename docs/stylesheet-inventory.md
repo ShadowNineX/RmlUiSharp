@@ -41,7 +41,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 | `InstanceStyleSheetString`, `InstanceStyleSheetFile`, `InstanceStyleSheetStream`, `ClearStyleSheetCache` | Partial through `LoadStyleSheetFromMemory`, `LoadStyleSheet`, and `ClearStyleSheetCache` on `RmlUi`, with managed inputs and owned disposable containers. |
 | `ClearTemplateCache` | Available as `RmlUi.ClearTemplateCache`. |
 | `RegisterEventInstancer`, `InstanceEvent` | Partial through `RmlUi.RegisterEventInstancer`, which can observe creation and release and override typed parameters of custom native events. Arbitrary native event allocation remains open. |
-| `RegisterEventListenerInstancer`, `InstanceEventListener` | Available through [`RmlUi.RegisterEventListenerInstancer`](event-attributes.md#native-inline-event-handlers) for native inline handlers. |
+| `RegisterEventListenerInstancer`, `InstanceEventListener` | Available through [`RmlUi.RegisterEventListenerInstancer`](event-attributes.md#native-inline-event-handlers) and `ReplaceEventListenerInstancer` for native inline handlers. The latter replaces managed factories for future instancing. |
 | `RegisterDataViewInstancer`, `RegisterDataControllerInstancer`, `InstanceDataView`, `InstanceDataController` | Partial through [managed XML binding registration](data-binding.md#custom-native-data-views-and-controllers). Native XML attachment supports nonstructural managed views with dependency tracking, structural views that consume unparsed templates and replace children, and target-local managed controllers with model-address writes. Direct detached native instancing remains open. |
 | `IsStructuralDataView`, `GetStructuralDataViewAttributeNames` | Available through same-named `RmlUi` methods. |
 
