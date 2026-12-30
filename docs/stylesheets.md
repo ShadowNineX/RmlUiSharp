@@ -133,7 +133,7 @@ Override `IRmlCustomElement.IsPointWithinElement` to match a nonrectangular hit 
 
 Implement `IRmlCustomElement.GetBaseline()` to align an inline icon with neighboring text or controls. Return the pixel offset from the bottom margin edge, measured upwards. For example, return `4f` for a baseline four pixels above that edge. Return `null` to keep RmlUi's computed baseline. Use finite values and keep the result stable during layout. Reading `element.Layout.Baseline` also invokes the callback.
 
-Use `HasElementInstancer` to check explicit registration, rather than the wildcard fallback. Existing native registrations cannot be replaced. Registrations last for the session, and each instance receives one release notification upon destruction, including detached instances. Do not re-enter RmlUi during callbacks.
+Use `HasElementInstancer` to check whether a tag has an explicit registration. Use `ReplaceElementInstancer(tag, factory)` to change the factory for a custom tag while its managed registration is active. New markup and programmatic creation use the replacement. Existing elements and direct clones of them use their original factory. Clone recreates descendants from markup using the current registrations. Cross-document import rejects a subtree if any of its managed elements has a factory that is no longer active. The session keeps earlier factories alive through shutdown, and each instance receives one release notification upon destruction, including detached instances. Do not re-enter RmlUi during callbacks.
 
 ## Custom decorators
 

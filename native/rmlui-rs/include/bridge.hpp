@@ -50,6 +50,7 @@
 #include <optional>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 namespace sharp {
 
@@ -123,6 +124,7 @@ class Engine {
     std::unordered_map<Rml::String, std::unique_ptr<Rml::PropertySpecification>> local_specs;
     std::unordered_map<std::string, std::unique_ptr<ManagedRcssParser>> style_parsers;
     std::unordered_map<std::string, std::unique_ptr<ManagedElementInstancer>> element_instancers;
+    std::vector<std::unique_ptr<ManagedElementInstancer>> retired_element_instancers;
     std::unique_ptr<ManagedInlineEventInstancer> inline_event_instancer;
     std::unique_ptr<ManagedContextInstancer> context_instancer;
     std::unique_ptr<ManagedEventInstancer> event_instancer;
@@ -363,6 +365,7 @@ public:
         managed_plugins.clear();
         style_parsers.clear(); // Native specification retains non-owning parser pointers until shutdown.
         element_instancers.clear(); // Native elements release through their instancer, including during shutdown.
+        retired_element_instancers.clear();
         decorator_instancers.clear();
         filter_instancers.clear();
         font_effect_instancers.clear();
@@ -409,15 +412,25 @@ public:
         size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline, size_t hit_test) {
         register_element_instancer_impl(tag, token, 0, create, release, notify, intrinsic, default_action, render, baseline, hit_test);
     }
+    void replace_element_instancer(rust::Str tag, int64_t token, size_t create, size_t release,
+        size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline, size_t hit_test) {
+        register_element_instancer_impl(tag, token, 0, create, release, notify, intrinsic, default_action, render, baseline, hit_test, true);
+    }
     int64_t element_script_object(int64_t id) {
         const auto* managed = dynamic_cast<const ManagedElement*>(&node(id));
         return managed ? managed->script_object_token() : 0;
     }
     void register_element_instancer_impl(rust::Str tag, int64_t token, size_t create, size_t create_with_script,
-        size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline = 0, size_t hit_test = 0) {
+        size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline = 0, size_t hit_test = 0,
+        bool replace = false) {
         const auto name = str(tag);
-        if (name.empty() || sharp::has_element_instancer(name))
+        const auto existing = element_instancers.find(name);
+        if (replace) {
+            if (existing == element_instancers.end() || Rml::Factory::GetElementInstancer(name) != existing->second.get())
+                throw std::invalid_argument("Replacement requires an active managed element instancer.");
+        } else if (name.empty() || sharp::has_element_instancer(name)) {
             throw std::invalid_argument("Element instancer name is already registered or invalid.");
+        }
         ElementCallbacks callbacks{
             reinterpret_cast<decltype(ElementCallbacks::create)>(create),
             reinterpret_cast<decltype(ElementCallbacks::create_with_script)>(create_with_script),
@@ -428,7 +441,16 @@ public:
             reinterpret_cast<decltype(ElementCallbacks::render)>(render),
             baseline ? reinterpret_cast<decltype(ElementCallbacks::baseline)>(baseline) : nullptr,
             hit_test ? reinterpret_cast<decltype(ElementCallbacks::hit_test)>(hit_test) : nullptr};
-        auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(name, token, callbacks, render_manager_identities));
+        auto instancer = std::make_unique<ManagedElementInstancer>(name, token, callbacks, render_manager_identities);
+        if (replace) {
+            // Leave room for the previous owner before publishing. Existing elements still use it to clone and release.
+            auto& retired = retired_element_instancers.emplace_back();
+            try { Rml::Factory::RegisterElementInstancer(name, instancer.get()); }
+            catch (...) { retired_element_instancers.pop_back(); throw; }
+            retired = std::exchange(existing->second, std::move(instancer));
+            return;
+        }
+        auto entry = element_instancers.emplace(name, std::move(instancer));
         if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
         try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
         catch (...) { element_instancers.erase(entry.first); throw; }
@@ -563,6 +585,7 @@ public:
     void release_render_managers() {
         // A detached element can outlive the context and render manager it last drew to.
         for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
+        for (const auto& instancer : retired_element_instancers) instancer->release_orphaned_geometry();
         fonts.forget_unused_renderers();
         render_manager_identities.forget_unused();
         for (auto& backend : renderers) {

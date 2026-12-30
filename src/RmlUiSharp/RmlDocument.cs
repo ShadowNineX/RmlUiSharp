@@ -111,7 +111,8 @@ public sealed partial class RmlDocument : IDisposable
     /// native progress, native checkbox inputs without children, and registered managed elements.
     /// Forms submit using the destination controls. The progress factory creates a fresh fill.
     /// The checkbox factory restores checked, value and disabled state from the copied attributes.
-    /// Managed factories run again. Subscriptions, focus and animation progress stay with the source.
+    /// Managed factories run again. Import requires every managed element in the subtree to have its original factory still active.
+    /// Subscriptions, focus and animation progress stay with the source.
     /// Import supports up to 256 levels. Checkbox pseudo-class overrides for checked or disabled and other native controls
     /// such as tabsets and other input types are unsupported. Sources inside unsupported controls,
     /// document roots, non-DOM sources, inline event handlers, attached data models, structural data binding declarations

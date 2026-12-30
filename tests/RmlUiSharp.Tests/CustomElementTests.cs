@@ -283,7 +283,10 @@ public sealed class CustomElementTests
             Assert.True(ui.HasElementInstancer("custom-gauge"));
             Assert.Throws<RmlException>(() => ui.RegisterElementInstancer("custom-gauge", _ => new Behavior()));
             Assert.Throws<RmlException>(() => ui.RegisterElementInstancer("input", _ => new Behavior()));
+            Assert.Throws<RmlException>(() => ui.ReplaceElementInstancer("input", _ => new Behavior()));
+            Assert.Throws<RmlException>(() => ui.ReplaceElementInstancer("missing-tag", _ => new Behavior()));
             Assert.Throws<ArgumentException>(() => ui.RegisterElementInstancer("*", _ => new Behavior()));
+            Assert.Throws<ArgumentException>(() => ui.ReplaceElementInstancer("*", _ => new Behavior()));
             Assert.Throws<ArgumentException>(() => ui.RegisterElementInstancer("BadTag", _ => new Behavior()));
             Assert.Throws<ArgumentNullException>(() => ui.RegisterElementInstancer("bad", null!));
         }
@@ -292,6 +295,52 @@ public sealed class CustomElementTests
         Assert.False(next.HasElementInstancer("custom-gauge"));
         next.RegisterElementInstancer("custom-gauge", _ => new Behavior());
         Assert.True(next.HasElementInstancer("custom-gauge"));
+    }
+
+    [Fact]
+    public void ReplacementKeepsExistingElementsAndDirectClonesOnTheirOriginalFactory()
+    {
+        List<Behavior> originalInstances = [];
+        List<Behavior> replacementInstances = [];
+        using var ui = RmlUi.Create();
+        ui.RegisterElementInstancer("custom-gauge", _ => AddBehavior(originalInstances));
+        using var context = ui.CreateContext("replace-element-instancer", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><custom-gauge id='original'/></body></rml>").Show();
+        var original = Assert.Single(originalInstances);
+        var element = document["original"];
+
+        Assert.Same(ui, ui.ReplaceElementInstancer("custom-gauge", _ => AddBehavior(replacementInstances)));
+        using var destination = context.LoadDocumentFromMemory(
+            "<rml><body><custom-gauge id='replacement'/></body></rml>").Show();
+        var replacement = Assert.Single(replacementInstances);
+        Assert.Equal(0, original.Releases);
+        context.Update();
+        Assert.True(original.Updates > 0);
+        Assert.True(replacement.Updates > 0);
+
+        var clone = element.Clone();
+        Assert.Equal(2, originalInstances.Count);
+        clone.ReleaseDetached();
+        Assert.Equal(1, originalInstances[1].Releases);
+        Assert.Single(replacementInstances);
+        var error = Assert.Throws<RmlException>(() => destination.ImportElement(element));
+        Assert.Contains("original instancer is no longer active", error.Message);
+        Assert.Single(replacementInstances);
+
+        var imported = document.ImportElement(destination["replacement"]);
+        Assert.Equal(2, replacementInstances.Count);
+        Assert.True(imported.IsDetached);
+        ui.Dispose();
+        Assert.All(originalInstances, behavior => Assert.Equal(1, behavior.Releases));
+        Assert.All(replacementInstances, behavior => Assert.Equal(1, behavior.Releases));
+
+        static Behavior AddBehavior(List<Behavior> instances)
+        {
+            var behavior = new Behavior();
+            instances.Add(behavior);
+            return behavior;
+        }
     }
 
     [Fact]
@@ -478,6 +527,7 @@ public sealed class CustomElementTests
         context.Update().Render();
         Assert.Single(renderer.Draws);
 
+        ui.ReplaceElementInstancer("retained-mesh", _ => new Behavior());
         var root = document["root"];
         var detached = root.RemoveChild(document["panel"]);
         Assert.Equal(0, behavior.Releases);

@@ -11,6 +11,10 @@ internal static partial class Native
     internal static partial long RegisterElementInstancerWithHitTest(string tag, long token, nuint create, nuint release,
         nuint notify, nuint intrinsic, nuint defaultAction, nuint render, nuint baseline, nuint hitTest);
 
+    [LibraryImport(Library, EntryPoint = "rml_replace_element_instancer", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ReplaceElementInstancer(string tag, long token, nuint create, nuint release,
+        nuint notify, nuint intrinsic, nuint defaultAction, nuint render, nuint baseline, nuint hitTest);
+
     [LibraryImport(Library, EntryPoint = "rml_element_script_object")]
     internal static partial long ElementScriptObject(long id);
 }

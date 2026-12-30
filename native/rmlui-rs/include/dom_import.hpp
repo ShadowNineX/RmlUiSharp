@@ -113,6 +113,8 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
             throw std::invalid_argument("Import requires a DOM subtree without a document node or attached data model.");
 
         auto instancer = dom_import_instancer(element);
+        if (const auto* managed = dynamic_cast<const ManagedElement*>(&element); managed && !managed->has_active_instancer())
+            throw std::invalid_argument("Cannot import a managed element whose original instancer is no longer active.");
         const auto& attributes = element.GetAttributes();
         for (const auto& [name, value] : attributes) {
             if (!importable_value(value) || name == "data-model" ||

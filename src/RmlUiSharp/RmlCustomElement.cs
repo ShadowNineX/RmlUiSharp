@@ -313,7 +313,19 @@ public sealed partial class RmlUi
     /// <param name="factory">Creates per-element managed behavior, or returns null to reject creation.</param>
     /// <remarks>Register before loading documents using this tag. The registration remains until session shutdown.
     /// Both factory and behavior callbacks are synchronous and must not re-enter RmlUi.</remarks>
-    public RmlUi RegisterElementInstancer(string tag, Func<RmlElementInstantiation, IRmlCustomElement?> factory)
+    public RmlUi RegisterElementInstancer(string tag, Func<RmlElementInstantiation, IRmlCustomElement?> factory) =>
+        SetManagedElementInstancer(tag, factory, replace: false);
+
+    /// <summary>Replaces the active managed factory for an existing custom tag for future element creation.</summary>
+    /// <param name="tag">A lower-case tag with an active factory installed by this session.</param>
+    /// <param name="factory">Creates per-element managed behavior, or returns null to reject creation.</param>
+    /// <remarks>Existing elements and direct clones of them retain their original factory. Earlier factories stay alive until
+    /// session shutdown. Callbacks are synchronous and must not re-enter RmlUi.</remarks>
+    /// <exception cref="RmlException">The tag has no active managed instancer.</exception>
+    public RmlUi ReplaceElementInstancer(string tag, Func<RmlElementInstantiation, IRmlCustomElement?> factory) =>
+        SetManagedElementInstancer(tag, factory, replace: true);
+
+    private RmlUi SetManagedElementInstancer(string tag, Func<RmlElementInstantiation, IRmlCustomElement?> factory, bool replace)
     {
         Guard();
         Name(tag);
@@ -326,10 +338,16 @@ public sealed partial class RmlUi
         _elementFactories.Add(token, factory);
         try
         {
-            Check(Native.RegisterElementInstancerWithHitTest(tag, token, Callbacks.ElementCreateCallback,
-                Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
-                Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback,
-                Callbacks.ElementBaselineCallback, Callbacks.ElementHitTestCallback));
+            if (replace)
+                Check(Native.ReplaceElementInstancer(tag, token, Callbacks.ElementCreateCallback,
+                    Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
+                    Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback,
+                    Callbacks.ElementBaselineCallback, Callbacks.ElementHitTestCallback));
+            else
+                Check(Native.RegisterElementInstancerWithHitTest(tag, token, Callbacks.ElementCreateCallback,
+                    Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
+                    Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback,
+                    Callbacks.ElementBaselineCallback, Callbacks.ElementHitTestCallback));
         }
         catch
         {

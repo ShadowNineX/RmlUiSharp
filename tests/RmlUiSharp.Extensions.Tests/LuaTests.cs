@@ -6,6 +6,25 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void ManagedInstancerReplacementLeavesActiveLuaTagSlotsAlone()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        int managedCreations = 0;
+        ui.RegisterElementInstancer("shared-tag", _ => { managedCreations++; return null; });
+        using var context = ui.CreateContext("lua-tag-managed-replacement", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='parent'/></body></rml>");
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-tag-managed-replacement'].documents[1]
+            rmlui:RegisterTag('shared-tag', ElementInstancer.new(function() return doc:CreateElement('span') end))
+            """);
+
+        Assert.Throws<RmlException>(() => ui.ReplaceElementInstancer("shared-tag", _ => { managedCreations++; return null; }));
+        document["parent"].SetInnerRml("<shared-tag id='lua-owned'/>");
+        Assert.Equal("span", document["lua-owned"].TagName);
+        Assert.Equal(0, managedCreations);
+    }
+
+    [Fact]
     public void LuaTagInstancersStayRootedThroughCollectionReplacementAndExternalVmShutdown()
     {
         using var state = RmlLuaState.Create();

@@ -782,6 +782,7 @@ class ManagedElement final : public Rml::Element {
     const ElementCallbacks& cb;
     const int64_t token;
     const Rml::String& instancer_name;
+    const Rml::ElementInstancer& owner_instancer;
     const bool has_script_object;
     mutable unsigned char script_marker = 0;
     std::unordered_set<ManagedElement*>& instances;
@@ -802,12 +803,14 @@ class ManagedElement final : public Rml::Element {
 
 public:
     ManagedElement(const Rml::String& tag, const ElementCallbacks& cb, int64_t token,
-        const Rml::String& instancer_name, bool has_script_object,
+        const Rml::String& instancer_name, const Rml::ElementInstancer& owner_instancer, bool has_script_object,
         std::unordered_set<ManagedElement*>& instances, RenderManagerIdentity& resources)
-        : Rml::Element(tag), cb(cb), token(token), instancer_name(instancer_name), has_script_object(has_script_object),
+        : Rml::Element(tag), cb(cb), token(token), instancer_name(instancer_name), owner_instancer(owner_instancer),
+          has_script_object(has_script_object),
           instances(instances), resources(resources) { instances.insert(this); }
 
     const Rml::String& get_instancer_name() const { return instancer_name; }
+    bool has_active_instancer() const { return Rml::Factory::GetElementInstancer(instancer_name) == &owner_instancer; }
     ~ManagedElement() override {
         clear_geometry();
         instances.erase(this);
@@ -959,7 +962,7 @@ public:
         if (instance <= 0) return nullptr;
 
         try {
-            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, name, has_script_object != 0, instances, resources));
+            return Rml::ElementPtr(new ManagedElement(tag, cb, instance, name, *this, has_script_object != 0, instances, resources));
         } catch (...) {
             cb.release(instance);
             throw;
