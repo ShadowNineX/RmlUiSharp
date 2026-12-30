@@ -11,6 +11,8 @@ if (RmlStringUtilities.DecodeRml("&lt;&#128640;") != "<🚀")
     throw new InvalidOperationException("The packaged native string utilities did not decode RML entities.");
 if (!RmlVariant.TryConvert("1.25px, -2", out Vector2 ownedVector) || ownedVector != new Vector2(1.25f, -2))
     throw new InvalidOperationException("The packaged owned variant converter did not parse a vector before session startup.");
+if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.Tuesday)
+    throw new InvalidOperationException("The packaged owned variant converter did not convert an enum.");
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
@@ -101,9 +103,17 @@ if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement
     context.HitTest(new(-1, -1)) != default)
     throw new InvalidOperationException("The packaged hit test did not distinguish the context root from no target.");
 using (var submission = context.LoadDocumentFromMemory(
-    "<rml><body><form id='form'><input name='query' value='rocket'/></form></body></rml>").Show())
+    "<rml><body><form id='form' style='width:32px'><input name='query' value='rocket'/></form></body></rml>").Show())
 {
     context.Update();
+    if (!submission["form"].TryGetParsedLocalStyleProperty(RmlPropertyId.Width, out var retainedWidth))
+        throw new InvalidOperationException("The packaged bridge did not retain a native local style property.");
+    using (retainedWidth)
+    {
+        if (retainedWidth.Value.NumericValue != new RmlNumericValue(32, RmlUnit.Px))
+            throw new InvalidOperationException("The packaged bridge did not preserve the retained property's unit.");
+    }
+
     var fields = submission["form"].GetFormSubmissionValues("action", "search");
     if (fields.Count != 2 || fields["action"] != "search" || fields["query"] != "rocket")
         throw new InvalidOperationException("The packaged form preview did not return native submission fields.");
@@ -156,10 +166,11 @@ using (var sharedModel = context.CreateDataModel("smoke-shared").Bind("caption",
         """);
     if (!context.GetWritableDataModelVariable("smoke-shared", "ready").TrySetValue(true) ||
         context.GetWritableDataModelVariable("smoke-shared", "row").TrySetValue("rejected") ||
+        !context.GetWritableDataModelVariable("smoke-shared", "row").Member("second").TrySetValue(3.5d) ||
         !context.GetWritableDataModelVariable("smoke-shared", "caption").TrySetValue("updated") ||
         sharedModel.GetString("caption") != "updated")
         throw new InvalidOperationException("The packaged writer did not distinguish native Lua and managed variables.");
-    ui.ExecuteLua("assert(smoke_alias.ready == true and smoke_alias.row.second == 2)");
+    ui.ExecuteLua("assert(smoke_alias.ready == true and smoke_alias.row.second == 3.5)");
     sharedModel.Dispose();
     using var replacementModel = context.CreateDataModel("smoke-shared").Bind("ready", true);
     ui.ExecuteLua("""
@@ -188,6 +199,10 @@ var xmlHandler = new RmlXmlNodeHandler();
 ui.RegisterXmlNodeHandler("smoke-node", xmlHandler);
 if (!ui.TryGetXmlNodeHandler("SMOKE-NODE", out var registeredHandler) || !ReferenceEquals(registeredHandler, xmlHandler))
     throw new InvalidOperationException("The packaged XML handler lookup did not return the registered callbacks.");
+var replacementHandler = new RmlXmlNodeHandler();
+ui.ReplaceXmlNodeHandler("smoke-node", replacementHandler);
+if (!ui.TryGetXmlNodeHandler("smoke-node", out registeredHandler) || !ReferenceEquals(registeredHandler, replacementHandler))
+    throw new InvalidOperationException("The packaged XML handler retained its previous callbacks after replacement.");
 var localSpecification = ui.CreatePropertySpecification("smoke-options")
     .RegisterProperty(3, "thickness", "2px", "length")
     .RegisterProperty(12, "radius", "6px", "length");
