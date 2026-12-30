@@ -409,6 +409,58 @@ public sealed class XmlNodeHandlerTests
         Assert.Null(closed.ParserContext);
     }
 
+    [Fact]
+    public void StreamNodeDataKeepsTheNativeSourceUrlAndClassificationAfterDisposal()
+    {
+        const string prefix = "unused stream bytes";
+        const string source = "views/航空/flight.rml";
+        const string sourceOverride = "views/地図/override.rml";
+        const string markup = """
+            <rml><head><title>Flight plan</title></head><body>
+            <route-name id="route">航空</route-name>
+            <route-literal id="literal">飛行 &amp; a < b</route-literal>
+            </body></rml>
+            """;
+        var snapshots = new List<RmlXmlNodeData>();
+        using (var ui = RmlUi.Create())
+        using (var context = ui.CreateContext("xml-stream-source", 100, 100))
+        using (var stream = RmlMemoryStream.FromReadOnly(Encoding.UTF8.GetBytes(prefix + markup), source))
+        {
+            var handler = new RmlXmlNodeHandler(OnData: data =>
+            {
+                Assert.Throws<InvalidOperationException>(() => context.DocumentCount);
+                snapshots.Add(data);
+                return data.Kind == RmlXmlDataKind.CData ? RmlXmlNodeDataAction.Suppress : RmlXmlNodeDataAction.Forward;
+            });
+            ui.RegisterPersistentXmlCDataTag("ROUTE-LITERAL")
+                .RegisterXmlNodeHandler("route-literal", handler)
+                .RegisterXmlNodeHandler("route-name", handler);
+
+            stream.Position = prefix.Length;
+            using (var document = context.LoadDocument(stream))
+            {
+                Assert.Equal("航空", document["route"].TextContent);
+                Assert.Empty(document["literal"].TextContent);
+            }
+            Assert.True(stream.CanRead);
+            Assert.Equal(stream.Length, stream.Position);
+
+            stream.Position = prefix.Length;
+            using (var document = context.LoadDocument(stream, sourceOverride))
+                Assert.Equal("航空", document["route"].TextContent);
+            Assert.True(stream.CanRead);
+            Assert.Equal(source, stream.SourceUrl);
+        }
+
+        Assert.Equal(
+        [
+            (source, "route-name", "航空", RmlXmlDataKind.Text),
+            (source, "route-literal", "飛行 &amp; a < b", RmlXmlDataKind.CData),
+            (sourceOverride, "route-name", "航空", RmlXmlDataKind.Text),
+            (sourceOverride, "route-literal", "飛行 &amp; a < b", RmlXmlDataKind.CData)
+        ], snapshots.Select(data => (data.Location.SourceUrl, data.OpeningName, data.Text, data.Kind)));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
