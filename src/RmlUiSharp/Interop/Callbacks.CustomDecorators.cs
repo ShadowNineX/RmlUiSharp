@@ -2,7 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using unsafe SetDecoratorElementData = delegate* unmanaged[Cdecl]<nint, nuint, delegate* unmanaged[Cdecl]<nuint, void>, int>;
-using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
+using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, RmlUiSharp.Interop.DecoratorResourceKind, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
 using unsafe ReadDecoratorTextureSize = delegate* unmanaged[Cdecl]<nint, nuint, int*, int*, int>;
 using unsafe SubmitDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, byte*, nuint, int>;
 using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlUiSharp.RmlVertex*, nuint, int*, nuint, nuint, int>;
@@ -10,6 +10,9 @@ using unsafe SubmitTexturedDecoratorMesh = delegate* unmanaged[Cdecl]<nint, RmlU
 namespace RmlUiSharp.Interop;
 
 internal sealed record DecoratorElementData(object Value, Action<object>? OnRelease);
+
+// Matches DecoratorResourceKind in decorator_resources.hpp.
+internal enum DecoratorResourceKind : int { Texture = 0, Sprite = 1, SpriteMetadata = 2 }
 
 // Native operations table borrowed only during a resource-aware decorator factory callback.
 [StructLayout(LayoutKind.Sequential)]

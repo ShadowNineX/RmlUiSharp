@@ -5,9 +5,12 @@
 #include <RmlUi/Core/Decorator.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/Spritesheet.h>
+#include <cstdint>
 #include <vector>
 
 namespace sharp {
+
+enum class DecoratorResourceKind : int32_t { Texture = 0, Sprite = 1, SpriteMetadata = 2 };
 
 struct DecoratorResourceData {
     size_t index;
@@ -58,20 +61,18 @@ struct DecoratorResourceLookup {
     }
 
     static int get(DecoratorResourceLookup* lookup, const char* source, size_t length,
-                   int is_sprite, DecoratorResourceData* result) noexcept {
+                   DecoratorResourceKind kind, DecoratorResourceData* result) noexcept {
         try {
             if (!lookup || !source || !length || !result) return -1;
             const Rml::String name(source, length);
             Rml::Texture texture;
             DecoratorTextureSource texture_source;
             *result = {};
-            if (is_sprite) {
+            if (kind == DecoratorResourceKind::Sprite || kind == DecoratorResourceKind::SpriteMetadata) {
                 const auto* sprite = lookup->instancer_interface.GetSprite(name);
                 if (!sprite) return 0;
                 const auto& sheet = *sprite->sprite_sheet;
                 const auto& rect = sprite->rectangle;
-                texture_source = {sheet.texture_source.GetSource(), sheet.texture_source.GetDefinitionSource()};
-                texture = texture_source.load(lookup->instancer_interface.GetRenderManager());
                 result->sheet_name = sheet.name.c_str();
                 result->image_source = sheet.texture_source.GetSource().c_str();
                 result->definition_source = sheet.texture_source.GetDefinitionSource().c_str();
@@ -81,13 +82,16 @@ struct DecoratorResourceLookup {
                 result->y = rect.Top();
                 result->sprite_width = rect.Width();
                 result->sprite_height = rect.Height();
-            } else {
+                if (kind == DecoratorResourceKind::SpriteMetadata) return 1;
+                texture_source = {sheet.texture_source.GetSource(), sheet.texture_source.GetDefinitionSource()};
+                texture = texture_source.load(lookup->instancer_interface.GetRenderManager());
+            } else if (kind == DecoratorResourceKind::Texture) {
                 DecoratorPathCapture capture(name);
                 texture = lookup->instancer_interface.GetTexture(name);
                 // RmlUi bypasses JoinPath for direct renderer texture sources starting with '?'.
                 if (texture && !capture.recorded && name.front() != '?') return -1;
                 texture_source = {name, std::move(capture.definition_source)};
-            }
+            } else return -1;
             if (!texture) return 0;
             const auto size = texture.GetDimensions();
             if (size.x <= 0 || size.y <= 0) return 0;

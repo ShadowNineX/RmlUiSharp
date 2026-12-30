@@ -65,6 +65,49 @@ public sealed class DecoratorResourceTests
     }
 
     [Fact]
+    public void SpriteMetadataIsOwnedAndAvailableWhenItsAtlasCannotLoad()
+    {
+        var renderer = new ResourceRenderer();
+        RmlSprite? metadata = null;
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            ui.RegisterDecoratorInstancerWithResources("custom-image", [new("source", "cover.tga", "string")], resources =>
+            {
+                var previousLoads = renderer.Loaded.Count;
+                Assert.Null(resources.GetSpriteMetadata("absent"));
+                metadata = Assert.IsType<RmlSprite>(resources.GetSpriteMetadata("pilot"));
+                Assert.Equal(previousLoads, renderer.Loaded.Count);
+                Assert.Null(resources.GetSprite("pilot"));
+                Assert.Equal(metadata, resources.GetSpriteMetadata("pilot"));
+                return new Quad(Assert.IsType<RmlDecoratorTexture>(resources.GetTexture("cover.tga")));
+            });
+            using var rules = ui.LoadStyleSheetFromMemory(DecoratorRule, DecoratorSource);
+            using var sprites = ui.LoadStyleSheetFromMemory("""
+                @spritesheet inventory {
+                    src: unavailable.tga;
+                    pilot: 8px 4px 16px 8px;
+                    resolution: 2x;
+                }
+                """, "themes/icons/sprites.rcss");
+            using var sheet = rules.Combine(sprites);
+            using var context = ui.CreateContext("sprite-metadata", 64, 64);
+            using var document = context.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(sheet).Show();
+            context.Update().Render();
+
+            Assert.Equal(new[] { "themes/icons/unavailable.tga", CoverSource }, renderer.Loaded);
+            Assert.Equal((nuint)51, Assert.Single(renderer.Draws).Texture);
+        }
+
+        var sprite = Assert.IsType<RmlSprite>(metadata);
+        Assert.Equal("inventory", sprite.SheetName);
+        Assert.Equal("unavailable.tga", sprite.ImageSource);
+        Assert.Equal("themes/icons/sprites.rcss", sprite.DefinitionSource);
+        Assert.True(sprite.DefinitionLineNumber > 0);
+        Assert.Equal(.5f, sprite.DisplayScale);
+        Assert.Equal(new RmlBounds(8, 4, 16, 8), sprite.Rectangle);
+    }
+
+    [Fact]
     public void FactoryManagerMatchesItsContextAndSharesTheNativeFileCache()
     {
         var renderer = new ResourceRenderer();

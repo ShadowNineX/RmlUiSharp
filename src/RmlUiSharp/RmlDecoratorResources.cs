@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
-using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
+using unsafe LookupDecoratorResource = delegate* unmanaged[Cdecl]<nint, byte*, nuint, RmlUiSharp.Interop.DecoratorResourceKind, RmlUiSharp.RmlDecoratorInstantiationContext.ResourceData*, int>;
 
 namespace RmlUiSharp;
 
@@ -134,23 +134,29 @@ public readonly unsafe ref struct RmlDecoratorInstantiationContext // sonda-igno
     /// <summary>Loads a texture using the source of the decorator property for relative path resolution.</summary>
     /// <param name="source">Resource path as understood by the active RmlUi system interface and renderer.</param>
     /// <returns>The texture, or null if RmlUi does not have a source for the declaration or cannot load it.</returns>
-    public RmlDecoratorTexture? GetTexture(string source) => TryLookup(source, false, out var data) ? CreateTexture(data) : null;
+    public RmlDecoratorTexture? GetTexture(string source) =>
+        TryLookup(source, DecoratorResourceKind.Texture, out var data) ? CreateTexture(data) : null;
 
     /// <summary>Looks up a sprite from the active stylesheet and loads its atlas relative to the spritesheet declaration.</summary>
     /// <param name="name">Sprite name in an active <c>@spritesheet</c>.</param>
     /// <returns>The sprite and its texture, or null if the sprite or its texture is unavailable.</returns>
-    public RmlDecoratorSprite? GetSprite(string name)
-    {
-        if (!TryLookup(name, true, out var data)) return null;
-        var sprite = new RmlSprite(Marshal.PtrToStringUTF8((nint)data.SheetName)!, Marshal.PtrToStringUTF8((nint)data.ImageSource)!,
+    public RmlDecoratorSprite? GetSprite(string name) => TryLookup(name, DecoratorResourceKind.Sprite, out var data)
+        ? new(CreateSprite(data), CreateTexture(data)) : null;
+
+    /// <summary>Copies a sprite's metadata from the active stylesheet without loading its atlas.</summary>
+    /// <param name="name">Sprite name in an active <c>@spritesheet</c>.</param>
+    /// <returns>Owned sprite metadata, or null if the sprite is not declared.</returns>
+    public RmlSprite? GetSpriteMetadata(string name) =>
+        TryLookup(name, DecoratorResourceKind.SpriteMetadata, out var data) ? CreateSprite(data) : null;
+
+    private static RmlSprite CreateSprite(ResourceData data) =>
+        new(Marshal.PtrToStringUTF8((nint)data.SheetName)!, Marshal.PtrToStringUTF8((nint)data.ImageSource)!,
             Marshal.PtrToStringUTF8((nint)data.DefinitionSource)!, data.DefinitionLine, data.DisplayScale,
             new(data.X, data.Y, data.SpriteWidth, data.SpriteHeight));
-        return new(sprite, CreateTexture(data));
-    }
 
     private RmlDecoratorTexture CreateTexture(ResourceData data) => new(TextureOwner, data.Index, data.Width, data.Height);
 
-    private bool TryLookup(string name, bool sprite, out ResourceData data)
+    private bool TryLookup(string name, DecoratorResourceKind kind, out ResourceData data)
     {
         if (_resources == 0) throw new InvalidOperationException("Decorator resources are available only during resource-aware instancing.");
         RmlUi.Name(name);
@@ -158,7 +164,7 @@ public readonly unsafe ref struct RmlDecoratorInstantiationContext // sonda-igno
         ResourceData result = default;
         int status;
         fixed (byte* pointer = encoded)
-            status = _lookup(_resources, pointer, (nuint)encoded.Length, sprite ? 1 : 0, &result);
+            status = _lookup(_resources, pointer, (nuint)encoded.Length, kind, &result);
         if (status < 0) throw new RmlException("RmlUi could not query the decorator resource.");
         data = result;
         return status == 1;
