@@ -182,6 +182,10 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
         !context.DirtyDataModelVariable("smoke-map", "rows") ||
         !context.IsDataModelVariableDirty("smoke-map", "rows"))
         throw new InvalidOperationException("The packaged named root did not update its native dirty state.");
+    map.RegisterListMapDefinition("signals", ["speed"])
+        .BindListMap("signal", "signals", new Dictionary<string, double[]> { ["speed"] = [1.25] });
+    if (!map.Variable("signal").Member("speed").At(0).TryGetValue(out var sample) || sample is not 1.25d)
+        throw new InvalidOperationException("The packaged list map did not bind a registered native definition from arrays.");
 }
 using (var removedModel = context.CreateDataModel("smoke-native-removal").Bind("ready", true))
 {
@@ -253,6 +257,19 @@ using (var selectedInput = context.LoadDocumentFromMemory(
     var control = selectedInput["control"];
     if (control.TagName != "input" || control.Value != "ready")
         throw new InvalidOperationException("The packaged XML handler did not instantiate the selected native widget.");
+}
+string? capturedCData = null;
+ui.RegisterXmlNodeHandler("smoke-raw", new(OnData: data =>
+{
+    if (data.Kind != RmlXmlDataKind.CData) return RmlXmlNodeDataAction.Forward;
+    capturedCData = data.Text;
+    return RmlXmlNodeDataAction.Suppress;
+}));
+using (var doc = context.LoadDocumentFromMemory("<rml><body/></rml>"))
+using (var markup = RmlMemoryStream.FromReadOnly("<smoke-raw><b>launch</b></smoke-raw>"u8, "smoke/raw.rml"))
+{
+    if (!doc.Root.InstanceElementStreamWithCData(markup, ["smoke-raw"]) || capturedCData != "<b>launch</b>")
+        throw new InvalidOperationException("The packaged stream did not apply its local CDATA rule.");
 }
 var localSpecification = ui.CreatePropertySpecification("smoke-options")
     .RegisterProperty(3, "thickness", "2px", "length")
@@ -430,7 +447,7 @@ using (fontEffectProperty)
 if (fontEffect.Releases != 1) throw new InvalidOperationException("The packaged font effect did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
-    """, new Menu()).Show())
+    """, new Menu()).Show(RmlModalFlag.None, RmlFocusFlag.None))
 {
     context.Update();
     if (view.Document["status"].TextContent != "Waiting") throw new InvalidOperationException("The generated property lost its initializer.");
