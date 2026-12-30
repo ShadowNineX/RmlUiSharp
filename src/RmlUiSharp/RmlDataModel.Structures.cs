@@ -193,26 +193,7 @@ public sealed class RmlStructure<T> where T : class
         Name(name);
         var layout = new TreeArrayLayout<T, object?>(get);
         _tree.OnDispose(layout.Clear);
-        object? Read(int index)
-        {
-            var value = layout.Read(index);
-            return value is string text ? RmlUi.Utf8Text(text) : value;
-        }
-
-        bool Write(int index, object? value)
-        {
-            var entry = layout.GetEntry(index);
-            if (entry.WritableList is not { } list || (uint)entry.Index >= (uint)list.Count) return false;
-            // A covariant array can implement IList<object?> without being able to store every variant.
-            if (list is Array array && value is not null && !array.GetType().GetElementType()!.IsInstanceOfType(value))
-                return false;
-            list[entry.Index] = value;
-            return true;
-        }
-
-        var node = layout.CreateDefinition();
-        node.Children.Add(("", TreeDefinition.Variant(new(Read, Write))));
-        Definition.Children.Add((name, node));
+        Definition.Children.Add((name, TreeDefinition.VariantArray(layout)));
         _refresh.Add((items, refresh) => layout.Stage(items, refresh));
         return this;
     }
@@ -459,6 +440,30 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
     internal static TreeDefinition Scalar(long definition, IndexedScalarSlot slot) =>
         new(2, null, null) { RegisteredScalar = (definition, slot) };
     internal static TreeDefinition Variant(IndexedScalarSlot slot) => new(2, null, null) { VariantScalar = slot };
+
+    internal static TreeDefinition VariantArray<TParent>(TreeArrayLayout<TParent, object?> layout)
+    {
+        object? Read(int index)
+        {
+            var value = layout.Read(index);
+            return value is string text ? RmlUi.Utf8Text(text) : value;
+        }
+
+        bool Write(int index, object? value)
+        {
+            var entry = layout.GetEntry(index);
+            if (entry.WritableList is not { } list || (uint)entry.Index >= (uint)list.Count) return false;
+            // A covariant array can implement IList<object?> without being able to store every variant.
+            if (list is Array array && value is not null && !array.GetType().GetElementType()!.IsInstanceOfType(value))
+                return false;
+            list[entry.Index] = value;
+            return true;
+        }
+
+        var node = layout.CreateDefinition();
+        node.Children.Add(("", Variant(new(Read, Write))));
+        return node;
+    }
 }
 
 internal sealed record IndexedScalarSlot(Func<int, object?> Get, Func<int, object?, bool>? Set);

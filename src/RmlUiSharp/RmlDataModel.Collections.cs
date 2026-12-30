@@ -101,6 +101,27 @@ public sealed partial class RmlDataModel
         AttachProperty(RmlProperty.FromTree(name, tree, ""));
         return this;
     }
+
+    /// <summary>Binds an RML array whose items can have different variant types.</summary>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="items">Collection retained for the lifetime of the binding.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Uses the same supported values as <see cref="BindVariantFunc"/>, including null for an empty variant.
+    /// A writable list accepts item assignments, subject to the element type of a typed array.
+    /// Observable collection changes reach RML on the next context update. For other collections, call
+    /// <see cref="DirtyVariable"/> after mutation.</remarks>
+    public RmlDataModel BindVariants(string name, IReadOnlyList<object?> items)
+    {
+        Guard();
+        name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
+        ArgumentNullException.ThrowIfNull(items);
+        var tree = new RmlDataTree();
+        var layout = new TreeArrayLayout<IReadOnlyList<object?>, object?>(static source => source);
+        tree.OnDispose(layout.Clear);
+        tree.Configure(TreeDefinition.VariantArray(layout), refresh => layout.Stage([items], refresh));
+        AttachProperty(RmlProperty.FromTree(name, tree, ""));
+        return this;
+    }
 }
 
 internal sealed partial class RmlProperty

@@ -7,6 +7,85 @@ namespace RmlUiSharp.Tests;
 public sealed class VariantCollectionTests
 {
     [Fact]
+    public void RootVariantListPreservesTypesAndRefreshesObservableMembership()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("root-variant-list", 200, 80);
+        const ulong identifier = 9_007_199_254_740_993UL;
+        var items = new ObservableCollection<object?>(["ready", identifier, null]);
+        using var model = context.CreateDataModel("model").BindVariants("results", items)
+            .RegisterTransform("format_result", FormatResult);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model">
+              <div data-for="result : results"><p class="result">{{result | format_result}}</p></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var results = model.Variable("results");
+        Assert.Equal(RmlDataVariableKind.Array, results.GetDefinition()!.Kind);
+        Assert.Equal(3, results.GetArraySize());
+        Assert.Equal(["ready", "9007199254740993", "empty"], document.QueryAll(".result").Select(item => item.TextContent));
+        Assert.True(results.At(1).TryGetValue(out var exact));
+        Assert.Equal(identifier, Assert.IsType<ulong>(exact));
+        Assert.True(results.At(2).TryGetValue(out var empty));
+        Assert.Null(empty);
+        Assert.False(results.At(3).TrySetValue("missing"));
+        Assert.False(model.IsDirty("results"));
+
+        Assert.True(results.At(0).TrySetValue(ulong.MaxValue));
+        Assert.Equal(ulong.MaxValue, Assert.IsType<ulong>(items[0]));
+        Assert.True(model.IsDirty("results"));
+        items.RemoveAt(1);
+        context.Update();
+        Assert.Equal(["18446744073709551615", "empty"], document.QueryAll(".result").Select(item => item.TextContent));
+        Assert.False(results.At(2).TryGetValue(out _));
+
+        items.Clear();
+        context.Update();
+        Assert.Equal(0, results.GetArraySize());
+        Assert.Empty(document.QueryAll(".result"));
+        document.Close();
+        model.Dispose();
+        items.Add("retired");
+        Assert.Throws<ObjectDisposedException>(() => results.At(0).TryGetValue(out _));
+    }
+
+    [Fact]
+    public void RootVariantListsHonorReadOnlyAndCovariantArrayRules()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("root-variant-list-writes", 200, 80);
+        string?[] names = ["initial"];
+        using var model = context.CreateDataModel("model")
+            .BindVariants("readonly", Array.AsReadOnly<object?>(["original"]))
+            .BindVariants("names", names);
+        context.Update();
+
+        var readOnly = model.Variable("readonly").At(0);
+        Assert.False(readOnly.TrySetValue("changed"));
+        Assert.True(readOnly.TryGetValue(out var original));
+        Assert.Equal("original", original);
+        Assert.False(model.IsDirty("readonly"));
+
+        var first = model.Variable("names").At(0);
+        Assert.False(first.TrySetValue(ulong.MaxValue));
+        Assert.False(first.TrySetValue("\ud800"));
+        Assert.Equal("initial", names[0]);
+        Assert.False(model.IsDirty("names"));
+        Assert.True(first.TrySetValue(null));
+        Assert.Null(names[0]);
+        Assert.True(model.IsDirty("names"));
+
+        context.Update();
+        names[0] = "external";
+        model.DirtyVariable("names");
+        Assert.True(model.IsDirty("names"));
+        Assert.True(first.TryGetValue(out var current));
+        Assert.Equal("external", current);
+    }
+
+    [Fact]
     public void VariantCollectionsRenderMixedItemsAndFollowObservableListReplacement()
     {
         using var ui = RmlUi.Create();
@@ -17,13 +96,7 @@ public sealed class VariantCollectionTests
         context.RegisterDataStructure<ResultRow>(schema => schema.CollectionOfVariants("results", row => row.Results));
         using var model = context.CreateDataModel("model")
             .BindStructure("row", row)
-            .RegisterTransform("format_result", static values => values[0] switch
-            {
-                ulong number => number.ToString(CultureInfo.InvariantCulture),
-                string text => text,
-                null => "empty",
-                _ => "unexpected"
-            });
+            .RegisterTransform("format_result", FormatResult);
         using var document = context.LoadDocumentFromMemory("""
             <rml><body data-model="model">
               <div data-for="result : row.results"><p class="result">{{result | format_result}}</p></div>
@@ -89,6 +162,14 @@ public sealed class VariantCollectionTests
         Assert.Null(values[0]);
         Assert.True(model.IsDirty("row"));
     }
+
+    private static string FormatResult(ReadOnlySpan<object?> values) => values[0] switch
+    {
+        ulong number => number.ToString(CultureInfo.InvariantCulture),
+        string text => text,
+        null => "empty",
+        _ => "unexpected"
+    };
 
     private sealed class ResultRow(IReadOnlyList<object?>? results) : RmlObservableObject
     {

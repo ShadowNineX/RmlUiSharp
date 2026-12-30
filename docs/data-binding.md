@@ -164,6 +164,10 @@ Observable outer and inner collections refresh on the next context update. Call 
 
 Use `BindScalarLists` for the same shape when the cells use a scalar codec registered in the context. Reads retain the registered type and precision. Writes require a decoder and a writable row.
 
+## Mixed scalar lists
+
+Use `BindVariants("results", results)` for a root list with mixed scalar variants such as strings, exact 64-bit integers and null. Null entries occupy an index and read as empty variants. RML can iterate the list with `data-for`. A writable list accepts item assignments, subject to the actual element type of a typed array. Observable list changes refresh RML on the next update. Call `DirtyVariable("results")` after externally mutating a plain list or array.
+
 ## Nested structures and collections
 
 For hierarchical models, declare an explicit typed schema instead of flattening your C# objects or using reflection. A root structure uses `BindStructure`; a root collection of structures uses `BindStructures`. Both expose native RML addresses and accept the same schema builder.
