@@ -75,7 +75,8 @@ public interface IRmlCustomElement
     float? GetBaseline() => null;
     /// <summary>Tests a point against the custom element's shape. Return null for native box hit testing.</summary>
     /// <remarks>Context hit testing projects screen coordinates onto the element's plane before calling this method.
-    /// RmlUi still applies its native visibility, pointer-events and ancestor clipping rules.</remarks>
+    /// RmlUi still applies its native visibility, pointer-events and ancestor clipping rules.
+    /// Do not re-enter the session from this callback. An exception rejects the hit and is reported to the calling operation.</remarks>
     bool? IsPointWithinElement(RmlElementHitTest hit) => null;
     /// <summary>Observes the native default-action event after the base element's behavior.</summary>
     void OnDefaultAction(RmlEvent value) { }

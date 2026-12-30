@@ -226,7 +226,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 null => 0
             };
         }
-        catch (Exception ex) { Host.Capture(ex); return 0; }
+        catch (Exception ex)
+        {
+            Host.Capture(ex);
+            // A failed shape test must not make the rectangular bounds eligible for input.
+            return -1;
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

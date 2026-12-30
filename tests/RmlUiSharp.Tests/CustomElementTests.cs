@@ -134,6 +134,37 @@ public sealed class CustomElementTests
         Assert.False(shape.IsPointWithin(55, 5));
     }
 
+    [Fact]
+    public void FailingHitTestCannotQueueHoverOrClickForTheRejectedShape()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new HitTestElement { Test = _ => false };
+        ui.RegisterElementInstancer("custom-shape", _ => behavior);
+        using var context = ui.CreateContext("custom-hit-failed-move", 150, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+                <custom-shape id="shape" style="position:absolute;left:20px;top:10px;width:40px;height:20px;"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var shape = document["shape"];
+        int hoverCount = 0, clickCount = 0;
+        using var mouseOver = shape.Subscribe("mouseover", _ => hoverCount++);
+        using var click = shape.Subscribe("click", _ => clickCount++);
+        context.MouseMove(5, 5);
+        var error = new InvalidOperationException("shape hit test failed during mouse move");
+        behavior.Test = _ => throw error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.MouseMove(35, 15)));
+
+        behavior.Test = _ => false;
+        context.MouseDown();
+        context.MouseUp();
+        Assert.NotEqual("shape", context.HoverElement?.ElementId);
+        Assert.Equal(0, hoverCount);
+        Assert.Equal(0, clickCount);
+    }
+
     [Theory]
     [InlineData(6f)]
     [InlineData(-3f)]
