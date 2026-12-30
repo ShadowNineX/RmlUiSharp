@@ -250,7 +250,7 @@ public sealed class ExplicitLayerCompositeTests
             </div></body></rml>
             """).Show();
         context.Update().Render();
-        var explicitComposite = Assert.Single(renderer.Composites.Where(call => call.Blend == RmlBlendMode.Replace));
+        var explicitComposite = Assert.Single(renderer.Composites, call => call.Blend == RmlBlendMode.Replace);
         Assert.Equal((2u, 0u), ((uint)explicitComposite.Source, (uint)explicitComposite.Destination));
         Assert.Empty(renderer.Layers);
     }
