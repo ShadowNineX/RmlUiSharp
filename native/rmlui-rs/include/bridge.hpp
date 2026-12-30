@@ -2224,7 +2224,7 @@ public:
         return id;
     }
     Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles,
-        std::unordered_set<Rml::Element*>* moving = nullptr) {
+        std::unordered_set<Rml::Element*>* moving = nullptr, std::vector<Rml::Element*>* effects = nullptr) {
         auto& destination = document(destination_id);
         auto& source = node(source_id);
         auto& origin = tree.require_detached_root(source_id, source);
@@ -2254,9 +2254,11 @@ public:
                 throw std::invalid_argument("Adoption supports plain elements, text, and managed custom elements.");
             if (element->GetNumChildren(true) != element->GetNumChildren(false))
                 throw std::invalid_argument("Adoption does not support non-DOM children.");
-            const auto& computed = element->GetComputedValues();
-            if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
-                throw std::invalid_argument("Adoption does not support elements with active render effects.");
+            if (effects) {
+                const auto& computed = element->GetComputedValues();
+                if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
+                    effects->push_back(element);
+            }
             for (const auto& entry : element->GetAttributes())
                 if (entry.first == "data-model" || structural_bindings.count(entry.first))
                     throw std::invalid_argument("Adoption does not support model declarations or structural bindings.");
@@ -2276,24 +2278,26 @@ public:
     }
     void adopt_element(int64_t destination_id, int64_t source_id) {
         std::unordered_set<Rml::Element*> moving;
-        auto& destination = validate_adoption(destination_id, source_id, nullptr, &moving);
-        if (moving.empty()) {
-            tree.adopt(source_id, destination);
-            return;
-        }
-
-        auto* root = destination.GetContext()->GetRootElement();
+        std::vector<Rml::Element*> effects;
+        auto& destination = validate_adoption(destination_id, source_id, nullptr, &moving, &effects);
         std::vector<std::pair<Listener*, Rml::ObserverPtr<Rml::Element>>> endpoint_listeners;
-        for (const auto& entry : listeners) {
-            const auto& listener = entry.second;
-            if (listener->has_endpoint_root() && moving.count(listener->element))
-                endpoint_listeners.emplace_back(listener.get(), root->GetObserverPtr());
+        if (!moving.empty()) {
+            auto* root = destination.GetContext()->GetRootElement();
+            for (const auto& entry : listeners) {
+                const auto& listener = entry.second;
+                if (listener->has_endpoint_root() && moving.count(listener->element))
+                    endpoint_listeners.emplace_back(listener.get(), root->GetObserverPtr());
+            }
         }
         // The root observers are acquired before transferring the document observer. Publishing
         // them uses the exported move assignment and requires no allocations or callbacks.
         tree.adopt(source_id, destination);
         for (auto& [listener, observer] : endpoint_listeners)
             listener->rebind_endpoint_root(std::move(observer));
+        // This only marks property bits. RmlUi releases and instances effects on its next
+        // update of the attached subtree, using the destination stylesheet and declaration paths.
+        for (auto* element : effects)
+            dirty_adopted_effects(*element);
     }
     // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
     // Their owners keep raw pointers even when a widget is temporarily hidden.

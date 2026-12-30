@@ -14,6 +14,7 @@ RMLUICORE_API void apply_inline_style_dictionary(Rml::Element& element, const Rm
 RMLUICORE_API void restore_imported_inline_style(Rml::Element& element, const Rml::PropertyDictionary& properties,
     const Rml::String& classes);
 RMLUICORE_API bool any_style_properties_dirty(Rml::Element& element);
+RMLUICORE_API void dirty_adopted_effects(Rml::Element& element) noexcept;
 RMLUICORE_API float resolve_relative_length(Rml::Element& element, Rml::NumericValue value, Rml::RelativeTarget target);
 
 } // namespace sharp

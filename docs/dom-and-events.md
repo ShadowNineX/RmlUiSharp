@@ -69,7 +69,7 @@ destination["list"].AppendChild(item);
 context.Update();
 ```
 
-Adoption accepts plain elements, text, and managed custom elements when neither context has registered data models. A supported subtree has no native widget or other non-DOM children, model declarations, structural bindings, or active decorators, masks or filters. If validation fails, the detached subtree stays with its current document.
+Adoption accepts plain elements, text, and managed custom elements when neither context has registered data models. A supported subtree has no native widget or other non-DOM children, model declarations or structural bindings. After attachment, the destination context's next update refreshes decorators, masks, filters and backdrop filters, including assets resolved relative to its document. If validation fails, the detached subtree stays with its current document.
 
 ### Raw text nodes
 

@@ -45,7 +45,8 @@ public sealed partial class RmlDocument
     /// <remarks>Existing references and listeners follow the subtree. Adoption supports plain elements, text, and
     /// managed custom elements. Both contexts must be free of data models. When the contexts differ, they
     /// must share a native render manager and have equal dimensions and density ratios. The subtree must be
-    /// free of non-DOM children, model declarations, structural bindings, and active decorator, mask, or filter effects.</remarks>
+    /// free of non-DOM children, model declarations and structural bindings. After insertion, update the destination
+    /// context before rendering so its stylesheet and effect resources are applied.</remarks>
     public RmlElement AdoptElement(RmlElement source)
     {
         ArgumentNullException.ThrowIfNull(source);

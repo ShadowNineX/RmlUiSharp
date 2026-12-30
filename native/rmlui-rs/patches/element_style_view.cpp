@@ -1,5 +1,6 @@
 #include "element_style_view.hpp"
 #include "ElementStyle.h"
+#include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/PropertyDefinition.h>
 #include <RmlUi/Core/StyleSheetSpecification.h>
 #include <stdexcept>
@@ -85,6 +86,15 @@ void restore_imported_inline_style(Rml::Element& element, const Rml::PropertyDic
 
 bool any_style_properties_dirty(Rml::Element& element) {
     return element.GetStyle()->AnyPropertiesDirty();
+}
+
+void dirty_adopted_effects(Rml::Element& element) noexcept {
+    auto& style = *element.GetStyle();
+    const auto& computed = element.GetComputedValues();
+    if (computed.has_decorator()) style.DirtyProperty(Rml::PropertyId::Decorator);
+    if (computed.has_mask_image()) style.DirtyProperty(Rml::PropertyId::MaskImage);
+    if (computed.has_filter()) style.DirtyProperty(Rml::PropertyId::Filter);
+    if (computed.has_backdrop_filter()) style.DirtyProperty(Rml::PropertyId::BackdropFilter);
 }
 
 float resolve_relative_length(Rml::Element& element, Rml::NumericValue value, Rml::RelativeTarget target) {

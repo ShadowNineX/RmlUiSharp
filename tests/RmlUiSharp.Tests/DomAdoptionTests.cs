@@ -167,24 +167,45 @@ public sealed class DomAdoptionTests
         Assert.Equal(1, behavior.Releases);
     }
 
-    [Fact]
-    public void AdoptionRejectsAnElementWithAnActiveDecorator()
+    private sealed class AdoptedFilter : IRmlCustomFilter
+    {
+        public int Releases { get; private set; }
+        public RmlCustomFilterPlan? Compile(RmlFilterContext context) => null;
+        public void OnRelease() => Releases++;
+    }
+
+    [Theory]
+    [InlineData("filter")]
+    [InlineData("backdrop-filter")]
+    public void AdoptionReinstancesFiltersOnTheNextAttachedUpdate(string property)
     {
         using var ui = RmlUi.Create();
+        List<AdoptedFilter> instances = [];
+        ui.RegisterFilterInstancer("adoption-probe", [new("amount", "1", "number")], _ =>
+        {
+            var instance = new AdoptedFilter();
+            instances.Add(instance);
+            return instance;
+        });
         using var context = ui.CreateContext("adoption-effects", 100, 100);
-        using var source = context.LoadDocumentFromMemory("""
-            <rml><head><style>
-                @decorator shade : horizontal-gradient { start-color: red; stop-color: blue; }
-                #panel { decorator: shade; }
-            </style></head><body><div id="panel"/></body></rml>
-            """).Show();
+        using var source = context.LoadDocumentFromMemory("<rml><body><div id='panel'/></body></rml>").Show();
         using var destination = context.CreateDocument();
+        var panel = source["panel"].SetStyle(property, "adoption-probe(1)");
         context.Update();
-        var panel = source["panel"];
-        Assert.True(panel.GetComputedStyle().HasDecorator);
-        source.Root.RemoveChild(panel);
-        Assert.Throws<RmlException>(() => destination.AdoptElement(panel));
-        source.Root.AppendChild(panel);
-        Assert.Same(source, panel.OwnerDocument);
+        var original = Assert.Single(instances);
+
+        destination.AdoptElement(source.Root.RemoveChild(panel));
+        source.Close();
+        context.Update();
+        Assert.Single(instances);
+        Assert.Equal(0, original.Releases);
+        destination.Root.AppendChild(panel);
+        Assert.Single(instances);
+        context.Update();
+        Assert.Equal(2, instances.Count);
+        Assert.Equal(1, original.Releases);
+        destination.Close();
+        context.Update();
+        Assert.Equal(1, instances[1].Releases);
     }
 }
