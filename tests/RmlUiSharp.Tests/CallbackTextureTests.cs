@@ -96,10 +96,136 @@ public sealed class CallbackTextureTests
         Assert.True(last.IsDisposed);
     }
 
+    [Fact]
+    public void SourceSharesAnUploadAcrossSiblingContextsAndKeepsManagersIndependent()
+    {
+        var firstRenderer = new TextureRenderer();
+        var secondRenderer = new TextureRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build();
+        using var origin = ui.CreateContext("callback-source-origin", 80, 60);
+        using var sibling = ui.CreateContext("callback-source-sibling", 80, 60);
+        using var other = ui.CreateContext("callback-source-other", 80, 60, secondRenderer);
+        var firstManager = origin.GetRenderManager();
+        var secondManager = other.GetRenderManager();
+        int firstCalls = 0;
+        int secondCalls = 0;
+        var error = new InvalidOperationException("generation failed");
+        using var source = new RmlCallbackTextureSource(backend =>
+        {
+            if (ReferenceEquals(backend, firstRenderer))
+                return new((nuint)(100 + ++firstCalls), 2, 1);
+            Assert.Same(secondRenderer, backend);
+            return ++secondCalls switch
+            {
+                1 => throw error,
+                2 => default,
+                _ => new(201, 1, 4)
+            };
+        });
+
+        using var first = source.GetTexture(firstManager);
+        using var otherTexture = source.GetTexture(secondManager);
+        Assert.Equal(0, firstCalls);
+        Assert.Equal(0, secondCalls);
+        Assert.Equal((2, 1), first.GetDimensions());
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => otherTexture.GetDimensions()));
+        Assert.Equal((0, 0), otherTexture.GetDimensions());
+        Assert.Equal((1, 4), otherTexture.GetDimensions());
+
+        origin.Dispose();
+        Assert.True(first.IsDisposed);
+        Assert.Throws<ObjectDisposedException>(() => source.GetTexture(firstManager));
+        using var siblingView = source.GetTexture(sibling.GetRenderManager());
+        Assert.Equal((2, 1), siblingView.GetDimensions());
+        Assert.Equal(1, firstCalls);
+        siblingView.Dispose();
+        Assert.Empty(firstRenderer.Releases);
+        Assert.Throws<ObjectDisposedException>(() => siblingView.GetDimensions());
+
+        using var newView = source.GetTexture(sibling.GetRenderManager());
+        ui.ReleaseTextures(firstRenderer);
+        Assert.Equal((nuint)101, Assert.Single(firstRenderer.Releases));
+        Assert.Empty(secondRenderer.Releases);
+        Assert.Equal((2, 1), newView.GetDimensions());
+        Assert.Equal((1, 4), otherTexture.GetDimensions());
+        Assert.Equal(2, firstCalls);
+        Assert.Equal(3, secondCalls);
+
+        source.Dispose();
+        source.Dispose();
+        Assert.True(newView.IsDisposed);
+        Assert.True(otherTexture.IsDisposed);
+        Assert.Throws<ObjectDisposedException>(() => newView.GetDimensions());
+        Assert.Throws<ObjectDisposedException>(() => source.GetTexture(secondManager));
+        Assert.Equal([(nuint)101, (nuint)102], firstRenderer.Releases);
+        Assert.Equal((nuint)201, Assert.Single(secondRenderer.Releases));
+    }
+
+    [Fact]
+    public void PixelSourceCopiesInputAndSurvivesManagerRetirementAndSessionShutdown()
+    {
+        byte[] pixels = [12, 8, 4, 16];
+        using var source = new RmlCallbackTextureSource(pixels, 1, 1);
+        Array.Clear(pixels);
+        var renderer = new TextureRenderer();
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+        {
+            using var origin = ui.CreateContext("callback-source-pixels", 80, 60);
+            using var first = source.GetTexture(origin.GetRenderManager());
+            Assert.Empty(renderer.Uploads);
+            Assert.Equal((1, 1), first.GetDimensions());
+            origin.Dispose();
+            ui.ReleaseRenderManagers();
+            Assert.Equal((nuint)51, Assert.Single(renderer.Releases));
+
+            using var replacement = ui.CreateContext("callback-source-pixels", 80, 60);
+            using var second = source.GetTexture(replacement.GetRenderManager());
+            Assert.False(first.Manager.SharesResourcesWith(second.Manager));
+            Assert.Equal((1, 1), second.GetDimensions());
+        }
+        Assert.Equal([(nuint)51, (nuint)52], renderer.Releases);
+        Assert.Equal(2, renderer.Uploads.Count);
+        Assert.All(renderer.Uploads, upload => Assert.Equal([12, 8, 4, 16], upload));
+
+        var newRenderer = new TextureRenderer();
+        using var newUi = RmlUi.CreateBuilder().WithRenderer(newRenderer).Build();
+        using var newContext = newUi.CreateContext("callback-source-pixels", 80, 60);
+        using var third = source.GetTexture(newContext.GetRenderManager());
+        Assert.Equal((1, 1), third.GetDimensions());
+        Assert.Equal([12, 8, 4, 16], Assert.Single(newRenderer.Uploads));
+        source.Dispose();
+        Assert.Equal((nuint)51, Assert.Single(newRenderer.Releases));
+        Assert.Equal(2, renderer.Releases.Count);
+    }
+
+    [Fact]
+    public void SourceDisposalReleasesOtherManagersAfterRendererFailure()
+    {
+        var error = new InvalidOperationException("release failed");
+        var firstRenderer = new TextureRenderer { ReleaseError = error };
+        var secondRenderer = new TextureRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build();
+        using var firstContext = ui.CreateContext("callback-source-release-first", 80, 60);
+        using var secondContext = ui.CreateContext("callback-source-release-second", 80, 60, secondRenderer);
+        using var source = new RmlCallbackTextureSource(_ => new(201, 2, 1));
+        using var first = source.GetTexture(firstContext.GetRenderManager());
+        using var second = source.GetTexture(secondContext.GetRenderManager());
+        Assert.Equal((2, 1), first.GetDimensions());
+        Assert.Equal((2, 1), second.GetDimensions());
+
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(source.Dispose));
+        Assert.True(first.IsDisposed);
+        Assert.True(second.IsDisposed);
+        source.Dispose();
+        Assert.Equal((nuint)201, Assert.Single(firstRenderer.Releases));
+        Assert.Equal((nuint)201, Assert.Single(secondRenderer.Releases));
+    }
+
     private sealed class TextureRenderer : IRmlRenderer
     {
         private nuint _nextHandle = 51;
         public bool FailNextUpload { get; set; }
+        public Exception? ReleaseError { get; init; }
         public List<byte[]> Uploads { get; } = [];
         public List<nuint> Releases { get; } = [];
 
@@ -111,7 +237,11 @@ public sealed class CallbackTextureTests
             return 0;
         }
 
-        public void ReleaseTexture(nuint texture) => Releases.Add(texture);
+        public void ReleaseTexture(nuint texture)
+        {
+            Releases.Add(texture);
+            if (ReleaseError is not null) throw ReleaseError;
+        }
 
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
     }

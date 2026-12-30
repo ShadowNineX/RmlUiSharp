@@ -27,6 +27,8 @@ public sealed partial class RmlRenderManager
 
     internal RmlRenderManager(RmlContext context, long id) => (_context, _id) = (context, id);
 
+    internal RmlContext Context => _context;
+
     /// <summary>Gets the backend configured for the context.</summary>
     public IRmlRenderBackend? Renderer => _context.Renderer;
 

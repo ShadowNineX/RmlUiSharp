@@ -67,11 +67,12 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Release` | Available through `RmlCallbackTexture.Dispose`. Retiring the render manager and closing the session also release its callback resources and any generated handles. |
+| `Release` | Available through `RmlCallbackTexture.Dispose` for manager-created textures and `RmlCallbackTextureSource.Dispose` for source-owned textures. Retiring the render manager and closing the session also release its callback resources and any generated handles. |
 | `GenerateTexture`, `SaveLayerAsTexture` | Available through same-named `IRmlRenderer` callbacks, owned callback textures from pixels and `RmlElementRenderContext.TryCaptureLayerTexture`. The latter captures one of the drawing context's offscreen layers under a positive scissor within its initially cleared region. Custom glyph meshes support callback-generated `RmlGlyphAtlas` textures and `RmlGlyphTexture.CaptureLayer`. |
-| `SetTextureHandle`, `GetRenderManager`, `GetTexture` | Partial. A `RmlGlyphTexture` factory receives the selected renderer and transfers its texture handle. `RmlMeshWriter.AddWithTexture` resolves the source for the native render manager. Explicit render-manager or callback-texture queries remain open. |
+| `SetTextureHandle`, `GetRenderManager` | Partial. Managed callback texture factories receive the selected renderer and transfer its texture handle. The underlying callback interface and its render-manager query remain open. |
+| `GetTexture` | Available through `RmlCallbackTextureSource.GetTexture(manager)` for copied pixels or a renderer factory. The source caches a lazy native texture per manager and returns a borrowed view tied to the calling context. |
 
-`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. `RmlRenderManager.MakeCallbackTexture` also accepts a factory that transfers a fresh backend handle. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries and `RmlElementRenderContext.DrawWithTexture`. The latter draws transient or retained geometry on the same manager. Native callback interface operations beyond the existing pixel, factory and glyph capture paths remain open.
+`RmlGlyphTexture` exposes the custom-font use of `CallbackTextureFunction`, `CallbackTextureInterface` and `CallbackTextureSource`. The native texture resource owns each valid handle. `RmlCallbackTexture` supports lazy generation through dimension queries and `RmlElementRenderContext.DrawWithTexture` for transient or retained geometry on the same manager. Layer capture uses the drawing context because it depends on an active render layer.
 
 ## CompiledFilterShader.h
 

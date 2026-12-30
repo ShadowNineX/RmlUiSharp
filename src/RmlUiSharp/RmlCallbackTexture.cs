@@ -20,20 +20,20 @@ public sealed partial class RmlRenderManager
     /// <param name="width">Positive pixel width.</param>
     /// <param name="height">Positive pixel height.</param>
     /// <returns>A unique texture that uploads when first read.</returns>
+    public RmlCallbackTexture MakeCallbackTexture(ReadOnlySpan<byte> pixels, int width, int height) =>
+        new(this, _context, MakeCallbackTextureResource(pixels, width, height), ownsResource: true);
+
     // The pixel span is pinned for the synchronous native copy only.
-    public unsafe RmlCallbackTexture MakeCallbackTexture(ReadOnlySpan<byte> pixels, int width, int height) // sonda-ignore: cs/unsafe-code
+    internal unsafe RmlCallbackTexture.Resource MakeCallbackTextureResource(ReadOnlySpan<byte> pixels, int width, int height) // sonda-ignore: cs/unsafe-code
     {
         _context.Guard();
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        if (pixels.Length % 4 != 0 || (long)width * height != pixels.Length / 4)
-            throw new ArgumentException("The buffer must contain exactly four bytes per pixel.", nameof(pixels));
+        RmlCallbackTexture.ValidatePixels(pixels, width, height);
 
         fixed (byte* pointer = pixels)
         {
             long texture = _context.Ui.Check(Native.MakePixelCallbackTexture(_context.Name, _id, pointer,
                 (nuint)pixels.Length, width, height));
-            return new(this, _context, _id, texture);
+            return new(_id, texture);
         }
     }
 
@@ -43,8 +43,11 @@ public sealed partial class RmlRenderManager
     /// <remarks>The factory runs on the session thread and can use the renderer directly. It cannot re-enter RmlUi.
     /// Return a fresh handle after the renderer releases the previous one. If a nonzero handle has invalid dimensions,
     /// RmlUi releases it and reports the validation error.</remarks>
+    public RmlCallbackTexture MakeCallbackTexture(Func<IRmlRenderBackend, RmlTexture> createTexture) =>
+        new(this, _context, MakeCallbackTextureResource(createTexture), ownsResource: true);
+
     // These callbacks hold a regular GC handle. Native ownership begins only when accepted is set.
-    public unsafe RmlCallbackTexture MakeCallbackTexture(Func<IRmlRenderBackend, RmlTexture> createTexture) // sonda-ignore: cs/unsafe-code
+    internal unsafe RmlCallbackTexture.Resource MakeCallbackTextureResource(Func<IRmlRenderBackend, RmlTexture> createTexture) // sonda-ignore: cs/unsafe-code
     {
         _context.Guard();
         ArgumentNullException.ThrowIfNull(createTexture);
@@ -57,7 +60,7 @@ public sealed partial class RmlRenderManager
         {
             long texture = ui.Check(Native.MakeFactoryCallbackTexture(_context.Name, _id, rendererId,
                 GCHandle<CallbackTextureFactory>.ToIntPtr(state), &GenerateCallbackTexture, &DropCallbackTexture, out accepted));
-            return new(this, _context, _id, texture);
+            return new(_id, texture);
         }
         finally
         {
@@ -100,32 +103,37 @@ public sealed partial class RmlUi
     internal int GetRegisteredCallbackTextureRendererId(IRmlRenderBackend renderer) => MatchRenderer(renderer);
 }
 
-/// <summary>Owns a lazy callback texture in one native render manager.</summary>
+/// <summary>References a lazy callback texture in one native render manager.</summary>
 /// <remarks>Use on the session thread. Closing the originating context invalidates dimensions queries and drawing.
-/// Dispose releases the resource early. Retiring the native render manager or shutting down the session also releases it.</remarks>
+/// Dispose releases a directly created resource or closes a view borrowed from a callback texture source.
+/// Retiring the native render manager or shutting down the session releases its resources.</remarks>
 public sealed class RmlCallbackTexture : IDisposable
 {
     private readonly RmlContext _context;
-    private readonly long _manager;
-    private long _texture;
+    private readonly Resource _resource;
+    private readonly bool _ownsResource;
+    private bool _disposed;
 
-    internal RmlCallbackTexture(RmlRenderManager manager, RmlContext context, long managerId, long texture) =>
-        (Manager, _context, _manager, _texture) = (manager, context, managerId, texture);
+    internal RmlCallbackTexture(RmlRenderManager manager, RmlContext context, long managerId, long texture)
+        : this(manager, context, new Resource(managerId, texture), ownsResource: true) { }
 
-    internal void CompleteLayerCapture(long textureId) => _texture = textureId;
+    internal RmlCallbackTexture(RmlRenderManager manager, RmlContext context, Resource resource, bool ownsResource) =>
+        (Manager, _context, _resource, _ownsResource) = (manager, context, resource, ownsResource);
+
+    internal void CompleteLayerCapture(long textureId) => _resource.TextureId = textureId;
 
     /// <summary>Gets the render manager that owns this texture.</summary>
     public RmlRenderManager Manager { get; }
 
     /// <summary>Gets whether this wrapper has been disposed or its originating context is closed.</summary>
-    public bool IsDisposed => _texture == 0 || _context.IsDisposed;
+    public bool IsDisposed => _disposed || _resource.TextureId == 0 || _context.IsDisposed;
 
     internal (long ManagerId, long TextureId) GetDrawingIdentity(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
         if (!ReferenceEquals(ui, _context.Ui))
             throw new ArgumentException("The callback texture belongs to another RmlUi session.");
-        return (_manager, _texture);
+        return (_resource.ManagerId, _resource.TextureId);
     }
 
     /// <summary>Gets the native pixel dimensions, generating the texture on the renderer if needed.</summary>
@@ -134,24 +142,46 @@ public sealed class RmlCallbackTexture : IDisposable
     /// A captured layer cannot be regenerated after eviction and reports zero dimensions.</remarks>
     public (int Width, int Height) GetDimensions()
     {
-        ObjectDisposedException.ThrowIf(_texture == 0, this);
+        ObjectDisposedException.ThrowIf(_disposed || _resource.TextureId == 0, this);
         _context.Guard();
-        _context.Ui.Check(Native.CallbackTextureDimensions(_context.Name, _manager, _texture, out int width, out int height));
+        _context.Ui.Check(Native.CallbackTextureDimensions(_context.Name, _resource.ManagerId, _resource.TextureId,
+            out int width, out int height));
         return (width, height);
     }
 
-    /// <summary>Releases the native callback resource and its renderer handle, if it has uploaded.</summary>
+    /// <summary>Closes this reference. An owning reference also releases the native resource and any uploaded handle.</summary>
     public void Dispose()
     {
-        if (_texture == 0) return;
-        var ui = _context.Ui;
-        if (!ui.IsDisposed)
+        if (_disposed) return;
+        if (_ownsResource)
+            _resource.Release(_context.Ui);
+        _disposed = true;
+    }
+
+    internal static void ValidatePixels(ReadOnlySpan<byte> pixels, int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (pixels.Length % 4 != 0 || (long)width * height != pixels.Length / 4)
+            throw new ArgumentException("The buffer must contain exactly four bytes per pixel.", nameof(pixels));
+    }
+
+    internal sealed class Resource(long managerId, long textureId)
+    {
+        internal long ManagerId { get; } = managerId;
+        internal long TextureId { get; set; } = textureId;
+
+        internal void Release(RmlUi ui)
         {
-            ui.Guard();
-            long result = Native.ReleaseCallbackTexture(_manager, _texture);
-            _texture = 0;
-            ui.Check(result);
+            if (TextureId == 0) return;
+            if (!ui.IsDisposed)
+            {
+                ui.Guard();
+                long result = Native.ReleaseCallbackTexture(ManagerId, TextureId);
+                TextureId = 0;
+                ui.Check(result);
+            }
+            else TextureId = 0;
         }
-        else _texture = 0;
     }
 }

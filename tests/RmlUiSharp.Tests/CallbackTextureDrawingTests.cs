@@ -52,12 +52,14 @@ public sealed class CallbackTextureDrawingTests
         using var context = ui.CreateContext("callback-paint", 120, 80);
         using var other = ui.CreateContext("callback-other", 120, 80, alternate);
         int unexpectedCalls = 0;
-        using var foreign = other.GetRenderManager().MakeCallbackTexture(_ =>
+        using var source = new RmlCallbackTextureSource(backend =>
         {
+            if (ReferenceEquals(renderer, backend)) return new(89, 4, 4);
             unexpectedCalls++;
             return new(88, 4, 4);
         });
-        using var local = context.GetRenderManager().MakeCallbackTexture(_ => new(89, 4, 4));
+        using var foreign = source.GetTexture(other.GetRenderManager());
+        using var local = source.GetTexture(context.GetRenderManager());
         var texture = foreign;
         ui.RegisterElementInstancer("callback-paint", _ => new Behavior(draw => Assert.True(draw.DrawWithTexture(texture, Triangle, [0, 1, 2]))));
         using var document = context.LoadDocumentFromMemory(Markup).Show();
