@@ -219,6 +219,50 @@ public sealed class ControlTests
     }
 
     [Fact]
+    public void SelectMarkupOptionsHonorDisabledClicksAndReleaseRemovedHandles()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("select-mutation", 320, 200);
+        using var document = context.LoadDocumentFromMemory("<rml><body><select id='choice'/></body></rml>").Show();
+        var select = document["choice"];
+        Assert.Equal(0, select.AddOption("<span>First</span>", "first"));
+        Assert.Equal(1, select.AddOption("<span>Last</span>", "last", before: 99));
+        Assert.Equal(1, select.AddOption("<span>Unavailable</span>", "disabled", before: 1, selectable: false));
+        context.Update();
+
+        var first = Assert.IsType<RmlElement>(select.GetOption(0));
+        var disabled = Assert.IsType<RmlElement>(select.GetOption(1));
+        var last = Assert.IsType<RmlElement>(select.GetOption(2));
+        Assert.Equal("span", disabled.FirstChild?.TagName);
+        Assert.Equal("Unavailable", disabled.TextContent);
+        Assert.True(disabled.HasAttribute("disabled"));
+        Assert.True(first.HasPseudoClass("checked"));
+
+        select.Focus().SetSelectBoxVisible();
+        context.Update();
+        disabled.Click();
+        Assert.True(select.IsSelectBoxVisible);
+        Assert.Equal("first", select.Value);
+
+        Assert.Same(select, select.SetValue("last"));
+        Assert.Equal("last", select.Value);
+        Assert.Equal(2, select.SelectedOptionIndex);
+        Assert.True(last.HasPseudoClass("checked"));
+        Assert.False(first.HasPseudoClass("checked"));
+
+        select.RemoveOption(-1).RemoveOption(99);
+        Assert.Equal(3, select.OptionCount);
+        Assert.Same(select, select.RemoveOption(2));
+        Assert.Throws<RmlException>(() => last.TagName);
+        Assert.Equal(-1, select.SelectedOptionIndex);
+        Assert.Equal("", select.Value);
+        Assert.Same(select, select.ClearOptions());
+        Assert.Equal(0, select.OptionCount);
+        Assert.Throws<RmlException>(() => first.TagName);
+        Assert.Throws<RmlException>(() => disabled.TagName);
+    }
+
+    [Fact]
     public void SelectDataValueSynchronizesTheModelAndSelectedOption()
     {
         using var ui = RmlUi.Create();

@@ -227,6 +227,36 @@ public sealed class TextInputContextTests
     }
 
     [Fact]
+    public void ControlSelectionRequiresFocusAndCompositionRangeDrivesTheHostCommit()
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(handler).Build();
+        using var context = ui.CreateContext("ime-control-selection", 320, 160);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        var element = document["first"];
+
+        Assert.Same(element, element.SetTextSelection(1, 3).SelectAllText());
+        Assert.Equal(new RmlTextSelection(0, 0, ""), element.TextSelection);
+        Assert.Empty(handler.Activated);
+
+        Assert.True(element.TryFocus());
+        var input = Assert.Single(handler.Activated);
+        element.SetTextSelection(3, 1);
+        Assert.Equal(new RmlTextSelection(1, 3, "🦊é"), element.TextSelection);
+        Assert.Equal((1, 3), input.SelectionRange);
+        element.SelectAllText();
+        Assert.Equal(new RmlTextSelection(0, 4, "A🦊éZ"), element.TextSelection);
+
+        element.SetCompositionRange(1, 3);
+        input.CommitComposition("界");
+        Assert.Equal("A界Z", element.Value);
+        element.SetCompositionRange(1, 1);
+        input.CommitComposition("ignored");
+        Assert.Equal("A界Z", element.Value);
+    }
+
+    [Fact]
     public void InvalidRangesAndEmbeddedNulAreRejected()
     {
         var handler = new RecordingHandler();
