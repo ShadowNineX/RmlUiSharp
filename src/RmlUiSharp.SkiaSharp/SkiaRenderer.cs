@@ -82,7 +82,8 @@ public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
         if (indices.IsEmpty) return;
         using var mesh = SKVertices.CreateCopy(SKVertexMode.Triangles, points, coordinates, colors);
         using var paint = new SKPaint { IsAntialias = false, Color = SKColors.White };
-        using var shader = image?.ToShader(SKShaderTileMode.Clamp, SKShaderTileMode.Clamp);
+        using var shader = image?.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat,
+            new SKSamplingOptions(SKFilterMode.Linear));
         paint.Shader = effect ?? shader;
         var canvas = CurrentCanvas;
         int save = canvas.Save();

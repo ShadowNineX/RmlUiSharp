@@ -46,7 +46,7 @@ public class SkiaRendererTests
     }
 
     [Fact]
-    public void SamplesDistinctTextureCoordinates()
+    public void InterpolatesScaledTextureIncludingAcrossItsEdges()
     {
         using var bitmap = new SKBitmap(16, 16, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var canvas = new SKCanvas(bitmap);
@@ -54,8 +54,12 @@ public class SkiaRendererTests
         using var renderer = new SkiaRenderer(canvas);
         nuint texture = renderer.GenerateTexture([255, 0, 0, 255, 0, 0, 255, 255], 2, 1);
         renderer.Draw(Quad(new(255, 255, 255)), Indices, Vector2.Zero, texture);
-        Assert.Equal(SKColors.Red, bitmap.GetPixel(1, 3));
-        Assert.Equal(SKColors.Blue, bitmap.GetPixel(6, 3));
+        var betweenTexels = bitmap.GetPixel(3, 3);
+        Assert.InRange(betweenTexels.Red, (byte)157, (byte)161);
+        Assert.InRange(betweenTexels.Blue, (byte)94, (byte)98);
+        var acrossEdge = bitmap.GetPixel(1, 3);
+        Assert.InRange(acrossEdge.Red, (byte)221, (byte)225);
+        Assert.InRange(acrossEdge.Blue, (byte)30, (byte)34);
         renderer.ReleaseTexture(texture);
     }
 
@@ -86,6 +90,40 @@ public class SkiaRendererTests
             """).Show();
         context.Update().Render();
         Assert.Equal(SKColors.Red, bitmap.GetPixel(5, 5));
+    }
+
+    [Fact]
+    public void RepeatsRcssDecoratorTextureAcrossBothAxes()
+    {
+        using var bitmap = new SKBitmap(8, 8, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Transparent);
+        using var renderer = new SkiaRenderer(canvas, source =>
+        {
+            if (source != "tile.tga") return null;
+            var tile = new SKBitmap(2, 2, SKColorType.Rgba8888, SKAlphaType.Premul);
+            tile.SetPixel(0, 0, SKColors.Red);
+            tile.SetPixel(1, 0, SKColors.Blue);
+            tile.SetPixel(0, 1, SKColors.Green);
+            tile.SetPixel(1, 1, SKColors.White);
+            return tile;
+        });
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("skia-repeat", 8, 8);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; }
+                #tile { display: block; width: 8px; height: 8px; decorator: image(tile.tga repeat); }
+            </style></head><body><div id="tile"/></body></rml>
+            """, "skia-repeat.rml").Show();
+
+        context.Update().Render();
+
+        Assert.Equal(SKColors.White, bitmap.GetPixel(1, 1));
+        Assert.Equal(SKColors.Red, bitmap.GetPixel(4, 6));
+        Assert.Equal(SKColors.Blue, bitmap.GetPixel(5, 6));
+        Assert.Equal(SKColors.Green, bitmap.GetPixel(4, 7));
+        Assert.Equal(SKColors.White, bitmap.GetPixel(5, 7));
     }
 
     [Fact]
