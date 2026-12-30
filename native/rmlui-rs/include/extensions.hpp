@@ -12,6 +12,7 @@ using SourceElement = Rml::ElementSVG;
 #elif defined(rmlui_lottie_entry)
 #include <RmlUi/Lottie/ElementLottie.h>
 #include <Lottie/LottiePlugin.h>
+#include "lottie_image_files.hpp"
 namespace extension = Rml::Lottie;
 #define RMLUI_PLUGIN_INITIALIZER rmlui_initialize_lottie
 #define RMLUI_ENSURE_SOURCE_OPERATION rmlui_lottie_ensure_source_operation
@@ -70,6 +71,19 @@ extern "C" SHARP_EXPORT int RMLUI_PLUGIN_INITIALIZER() noexcept {
         return 0;
     }
 }
+
+#if defined(rmlui_lottie_entry)
+extern "C" SHARP_EXPORT int rmlui_initialize_lottie_with_file_interface() noexcept {
+    try {
+        if (rmlui_initialize_lottie() != 1) return 0;
+        Rml::RegisterPlugin(&sharp_lottie::image_files_lifetime);
+        sharp_lottie::external_image_loader = &sharp_lottie::load_external_image;
+        return 1;
+    } catch (...) {
+        return 0;
+    }
+}
+#endif
 
 #if defined(RMLUI_ENSURE_SOURCE_OPERATION)
 #include <RmlUi/Core/Context.h>

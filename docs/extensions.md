@@ -36,7 +36,9 @@ Provide `assets/spinner.json` or resolve it through the file interface. Both ele
 
 After changing `src` on an attached element, call `EnsureSvgSourceLoaded()` or `EnsureLottieSourceLoaded()` to load the new source immediately. The corresponding plugin must be enabled for the session. External SVG files and Lottie JSON use the session file interface, and missing or invalid content is reported through the native log.
 
-If the animation JSON changes at the same path, assign `src` again and call `EnsureLottieSourceLoaded()` to read the updated bytes. Calling `EnsureLottieSourceLoaded()` on a current source reuses the loaded animation. rlottie loads external raster images referenced by the JSON from disk relative to the document's resource directory.
+If the animation JSON changes at the same path, assign `src` again and call `EnsureLottieSourceLoaded()` to read the updated bytes. Calling `EnsureLottieSourceLoaded()` on a current source reuses the loaded animation.
+
+`WithLottie()` uses rlottie's disk loader for external raster images. To load PNG or JPEG assets from the session's managed file provider, register Lottie with `WithLottie(useFileInterfaceForExternalImages: true)` and configure `WithFileSystem` or `WithFileInterface` before building the session. Paths are relative to the document's resource directory. A missing image from the provider stays missing. Embedded images are decoded from the animation JSON.
 
 For mixed element types, use `TryEnsureSvgSourceLoaded()` or `TryEnsureLottieSourceLoaded()`. They return false without file access when the plugin is disabled, the native type differs or the element has left the context tree. This includes documents closed by Lua before the next update. A true result means the native method ran, even if the source was already current or parsing failed. Disposed handles and file interface exceptions still throw.
 

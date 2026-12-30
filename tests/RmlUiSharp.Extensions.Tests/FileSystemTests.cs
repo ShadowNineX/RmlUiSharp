@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 
 namespace RmlUiSharp.Extensions.Tests;
 
@@ -15,6 +16,130 @@ public sealed class FileSystemTests
           "ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},
           "a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}
         """;
+    private const string RedPng = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR4nGP4z8DwHxkzkC4AADxAH+HggXe0AAAAAElFTkSuQmCC";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LottieExternalImagesCanUseTheManagedFileProvider(bool wholeFile)
+    {
+        const string animation = "views/animations/raster.json";
+        const string image = "views/images/飛行機.png";
+        var renderer = new TextureRecorder();
+        var builder = RmlUi.CreateBuilder().WithLottie(useFileInterfaceForExternalImages: true).WithRenderer(renderer);
+        var paths = new List<string>();
+        byte[]? Resolve(string name)
+        {
+            paths.Add(name);
+            return name switch
+            {
+                animation => LottieImage("飛行機.png", "images/./nested/../"),
+                image => Convert.FromBase64String(RedPng),
+                _ => null
+            };
+        }
+
+        using var files = new Files(_ => throw new InvalidOperationException("Expected a whole-file read."), path =>
+            Resolve(path) is { } data ? (true, data) : default);
+        if (wholeFile) builder.WithFileSystem(files);
+        else builder.WithFileInterface(path => Resolve(path) is { } data ? new MemoryStream(data) : null);
+        using var ui = builder.Build();
+        RenderLottieImage(ui, "views/animation.rml", "animations/raster.json");
+
+        Assert.Equal([animation, image], paths);
+        Assert.Contains(renderer.DrawnRedChannels, value => value >= 250);
+    }
+
+    [Fact]
+    public void LottieExternalImagesRequireAnExplicitFileProvider()
+    {
+        Assert.Throws<InvalidOperationException>(() => RmlUi.CreateBuilder()
+            .WithLottie(useFileInterfaceForExternalImages: true).Build());
+    }
+
+    [Theory]
+    [InlineData("../outside.png")]
+    [InlineData("images/../../outside.png")]
+    [InlineData("/outside.png")]
+    [InlineData(".. /outside.png")]
+    [InlineData("relative.png\0extra")]
+    public void LottieExternalImagesIgnoreInvalidRelativePaths(string path)
+    {
+        const string animation = "views/raster.json";
+        using var files = new Files(_ => null, name => name == animation ? (true, LottieImage(path)) : default);
+        using var ui = RmlUi.CreateBuilder().WithFileSystem(files).WithRenderer(new TextureRecorder())
+            .WithLottie(useFileInterfaceForExternalImages: true).Build();
+        RenderLottieImage(ui, "views/animation.rml", "raster.json");
+        Assert.Equal([animation], files.Loaded);
+    }
+
+    [Fact]
+    public void EmbeddedLottieImagesDoNotUseTheManagedFileProvider()
+    {
+        const string animation = "views/raster.json";
+        var renderer = new TextureRecorder();
+        using var files = new Files(_ => null, name => name == animation
+            ? (true, LottieImage($"data:image/png;base64,{RedPng}", embedded: 1)) : default);
+        using var ui = RmlUi.CreateBuilder().WithLottie(useFileInterfaceForExternalImages: true)
+            .WithFileSystem(files).WithRenderer(renderer).Build();
+        RenderLottieImage(ui, "views/animation.rml", "raster.json");
+
+        Assert.Equal([animation], files.Loaded);
+        Assert.Contains(renderer.DrawnRedChannels, value => value >= 250);
+    }
+
+    [Fact]
+    public void LottieOptInRoutesImagesThroughTheProviderForOnlyThatSession()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var png = Path.Combine(directory.FullName, "raster.png");
+        try
+        {
+            File.WriteAllBytes(png, Convert.FromBase64String(RedPng));
+            var documentPath = Path.Combine(directory.FullName, "animation.rml").Replace('\\', '/');
+            var animationPath = Path.ChangeExtension(documentPath, ".json");
+            using var files = new Files(_ => null, name => name == animationPath ? (true, LottieImage("raster.png")) : default);
+            var virtualRenderer = new TextureRecorder();
+            using (var ui = RmlUi.CreateBuilder().WithLottie(useFileInterfaceForExternalImages: true)
+                .WithFileSystem(files).WithRenderer(virtualRenderer).Build())
+                RenderLottieImage(ui, documentPath, "animation.json");
+
+            Assert.Equal([animationPath, png.Replace('\\', '/')], files.Loaded);
+            Assert.Equal([(byte)0], virtualRenderer.DrawnRedChannels);
+
+            var diskRenderer = new TextureRecorder();
+            using (var ui = RmlUi.CreateBuilder().WithLottie().WithFileSystem(files).WithRenderer(diskRenderer).Build())
+                RenderLottieImage(ui, documentPath, "animation.json");
+
+            Assert.Equal([animationPath, png.Replace('\\', '/'), animationPath], files.Loaded);
+            // The pinned Windows disk resolver retains a trailing separator when checking the base directory.
+            if (!OperatingSystem.IsWindows())
+                Assert.Contains(diskRenderer.DrawnRedChannels, value => value >= 250);
+        }
+        finally
+        {
+            File.Delete(png);
+            directory.Delete();
+        }
+    }
+
+    private static byte[] LottieImage(string filename, string prefix = "", int embedded = 0) => Encoding.UTF8.GetBytes($$$$"""
+        {"v":"5.7.4","fr":24,"ip":0,"op":24,"w":4,"h":4,
+         "assets":[{"id":"image","w":4,"h":4,"u":{{{{JsonSerializer.Serialize(prefix)}}}},"p":{{{{JsonSerializer.Serialize(filename)}}}},"e":{{{{embedded}}}}}],
+         "layers":[{"ty":2,"ind":1,"refId":"image","sr":1,"ip":0,"op":24,"st":0,
+         "ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[0,0,0]},
+         "a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}}}]}
+        """);
+
+    private static void RenderLottieImage(RmlUi ui, string documentPath, string animationPath)
+    {
+        using var context = ui.CreateContext("raster", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><title>Raster</title></head><body><lottie id="image" style="display:block;width:4px;height:4px"/></body></rml>
+            """, documentPath).Show();
+        document["image"].SetAttribute("src", animationPath).EnsureLottieSourceLoaded();
+        context.Update().Render();
+    }
 
     [Fact]
     public void InlineSvgEditsPreserveChildXmlAndSkipExternalSourcesWithoutFileAccess()
