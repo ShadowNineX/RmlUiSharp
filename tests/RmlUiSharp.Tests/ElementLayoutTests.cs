@@ -52,16 +52,47 @@ public sealed class ElementLayoutTests
     }
 
     [Fact]
+    public void LiveInspectionReadsDefaultAndUpdatedElementModesAndMetrics()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("layout-inspection", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="font-size:12px;line-height:1.5"><span id="probe"/></body></rml>
+            """).Show();
+        var element = document["probe"];
+        context.Update();
+
+        var initial = element.Layout;
+        Assert.Equal((RmlDisplay.Inline, RmlFloat.None, RmlPosition.Static),
+            (element.Display, element.Float, element.Position));
+        Assert.Equal((18f, 0f), (initial.LineHeight, initial.ZIndex));
+
+        element.SetStyle("display", "inline-flex").SetStyle("float", "right").SetStyle("position", "relative")
+            .SetStyle("font-size", "20px").SetStyle("line-height", "1.25").SetStyle("z-index", "-3.5");
+        context.Update();
+
+        var updated = element.Layout;
+        Assert.Equal((RmlDisplay.InlineFlex, RmlFloat.Right, RmlPosition.Relative),
+            (element.Display, element.Float, element.Position));
+        Assert.Equal((25f, -3.5f), (updated.LineHeight, updated.ZIndex));
+        Assert.Equal((18f, 0f), (initial.LineHeight, initial.ZIndex));
+    }
+
+    [Fact]
     public void IntrinsicDimensionsAndProjectionFollowNativeElementBehavior()
     {
         using var ui = RmlUi.CreateBuilder().WithRenderer(new ImageRenderer()).Build();
         using var context = ui.CreateContext("layout-projection", 240, 160);
         using var document = context.LoadDocumentFromMemory(Markup).Show();
         context.Update().Render();
-        Assert.False(document["box"].TryGetIntrinsicDimensions(out var missing, out var missingRatio));
+        var box = document["box"];
+        var image = document["image"];
+        Assert.False(box.IsReplaced);
+        Assert.False(box.TryGetIntrinsicDimensions(out var missing, out var missingRatio));
         Assert.Equal(Vector2.Zero, missing);
         Assert.Equal(0, missingRatio);
-        Assert.True(document["image"].TryGetIntrinsicDimensions(out var size, out var ratio));
+        Assert.True(image.IsReplaced);
+        Assert.True(image.TryGetIntrinsicDimensions(out var size, out var ratio));
         Assert.Equal(new Vector2(24, 12), size);
         Assert.Equal(2, ratio);
         Assert.True(document["box"].TryProject(new Vector2(30, 25), out var unchanged));
