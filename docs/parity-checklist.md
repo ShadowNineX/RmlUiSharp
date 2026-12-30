@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1148 spellings have exact linked evidence. 129 have no exact link, including 8 classified internal.
+1151 spellings have exact linked evidence. 126 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1148 |
-| Needs exact evidence | 120 |
+| Exact evidence linked | 1151 |
+| Needs exact evidence | 117 |
 | Gap | 1 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -38,7 +38,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `virtual void HandleData(const String& data, XMLDataType type)` · line 52 · [`RawInnerXmlKeepsNestedMarkupAndNativeLineLocations`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `virtual void HandleElementEnd(const String& name)` · line 50 · [`RawInnerXmlKeepsNestedMarkupAndNativeLineLocations`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `virtual void HandleElementStart(const String& name, const XMLAttributes& attributes)` · line 48 · [`RawInnerXmlKeepsNestedMarkupAndNativeLineLocations`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L13)
-- [ ] **Needs exact evidence** · `bool IsCDATATag(const String& tag)` · line 27 · No exact evidence · Inventory [Available](extension-inventory.md?plain=1#L11)
+- [x] **Exact evidence linked** · `bool IsCDATATag(const String& tag)` · line 27 · [`ReportsOwnedEventsWithNativeCDataAndInnerMarkupRules`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L11)
 - [x] **Exact evidence linked** · `void Parse(Stream* stream)` · line 39 · [`RawInnerXmlKeepsNestedMarkupAndNativeLineLocations`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L12)
 - [x] **Exact evidence linked** · `void RegisterCDATATag(const String& tag)` · line 23 · [`StreamFactoryAppliesCDataRulesOnlyToTheConfiguredAppend`](../tests/RmlUiSharp.Tests/FactoryTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L11)
 - [x] **Exact evidence linked** · `void RegisterInnerXMLAttribute(const String& attribute_name)` · line 35 · [`RawInnerXmlKeepsNestedMarkupAndNativeLineLocations`](../tests/RmlUiSharp.Tests/XmlParserTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L11)
@@ -81,7 +81,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/CompiledFilterShader.h) · [graphics-inventory.md](graphics-inventory.md)
 
 - [x] **Exact evidence linked** · `void AddHandleTo(FilterHandleList& list)` · line 19 · [`CompiledFiltersAreAppliedInOrderOnTheirOwnerManager`](../tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs), [`MaskIsCapturedAfterContentAndAppendedAfterExistingFilters`](../tests/RmlUiSharp.Tests/MaskedLayerDrawingTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L86)
-- [ ] **Needs exact evidence** · `void Release()` · lines 21, 37 · No exact evidence · Inventory [Available](graphics-inventory.md?plain=1#L87)
+- [x] **Exact evidence linked** · `void Release()` · lines 21, 37 · [`CompiledFiltersAreAppliedInOrderOnTheirOwnerManager`](../tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs), [`ShaderDrawSharesRetainedGeometryAndKeepsTheNativeParametersAndTexture`](../tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L87)
 
 ### `Core/ComputedValues.h`
 
@@ -754,7 +754,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `String GetValue() const override` · line 27 · [`TextInputsStylePlaceholdersWithoutChangingTheControlValue`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L56)
 - [x] **Exact evidence linked** · `bool GetWordWrap()` · line 60 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L58)
 - [x] **Exact evidence linked** · `void Select()` · line 63 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L59)
-- [ ] **Needs exact evidence** · `void SetCompositionRange(int range_start, int range_end)` · line 77 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L59)
+- [x] **Exact evidence linked** · `void SetCompositionRange(int range_start, int range_end)` · line 77 · [`TextAreaCompositionRangeControlsTheHostCommitWithoutReplacingSelection`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L59)
 - [x] **Exact evidence linked** · `void SetMaxLength(int max_length)` · line 50 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L58)
 - [x] **Exact evidence linked** · `void SetNumColumns(int num_columns)` · line 35 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `void SetNumRows(int num_rows)` · line 42 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L57)

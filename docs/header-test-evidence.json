@@ -14,6 +14,42 @@
   },
   "entries": [
     {
+      "header": "Core/Elements/ElementFormControlTextArea.h",
+      "signatures": [
+        "void SetCompositionRange(int range_start, int range_end)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextInputContextTests.cs",
+      "testMethod": "TextAreaCompositionRangeControlsTheHostCommitWithoutReplacingSelection",
+      "scope": "A direct textarea composition range sets the Unicode scalars replaced by the host commit while separate selected text stays intact. Clearing the range prevents a subsequent commit."
+    },
+    {
+      "header": "Core/BaseXMLParser.h",
+      "signatures": [
+        "bool IsCDATATag(const String& tag)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlParserTests.cs",
+      "testMethod": "ReportsOwnedEventsWithNativeCDataAndInnerMarkupRules",
+      "scope": "Native parsing checks the registered raw tag and emits a CDATA node that keeps literal angle brackets. The fixture verifies case-insensitive lookup and parser-local registration."
+    },
+    {
+      "header": "Core/CompiledFilterShader.h",
+      "signatures": [
+        "void Release()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledFilterLayerTests.cs",
+      "testMethod": "CompiledFiltersAreAppliedInOrderOnTheirOwnerManager",
+      "scope": "Managed disposal extracts the native compiled filter. Its owner destructor calls CompiledFilter::Release and the renderer observes exactly one release after repeated disposal."
+    },
+    {
+      "header": "Core/CompiledFilterShader.h",
+      "signatures": [
+        "void Release()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs",
+      "testMethod": "ShaderDrawSharesRetainedGeometryAndKeepsTheNativeParametersAndTexture",
+      "scope": "Managed disposal extracts the native compiled shader. Its owner destructor calls CompiledShader::Release without releasing the retained geometry, and the renderer observes exactly one shader release."
+    },
+    {
       "header": "Core/FontEngineInterface.h",
       "signatures": [
         "virtual const FontMetrics& GetFontMetrics(FontFaceHandle handle)"
