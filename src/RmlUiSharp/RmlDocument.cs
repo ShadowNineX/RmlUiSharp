@@ -107,8 +107,9 @@ public sealed partial class RmlDocument : IDisposable
     /// <param name="source">An attached or detached element from a live document in this UI session.</param>
     /// <returns>A new root that can be inserted into this document or explicitly released.</returns>
     /// <remarks>
-    /// Copies raw text, supported attributes, active classes and inline style of plain elements, text nodes, native progress,
-    /// native checkbox inputs without children, and registered managed elements. The progress factory creates a fresh fill.
+    /// Copies raw text, supported attributes, active classes and inline style of plain elements, text nodes, native forms,
+    /// native progress, native checkbox inputs without children, and registered managed elements.
+    /// Forms submit using the destination controls. The progress factory creates a fresh fill.
     /// The checkbox factory restores checked, value and disabled state from the copied attributes.
     /// Managed factories run again. Subscriptions, focus and animation progress stay with the source.
     /// Import supports up to 256 levels. Checkbox pseudo-class overrides for checked or disabled and other native controls

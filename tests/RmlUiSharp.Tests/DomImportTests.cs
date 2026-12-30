@@ -199,6 +199,47 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportRecreatesNativeFormSubmissionFromDestinationControls()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("form-import-source", 150, 100);
+        using var second = ui.CreateContext("form-import-destination", 150, 100);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><form id="preferences">
+              <div><input id="flight" type="checkbox" name="route" value="flight" checked="checked"/></div>
+              <input type="checkbox" name="route" value="disabled" checked="checked" disabled="disabled"/>
+              <input type="checkbox" name="route" value="ground"/>
+            </form></body></rml>
+            """);
+        using var destination = second.LoadDocumentFromMemory("<rml><body><form id='other'/></body></rml>");
+        var original = source["preferences"];
+        var sourceSubmissions = 0;
+        using var sourceListener = original.Subscribe("submit", _ => sourceSubmissions++);
+
+        var imported = destination.ImportElement(original);
+        var checkbox = destination.ImportElement(source["flight"]);
+        Assert.True(imported.IsDetached);
+        Assert.True(checkbox.IsDetached);
+        Assert.True(imported.MatchesNativeClassOf(original));
+        Assert.Equal(3, imported.ChildCount);
+        Assert.Equal("send, flight", imported.GetFormSubmissionValues("route", "send")["route"]);
+        imported.SubmitForm("route", "send");
+        Assert.Equal(0, sourceSubmissions);
+
+        source.Close();
+        destination.Root.AppendChild(imported);
+        var other = destination["other"];
+        other.AppendChild(checkbox);
+        var submitted = new List<RmlEvent>();
+        using var listener = imported.Subscribe("submit", submitted.Add);
+        imported.GetChild(2)!.SetAttribute("checked", "checked");
+        imported.SubmitForm("route", "send");
+
+        Assert.Equal("send, ground, flight", Assert.Single(Assert.Single(submitted).Parameters).Value);
+        Assert.Equal("send, flight", other.GetFormSubmissionValues("route", "send")["route"]);
+    }
+
+    [Fact]
     public void ImportRejectsCheckboxOverridesAndOtherInputTypes()
     {
         using var ui = RmlUi.Create();

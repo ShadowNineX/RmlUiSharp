@@ -12,7 +12,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Submit` | Available as `SubmitForm(name, value)` on a form element. The bridge invokes the native submit operation, and managed event handlers run according to their subscription mode. `GetFormSubmissionValues(name, value)` reads an owned snapshot from the same native field collector without dispatching. |
+| `Submit` | Available as `SubmitForm(name, value)` on a form element. The bridge invokes the native submit operation, and managed event handlers run according to their subscription mode. `GetFormSubmissionValues(name, value)` reads an owned snapshot from the same native field collector without dispatching. `RmlDocument.ImportElement` copies native forms with supported DOM descendants. Submission uses the controls in the copied form. |
 
 ## Elements/ElementFormControl.h
 

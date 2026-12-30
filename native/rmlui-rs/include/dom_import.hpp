@@ -4,6 +4,7 @@
 #include "element_style_view.hpp"
 #include "variant_parsing.hpp"
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/Elements/ElementForm.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
 #include <RmlUi/Core/Elements/ElementProgress.h>
 #include <RmlUi/Core/Elements/ElementTabSet.h>
@@ -54,6 +55,9 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         return "*";
     if (typeid(element) == typeid(Rml::ElementText) && tag == "#text")
         return "#text";
+    // The form constructor adds no widget children. Submission reads the current DOM descendants.
+    if (typeid(element) == typeid(Rml::ElementForm) && tag == "form")
+        return tag;
     // The progress factory creates its own non-DOM fill. Its value, maximum
     // and direction are reconstructed from the original attributes.
     if (typeid(element) == typeid(Rml::ElementProgress) && (tag == "progress" || tag == "progressbar"))
@@ -73,7 +77,7 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
             throw std::invalid_argument("Import requires a checkbox input without children or checked/disabled pseudo-class overrides.");
         return tag;
     }
-    throw std::invalid_argument("Import supports plain elements, plain text, native progress and checkbox inputs, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress and checkbox inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
