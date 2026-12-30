@@ -334,7 +334,7 @@ public sealed partial class RmlContext : IDisposable
         Process(Native.Wheel(InputTarget, x, y, (int)modifiers));
 
     /// <summary>Reports that the pointer left the context.</summary>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns><see langword="true"/> when no document interaction remains after clearing hover.</returns>
     public bool MouseLeave() => Process(Native.MouseLeave(InputTarget));
     /// <summary>Reports a key press.</summary>
     /// <param name="key">Pressed key identifier.</param>

@@ -14,6 +14,272 @@
   },
   "entries": [
     {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "float border_bottom_left_radius() const",
+        "void border_bottom_left_radius (float value)",
+        "float border_bottom_right_radius() const",
+        "void border_bottom_right_radius(float value)",
+        "float border_bottom_width() const",
+        "void border_bottom_width(int16_t value)",
+        "float border_left_width() const",
+        "void border_left_width (int16_t value)",
+        "float border_right_width() const",
+        "void border_right_width (int16_t value)",
+        "float border_top_left_radius() const",
+        "void border_top_left_radius (float value)",
+        "float border_top_right_radius() const",
+        "void border_top_right_radius (float value)",
+        "float border_top_width() const",
+        "void border_top_width (int16_t value)",
+        "LengthPercentageAuto height() const",
+        "void height (LengthPercentageAuto value)",
+        "LengthPercentageAuto margin_bottom() const",
+        "void margin_bottom (LengthPercentageAuto value)",
+        "LengthPercentageAuto margin_left() const",
+        "void margin_left (LengthPercentageAuto value)",
+        "LengthPercentageAuto margin_right() const",
+        "void margin_right (LengthPercentageAuto value)",
+        "LengthPercentageAuto margin_top() const",
+        "void margin_top (LengthPercentageAuto value)",
+        "MaxHeight max_height() const",
+        "void max_height (MaxHeight value)",
+        "MaxWidth max_width() const",
+        "void max_width (MaxWidth value)",
+        "MinHeight min_height() const",
+        "void min_height (MinHeight value)",
+        "MinWidth min_width() const",
+        "void min_width (MinWidth value)",
+        "LengthPercentage padding_bottom() const",
+        "void padding_bottom (LengthPercentage value)",
+        "LengthPercentage padding_left() const",
+        "void padding_left (LengthPercentage value)",
+        "LengthPercentage padding_right() const",
+        "void padding_right (LengthPercentage value)",
+        "LengthPercentage padding_top() const",
+        "void padding_top (LengthPercentage value)",
+        "LengthPercentageAuto width() const",
+        "void width (LengthPercentageAuto value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs",
+      "testMethod": "ReadbackKeepsEachBoxSideAndCornerInItsNativeUnit",
+      "scope": "Authored values use the pinned native computed setters. The owned snapshot exercises each native getter with unequal sides, preserved percent and auto units, rounded border widths and truncated corner radii."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "Colourb background_color() const",
+        "void background_color (Colourb value)",
+        "Colourb border_bottom_color() const",
+        "void border_bottom_color(Colourb value)",
+        "Colourb border_left_color() const",
+        "void border_left_color (Colourb value)",
+        "Colourb border_right_color() const",
+        "void border_right_color (Colourb value)",
+        "Colourb border_top_color() const",
+        "void border_top_color (Colourb value)",
+        "bool has_box_shadow() const",
+        "void has_box_shadow (bool value)",
+        "float opacity() const",
+        "void opacity (float value)",
+        "NumberAuto z_index() const",
+        "void z_index (NumberAuto value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedBoxStyleTests.cs",
+      "testMethod": "ReadbackKeepsStraightColorsAndDistinguishesAutoFromZeroZIndex",
+      "scope": "Native computed setters and readback distinguish auto from explicit zero and track an inherited opacity, straight-alpha paint colors, and box-shadow removal."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "String font_family() const",
+        "float font_size() const",
+        "FontStyle font_style() const",
+        "FontWeight font_weight() const",
+        "FontKerning font_kerning() const",
+        "float letter_spacing() const",
+        "bool has_font_effect() const",
+        "const String& language() const",
+        "Direction direction() const",
+        "Colourb color() const",
+        "float opacity() const",
+        "LineHeight line_height() const",
+        "TextAlign text_align() const",
+        "TextDecoration text_decoration() const",
+        "TextTransform text_transform() const",
+        "WhiteSpace white_space() const",
+        "WordBreak word_break() const",
+        "void language (const String& value)",
+        "void direction (Direction value)",
+        "void has_font_effect (bool value)",
+        "void has_letter_spacing(bool value)",
+        "void white_space (WhiteSpace value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedTypographyTests.cs",
+      "testMethod": "ComputedTypographyCopiesInheritedValuesAndLocalOverrides",
+      "scope": "Native computed font and text values preserve inheritance and explicit child overrides. The managed snapshot owns its strings and values after session shutdown."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "TextOverflow text_overflow() const",
+        "String text_overflow_string() const",
+        "VerticalAlign vertical_align() const",
+        "void text_overflow (TextOverflow value)",
+        "void vertical_align (VerticalAlign value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedTypographyTests.cs",
+      "testMethod": "ComputedTextOverflowAndVerticalAlignKeepTheirNativeValueKinds",
+      "scope": "Native computed reads distinguish keyword and custom string overflow and keyword and length vertical alignment, including live overrides."
+    },
+    {
+      "header": "Core/Elements/ElementTabSet.h",
+      "signatures": [
+        "int GetActiveTab() const",
+        "int GetNumTabs()",
+        "void RemoveTab(int tab_index)",
+        "void SetActiveTab(int tab_index)",
+        "void SetPanel(int tab_index, ElementPtr element)",
+        "void SetPanel(int tab_index, const String& rml)",
+        "void SetTab(int tab_index, ElementPtr element)",
+        "void SetTab(int tab_index, const String& rml)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TabSetTests.cs",
+      "testMethod": "TabOverloadsPreserveSelectionAndLifetimeThroughReplacementAndRemoval",
+      "scope": "Native tab and panel overloads exercise out-of-range append, selection, visibility, ordered tabchange signals, element transfer and handle invalidation on replacement or removal."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseWheel(Vector2f wheel_delta, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "MouseWheelPreservesBothAxesAndReportsNativeConsumption",
+      "scope": "Native wheel events preserve both axes, choose the nearest scroll container and report consumption, cancellation and an unhandled pointer location."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseLeave()",
+        "bool IsMouseInteracting() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/KeyAndPointerReleaseTests.cs",
+      "testMethod": "PointerLeaveClearsHoverButReportsAnActivePressUntilMouseUp",
+      "scope": "Leaving clears native hover while a pressed document element remains active. Mouse-up ends interaction and the next leave is unconsumed."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessKeyUp(Input::KeyIdentifier key_identifier, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/KeyAndPointerReleaseTests.cs",
+      "testMethod": "KeyUpDeliversTheNativeParametersAndReportsStoppedPropagation",
+      "scope": "Focused key release exposes the native custom key and Scroll Lock state and returns the event propagation result."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void SetDefaultScrollBehavior(ScrollBehavior scroll_behavior, float speed_factor)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "ScrollToClampsAndDefaultBehaviorCanBeInstant",
+      "scope": "Setting the native context default to instant makes an automatic element scroll update the offset synchronously."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void UnfocusDocument(ElementDocument* document)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "UnfocusRestoresPreviousDocumentAndChecksOwnership",
+      "scope": "Native history restores focus to the previous document and the managed boundary rejects foreign and disposed documents."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API String GetVersion()",
+        "RMLUICORE_API bool Initialise()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SessionTests.cs",
+      "testMethod": "SessionOwnsContextsAndRejectsCrossThreadAccess",
+      "scope": "The pinned version is available in two successive initialized sessions and native context creation works during the active session."
+    },
+    {
+      "header": "Core/Geometry.h",
+      "signatures": [
+        "Mesh Release(ReleaseMode mode = ReleaseMode::ReturnMesh)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManagerGeometryTests.cs",
+      "testMethod": "ReleasingGeometryReturnsItsCurrentMeshAndPreservesTheRelativeTexture",
+      "scope": "The managed counterpart consumes the retained geometry and returns its current immutable mesh description for later draws, preserving its relative texture source."
+    },
+    {
+      "header": "Core/Transform.h",
+      "signatures": [
+        "PrimitiveList& GetPrimitives() noexcept",
+        "static Property MakeProperty(PrimitiveList primitives)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TransformAuthoringTests.cs",
+      "testMethod": "EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder",
+      "scope": "The bridge reads the pinned non-const accessor through its managed snapshot and builds a new native transform property. Editing preserves the shared source while percentage resolution and transform order reach rendering."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual void SetClipboardText(const String& text)",
+        "virtual void GetClipboardText(String& text)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "ClipboardCutAndPasteDistinguishEmptyHostTextFromFallback",
+      "scope": "Native cut hands off the exact selected Unicode sequence, native paste honors an empty managed clipboard and null selects the retained native fallback."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual void ActivateKeyboard(Rml::Vector2f caret_position, float line_height)",
+        "virtual void DeactivateKeyboard()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "KeyboardFocusTransferReportsAbsoluteCaretsAndDeactivatesInOrder",
+      "scope": "Native focus transfer deactivates the prior input and activates for the next field with its displaced absolute caret and configured line height."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual void SetMouseCursor(const String& cursor_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "MouseMovementRequestsTheStyledCursor",
+      "scope": "A real pointer move picks a cursor from the native computed hover style and sends its name to the managed host."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual double GetElapsedTime()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/AnimationTests.cs",
+      "testMethod": "AnimatesAndExtendsKeysUsingTheHostClock",
+      "scope": "Native animation evaluation follows deterministic elapsed-time values supplied by the managed host."
+    },
+    {
+      "header": "Core/SystemInterface.h",
+      "signatures": [
+        "virtual int TranslateString(String& translated, const String& input)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "TranslationExceptionIsPreservedAndLaterDocumentsStillLoad",
+      "scope": "A managed exception during native text translation aborts document loading, and a subsequent document can load in the same context."
+    },
+    {
+      "header": "Lua/Utilities.h",
+      "signatures": [
+        "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaWritesConvertScalarTypesAfterExplicitMaterialization",
+      "scope": "Lua proxy child writes convert signed integer, finite floating point and Boolean native variants after explicit cache materialization. Failed writes preserve the observed cache boundary and do not mutate backing table values."
+    },
+    {
       "header": "Core/Matrix4.h",
       "signatures": [
         "bool Invert() noexcept",
