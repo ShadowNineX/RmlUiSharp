@@ -57,6 +57,15 @@ public sealed class FileSystemTests
             .WithLottie(useFileInterfaceForExternalImages: true).Build());
     }
 
+    [Fact]
+    public void FirstLottieRegistrationDeterminesExternalImageLoadingMode()
+    {
+        Assert.Throws<InvalidOperationException>(() => RmlUi.CreateBuilder()
+            .WithLottie(useFileInterfaceForExternalImages: true).WithLottie().Build());
+
+        using var ui = RmlUi.CreateBuilder().WithLottie().WithLottie(useFileInterfaceForExternalImages: true).Build();
+    }
+
     [Theory]
     [InlineData("../outside.png")]
     [InlineData("images/../../outside.png")]

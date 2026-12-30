@@ -18,11 +18,13 @@ public static partial class LottieExtensions
 
     extension(RmlUiBuilder builder)
     {
-        /// <summary>Enable Lottie animations for this session. Repeated calls register it once.</summary>
+        /// <summary>Enables Lottie animations for this session with disk loading for external raster images.</summary>
+        /// <remarks>The first Lottie registration determines how external images are loaded.</remarks>
         public RmlUiBuilder WithLottie() => builder.Register("Lottie", InitializeLottie);
 
         /// <summary>Enables Lottie animations and optionally resolves external raster images through the session file interface.</summary>
         /// <param name="useFileInterfaceForExternalImages">Use a managed provider for external PNG and JPEG assets.</param>
+        /// <remarks>The first Lottie registration determines how external images are loaded.</remarks>
         /// <exception cref="InvalidOperationException">The session is built with managed image loading and has no managed file provider.</exception>
         public RmlUiBuilder WithLottie(bool useFileInterfaceForExternalImages) => useFileInterfaceForExternalImages
             ? builder.Register("Lottie", static () => RmlUi.Current.FileInterface is not null
