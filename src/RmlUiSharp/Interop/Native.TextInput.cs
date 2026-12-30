@@ -4,6 +4,12 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [LibraryImport(Library, EntryPoint = "rml_set_text_input_handler")]
+    internal static partial long SetTextInputHandler(int binding);
+
+    [LibraryImport(Library, EntryPoint = "rml_context_text_input_binding", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ContextTextInputBinding(string name);
+
     [LibraryImport(Library, EntryPoint = "rml_text_input_character", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long TextInputCharacter(string name, int scalar);
 

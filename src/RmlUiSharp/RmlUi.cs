@@ -200,6 +200,7 @@ public sealed partial class RmlUi : IDisposable
         FileSystem = fileSystem;
         SystemInterface = system;
         TextInputHandler = textInputHandler;
+        _defaultTextInputHandlers.Add(textInputHandler);
         _renderers.Add(renderer);
         FontEngine = fonts;
         s_current = this;
@@ -251,7 +252,7 @@ public sealed partial class RmlUi : IDisposable
     /// <param name="width">Initial width in pixels.</param>
     /// <param name="height">Initial height in pixels.</param>
     /// <param name="renderer">Overrides the default renderer. Keep this backend and its graphics device alive until session disposal.</param>
-    /// <param name="textInputHandler">Overrides the session's text input handler for this context.</param>
+    /// <param name="textInputHandler">Overrides the session's current default text input handler for this context.</param>
     /// <returns>The new context.</returns>
     /// <exception cref="EncoderFallbackException"><paramref name="name"/> contains invalid UTF-16.</exception>
     public RmlContext CreateContext(string name, int width, int height, IRmlRenderBackend? renderer = null,
@@ -269,9 +270,7 @@ public sealed partial class RmlUi : IDisposable
             TakeCallbackError();
             throw;
         }
-        var context = TrackContext(name, renderer);
-        context.TextInputHandler = textInputHandler ?? TextInputHandler;
-        return context;
+        return TrackContext(name, renderer, textInputHandler ?? TextInputHandler);
     }
 
     /// <summary>Loads a font face from a native file path.</summary>
@@ -633,6 +632,7 @@ public sealed partial class RmlUi : IDisposable
             _customFontEffects.Clear();
             _managedPlugins.Clear();
             _inputs.Clear();
+            _defaultTextInputHandlers.Clear();
             try
             {
                 foreach (var context in _contexts.Values) context.DetachProperties();

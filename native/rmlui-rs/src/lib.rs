@@ -1460,6 +1460,8 @@ mod ffi {
             renderer_id: i32,
             custom_input: bool,
         ) -> Result<()>;
+        fn set_text_input_handler(self: Pin<&mut Engine>, binding: i32) -> Result<()>;
+        fn context_text_input_binding(self: Pin<&mut Engine>, name: &str) -> Result<i64>;
         fn input_bounds(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3464,6 +3466,8 @@ export!(set_overflow_rectangle(id: i64, width: f32, height: f32, clamp: bool));
 export!(set_element_offset(id: i64, x: f32, y: f32, parent: i64, fixed_position: bool));
 export!(release_fonts());
 export!(create(name: str, width: i32, height: i32, renderer_id: i32, custom_input: bool));
+export!(set_text_input_handler(binding: i32));
+export!(context_text_input_binding(name: str));
 export!(remove(name: str));
 export!(
     register_data_binding(

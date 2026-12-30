@@ -741,6 +741,10 @@ public:
         renderers.at(renderer_id).manager = &manager;
         if (custom_fonts) fonts.associate_renderer(renderer_id, manager, render_interface);
     }
+    void set_text_input_handler(int32_t binding) { inputs.set_default(binding); }
+    int64_t context_text_input_binding(rust::Str name) {
+        return TextInputs::get_default_binding(context(name).GetTextInputHandler());
+    }
     bool input_bounds(int64_t id, float& x, float& y, float& width, float& height) {
         Rml::Rectanglef box;
         if (!inputs.get(id).GetBoundingBox(box)) return false;

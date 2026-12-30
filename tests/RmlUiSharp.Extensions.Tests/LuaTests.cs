@@ -615,6 +615,42 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaCreatedContextsRetainTheTextInputDefaultFromCreation()
+    {
+        var first = new RecordingTextInputHandler();
+        var next = new RecordingTextInputHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(first).WithLua().Build();
+        ui.ExecuteLua("assert(rmlui:CreateContext('ime-lua-first', Vector2i.new(200, 80)))");
+        ui.SetTextInputHandler(next);
+        ui.ExecuteLua("assert(rmlui:CreateContext('ime-lua-next', Vector2i.new(200, 80)))");
+        ui.SetTextInputHandler(null);
+
+        using var original = Assert.IsType<RmlContext>(ui.GetContext("ime-lua-first"));
+        using var replacement = Assert.IsType<RmlContext>(ui.GetContext("ime-lua-next"));
+        Assert.Same(first, original.TextInputHandler);
+        Assert.Same(next, replacement.TextInputHandler);
+
+        const string markup = "<rml><body><input id='field' type='text'/></body></rml>";
+        using var originalDocument = original.LoadDocumentFromMemory(markup).Show();
+        using var replacementDocument = replacement.LoadDocumentFromMemory(markup).Show();
+        original.Update();
+        replacement.Update();
+        originalDocument["field"].Focus();
+        replacementDocument["field"].Focus();
+        Assert.Single(first.Activated);
+        Assert.Single(next.Activated);
+        Assert.NotSame(first.Activated[0], next.Activated[0]);
+    }
+
+    private sealed class RecordingTextInputHandler : IRmlTextInputHandler
+    {
+        public List<RmlTextInputContext> Activated { get; } = [];
+        public void OnActivate(RmlTextInputContext input) => Activated.Add(input);
+        public void OnDeactivate(RmlTextInputContext input) { }
+        public void OnDestroy(RmlTextInputContext input) { }
+    }
+
+    [Fact]
     public void LuaContextEntryPointsRejectShutdownFinalizersBeforeAccessingNativeContexts()
     {
         var log = new Log();

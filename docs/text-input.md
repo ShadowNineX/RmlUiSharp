@@ -40,7 +40,7 @@ sealed class Editor : IRmlTextInputHandler
 }
 ```
 
-Pass a handler to `ui.CreateContext("chat", 800, 600, textInputHandler: editor)` to override the session handler for one context. A null override inherits the session handler. The `TextInputHandler` properties on the session and context expose the chosen managed instances.
+Pass a handler to `ui.CreateContext("chat", 800, 600, textInputHandler: editor)` to override the default for one context. A null override uses the default at the time of creation. Use `ui.SetTextInputHandler(editor)` to replace the default for future contexts or `ui.SetTextInputHandler(null)` to clear it. Existing contexts keep their original handler, and previously registered defaults stay alive through session shutdown. The session's `TextInputHandler` property reports the current managed default. Each context's property reports the managed handler selected when that context was created.
 
 The callbacks run synchronously inside RmlUi. Record the reference or notify your platform event loop there. Read bounds or change text on the creating thread after the native call returns. RmlUi reuses a widget's input context on refocus. `IsActive` changes on focus and blur. `IsDestroyed` becomes true before `OnDestroy` and subsequent editor calls throw `ObjectDisposedException`. Hosts with independent simultaneously focused contexts can use one handler per context.
 

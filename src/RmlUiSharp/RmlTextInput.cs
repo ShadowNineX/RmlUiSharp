@@ -1,3 +1,4 @@
+using System.Globalization;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -111,22 +112,49 @@ public sealed class RmlTextInputContext
 
 public sealed partial class RmlContext
 {
-    /// <summary>Gets this context's effective managed text input handler, or null for the upstream default.</summary>
+    /// <summary>Gets the managed text input handler selected when this context was created, or null if none was selected.</summary>
     public IRmlTextInputHandler? TextInputHandler { get; internal set; }
 }
 
 public sealed partial class RmlUi
 {
+    private const int RuntimeDefaultInputFlag = 4;
+    // Binding zero has no managed handler. Binding one is reserved for the builder's handler.
+    private readonly List<IRmlTextInputHandler?> _defaultTextInputHandlers = [null];
     private readonly Dictionary<long, (IRmlTextInputHandler Handler, RmlTextInputContext Input)> _inputs = [];
 
-    /// <summary>Gets the session's managed text input handler, or null for the upstream default.</summary>
-    public IRmlTextInputHandler? TextInputHandler { get; }
+    /// <summary>Gets the default managed text input handler for new contexts, or null if none is registered.</summary>
+    public IRmlTextInputHandler? TextInputHandler { get; private set; }
+
+    /// <summary>Sets the default text input handler for newly created contexts.</summary>
+    /// <param name="handler">The new default handler. Pass null to clear the native default.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Existing contexts retain their original handlers. The session keeps all registered default handlers
+    /// alive until native shutdown so existing editors can finish their lifecycle.</remarks>
+    public RmlUi SetTextInputHandler(IRmlTextInputHandler? handler)
+    {
+        Guard();
+        int binding = handler is null ? 0 : _defaultTextInputHandlers.Count;
+        if (binding != 0) _defaultTextInputHandlers.EnsureCapacity(binding + 1);
+        long status = Native.SetTextInputHandler(binding);
+        if (status >= 0)
+        {
+            if (handler is not null) _defaultTextInputHandlers.Add(handler);
+            TextInputHandler = handler;
+        }
+        Check(status);
+        return this;
+    }
 
     internal void NotifyTextInput(string owner, long id, int action)
     {
+        bool runtimeDefault = (action & RuntimeDefaultInputFlag) != 0;
+        action &= ~RuntimeDefaultInputFlag;
         if (!_inputs.TryGetValue(id, out var entry))
         {
-            var handler = owner.Length == 0 ? TextInputHandler : _contexts[owner].TextInputHandler;
+            var handler = runtimeDefault
+                ? _defaultTextInputHandlers[int.Parse(owner, CultureInfo.InvariantCulture)]
+                : owner.Length == 0 ? _defaultTextInputHandlers[1] : _contexts[owner].TextInputHandler;
             if (action != 0 || handler is null) throw new RmlException("Unknown text input context.");
             entry = (handler, new(this, id));
             _inputs.Add(id, entry);

@@ -4,7 +4,9 @@
 #include <RmlUi/Core/TextInputContext.h>
 #include <RmlUi/Core/TextInputHandler.h>
 #include <stdexcept>
+#include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace sharp {
 
@@ -19,19 +21,29 @@ class TextInputs {
     class Handler final : public Rml::TextInputHandler {
         TextInputs& owner;
         const Rml::String name;
+        const int32_t default_binding;
+
+        void notify(int64_t id, int action) {
+            // Legacy bindings route by context name, or by the empty name for the startup handler.
+            constexpr int runtime_default_flag = 4;
+            owner.cb.text_input(name.c_str(), id, action | (default_binding > 1 ? runtime_default_flag : 0));
+        }
     public:
-        Handler(TextInputs& owner, const Rml::String& name) : owner(owner), name(name) {}
+        Handler(TextInputs& owner, Rml::String name, int32_t binding = 0)
+            : owner(owner), name(std::move(name)), default_binding(binding) {}
+
+        int32_t binding() const { return default_binding; }
 
         void OnActivate(Rml::TextInputContext* input) override {
             if (!input) return;
             auto [it, added] = owner.ids.try_emplace(input, owner.next_id);
             if (added) owner.live.emplace(owner.next_id++, input);
-            owner.cb.text_input(name.c_str(), it->second, 0);
+            notify(it->second, 0);
         }
 
         void OnDeactivate(Rml::TextInputContext* input) override {
             auto it = owner.ids.find(input);
-            if (it != owner.ids.end()) owner.cb.text_input(name.c_str(), it->second, 1);
+            if (it != owner.ids.end()) notify(it->second, 1);
         }
 
         void OnDestroy(Rml::TextInputContext* input) override {
@@ -40,17 +52,34 @@ class TextInputs {
             auto id = it->second;
             owner.ids.erase(it);
             owner.live.erase(id);
-            owner.cb.text_input(name.c_str(), id, 2);
+            notify(id, 2);
         }
     };
 
-    Handler global{*this, ""};
+    Handler global{*this, "", 1};
+    // RmlUi contexts and widget editors retain raw pointers to the handler selected at creation.
+    std::unordered_map<int32_t, Handler> runtime_defaults;
     std::unordered_map<Rml::String, Handler> overrides;
 
 public:
     explicit TextInputs(const Callbacks& cb) : cb(cb) {}
     void install() {
         if (cb.use_text_input) Rml::SetTextInputHandler(&global);
+    }
+    void set_default(int32_t binding) {
+        Rml::TextInputHandler* handler = nullptr;
+        if (binding > 1) {
+            auto [it, added] = runtime_defaults.try_emplace(binding, *this, std::to_string(binding), binding);
+            if (!added) throw std::invalid_argument("Text input handler binding already exists.");
+            handler = &it->second;
+        } else if (binding != 0) {
+            throw std::invalid_argument("Invalid text input handler binding.");
+        }
+        Rml::SetTextInputHandler(handler);
+    }
+    static int32_t get_default_binding(const Rml::TextInputHandler* handler) {
+        if (auto* managed = dynamic_cast<const Handler*>(handler)) return managed->binding();
+        return 0;
     }
     void create(const Rml::String& name, Rml::Vector2i dimensions, Rml::RenderInterface* renderer, bool custom) {
         Rml::TextInputHandler* handler = nullptr;

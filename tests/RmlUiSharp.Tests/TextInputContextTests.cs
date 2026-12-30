@@ -79,6 +79,88 @@ public sealed class TextInputContextTests
     }
 
     [Fact]
+    public void ReplacingAndClearingDefaultRetainExistingContextHandlers()
+    {
+        var first = new RecordingHandler();
+        var next = new RecordingHandler();
+        var local = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(first).Build();
+        using var before = ui.CreateContext("ime-before", 320, 160);
+        using var beforeDocument = before.LoadDocumentFromMemory(Markup).Show();
+        before.Update();
+        var beforeField = beforeDocument["first"];
+        beforeField.Focus();
+        var active = Assert.Single(first.Activated);
+
+        Assert.Same(ui, ui.SetTextInputHandler(next));
+        Assert.Same(next, ui.TextInputHandler);
+        using var after = ui.CreateContext("ime-after", 320, 160);
+        using var afterDocument = after.LoadDocumentFromMemory(Markup).Show();
+        after.Update();
+        // A context name can also equal a default binding's token.
+        using var overridden = ui.CreateContext("2", 320, 160, textInputHandler: local);
+        using var overrideDocument = overridden.LoadDocumentFromMemory(Markup).Show();
+        overridden.Update();
+
+        ui.SetTextInputHandler(null);
+        Assert.Null(ui.TextInputHandler);
+        using var cleared = ui.CreateContext("ime-cleared", 320, 160);
+        Assert.Same(first, before.TextInputHandler);
+        Assert.Same(next, after.TextInputHandler);
+        Assert.Same(local, overridden.TextInputHandler);
+        Assert.Null(cleared.TextInputHandler);
+
+        beforeField.Blur();
+        Assert.Same(active, Assert.Single(first.Deactivated));
+        beforeField.Focus();
+        Assert.Same(active, first.Activated[1]);
+        beforeDocument["second"].Focus();
+        Assert.Equal(3, first.Activated.Count);
+        afterDocument["first"].Focus();
+        overrideDocument["first"].Focus();
+        var afterInput = Assert.Single(next.Activated);
+        var localInput = Assert.Single(local.Activated);
+
+        ui.Dispose();
+        Assert.Contains(active, first.Destroyed);
+        Assert.Same(afterInput, Assert.Single(next.Destroyed));
+        Assert.Same(localInput, Assert.Single(local.Destroyed));
+    }
+
+    [Fact]
+    public void DefaultHandlerCanBeEnabledAfterStartupAndClearedForNewNativeContexts()
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.Create();
+        var hasHandler = new List<bool>();
+        ui.RegisterContextInstancer(info =>
+        {
+            hasHandler.Add(info.HasTextInputHandler);
+            return null;
+        });
+        using var upstream = ui.CreateContext("ime-upstream", 320, 160);
+        Assert.Null(upstream.TextInputHandler);
+
+        ui.SetTextInputHandler(handler);
+        using var enabled = ui.CreateContext("ime-enabled", 320, 160);
+        using var enabledDocument = enabled.LoadDocumentFromMemory(Markup).Show();
+        enabled.Update();
+        enabledDocument["first"].Focus();
+        Assert.Single(handler.Activated);
+
+        ui.SetTextInputHandler(null);
+        using var cleared = ui.CreateContext("ime-native-cleared", 320, 160);
+        using var clearedDocument = cleared.LoadDocumentFromMemory(Markup).Show();
+        cleared.Update();
+        clearedDocument["first"].Focus();
+        Assert.Equal("first", cleared.FocusElement?.ElementId);
+        cleared.TextInput("x");
+        Assert.Contains("x", clearedDocument["first"].Value);
+        Assert.Single(handler.Activated);
+        Assert.Equal([true, true, false], hasHandler);
+    }
+
+    [Fact]
     public void ContextOnlyHandlerSurvivesDetachmentUntilContextDisposal()
     {
         var handler = new RecordingHandler();
@@ -192,7 +274,7 @@ public sealed class TextInputContextTests
         using var context = ui.CreateContext("ime-reentry", 320, 160);
         using var document = context.LoadDocumentFromMemory(Markup).Show();
         context.Update();
-        handler.Activating = _ => context.Update();
+        handler.Activating = _ => ui.SetTextInputHandler(null);
         var error = Assert.Throws<InvalidOperationException>(() => document["first"].Focus());
         Assert.Contains("re-enter", error.Message, StringComparison.OrdinalIgnoreCase);
         handler.Activating = null;

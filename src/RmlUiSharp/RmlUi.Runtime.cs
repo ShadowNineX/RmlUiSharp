@@ -17,11 +17,18 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<string, RmlContext> _contexts = [];
 
-    private RmlContext TrackContext(string name, IRmlRenderBackend? renderer = null)
+    private RmlContext TrackContext(string name, IRmlRenderBackend? renderer, IRmlTextInputHandler? handler)
     {
         if (!_contexts.TryGetValue(name, out var context))
-            _contexts.Add(name, context = new(this, name, renderer));
+            _contexts.Add(name, context = new(this, name, renderer) { TextInputHandler = handler });
         return context;
+    }
+
+    private RmlContext TrackNativeContext(string name)
+    {
+        if (_contexts.TryGetValue(name, out var context)) return context;
+        int binding = checked((int)Check(Native.ContextTextInputBinding(name)));
+        return TrackContext(name, null, _defaultTextInputHandlers[binding]);
     }
 
     internal void ForgetContext(string name) => _contexts.Remove(name);
@@ -37,7 +44,7 @@ public sealed partial class RmlUi
     public RmlContext? GetContext(string name)
     {
         Guard();
-        return Check(Native.ContextExists(Utf8Text(Name(name), nameof(name)))) != 0 ? TrackContext(name) : null;
+        return Check(Native.ContextExists(Utf8Text(Name(name), nameof(name)))) != 0 ? TrackNativeContext(name) : null;
     }
 
     /// <summary>Gets a context in native enumeration order. The order can change as contexts are added or removed.</summary>
@@ -45,7 +52,7 @@ public sealed partial class RmlUi
     {
         ArgumentOutOfRangeException.ThrowIfNegative(index);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, ContextCount);
-        return TrackContext(Read(Native.ContextAt(index)));
+        return TrackNativeContext(Read(Native.ContextAt(index)));
     }
 
     /// <summary>Removes the context and invalidates its managed documents. Returns false if the name is absent.</summary>
