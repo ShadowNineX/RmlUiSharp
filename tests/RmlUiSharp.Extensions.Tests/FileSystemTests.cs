@@ -158,6 +158,59 @@ public sealed class FileSystemTests
     }
 
     [Fact]
+    public void ReassigningLottieSourceReloadsChangedBytesAtTheSamePath()
+    {
+        const string path = "views/reload-animation.json";
+        var source = Lottie;
+        using var files = new Files(_ => null, name => name == path ? (true, Encoding.UTF8.GetBytes(source)) : default);
+        using var ui = RmlUi.CreateBuilder().WithLottie().WithFileSystem(files).Build();
+        using var context = ui.CreateContext("reload-animation", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><title>Animation</title></head><body><lottie id="animation"/></body></rml>
+            """, "views/animation.rml");
+        var animation = document["animation"].SetAttribute("src", "reload-animation.json").EnsureLottieSourceLoaded();
+        Assert.True(animation.TryGetIntrinsicDimensions(out var original, out _));
+        Assert.Equal(new Vector2(16, 16), original);
+
+        source = Lottie.Replace("\"w\":16", "\"w\":23", StringComparison.Ordinal);
+        animation.EnsureLottieSourceLoaded();
+        Assert.True(animation.TryGetIntrinsicDimensions(out var current, out _));
+        Assert.Equal(original, current);
+        Assert.Equal([path], files.Loaded);
+
+        animation.SetAttribute("src", "reload-animation.json").EnsureLottieSourceLoaded();
+        Assert.Equal([path, path], files.Loaded);
+        Assert.True(animation.TryGetIntrinsicDimensions(out var reloaded, out _));
+        Assert.Equal(new Vector2(23, 16), reloaded);
+        animation.EnsureLottieSourceLoaded();
+        Assert.Equal([path, path], files.Loaded);
+    }
+
+    [Fact]
+    public void LottieLoadsFromDifferentFileSystemsAtTheSamePath()
+    {
+        const string path = "views/shared-animation.json";
+        var other = Lottie.Replace("\"w\":16", "\"w\":23", StringComparison.Ordinal);
+        Assert.Equal(new Vector2(16, 16), LoadDimensions(Lottie));
+        Assert.Equal(new Vector2(23, 16), LoadDimensions(other));
+
+        static Vector2 LoadDimensions(string source)
+        {
+            using var files = new Files(_ => null, name => name == path ? (true, Encoding.UTF8.GetBytes(source)) : default);
+            using var ui = RmlUi.CreateBuilder().WithLottie().WithFileSystem(files).Build();
+            using var context = ui.CreateContext("shared-animation", 100, 100);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><title>Animation</title></head><body><lottie id="animation"/></body></rml>
+                """, "views/animation.rml");
+            var animation = document["animation"].SetAttribute("src", "shared-animation.json").EnsureLottieSourceLoaded();
+            Assert.True(animation.TryGetIntrinsicDimensions(out var dimensions, out _));
+            animation.EnsureLottieSourceLoaded();
+            Assert.Equal([path], files.Loaded);
+            return dimensions;
+        }
+    }
+
+    [Fact]
     public void EagerSourceLoadingRequiresTheRegisteredNativeTypeAndALiveDocument()
     {
         using var ui = RmlUi.CreateBuilder().WithSvg().WithLottie().Build();
