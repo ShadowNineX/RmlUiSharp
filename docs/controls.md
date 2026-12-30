@@ -29,6 +29,8 @@ Form controls expose name, disabled state and whether RmlUi considers them submi
 
 Text selection uses Unicode scalar offsets and an exclusive end. RmlUi requires the text control to have focus when selecting a range or selecting all. Selection methods on `input` apply to text and password types. They have no effect on other input types. Textareas also expose their rows, columns, maximum character length and word-wrap setting. Changing the character limit can truncate the current value at a scalar boundary. `SetCompositionRange` controls visual IME feedback.
 
+After a textarea has been laid out, `SetValue` or `SetAttribute("value", ...)` changes its value immediately. RmlUi may defer text formatting and scrollbar geometry until `context.Render()` if `context.Update()` has no pending layout work. Read the updated scrollbar geometry after that render pass.
+
 Select controls expose their option count, selected index, option lookup, insertion, removal and dropdown visibility. Option labels accept RML. A negative or out-of-range insertion index appends. An out-of-range selected index clears the selection. Canceling an open dropdown restores the value it had when opened. Options can share a value, so this may resolve to a different index. Returned option elements are borrowed from the same document. Removing an option or closing its document invalidates them.
 
 Progress values are clamped by RmlUi when read. Tab sets expose title and panel RML, active index and removal. When a title or panel index does not exist, RmlUi appends it. Update the context after changing controls to refresh layout and rendering. Event handlers are dispatched after the corresponding managed control operation returns from native code.
