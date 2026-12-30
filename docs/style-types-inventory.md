@@ -6,7 +6,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 ## Animation.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Animation.h). `RmlComputedStyle.Animations` and `.Transitions` copy the native declaration lists and their timing, flags, iteration count, property ID and reverse adjustment factor. `RmlComputedTween` retains the native name and reconstructs built-in tweens. Equality of the individual animation and transition values uses C# value semantics. Native list mutation, native callback identity and inspection of the running animation queue remain gaps. `RmlElement.Animate` and `AddAnimationKey` provide separate operations for starting and appending running animations.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Animation.h). `RmlComputedStyle.Animations` and `.Transitions` copy the native declaration lists and their timing, flags, iteration count, property IDs and reverse adjustment factors. `RmlComputedTween` retains the native name and reconstructs built-in tweens. Individual managed declarations use C# value equality. `RmlUi.CreateAnimationProperty` and `CreateTransitionProperty` copy managed declarations into owned native properties for normal style application. Those factories accept built-in tweens. `RmlElement.Animate` and `AddAnimationKey` also support managed easing delegates for imperative animations. The underlying mutable lists, native callback identity and running animation queue remain internal. The constructed-property tests in [ComputedStyleTests.cs](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) cover authoring and computed readback.
 
 ## ComputedValues.h
 
@@ -103,7 +103,7 @@ The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeomet
 
 ## TextShapingContext.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextShapingContext.h). `RmlTextRun` carries language, direction, kerning and letter spacing along with face and text for managed font callbacks. It is a managed value rather than the native reference-bearing `TextShapingContext`, and its lifetime follows the managed callback contract.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextShapingContext.h). The managed `RmlTextShapingContext` supplies language, direction, kerning and letter spacing in pixels to `RmlUi.TryMeasureText` and `RmlElementRenderContext.TryDrawText`. `RmlTextRun` carries those values with the resolved face and text for managed font-engine callbacks. The managed values use managed strings, while the native context borrows its language string. Shaping behavior depends on the active engine. See [font measurement and drawing](fonts.md) for the bundled engine's behavior.
 
 ## Verification limits
 

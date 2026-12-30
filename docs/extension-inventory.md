@@ -143,7 +143,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 
 ## ../Lua/LuaType.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/LuaType.h). These native templates and macros support exposing C++ types to Lua; there is no equivalent general managed type-registration API.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/LuaType.h). `BindLuaObject` exposes a managed instance as Lua userdata with only the methods and properties declared in its `RmlLuaObject<T>` schema. The templates and macros for defining native prototype and metatable registration through `LuaType<T>` remain C++ extension points.
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
