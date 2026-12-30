@@ -52,6 +52,25 @@ if (ui.FormatUnit(RmlUnit.Px) != "px" || ui.FormatNumericValue(new(12.5f, RmlUni
 if (ui.TryMeasureText("x", "unregistered-smoke-face", 16, out var missingFace) || missingFace != default)
     throw new InvalidOperationException("The packaged font engine unexpectedly resolved an unregistered face.");
 #if SMOKE_LUA
+if (args is [var interpreter])
+{
+    var pluginVersion = LuaExtensions.LuaVersion;
+    if (interpreter == "LuaJIT 2.1")
+    {
+        if (!pluginVersion.StartsWith(interpreter, StringComparison.Ordinal))
+            throw new InvalidOperationException($"Expected {interpreter}, loaded {pluginVersion}.");
+        using var version = ui.CompileLua("assert(jit and _VERSION == 'Lua 5.1'); return jit.version", "packaged-interpreter");
+        if (version.Invoke([], resultCount: 1) is not [string runningVersion] || runningVersion != pluginVersion)
+            throw new InvalidOperationException($"The running LuaJIT interpreter did not match {pluginVersion}.");
+    }
+    else
+    {
+        using var version = ui.CompileLua("assert(jit == nil); return _VERSION", "packaged-interpreter");
+        if (pluginVersion != interpreter || version.Invoke([], resultCount: 1) is not [string runningVersion] || runningVersion != interpreter)
+            throw new InvalidOperationException($"Expected {interpreter} in the plugin and running interpreter. Loaded {pluginVersion}.");
+    }
+    Console.WriteLine($"Verified packaged interpreter {pluginVersion}.");
+}
 using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
 {
     if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])

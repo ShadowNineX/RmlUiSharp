@@ -144,9 +144,10 @@ void Smoke(string packages, string? stageRoot = null)
     return (temporary, configPath);
 }
 
-string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOnly = false)
+string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOnly = false, string? luaPackage = null)
 {
-    var consumer = Path.Combine(temporary, tfm + (extensions ? "-extensions" : luaOnly ? "-lua" : "-core"));
+    var mode = extensions ? "extensions" : luaOnly ? luaPackage ?? "lua" : "core";
+    var consumer = Path.Combine(temporary, $"{tfm}-{mode}");
     Directory.CreateDirectory(consumer);
     // Exercise the matching C# compiler, including the oldest supported SDK.
     var sdk = tfm == "net10.0" ? "10.0.100" : "11.0.100";
@@ -161,6 +162,30 @@ string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOn
     project.Descendants("TargetFramework").Single().Value = tfm;
     project.Save(projectPath);
     return consumer;
+}
+
+void LuaSmoke(string packages)
+{
+    var (temporary, configPath) = PrepareSmokeWorkspace(packages);
+    const string tfm = "net10.0";
+    (string Package, string Interpreter)[] variants =
+    [
+        ("RmlUiSharp.Lua51", "Lua 5.1"),
+        ("RmlUiSharp.Lua52", "Lua 5.2"),
+        ("RmlUiSharp.Lua53", "Lua 5.3"),
+        ("RmlUiSharp.Lua", "Lua 5.4"),
+        ("RmlUiSharp.Lua55", "Lua 5.5"),
+        ("RmlUiSharp.LuaJit", "LuaJIT 2.1"),
+    ];
+    foreach (var (package, interpreter) in variants)
+    {
+        var consumer = PrepareConsumer(temporary, tfm, false, luaOnly: true, luaPackage: package);
+        string[] properties = ["-p:SmokeLua=true", $"-p:SmokeLuaPackage={package}", $"-p:RmlPackageVersion={version}"];
+        Run("dotnet", consumer, ["restore", "PackageSmoke.csproj", "--configfile", configPath, "--packages", Path.Combine(temporary, "packages"), .. properties]);
+        Run("dotnet", consumer, ["run", "--project", "PackageSmoke.csproj", "--no-restore", "-c", "Release", .. properties, "--", interpreter]);
+        Console.WriteLine($"Clean {package} package consumer passed for {tfm} and {RuntimeInformation.RuntimeIdentifier}.");
+    }
+    Console.WriteLine($"All {variants.Length} Lua package consumers passed. Temporary workspace: {temporary}");
 }
 
 void AotSmoke(string packages)
@@ -186,6 +211,7 @@ switch (command)
 {
     case "stage": Stage(); break;
     case "smoke" when args.Length == 2: Smoke(args[1]); break;
+    case "smoke-lua" when args.Length == 2: LuaSmoke(args[1]); break;
     case "aot-smoke" when args.Length == 2: AotSmoke(args[1]); break;
     case "verify":
         Run("cargo", root, "test", "--release", "--locked", "--manifest-path", "native/rmlui-rs/Cargo.toml");
@@ -200,5 +226,5 @@ switch (command)
             "-p:RmlUiPrebuilt=true", $"-p:RmlStage={stageRoot}", "-o", packages);
         Smoke(packages, stageRoot);
         break;
-    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>|aot-smoke <package-directory>]");
+    default: throw new ArgumentException("Usage: dotnet run tools/verify.cs [verify|stage|smoke <package-directory>|smoke-lua <package-directory>|aot-smoke <package-directory>]");
 }
