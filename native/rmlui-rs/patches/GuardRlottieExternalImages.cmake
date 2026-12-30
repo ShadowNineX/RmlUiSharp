@@ -1,6 +1,30 @@
 function(sharp_guard_rlottie_external_images source output)
     sharp_read_pinned_rmlui_source("${source}"
         "e3aa1968152ec2d459c74148ec4aff54fc4ac1bc90beed85f739482c32b7e2d0" parser)
+    string(REPLACE [=[    // Ensure target starts with base
+    #ifdef _WIN32
+        const char sep = '\\';
+    #else
+        const char sep = '/';
+    #endif
+    bool result = target.compare(0, base.length(), base) == 0 &&
+         (target.length() == base.length() || target[base.length()] == sep);]=] [=[    // Ensure target starts with base
+    #ifdef _WIN32
+        const char sep = '\\';
+        bool base_has_directory_boundary = false;
+        if (!base.empty() && base.back() == sep) {
+            // PathCanonicalizeW retains a directory's trailing separator. Keep the existing root behavior.
+            const auto directory = ToStdWString(base);
+            // PathIsRootW recognizes UNC share roots without their trailing separator.
+            base_has_directory_boundary = !directory.empty() && !PathIsRootW(directory.c_str()) &&
+                !PathIsRootW(directory.substr(0, directory.size() - 1).c_str());
+        }
+    #else
+        const char sep = '/';
+        const bool base_has_directory_boundary = false;
+    #endif
+    bool result = target.compare(0, base.length(), base) == 0 &&
+         (base_has_directory_boundary || target.length() == base.length() || target[base.length()] == sep);]=] parser "${parser}")
     string(REPLACE "#include \"lottiemodel.h\"" "#include \"lottiemodel.h\"\n#include \"lottie_image_source.hpp\"" parser "${parser}")
     string(REPLACE [=[    bool        embeddedResource = false;
     EnterObject();]=] [=[    bool        embeddedResource = false;
@@ -19,5 +43,5 @@ function(sharp_guard_rlottie_external_images source output)
                     asset->loadImageData(std::move(bytes));
             } else if (isResourcePathSafe(mDirPath, relativePath + filename)) {]=] parser "${parser}")
     sharp_write_guarded_rmlui_source("${output}" "${parser}"
-        "d0449b4fd5f9fa706d29d6e8b613439fb035e007cc4d43c9c8f105820b4cb7cb")
+        "037be91088e841658531efbaa8e18add7dde1413c1825f34caed97e2ba9601f2")
 endfunction()

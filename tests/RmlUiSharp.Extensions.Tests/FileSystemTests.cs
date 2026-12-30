@@ -112,14 +112,42 @@ public sealed class FileSystemTests
                 RenderLottieImage(ui, documentPath, "animation.json");
 
             Assert.Equal([animationPath, png.Replace('\\', '/'), animationPath], files.Loaded);
-            // The pinned Windows disk resolver retains a trailing separator when checking the base directory.
-            if (!OperatingSystem.IsWindows())
-                Assert.Contains(diskRenderer.DrawnRedChannels, value => value >= 250);
+            Assert.Contains(diskRenderer.DrawnRedChannels, value => value >= 250);
         }
         finally
         {
             File.Delete(png);
             directory.Delete();
+        }
+    }
+
+    [Fact]
+    public void LottieDiskImagesStayWithinTheResourceDirectory()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        var directory = root.CreateSubdirectory("views");
+        var sibling = root.CreateSubdirectory("views-other");
+        var png = Path.Combine(sibling.FullName, "raster.png");
+        try
+        {
+            File.WriteAllBytes(png, Convert.FromBase64String(RedPng));
+            var documentPath = Path.Combine(directory.FullName, "animation.rml").Replace('\\', '/');
+            var animationPath = Path.ChangeExtension(documentPath, ".json");
+            using var files = new Files(_ => null, name => name == animationPath
+                ? (true, LottieImage("../views-other/raster.png")) : default);
+            var renderer = new TextureRecorder();
+            using var ui = RmlUi.CreateBuilder().WithLottie().WithFileSystem(files).WithRenderer(renderer).Build();
+            RenderLottieImage(ui, documentPath, "animation.json");
+
+            Assert.Equal([animationPath], files.Loaded);
+            Assert.Equal([(byte)0], renderer.DrawnRedChannels);
+        }
+        finally
+        {
+            File.Delete(png);
+            sibling.Delete();
+            directory.Delete();
+            root.Delete();
         }
     }
 
