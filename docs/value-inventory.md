@@ -128,7 +128,7 @@ The native operations `Clear`, `GetType`, `Get` and `GetReference` act on the na
 
 ## Variant.inl
 
-`RmlUi.FormatVariant` exercises the inline `GetInto` dispatch for string output. `RmlVariant.TryConvert` also applies the enum branch to owned values with checked bounds for the destination's underlying type. Managed snapshots replace direct access to template storage operations.
+`RmlUi.FormatVariant` exercises the inline `GetInto` dispatch for string output. `RmlVariant.TryConvert` uses the native enum representation for owned conversion. A boxed enum operand must fit in a signed 64-bit integer, and an enum result must also fit its underlying type. Managed snapshots replace direct access to template storage operations.
 
 ## Vector2.h
 

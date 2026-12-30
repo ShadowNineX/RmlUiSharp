@@ -15,6 +15,8 @@ if (!RmlVariant.ContentEquals(ownedVector, new Vector2(1.25f, -2)) || RmlVariant
     throw new InvalidOperationException("The packaged variant equality did not preserve exact storage types.");
 if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.Tuesday)
     throw new InvalidOperationException("The packaged owned variant converter did not convert an enum.");
+if (!RmlVariant.TryConvert(DayOfWeek.Tuesday, out long weekdayNumber) || weekdayNumber != 2)
+    throw new InvalidOperationException("The packaged owned variant converter did not accept a boxed enum operand.");
 var renderer = new SmokeRenderer();
 var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
 #if SMOKE_EXTENSIONS
