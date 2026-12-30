@@ -243,6 +243,8 @@ static int MaterializeLuaVariable(lua_State* L, void* opaque)
 	if (lua_isinteger(L, -1) != lua_isinteger(L, scalar))
 		return 0;
 #endif
+	// Keep the original path and release the comparison values before publishing.
+	lua_settop(L, scalar);
 	lua_pushvalue(L, key);
 	lua_pushinteger(L, request.staged_ref);
 	lua_rawset(L, child_map);

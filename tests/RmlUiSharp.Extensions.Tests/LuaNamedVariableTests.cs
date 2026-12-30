@@ -199,6 +199,39 @@ public sealed class LuaNamedVariableTests
     }
 
     [Fact]
+    public void NamedLuaScalarMaterializationHandlesAPathBeyondTheMinimumLuaStack()
+    {
+        const int depth = 12;
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-materialization-deep", 240, 100);
+        ui.ExecuteLua($$"""
+            local context = rmlui.contexts['native-model-materialization-deep']
+            backing_leaf = {value = 'Before'}
+            local backing = backing_leaf
+            for i = 1, {{depth}} do backing = {child = backing} end
+            local model = assert(context:OpenDataModel('model', {tree = backing}))
+            leaf_proxy = model.tree
+            for i = 1, {{depth}} do leaf_proxy = assert(leaf_proxy.child) end
+            """);
+
+        var parent = context.GetWritableDataModelVariable("model", "tree");
+        for (int i = 0; i < depth; i++)
+            parent = parent.Member("child");
+        var leaf = parent.Member("value");
+        var state = ui.GetLuaState();
+        int stackDepth = state.StackDepth;
+
+        Assert.False(leaf.TrySetValue("Uncached"));
+        Assert.True(leaf.TryMaterializeLuaScalar());
+        Assert.True(leaf.TryMaterializeLuaScalar());
+        Assert.False(context.IsDataModelVariableDirty("model", "tree"));
+        Assert.True(leaf.TrySetValue("Written"));
+        Assert.Equal(stackDepth, state.StackDepth);
+
+        ui.ExecuteLua("assert(leaf_proxy.value == 'Written' and backing_leaf.value == 'Before')");
+    }
+
+    [Fact]
     public void NamedLuaScalarMaterializationRejectsReentryFromACoroutineCallback()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
