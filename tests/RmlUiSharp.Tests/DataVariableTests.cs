@@ -77,6 +77,34 @@ public sealed class DataVariableTests
     }
 
     [Fact]
+    public void TypedFunctionBindingsRoundTripTheRemainingVariantRepresentations()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-variant-kinds", 200, 80);
+        using var model = context.CreateDataModel("model");
+
+        Check("unsigned", uint.MaxValue, 123u);
+        Check("signed", long.MinValue, long.MaxValue);
+        Check("position", new Vector3(1, 2, 3), new Vector3(4, -5, 6));
+        Check("bounds", new Vector4(2, 4, 6, 8), new Vector4(1, 3, 5, 7));
+        Check("tint", new RmlColor(1, 2, 3, 4), new RmlColor(255, 0, 100, 128));
+        Check("linear_tint", new RmlColorF(0, .25f, .5f, 1), new RmlColorF(.25f, .5f, .75f, 1));
+
+        void Check<T>(string name, T initial, T replacement)
+        {
+            T value = initial;
+            model.BindFunc(name, () => value, next => value = next);
+            var variable = model.Variable(name);
+            Assert.True(variable.TryGetValue(out var original));
+            Assert.Equal(initial, Assert.IsType<T>(original));
+            Assert.True(variable.TrySetValue(replacement));
+            Assert.Equal(replacement, value);
+            Assert.True(variable.TryGetValue(out var updated));
+            Assert.Equal(replacement, Assert.IsType<T>(updated));
+        }
+    }
+
+    [Fact]
     public void TypedFunctionBindingKeepsItsSlotAfterFailuresAndReleasesItWithTheModel()
     {
         using var ui = RmlUi.Create();
