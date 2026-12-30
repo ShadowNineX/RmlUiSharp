@@ -46,6 +46,31 @@ private:
     Write write;
 };
 
+class TreeVariantScalar final : public Rml::VariableDefinition {
+public:
+    TreeVariantScalar(int64_t token, TreeRegisteredScalar::Read read, TreeRegisteredScalar::Write write)
+        : VariableDefinition(Rml::DataVariableType::Scalar), token(token), read(read), write(write) {
+        if (!read) throw std::invalid_argument("Missing data tree scalar reader.");
+    }
+
+    bool Get(void* ptr, Rml::Variant& result) override {
+        return RegisteredScalarDefinition::read_variant(result, [&](Rml::Variant& value) {
+            return read(token, TreeScalar::index(ptr), &value, VariantData::assign) != 0;
+        });
+    }
+
+    bool Set(void* ptr, const Rml::Variant& input) override {
+        return write && RegisteredScalarDefinition::write_variant(input, [&](const VariantData* value) {
+            return write(token, TreeScalar::index(ptr), value) != 0;
+        });
+    }
+
+private:
+    int64_t token;
+    TreeRegisteredScalar::Read read;
+    TreeRegisteredScalar::Write write;
+};
+
 class TreeArray final : public Rml::VariableDefinition {
     DataValue count;
     DataValue start;

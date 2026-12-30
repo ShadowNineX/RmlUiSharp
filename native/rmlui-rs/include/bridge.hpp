@@ -1141,6 +1141,10 @@ public:
         current.store_tree_node(token, Rml::MakeUnique<TreeRegisteredScalar>(*registered, token,
             reinterpret_cast<TreeRegisteredScalar::Read>(read), reinterpret_cast<TreeRegisteredScalar::Write>(write)));
     }
+    void model_tree_variant_scalar(int64_t id, int64_t token, size_t read, size_t write) {
+        model(id).store_tree_node(token, Rml::MakeUnique<TreeVariantScalar>(token,
+            reinterpret_cast<TreeRegisteredScalar::Read>(read), reinterpret_cast<TreeRegisteredScalar::Write>(write)));
+    }
     void model_tree_add(int64_t id, int64_t parent, int64_t child, rust::Str name) {
         model(id).tree_add(parent, child, str(name));
     }

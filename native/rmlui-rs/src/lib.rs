@@ -728,6 +728,13 @@ mod ffi {
             read: usize,
             write: usize,
         ) -> Result<()>;
+        fn model_tree_variant_scalar(
+            self: Pin<&mut Engine>,
+            id: i64,
+            token: i64,
+            read: usize,
+            write: usize,
+        ) -> Result<()>;
         fn model_tree_add(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3272,6 +3279,7 @@ export!(
 export!(
     model_tree_registered_scalar(id: i64, token: i64, definition: i64, read: usize, write: usize)
 );
+export!(model_tree_variant_scalar(id: i64, token: i64, read: usize, write: usize));
 export!(model_tree_add(id: i64, parent: i64, child: i64, name: str));
 export!(model_tree_bind(id: i64, token: i64, definition: i64, name: str));
 export!(model_tree_cancel(id: i64));

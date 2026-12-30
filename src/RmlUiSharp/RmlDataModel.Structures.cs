@@ -75,6 +75,34 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
+    /// <summary>Adds a scalar member whose RmlUi variant type can change between reads.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Returns a supported variant, including null for an empty variant.</param>
+    /// <param name="set">Receives the exact assigned variant. Omit for read-only access.</param>
+    /// <returns>This schema.</returns>
+    /// <remarks>Uses the same supported values as <see cref="RmlDataModel.BindVariantFunc"/>.
+    /// Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
+    public RmlStructure<T> MemberVariant(string name, Func<T, object?> get, Action<T, object?>? set = null)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        name = RmlUi.Utf8Text(name, nameof(name));
+        Name(name);
+        object? Read(int index)
+        {
+            var value = get(_items[index]);
+            return value is string text ? RmlUi.Utf8Text(text) : value;
+        }
+
+        bool Write(int index, object? value)
+        {
+            set!(_items[index], value);
+            return true;
+        }
+
+        Definition.Children.Add((name, TreeDefinition.Variant(new(Read, set is null ? null : Write))));
+        return this;
+    }
+
     private static Func<T, TValue, bool>? WrapWrite<TValue>(Action<T, TValue>? set) =>
         set is null ? null : (item, value) =>
         {
@@ -276,6 +304,14 @@ public sealed partial class RmlDataModel
         {
             long Add(TreeDefinition node)
             {
+                if (node.VariantScalar is { } variant)
+                {
+                    var variantToken = tree.Register(ui, variant);
+                    ui.Check(Native.ModelTreeVariantScalar(_id, variantToken,
+                        Callbacks.ReadIndexedScalarCallback, variant.Set is null ? 0u : Callbacks.WriteIndexedScalarCallback));
+                    return variantToken;
+                }
+
                 if (node.RegisteredScalar is { } scalar)
                 {
                     var scalarToken = tree.Register(ui, scalar.Slot);
@@ -376,6 +412,7 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
 {
     internal List<(string Name, TreeDefinition Definition)> Children { get; } = [];
     internal (long Definition, IndexedScalarSlot Slot)? RegisteredScalar { get; private init; }
+    internal IndexedScalarSlot? VariantScalar { get; private init; }
     internal static TreeDefinition Structure() => new(0, new("", "", 0, null, null), null);
     internal static TreeDefinition Array(Func<int, int> count, Func<int, int> start) =>
         new(1, new("", "", 1, count, null), new("", "", 1, start, null));
@@ -383,9 +420,10 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
         new(2, new("", "", kind, get, set), null);
     internal static TreeDefinition Scalar(long definition, IndexedScalarSlot slot) =>
         new(2, null, null) { RegisteredScalar = (definition, slot) };
+    internal static TreeDefinition Variant(IndexedScalarSlot slot) => new(2, null, null) { VariantScalar = slot };
 }
 
-internal sealed record IndexedScalarSlot(Func<int, object> Get, Func<int, object?, bool>? Set);
+internal sealed record IndexedScalarSlot(Func<int, object?> Get, Func<int, object?, bool>? Set);
 
 public sealed partial class RmlUi
 {

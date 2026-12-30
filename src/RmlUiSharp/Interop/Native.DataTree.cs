@@ -11,6 +11,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_model_tree_registered_scalar")]
     internal static partial long ModelTreeRegisteredScalar(long id, long token, long definition, nuint read, nuint write);
 
+    [LibraryImport(Library, EntryPoint = "rml_model_tree_variant_scalar")]
+    internal static partial long ModelTreeVariantScalar(long id, long token, nuint read, nuint write);
+
     [LibraryImport(Library, EntryPoint = "rml_model_tree_add", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ModelTreeAdd(long id, long parent, long child, string name);
 

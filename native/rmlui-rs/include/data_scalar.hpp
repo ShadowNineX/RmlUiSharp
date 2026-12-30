@@ -55,22 +55,33 @@ public:
     }
 
     template <class ReadValue>
-    bool read_value(Rml::Variant& result, ReadValue&& read_from) const {
+    static bool read_variant(Rml::Variant& result, ReadValue&& read_from) {
         Rml::Variant value;
-        if (!read_from(value) || !is_finite(value)) return false;
-        if (is_variant_function() ? !can_transfer(value) : int(value.GetType()) != kind) return false;
+        if (!read_from(value) || !is_finite(value) || !can_transfer(value)) return false;
+        result = std::move(value);
+        return true;
+    }
+
+    template <class WriteValue>
+    static bool write_variant(const Rml::Variant& input, WriteValue&& write_to) {
+        if (!is_finite(input) || !can_transfer(input)) return false;
+        const auto transfer = VariantData::from(input, nullptr);
+        return write_to(&transfer);
+    }
+
+    template <class ReadValue>
+    bool read_value(Rml::Variant& result, ReadValue&& read_from) const {
+        if (is_variant_function()) return read_variant(result, read_from);
+        Rml::Variant value;
+        if (!read_from(value) || !is_finite(value) || int(value.GetType()) != kind) return false;
         result = std::move(value);
         return true;
     }
 
     template <class WriteValue>
     bool write_value(const Rml::Variant& input, WriteValue&& write_to) const {
+        if (is_variant_function()) return write_variant(input, write_to);
         if (!is_finite(input)) return false;
-        if (is_variant_function()) {
-            if (!can_transfer(input)) return false;
-            const auto transfer = VariantData::from(input, nullptr);
-            return write_to(&transfer);
-        }
         Rml::Variant normalized;
         using V = Rml::Variant;
         switch (kind) {
