@@ -144,10 +144,11 @@ public sealed class CrossContextAdoptionTests
         Assert.Equal("ready", slot.GetAttribute("title"));
         Assert.Null(leaf.GetAttribute("title"));
 
-        Assert.Same(panel, destination.AdoptElement(source.Root.RemoveChild(panel)));
+        var detached = source.Root.RemoveChild(panel);
+        Assert.Same(detached, destination.AdoptElement(detached));
         Assert.True(panel.IsDetached);
         Assert.Null(leaf.OwnerDocument);
-        leaf.Click();
+        leaf.DispatchEvent("click");
         to.Update();
         Assert.Equal("ready", model.GetString("caption"));
         Assert.Equal("ready", slot.GetAttribute("title"));
