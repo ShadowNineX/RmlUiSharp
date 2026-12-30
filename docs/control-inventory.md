@@ -30,8 +30,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetValue`, `SetValue`, `IsSubmitted` | Available through `Value`, `SetValue`, and `IsSubmitted`. Native behavior varies with input type. `RmlDocument.ImportElement` copies leaf native checkboxes and restores the checked, value and disabled state from attributes. |
-| `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection applies to native text and password input types and requires the appropriate focused widget. `RmlTextSelection` collects the range and selected text. |
+| `GetValue`, `SetValue`, `IsSubmitted` | Available through `Value`, `SetValue`, and `IsSubmitted`. `RmlDocument.ImportElement` copies leaf native checkboxes and range inputs. Checkboxes use their checked, value and disabled attributes. Range inputs regenerate their widget children and use the live native slider value as the copied value attribute. Range limits must be finite, the step must be positive, and the recreated widget must report the original value. |
+| `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection applies to native text and password input types and requires the appropriate focused widget. `RmlTextSelection` collects the range and selected text. Import returns a detached tree. Native selection restoration requires focus, so text inputs and textareas remain unsupported for import. |
 
 ## Elements/ElementFormControlSelect.h
 

@@ -240,6 +240,78 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportRestoresLiveRangeValueAndCreatesAnIndependentDestinationSlider()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("range-source", 300, 100);
+        using var second = ui.CreateContext("range-destination", 300, 100);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><form id="ranges">
+              <input id="throttle" type="range" name="power" min="2" max="10" step="2" value="4"/>
+            </form></body></rml>
+            """).Show();
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        first.Update();
+
+        var original = source["throttle"].Focus();
+        first.KeyDown(RmlKey.Right);
+        first.KeyUp(RmlKey.Right);
+        Assert.Equal("6.000000", original.Value);
+        Assert.Equal(6f, original.GetAttribute("value", -1f));
+
+        original.SetAttribute("max", 2);
+        first.KeyDown(RmlKey.Right);
+        first.KeyUp(RmlKey.Right);
+        var liveValue = original.Value;
+        Assert.Equal("2.000000", liveValue);
+        Assert.Equal(6f, original.GetAttribute("value", -1f));
+        Assert.Equal(liveValue, source["ranges"].GetFormSubmissionValues()["power"]);
+        var nativeChildCount = original.GetChildCount(includeNonDom: true);
+        Assert.True(nativeChildCount > 0);
+
+        var form = destination.ImportElement(source["ranges"]);
+        var slider = Assert.IsType<RmlElement>(form.GetChild(0));
+        Assert.True(form.IsDetached);
+        Assert.Equal(liveValue, slider.Value);
+        Assert.Equal(2f, slider.GetAttribute("value", -1f));
+        Assert.Equal(0, slider.ChildCount);
+        Assert.Equal(nativeChildCount, slider.GetChildCount(includeNonDom: true));
+
+        destination.Root.AppendChild(form);
+        slider.SetAttribute("max", 10);
+        second.Update();
+        slider.Focus();
+        second.KeyDown(RmlKey.Right);
+        second.KeyUp(RmlKey.Right);
+        Assert.Equal("4.000000", slider.Value);
+        Assert.Equal("4.000000", form.GetFormSubmissionValues()["power"]);
+        Assert.Equal(liveValue, original.Value);
+        Assert.Equal("throttle", first.FocusElement?.ElementId);
+        source.Close();
+        Assert.Equal("4.000000", slider.Value);
+    }
+
+    [Fact]
+    public void ImportRejectsRangeStateThatTheFactoryCannotRestore()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("range-reject", 300, 100);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body><input id="range" type="range" value="4"/></body></rml>
+            """);
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var original = source["range"];
+
+        original.SetAttribute("step", 0);
+        Assert.Contains("range", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+        original.SetAttribute("step", 10);
+        Assert.Equal("4.000000", original.Value);
+        Assert.Contains("range", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+        Assert.Equal("4.000000", original.Value);
+        Assert.Equal(0, destination.Root.ChildCount);
+    }
+
+    [Fact]
     public void ImportRejectsCheckboxOverridesAndOtherInputTypes()
     {
         using var ui = RmlUi.Create();

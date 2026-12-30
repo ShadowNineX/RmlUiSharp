@@ -23,6 +23,7 @@ struct DomImportNode {
     Rml::XMLAttributes attributes;
     Rml::PropertyDictionary inline_style;
     std::optional<Rml::String> text;
+    std::optional<Rml::String> range_value;
     std::type_index native_type;
     size_t parent;
 };
@@ -31,7 +32,7 @@ inline bool importable_value(const Rml::Variant& value) {
     return value.GetType() != Rml::Variant::VOIDPTR && value.GetType() != Rml::Variant::SCRIPTINTERFACE;
 }
 
-inline bool importable_progress_number(const Rml::Variant& value) {
+inline bool importable_control_number(const Rml::Variant& value) {
     switch (value.GetType()) {
     case Rml::Variant::STRING: {
         float parsed;
@@ -44,6 +45,43 @@ inline bool importable_progress_number(const Rml::Variant& value) {
     default:
         return true;
     }
+}
+
+inline const Rml::String* dom_import_input_type(const Rml::Element& element) {
+    if (typeid(element) != typeid(Rml::ElementFormControlInput) || element.GetTagName() != "input")
+        return nullptr;
+    const auto* type = element.GetAttribute("type");
+    return type && type->GetType() == Rml::Variant::STRING ? &type->GetReference<Rml::String>() : nullptr;
+}
+
+inline void require_dom_import_input(const Rml::Element& element) {
+    const auto* type = dom_import_input_type(element);
+    if (!type || (*type != "checkbox" && *type != "range"))
+        throw std::invalid_argument("Import supports only native checkbox and range inputs.");
+    if (element.HasAttribute("disabled") != element.IsPseudoClassSet("disabled"))
+        throw std::invalid_argument("Import requires a checkbox or range input without disabled pseudo-class overrides.");
+
+    if (*type == "range") {
+        if (element.GetNumChildren() != 0)
+            throw std::invalid_argument("Import requires a range input without DOM children.");
+    } else if (element.GetNumChildren(true) != 0 || element.HasAttribute("checked") != element.IsPseudoClassSet("checked")) {
+        throw std::invalid_argument("Import requires a checkbox input without children or checked pseudo-class overrides.");
+    }
+}
+
+inline Rml::String snapshot_dom_import_range(const Rml::ElementFormControlInput& input) {
+    for (const char* name : {"min", "max", "step"})
+        if (const auto* attribute = input.GetAttribute(name); attribute && !importable_control_number(*attribute))
+            throw std::invalid_argument("Import requires finite min, max and step attributes on a range input.");
+    const float minimum = input.GetAttribute<float>("min", 0.f);
+    const float maximum = input.GetAttribute<float>("max", 100.f);
+    const float step = input.GetAttribute<float>("step", 1.f);
+    auto value = input.GetValue();
+    float numeric_value;
+    if (step <= 0.f || !std::isfinite(maximum - minimum) || !parse_variant_number(value, numeric_value) ||
+        !std::isfinite((numeric_value - minimum) / step))
+        throw std::invalid_argument("The live range input value cannot be imported with its min, max and step.");
+    return value;
 }
 
 inline Rml::String dom_import_instancer(const Rml::Element& element) {
@@ -65,19 +103,10 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
     if (dynamic_cast<const Rml::ElementTabSet*>(&element))
         throw std::invalid_argument("Cannot import a native tabset with factory-generated containers.");
     if (dynamic_cast<const Rml::ElementFormControlInput*>(&element)) {
-        const auto* type = element.GetAttribute("type");
-        if (typeid(element) != typeid(Rml::ElementFormControlInput) || tag != "input" || !type ||
-            type->GetType() != Rml::Variant::STRING || type->GetReference<Rml::String>() != "checkbox")
-            throw std::invalid_argument("Import supports only native checkbox inputs.");
-        // The checkbox owns no widget children. Reject children left over from another
-        // input type and state overrides that the checkbox factory cannot reconstruct.
-        if (element.GetNumChildren(true) != 0 ||
-            element.HasAttribute("checked") != element.IsPseudoClassSet("checked") ||
-            element.HasAttribute("disabled") != element.IsPseudoClassSet("disabled"))
-            throw std::invalid_argument("Import requires a checkbox input without children or checked/disabled pseudo-class overrides.");
+        require_dom_import_input(element);
         return tag;
     }
-    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress and checkbox inputs, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, checkbox and range inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
@@ -122,7 +151,7 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
                 (name.size() > 2 && name[0] == 'o' && name[1] == 'n' && value.GetType() == Rml::Variant::STRING))
                 throw std::invalid_argument("Cannot import a runtime pointer, inline event, or data-model declaration.");
             if (typeid(element) == typeid(Rml::ElementProgress) && (name == "value" || name == "max") &&
-                !importable_progress_number(value))
+                !importable_control_number(value))
                 throw std::invalid_argument("Cannot import a progress element with a nonfinite or out-of-range value or max.");
         }
 
@@ -132,10 +161,17 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
                 throw std::invalid_argument("Cannot import a runtime pointer in inline style.");
 
         const auto* text = dynamic_cast<const Rml::ElementText*>(&element);
+        std::optional<Rml::String> range_value;
+        if (const auto* type = dom_import_input_type(element); type && *type == "range")
+            range_value = snapshot_dom_import_range(static_cast<const Rml::ElementFormControlInput&>(element));
         const size_t index = result.size();
         result.push_back({element.GetTagName(), std::move(instancer),
             element.GetClassNames(), attributes, properties, text ? std::optional<Rml::String>(text->GetText()) : std::nullopt,
-            typeid(element), next.parent});
+            std::move(range_value), typeid(element), next.parent});
+        // The widget's value can diverge from the attribute, for example when min and max are equal.
+        // Give the factory the live value in place of its original markup.
+        if (const auto& live = result.back().range_value)
+            result.back().attributes["value"] = *live;
         for (int i = element.GetNumChildren() - 1; i >= 0; --i)
             pending.push_back({element.GetChild(i), index, next.depth + 1});
     }
@@ -151,6 +187,8 @@ inline Rml::ElementPtr instance_dom_import(const std::vector<DomImportNode>& nod
         auto copy = Rml::Factory::InstanceElement(parent, entry.instancer_name, entry.tag, entry.attributes);
         if (!copy || std::type_index(typeid(*copy)) != entry.native_type)
             throw std::runtime_error("The factory could not recreate the imported element's native type.");
+        if (entry.range_value && static_cast<const Rml::ElementFormControlInput&>(*copy).GetValue() != *entry.range_value)
+            throw std::invalid_argument("The destination range input could not restore the live source value.");
         if (entry.text) static_cast<Rml::ElementText&>(*copy).SetText(*entry.text);
         restore_imported_inline_style(*copy, entry.inline_style, entry.classes);
         auto* pointer = copy.get();

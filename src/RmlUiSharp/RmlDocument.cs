@@ -108,13 +108,15 @@ public sealed partial class RmlDocument : IDisposable
     /// <returns>A new root that can be inserted into this document or explicitly released.</returns>
     /// <remarks>
     /// Copies raw text, supported attributes, active classes and inline style of plain elements, text nodes, native forms,
-    /// native progress, native checkbox inputs without children, and registered managed elements.
+    /// native progress, native checkbox and range inputs without DOM children, and registered managed elements.
     /// Forms submit using the destination controls. The progress factory creates a fresh fill.
     /// The checkbox factory restores checked, value and disabled state from the copied attributes.
+    /// The range factory creates fresh widget children and initializes them with the current slider value.
+    /// The copied value attribute reflects the live slider value. Import fails if the native range rejects that value.
     /// Managed factories run again. Import requires every managed element in the subtree to have its original factory still active.
     /// Subscriptions, focus and animation progress stay with the source.
-    /// Import supports up to 256 levels. Checkbox pseudo-class overrides for checked or disabled and other native controls
-    /// such as tabsets and other input types are unsupported. Sources inside unsupported controls,
+    /// Import supports up to 256 levels. Pseudo-class overrides for checkbox checked state and checkbox or range disabled
+    /// state are unsupported, as are text inputs, textareas and other native compound controls. Sources inside unsupported controls,
     /// document roots, non-DOM sources, inline event handlers, attached data models, structural data binding declarations
     /// and native pointer values are also unsupported.
     /// </remarks>
