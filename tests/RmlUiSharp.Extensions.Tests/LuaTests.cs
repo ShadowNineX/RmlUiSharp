@@ -1525,6 +1525,51 @@ public sealed class LuaTests
         Assert.True(renderer.Drawn);
     }
 
+    [Fact]
+    public void LuaCreatedFirstContextGeneratesCallbackTexturesOnTheDefaultBackend()
+    {
+        var renderer = new LuaCallbackTextureRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithLua().Build();
+        ui.ExecuteLua("assert(rmlui:CreateContext('lua-callback-texture', Vector2i.new(240, 100)))");
+        using var context = Assert.IsType<RmlContext>(ui.GetContext("lua-callback-texture"));
+        var manager = context.GetRenderManager();
+        byte[] pixels = [12, 8, 4, 16, 25, 50, 75, 100];
+
+        using (var texture = manager.MakeCallbackTexture(backend =>
+        {
+            Assert.Same(renderer, backend);
+            var handle = ((IRmlRenderer)backend).GenerateTexture(pixels, 2, 1);
+            return new(handle, 2, 1);
+        }))
+        {
+            Assert.Empty(renderer.Uploads);
+            Assert.Equal((2, 1), texture.GetDimensions());
+            Assert.Equal((2, 1), texture.GetDimensions());
+            var upload = Assert.Single(renderer.Uploads);
+            Assert.Equal((2, 1), (upload.Width, upload.Height));
+            Assert.Equal(pixels, upload.Pixels);
+        }
+
+        Assert.Equal((nuint)73, Assert.Single(renderer.Releases));
+    }
+
+    private sealed class LuaCallbackTextureRenderer : IRmlRenderer
+    {
+        public List<(int Width, int Height, byte[] Pixels)> Uploads { get; } = [];
+        public List<nuint> Releases { get; } = [];
+
+        public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height)
+        {
+            Uploads.Add((width, height, pixels.ToArray()));
+            return 73;
+        }
+
+        public void ReleaseTexture(nuint texture) => Releases.Add(texture);
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+            System.Numerics.Vector2 translation, nuint texture) { }
+    }
+
     private sealed class LuaFontRenderer : IRmlRenderer, IRmlFontEngine
     {
         public IRmlRenderBackend? GlyphBackend { get; private set; }
