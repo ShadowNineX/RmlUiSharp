@@ -61,7 +61,7 @@ Generic component types, the row-major and column-major storage strategies, and 
 
 ## Matrix4.inl
 
-The pinned inline definitions supply the factory and composition behavior above. Application arithmetic uses the managed matrix operators and `Vector4.Transform` with the row-vector convention.
+The pinned inline definitions supply the factory and composition behavior above. Application arithmetic uses the managed matrix operators and `Vector4.Transform` with the row-vector convention. `RmlMatrix.Divide` divides each coefficient directly by the scalar, preserving floating-point division behavior at extreme values.
 
 ## NumericValue.h
 
@@ -188,7 +188,7 @@ Available as sequential `RmlVertex` with `Position`, premultiplied `Color` and `
 
 **Partial**
 
-`RmlTransformBuilder` accepts authored primitive kinds and typed operands, including CSS-order 2D and 3D matrix entries. `RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. Authored snapshots can be copied into a builder. `IRmlRenderer.SetTransform` receives the resolved `Matrix4x4` for rendering. Animation-only decomposed matrices are read-only snapshots, and the raw native union, templated constructors, and internal `Matrix4f` constructor remain outside the managed authoring API.
+`RmlTransformBuilder` accepts authored primitive kinds and typed operands, including CSS-order 2D and 3D matrix entries. `AddMatrix` and `RmlElement.SetTransform` also accept the managed renderer's `Matrix4x4` layout. `RmlComputedStyle.Transform` captures the local primitive list with `RmlTransformPrimitiveKind` tags, operand units and `RmlDecomposedTransform` components. Authored snapshots can be copied into a builder. `IRmlRenderer.SetTransform` receives the resolved matrix for rendering. Animation-only decomposed matrices are read-only snapshots. The raw native union and templated constructors remain outside the managed authoring API.
 
 Transform authoring rejects zero perspective depths and pixel depths whose reciprocal cannot fit in a float. When RmlUi resolves a `perspective()` depth from RCSS or relative authored units, a non-finite depth, zero depth, or unrepresentable reciprocal produces an identity primitive. The separate RCSS `perspective` property skips projection when its resolved perspective coefficients cannot be represented.
 

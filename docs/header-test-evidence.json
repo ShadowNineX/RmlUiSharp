@@ -14,6 +14,24 @@
   },
   "entries": [
     {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API RenderInterface* GetRenderInterface()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaCreatedFirstContextGeneratesCallbackTexturesOnTheDefaultBackend",
+      "scope": "A Lua-created context has no managed backend registration. Native callback texture creation calls the default renderer getter and verifies that the receiving backend produces and releases the expected texture."
+    },
+    {
+      "header": "Core/Decorator.h",
+      "signatures": [
+        "const Sprite* GetSprite(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DecoratorResourceTests.cs",
+      "testMethod": "SpriteMetadataIsOwnedAndAvailableWhenItsAtlasCannotLoad",
+      "scope": "Native instance-scoped sprite lookup returns metadata without probing the renderer. The normal texture lookup observes the failed atlas, and copied metadata remains readable after shutdown."
+    },
+    {
       "header": "Core/Decorator.h",
       "signatures": [
         "const Sprite* GetSprite(const String& name) const",

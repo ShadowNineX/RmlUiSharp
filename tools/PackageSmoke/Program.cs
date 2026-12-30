@@ -511,13 +511,20 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
 context.Update();
 if (elementBehavior.Releases != 1) throw new InvalidOperationException("The packaged custom element did not release.");
 var decorator = new SmokeDecorator();
-ui.RegisterDecoratorInstancer("smoke-decorator", [new("tint", "red", "color")], properties =>
+ui.RegisterDecoratorInstancerWithResources("smoke-decorator", [new("tint", "red", "color")], resources =>
 {
-    if (!Equals(properties["tint"].Value, new RmlColor(0, 0, 255)))
+    if (!Equals(resources.Properties["tint"].Value, new RmlColor(0, 0, 255)))
         throw new InvalidOperationException("The packaged decorator did not receive parsed properties.");
+    if (resources.GetSpriteMetadata("badge") is not { ImageSource: "smoke-atlas.tga" })
+        throw new InvalidOperationException("The packaged decorator did not read an unloaded sprite declaration.");
     return decorator;
 });
-using (var decorated = context.LoadDocumentFromMemory("<rml><head><style>body{display:block;width:32px;height:16px;decorator:smoke-decorator(blue);}</style></head><body/></rml>").Show())
+using (var decorated = context.LoadDocumentFromMemory("""
+    <rml><head><style>
+        @spritesheet smoke { src: smoke-atlas.tga; badge: 0px 0px 8px 8px; }
+        body { display: block; width: 32px; height: 16px; decorator: smoke-decorator(blue); }
+    </style></head><body/></rml>
+    """).Show())
 {
     var draws = renderer.Draws;
     context.Update().Render();

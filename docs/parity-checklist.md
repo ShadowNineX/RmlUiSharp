@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1147 spellings have exact linked evidence. 130 have no exact link, including 8 classified internal.
+1148 spellings have exact linked evidence. 129 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1147 |
-| Needs exact evidence | 121 |
+| Exact evidence linked | 1148 |
+| Needs exact evidence | 120 |
 | Gap | 1 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -357,7 +357,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API FileInterface* GetFileInterface()` · line 55 · [`VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L19)
 - [x] **Exact evidence linked** · `RMLUICORE_API FontEngineInterface* GetFontEngineInterface()` · line 63 · [`FontFaceHandleTracksComputedFamilyAndFontResourceGeneration`](../tests/RmlUiSharp.Tests/FontTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L19)
 - [x] **Exact evidence linked** · `RMLUICORE_API int GetNumContexts()` · line 98 · [`QueryingAndRemovingContextsMaintainsSessionOwnership`](../tests/RmlUiSharp.Tests/RuntimeTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L21)
-- [ ] **Needs exact evidence** · `RMLUICORE_API RenderInterface* GetRenderInterface()` · line 47 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L19)
+- [x] **Exact evidence linked** · `RMLUICORE_API RenderInterface* GetRenderInterface()` · line 47 · [`LuaCreatedFirstContextGeneratesCallbackTexturesOnTheDefaultBackend`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L19)
 - [x] **Exact evidence linked** · `RMLUICORE_API SystemInterface* GetSystemInterface()` · line 38 · [`ClipboardCutAndPasteDistinguishEmptyHostTextFromFallback`](../tests/RmlUiSharp.Tests/HostInterfaceTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L19)
 - [x] **Exact evidence linked** · `RMLUICORE_API TextInputHandler* GetTextInputHandler()` · line 71 · [`ReplacingAndClearingDefaultRetainExistingContextHandlers`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs), [`DefaultHandlerCanBeEnabledAfterStartupAndClearedForNewNativeContexts`](../tests/RmlUiSharp.Tests/TextInputContextTests.cs) · Inventory [Available](api-inventory.md?plain=1#L20)
 - [x] **Exact evidence linked** · `RMLUICORE_API StringList GetTextureSourceList()` · line 154 · [`ThrowingPathResolverLeavesTextureUnresolvedUntilRetry`](../tests/RmlUiSharp.Tests/RenderManagerTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
@@ -454,7 +454,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `virtual DecoratorDataHandle GenerateElementData(Element* element, BoxArea paint_area) const = 0` · line 32 · [`FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs), [`ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `RenderManager& GetRenderManager() const` · line 96 · [`FactoryManagerMatchesItsContextAndSharesTheNativeFileCache`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L17)
-- [x] **Exact evidence linked** · `const Sprite* GetSprite(const String& name) const` · line 89 · [`TexturesAndSpritesLoadFromTheirDeclaringStylesheetsAndRenderAsRetainedMeshes`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L15)
+- [x] **Exact evidence linked** · `const Sprite* GetSprite(const String& name) const` · line 89 · [`SpriteMetadataIsOwnedAndAvailableWhenItsAtlasCannotLoad`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs), [`TexturesAndSpritesLoadFromTheirDeclaringStylesheetsAndRenderAsRetainedMeshes`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L15)
 - [x] **Exact evidence linked** · `Texture GetTexture(const String& filename) const` · line 93 · [`FactoryManagerMatchesItsContextAndSharesTheNativeFileCache`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L16)
 - [x] **Exact evidence linked** · `virtual SharedPtr<Decorator> InstanceDecorator(const String& name, const PropertyDictionary& properties, const DecoratorInstancerInterface& instancer_interface) = 0` · line 78 · [`TexturesAndSpritesLoadFromTheirDeclaringStylesheetsAndRenderAsRetainedMeshes`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Available](effect-inventory.md?plain=1#L14)
 - [x] **Exact evidence linked** · `virtual void ReleaseElementData(DecoratorDataHandle element_data) const = 0` · line 35 · [`FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs), [`ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L13)
