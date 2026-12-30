@@ -881,11 +881,15 @@ public:
     }
     bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                   size_t transfer, size_t read, size_t write) {
+        constexpr int32_t get = 2;
+        return inspect_named_data_variable(context_name, model_name, root, get, transfer, read, write) != 0;
+    }
+    int64_t inspect_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
+                                       int32_t operation, size_t transfer, size_t read, size_t write) {
         const auto data_models = context(context_name).GetDataModels();
         const auto found = data_models.find(str(model_name));
-        if (found == data_models.end()) return false;
-        constexpr int32_t get = 2;
-        return access_data_variable(found->second, nullptr, str(root), get, transfer, read, write) != 0;
+        if (found == data_models.end()) return 0;
+        return access_data_variable(found->second, nullptr, str(root), operation, transfer, read, write);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));

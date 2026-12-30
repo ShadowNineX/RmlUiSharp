@@ -29,6 +29,22 @@ public sealed class RmlReadOnlyDataVariable
         return new(_context, _modelName, _root, [.. _path, index]);
     }
 
+    /// <summary>Returns an owned snapshot of the current native definition, or null if the address is unavailable.</summary>
+    public RmlDataVariableDefinition? GetDefinition()
+    {
+        var members = new List<string>();
+        var transfer = new TransformTransfer(_path, value => members.Add((string)value!));
+        long result = Inspect(RmlDataVariable.Operation.Describe, transfer);
+        return result == 0 ? null : new((RmlDataVariableKind)(result - 1), members.AsReadOnly());
+    }
+
+    /// <summary>Returns the current size of a native array, or null if the address is unavailable or has another kind.</summary>
+    public int? GetArraySize()
+    {
+        long result = Inspect(RmlDataVariable.Operation.Size, new(_path));
+        return result == 0 ? null : checked((int)(result - 1));
+    }
+
     /// <summary>Reads the current scalar value as an owned managed variant.</summary>
     /// <param name="value">The value returned by the native definition. A successful read may return null.</param>
     /// <returns>False if the model or address is absent, or the native definition rejects the read.</returns>
@@ -37,10 +53,13 @@ public sealed class RmlReadOnlyDataVariable
     public bool TryGetValue(out object? value)
     {
         var transfer = new TransformTransfer(_path);
-        bool read = _context.ReadDataModelVariable(_modelName, _root, transfer);
+        bool read = Inspect(RmlDataVariable.Operation.Get, transfer) != 0;
         value = transfer.Result;
         return read;
     }
+
+    private long Inspect(RmlDataVariable.Operation operation, TransformTransfer transfer) =>
+        _context.InspectDataModelVariable(_modelName, _root, operation, transfer);
 }
 
 public sealed partial class RmlContext
@@ -55,15 +74,16 @@ public sealed partial class RmlContext
         return new(this, RmlUi.Utf8Text(modelName), RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)), []);
     }
 
-    internal bool ReadDataModelVariable(string modelName, string root, TransformTransfer transfer)
+    internal long InspectDataModelVariable(string modelName, string root, RmlDataVariable.Operation operation,
+        TransformTransfer transfer)
     {
         Guard();
         if (_dataModels.TryGetValue(modelName, out var model))
-            return model.AccessVariable(root, RmlDataVariable.Operation.Get, transfer) != 0;
+            return model.AccessVariable(root, operation, transfer);
 
         using var handle = new GCHandle<TransformTransfer>(transfer);
-        return Ui.Check(Native.ReadNamedDataVariable(Name, modelName, root,
+        return Ui.Check(Native.InspectNamedDataVariable(Name, modelName, root, operation,
             (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
-            Callbacks.WriteTransformResultCallback)) != 0;
+            Callbacks.WriteTransformResultCallback));
     }
 }

@@ -417,6 +417,16 @@ mod ffi {
             read: usize,
             write: usize,
         ) -> Result<bool>;
+        fn inspect_named_data_variable(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            model_name: &str,
+            root: &str,
+            operation: i32,
+            transfer: usize,
+            read: usize,
+            write: usize,
+        ) -> Result<i64>;
         fn model_access_variable(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2852,6 +2862,17 @@ export!(
         context_name: str,
         model_name: str,
         root: str,
+        transfer: usize,
+        read: usize,
+        write: usize,
+    )
+);
+export!(
+    inspect_named_data_variable(
+        context_name: str,
+        model_name: str,
+        root: str,
+        operation: i32,
         transfer: usize,
         read: usize,
         write: usize,

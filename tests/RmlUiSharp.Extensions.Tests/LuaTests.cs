@@ -722,6 +722,7 @@ public sealed class LuaTests
         using var unrelated = ui.CreateContext("native-model-other", 200, 80);
         var title = context.GetDataModelVariable("Lua", "title");
         Assert.False(title.TryGetValue(out _));
+        Assert.Null(title.GetDefinition());
 
         ui.ExecuteLua("""
             local first = rmlui.contexts['native-model-read']
@@ -736,13 +737,21 @@ public sealed class LuaTests
         Assert.Null(context.GetDataModel("Lua"));
         Assert.True(title.TryGetValue(out var ready));
         Assert.Equal("Ready", ready);
+        var scalar = Assert.IsType<RmlDataVariableDefinition>(title.GetDefinition());
+        Assert.Equal(RmlDataVariableKind.Scalar, scalar.Kind);
+        Assert.Empty(scalar.MemberNames);
+        Assert.Null(title.GetArraySize());
         Assert.True(context.GetDataModelVariable("", "title").TryGetValue(out var emptyName));
         Assert.Equal("Empty name", emptyName);
         Assert.True(unrelated.GetDataModelVariable("Lua", "title").TryGetValue(out var elsewhere));
         Assert.Equal("Elsewhere", elsewhere);
         Assert.False(context.GetDataModelVariable("lua", "title").TryGetValue(out _));
         Assert.False(context.GetDataModelVariable("Lua", "Title").TryGetValue(out _));
-        Assert.False(context.GetDataModelVariable("Lua", "table_value").Member("missing").TryGetValue(out _));
+        var table = context.GetDataModelVariable("Lua", "table_value");
+        Assert.Equal(RmlDataVariableKind.Scalar, table.GetDefinition()?.Kind);
+        Assert.Null(table.GetArraySize());
+        Assert.Null(table.Member("missing").GetDefinition());
+        Assert.False(table.Member("missing").TryGetValue(out _));
         Assert.Throws<System.Text.EncoderFallbackException>(() => context.GetDataModelVariable("\uD800", "title"));
 
         ui.ExecuteLua("named_model.title = 'Updated'");
@@ -750,6 +759,8 @@ public sealed class LuaTests
         Assert.Equal("Updated", updated);
         ui.ExecuteLua("rmlui.contexts['native-model-read']:CloseDataModel('Lua')");
         Assert.False(title.TryGetValue(out _));
+        Assert.Null(title.GetDefinition());
+        Assert.Equal(RmlDataVariableKind.Scalar, scalar.Kind);
 
         using var managed = context.CreateDataModel("Lua").Bind("title", "Replacement");
         Assert.True(title.TryGetValue(out var replacement));

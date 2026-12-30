@@ -173,15 +173,53 @@ public sealed class DataVariableTests
         using var context = ui.CreateContext("named-read-only-array", 100, 50);
         var items = new ObservableCollection<string> { "first", "second" };
         using var model = context.CreateDataModel("model").Bind("items", items);
-        var address = context.GetDataModelVariable("model", "items").At(1);
+        var array = context.GetDataModelVariable("model", "items");
+        var address = array.At(1);
 
+        Assert.Equal(RmlDataVariableKind.Array, array.GetDefinition()?.Kind);
+        Assert.Equal(2, array.GetArraySize());
         Assert.True(address.TryGetValue(out var second));
         Assert.Equal("second", second);
+        Assert.Equal(RmlDataVariableKind.Scalar, address.GetDefinition()?.Kind);
+        Assert.Null(address.GetArraySize());
         items.RemoveAt(0);
+        Assert.Equal(1, array.GetArraySize());
+        Assert.Null(address.GetDefinition());
         Assert.False(address.TryGetValue(out _));
         items.Add("replacement");
+        Assert.Equal(2, array.GetArraySize());
         Assert.True(address.TryGetValue(out var replacement));
         Assert.Equal("replacement", replacement);
+        items.Clear();
+        Assert.Equal(0, array.GetArraySize());
+    }
+
+    [Fact]
+    public void NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("named-read-only-definition", 100, 50);
+        using var model = context.CreateDataModel("model")
+            .BindStructure("player", new Player(), schema => schema.Member("score", value => value.Score))
+            .BindFunc<string>("computed", () => throw new InvalidOperationException("The getter was evaluated."));
+        var address = context.GetDataModelVariable("model", "player");
+        var snapshot = Assert.IsType<RmlDataVariableDefinition>(address.GetDefinition());
+        Assert.Equal(RmlDataVariableKind.Struct, snapshot.Kind);
+        Assert.Equal(["score"], snapshot.MemberNames);
+        Assert.Equal(RmlDataVariableKind.Scalar, address.Member("score").GetDefinition()?.Kind);
+        Assert.Equal(RmlDataVariableKind.Scalar, context.GetDataModelVariable("model", "computed").GetDefinition()?.Kind);
+
+        model.Dispose();
+        Assert.Null(address.GetDefinition());
+        Assert.Null(address.GetArraySize());
+
+        using var replacement = context.CreateDataModel("model").Bind("player", new ObservableCollection<string> { "Amy" });
+        Assert.Equal(RmlDataVariableKind.Array, address.GetDefinition()?.Kind);
+        Assert.Equal(1, address.GetArraySize());
+        Assert.Equal(["score"], snapshot.MemberNames);
+        context.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => address.GetDefinition());
+        Assert.Throws<ObjectDisposedException>(() => address.GetArraySize());
     }
 
     private sealed class Player
