@@ -14,6 +14,76 @@
   },
   "entries": [
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool Focus(bool focus_visible = false)",
+        "void Blur()",
+        "bool IsVisible(bool include_ancestors = false) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInteractionTests.cs",
+      "testMethod": "FocusAndBlurHonorNativeFocusRulesAndAncestorVisibility",
+      "scope": "Native focus rejects focus-none, sets visible focus state, blurs to the parent and distinguishes the element's own visibility from hidden ancestors."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void Click()",
+        "void AddEventListener(const String& event, EventListener* listener, bool in_capture_phase = false)",
+        "void RemoveEventListener(const String& event, EventListener* listener, bool in_capture_phase = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInteractionTests.cs",
+      "testMethod": "ClickRunsNativeCheckboxActionAndRespectsCaptureListenerRemoval",
+      "scope": "Native click toggles the checkbox and follows capture, target and bubble delivery. Disposing the exact capture subscription removes only that listener."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void ClearStyleSheetCache()",
+        "static SharedPtr<StyleSheetContainer> InstanceStyleSheetStream(Stream* stream)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ClearingStyleSheetCacheRefreshesLinkedVirtualRulesAndKeepsLiveSheets",
+      "scope": "Direct native stream loading sees fresh virtual rules immediately, linked documents use cached copies until explicit eviction, and live documents retain their previous copies."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ContextFactoryObservesCreationAndReleaseWhileDeclineKeepsNativeContext",
+      "scope": "Native context creation invokes the registered context factory, carries text-input handler availability and preserves context creation when the managed factory declines custom ownership."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetSystemInterface(SystemInterface* system_interface)",
+        "RMLUICORE_API SystemInterface* GetSystemInterface()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/HostInterfaceTests.cs",
+      "testMethod": "ClipboardCutAndPasteDistinguishEmptyHostTextFromFallback",
+      "scope": "The installed system interface is retrieved by native text editing and forwards clipboard reads and writes to the configured managed host."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetFileInterface(FileInterface* file_interface)",
+        "RMLUICORE_API FileInterface* GetFileInterface()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs",
+      "testMethod": "VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition",
+      "scope": "Native stream file operations retrieve the installed file interface and use the registered managed virtual provider with its expected relative byte coordinates."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetRenderInterface(RenderInterface* render_interface)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRendererTests.cs",
+      "testMethod": "DefaultAndOverrideRenderersKeepSeparateTextureCaches",
+      "scope": "The context default renderer uses the installed render interface while an explicit override keeps its own native texture cache."
+    },
+    {
       "header": "Core/ElementDocument.h",
       "signatures": [
         "void Hide()",
