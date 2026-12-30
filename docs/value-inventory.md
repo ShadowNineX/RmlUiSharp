@@ -107,7 +107,7 @@ Integer conversion reads a decimal prefix with optional leading whitespace and s
 
 **Partial**
 
-`RmlUi.FormatVariant` copies the input to a temporary native variant, calls `GetInto` with a string destination, and returns owned managed text. Attribute and event values, data transforms, named filter parameters and `RmlStyleProperty.Value` also use managed snapshots. There is no public mutable native variant, general `Clear`, `GetType`, `Get`, `GetInto`, `GetReference` or `Set` binding, or access to resource ownership.
+`RmlUi.FormatVariant` copies the input to a temporary native variant, calls `GetInto` with a string destination, and returns owned managed text. Attribute and event values, data transforms, named filter parameters and `RmlStyleProperty.Value` also use managed snapshots. `RmlVariant.TryConvert` supports the documented scalar and vector conversions, checks enum reads through the native signed 64-bit intermediate, and preserves exact decoration list types. Native variant storage and resource ownership remain internal.
 
 `COLORSTOPLIST` and `BOXSHADOWLIST` round-trip as owned `RmlColorStopList` and `RmlBoxShadowList` values. They preserve native order, stored numeric units and premultiplied RGBA8. Empty lists remain typed empty lists. These values can be supplied to bulk `SetAttributes`, read via typed `GetAttribute`, passed in event and named filter dictionaries, and returned by data transforms. The lists remain readable after their source element or session is disposed. `RmlStyleColorStop` preserves an RCSS position and its unit. The renderer's `RmlColorStop` carries a resolved position. Other opaque variants, including engine-owned effect pointers, still appear as null in the shared variant snapshot path.
 
@@ -121,7 +121,7 @@ Integer conversion reads a decimal prefix with optional leading whitespace and s
 
 ## Variant.inl
 
-The inline `GetInto` dispatch is exercised by `RmlUi.FormatVariant` for string output. The template implementations of `GetType`, `GetInto`, `Get`, `GetReference` and `Set`, including enum handling, are not separately bound.
+`RmlUi.FormatVariant` exercises the inline `GetInto` dispatch for string output. `RmlVariant.TryConvert` also applies the enum branch to owned values with checked bounds for the destination's underlying type. Managed snapshots replace direct access to template storage operations.
 
 ## Vector2.h
 

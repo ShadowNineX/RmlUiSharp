@@ -5,6 +5,14 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class OwnedVariantConversionTests
 {
+    private enum SignedCode : sbyte { None, Minimum = sbyte.MinValue }
+    private enum SignedShortCode : short { Minimum = short.MinValue }
+    private enum UnsignedShortCode : ushort { Maximum = ushort.MaxValue }
+    private enum SignedIntCode { Minimum = int.MinValue }
+    private enum UnsignedIntCode : uint { Maximum = uint.MaxValue }
+    private enum SignedWideCode : long { Minimum = long.MinValue }
+    private enum WideCode : ulong { None, LargestConvertible = long.MaxValue }
+
     [Fact]
     public void EventConversionsMatchNativeTextRulesDuringDispatchAndAfterShutdown()
     {
@@ -80,5 +88,108 @@ public sealed class OwnedVariantConversionTests
         Assert.False(RmlVariant.TryConvert(new Vector3(1, 2, 3), out Vector2 _));
         Assert.False(RmlVariant.TryConvert(1, out byte _));
         Assert.Throws<NotSupportedException>(() => RmlVariant.TryConvert("1", out decimal _));
+    }
+
+    [Fact]
+    public void EventVariantEnumsConvertThroughACheckedSignedIntegralValue()
+    {
+        const string keyParameter = "key_identifier";
+        RmlEvent snapshot;
+        using (var ui = RmlUi.Create())
+        {
+            using var context = ui.CreateContext("variant-enum", 160, 100);
+            using var document = context.LoadDocumentFromMemory("<rml><body><button id='target'/></body></rml>");
+            var button = document["target"];
+            RmlEvent observed = default;
+            using var listener = button.Intercept("variant-enum", e =>
+            {
+                Assert.Equal(RmlKey.A, e.GetConvertedParameter(keyParameter, RmlKey.Unknown));
+                Assert.Equal(SignedCode.Minimum, e.GetConvertedParameter("signed", SignedCode.None));
+                Assert.Equal(RmlKey.Unknown, e.GetConvertedParameter("overflow", RmlKey.Unknown));
+                Assert.Throws<NotSupportedException>(() => e.GetParameter(keyParameter, RmlKey.Unknown));
+                observed = e;
+                return RmlEventPropagation.Continue;
+            });
+            Assert.True(button.DispatchEvent("variant-enum", new Dictionary<string, object?>
+            {
+                [keyParameter] = (int)RmlKey.A,
+                ["signed"] = "-128 trailing",
+                ["overflow"] = 256
+            }));
+            snapshot = observed;
+        }
+
+        Assert.Equal(SignedCode.Minimum, snapshot.GetConvertedParameter("signed", SignedCode.None));
+        Assert.True(RmlVariant.TryConvert(long.MaxValue, out WideCode wide));
+        Assert.Equal(WideCode.LargestConvertible, wide);
+        Assert.False(RmlVariant.TryConvert(ulong.MaxValue, out wide));
+        Assert.Equal(WideCode.None, wide);
+        Assert.False(RmlVariant.TryConvert(-1L, out WideCode _));
+        Assert.True(RmlVariant.TryConvert(255, out RmlKey unnamed));
+        Assert.Equal((RmlKey)255, unnamed);
+    }
+
+    [Fact]
+    public void StandaloneEnumReadsRespectEveryUnderlyingIntegerWidth()
+    {
+        Assert.True(RmlVariant.TryConvert((int)short.MinValue, out SignedShortCode signed16));
+        Assert.Equal(SignedShortCode.Minimum, signed16);
+        Assert.False(RmlVariant.TryConvert((int)short.MinValue - 1, out signed16));
+        Assert.True(RmlVariant.TryConvert((int)ushort.MaxValue, out UnsignedShortCode unsigned16));
+        Assert.Equal(UnsignedShortCode.Maximum, unsigned16);
+        Assert.False(RmlVariant.TryConvert((int)ushort.MaxValue + 1, out unsigned16));
+        Assert.True(RmlVariant.TryConvert(int.MinValue, out SignedIntCode signed32));
+        Assert.Equal(SignedIntCode.Minimum, signed32);
+        Assert.False(RmlVariant.TryConvert((long)int.MinValue - 1, out signed32));
+        Assert.True(RmlVariant.TryConvert(uint.MaxValue, out UnsignedIntCode unsigned32));
+        Assert.Equal(UnsignedIntCode.Maximum, unsigned32);
+        Assert.False(RmlVariant.TryConvert((long)uint.MaxValue + 1, out unsigned32));
+        Assert.True(RmlVariant.TryConvert(long.MinValue, out SignedWideCode signed64));
+        Assert.Equal(SignedWideCode.Minimum, signed64);
+    }
+
+    [Fact]
+    public void ExactColorAndDecorationSnapshotsSurviveDeferredDeliveryAndShutdown()
+    {
+        const string colorParameter = "color";
+        const string stopParameter = "stops";
+        const string shadowParameter = "shadows";
+        var fallback = new RmlColor(0, 0, 0);
+        var expectedColor = new RmlColor(255, 0, 0);
+        var expectedStop = new RmlStyleColorStop(new(25, RmlUnit.Percent), expectedColor);
+        var expectedShadow = new RmlBoxShadow(expectedColor, new(1, RmlUnit.Px), new(2, RmlUnit.Px), default, default);
+        RmlEvent snapshot;
+        using (var ui = RmlUi.Create())
+        {
+            using var context = ui.CreateContext("variant-color", 160, 100);
+            using var document = context.LoadDocumentFromMemory("<rml><body><button id='target'/></body></rml>");
+            var button = document["target"];
+            RmlEvent observed = default;
+            using var listener = button.Subscribe("variant-color", e =>
+            {
+                Assert.Equal(fallback, e.GetConvertedParameter(colorParameter, fallback));
+                var name = e.GetConvertedParameter(colorParameter, "missing");
+                Assert.True(ui.TryParseVariant(name, out RmlColor color));
+                Assert.Equal(expectedColor, color);
+                Assert.Equal("#ff0000", ui.FormatVariant(color));
+                Assert.Equal(color, e.GetConvertedParameter("typed-color", fallback));
+                observed = e;
+            });
+            Assert.True(button.DispatchEvent("variant-color", new Dictionary<string, object?>
+            {
+                [colorParameter] = "ReD",
+                ["typed-color"] = expectedColor,
+                [stopParameter] = new RmlColorStopList([expectedStop]),
+                [shadowParameter] = new RmlBoxShadowList([expectedShadow])
+            }));
+            snapshot = observed;
+        }
+
+        var emptyStops = new RmlColorStopList([]);
+        var emptyShadows = new RmlBoxShadowList([]);
+        Assert.Equal(expectedStop, Assert.Single(snapshot.GetConvertedParameter(stopParameter, emptyStops)));
+        Assert.Equal(expectedShadow, Assert.Single(snapshot.GetConvertedParameter(shadowParameter, emptyShadows)));
+        Assert.Same(emptyShadows, snapshot.GetConvertedParameter(stopParameter, emptyShadows));
+        Assert.Same(emptyStops, snapshot.GetConvertedParameter(colorParameter, emptyStops));
     }
 }

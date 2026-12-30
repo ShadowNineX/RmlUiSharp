@@ -4,12 +4,12 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
-/// <summary>Converts owned scalar and vector values with RmlUi's text rules and checked numeric conversions.</summary>
+/// <summary>Converts owned values with RmlUi's text rules, checked numeric ranges, and exact snapshot reads.</summary>
 public static class RmlVariant
 {
     /// <summary>Tries to convert an owned variant without a live RmlUi session, including inside synchronous callbacks.</summary>
     /// <typeparam name="T">A Boolean, byte, sbyte, int, uint, long, ulong, float, double, string, Vector2,
-    /// Vector3, Vector4, RmlColorF or RmlColor.</typeparam>
+    /// Vector3, Vector4, RmlColorF, RmlColor, an enum, RmlColorStopList or RmlBoxShadowList.</typeparam>
     /// <param name="source">The value obtained from a variant snapshot or supplied by the caller.</param>
     /// <param name="value">The converted value on success, otherwise the default value of <typeparamref name="T"/>.</param>
     /// <remarks>
@@ -17,11 +17,14 @@ public static class RmlVariant
     /// interpret text without a numeric prefix as zero. Vectors and <see cref="RmlColorF"/> use native comma and quote rules.
     /// Numeric narrowing rejects overflow and unsigned destinations reject negative integer results. Nonfinite components,
     /// malformed Unicode, embedded NUL, and incompatible values fail. Character formatting supports nonzero ASCII.
+    /// Enum reads convert through a signed 64-bit integer and check the range of the underlying type. A value within that
+    /// range can be returned even if the enum defines no member for it. Decoration lists require the exact snapshot type.
     /// Use <see cref="RmlUi.TryParseVariant{T}"/> for native RCSS byte-color parsing in a live session.
     /// </remarks>
-    /// <exception cref="NotSupportedException">The destination is outside the supported scalar and vector types.</exception>
+    /// <exception cref="NotSupportedException">The destination is outside the supported types.</exception>
     public static bool TryConvert<T>(object? source, [MaybeNullWhen(false)] out T value)
     {
+        if (typeof(T).IsEnum) return TryConvertEnum(source, out value);
         int kind = TargetKind<T>();
         value = default!;
         if (source is null || !IsFinite(source)) return false;
@@ -34,7 +37,7 @@ public static class RmlVariant
         var converted = source switch
         {
             T exact => exact,
-            string when kind is not ('h' or 'c') => Callbacks.ConvertOwnedVariant(source, kind),
+            string when kind is not ('h' or 'c' or 'C' or 'S') => Callbacks.ConvertOwnedVariant(source, kind),
             bool or int or uint or long or ulong or float or double => ConvertScalar(source, kind),
             byte or Vector2 or Vector3 or Vector4 or RmlColorF or RmlColor when kind == 's' =>
                 Callbacks.ConvertOwnedVariant(source, kind),
@@ -61,7 +64,32 @@ public static class RmlVariant
         typeof(T) == typeof(Vector4) ? '4' :
         typeof(T) == typeof(RmlColorF) ? 'g' :
         typeof(T) == typeof(RmlColor) ? 'h' :
+        typeof(T) == typeof(RmlColorStopList) ? 'C' :
+        typeof(T) == typeof(RmlBoxShadowList) ? 'S' :
         throw new NotSupportedException($"Unsupported variant conversion destination {typeof(T)}.");
+
+    private static bool TryConvertEnum<T>(object? source, [MaybeNullWhen(false)] out T value)
+    {
+        value = default!;
+        // Variant::GetInto uses a signed 64-bit intermediate for all enum destinations.
+        if (!TryConvert(source, out long integer)) return false;
+        var type = typeof(T);
+        object? underlying = Type.GetTypeCode(Enum.GetUnderlyingType(type)) switch
+        {
+            TypeCode.SByte => ConvertNumber<sbyte>(integer),
+            TypeCode.Byte => ConvertNumber<byte>(integer),
+            TypeCode.Int16 => ConvertNumber<short>(integer),
+            TypeCode.UInt16 => ConvertNumber<ushort>(integer),
+            TypeCode.Int32 => ConvertNumber<int>(integer),
+            TypeCode.UInt32 => ConvertNumber<uint>(integer),
+            TypeCode.Int64 => integer,
+            TypeCode.UInt64 => ConvertNumber<ulong>(integer),
+            _ => null
+        };
+        if (underlying is null) return false;
+        value = (T)Enum.ToObject(type, underlying);
+        return true;
+    }
 
     private static bool IsFinite(object value) => value switch
     {
