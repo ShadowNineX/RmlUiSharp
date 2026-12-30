@@ -14,6 +14,53 @@
   },
   "entries": [
     {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void SetTitle(const String& title)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SessionTests.cs",
+      "testMethod": "DocumentSupportsUtf8SelectorsStylesAndPlainText",
+      "scope": "A managed title assignment calls the native setter and reads back the new title with non-ASCII text."
+    },
+    {
+      "header": "Core/Texture.h",
+      "signatures": [
+        "const String& GetSource() const",
+        "const String& GetDefinitionSource() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CompiledStyleSheetTests.cs",
+      "testMethod": "CompiledContainerExposesKeyframesDecoratorSpritesAndRuleProperties",
+      "scope": "Sprite inspection reads both native TextureSource getters and verifies the image source and the distinct declaring stylesheet source."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "static void ReleaseHandlers()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "CanUseExistingParentAndRegistrationEndsAtShutdown",
+      "scope": "Native factory shutdown releases parser handlers. The next session parses the same tag without the old callback and can register it again."
+    },
+    {
+      "header": "Core/StreamMemory.h",
+      "signatures": [
+        "void SetSourceURL(const URL& url)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlTests.cs",
+      "testMethod": "NormalizedDocumentSourceReconstructsTheNativeAsciiQuery",
+      "scope": "The native memory stream receives its parsed source URL before document load. The document source returns the reconstructed ASCII URL."
+    },
+    {
+      "header": "Core/ElementInstancer.h",
+      "signatures": [
+        "virtual ElementPtr InstanceElement(Element* parent, const String& tag, const XMLAttributes& attributes) = 0",
+        "virtual void ReleaseElement(Element* element) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "DetachedFactoryRetainsTypedAttributesAndReleasesExactlyOnce",
+      "scope": "Native Factory dispatches the custom instancer's virtual creation with typed attributes. Releasing the detached element invokes its instancer once."
+    },
+    {
       "header": "Core/PropertyIdSet.h",
       "signatures": [
         "inline PropertyIdSetIterator Erase(PropertyIdSetIterator it)",
@@ -101,6 +148,16 @@
       "testFile": "tests/RmlUiSharp.Tests/VariantCollectionTests.cs",
       "testMethod": "VariantCollectionsRenderMixedItemsAndFollowObservableListReplacement",
       "scope": "Custom native tree definitions dispatch array size and indexed child lookup for an observable mixed-scalar list. Existing addresses resolve the replacement list and reject positions outside its current range."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "virtual int Size(void* ptr)",
+        "virtual DataVariable Child(void* ptr, const DataAddressEntry& address)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantCollectionTests.cs",
+      "testMethod": "RootVariantListPreservesTypesAndRefreshesObservableMembership",
+      "scope": "A retained root list exposes size and indexed children to native data-for. Address resolution distinguishes an empty scalar item from an absent index and follows observable membership changes."
     },
     {
       "header": "Core/EventListener.h",
@@ -1082,6 +1139,17 @@
       "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
       "testMethod": "MouseWheelPreservesBothAxesAndReportsNativeConsumption",
       "scope": "Native wheel events preserve both axes, choose the nearest scroll container and report consumption, cancellation and an unhandled pointer location."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseButtonDown(int button_index, int key_modifier_state)",
+        "bool ProcessMouseButtonUp(int button_index, int key_modifier_state)",
+        "bool ProcessMouseWheel(Vector2f wheel_delta, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "MiddleButtonAutoscrollCanBeBlockedAndCanceledByWheelOrRelease",
+      "scope": "Native middle-button autoscroll respects event cancellation, follows the pointer on host clock ticks, and ends on release or wheel input. A canceling wheel does not dispatch a new scroll event or apply its delta."
     },
     {
       "header": "Core/Context.h",

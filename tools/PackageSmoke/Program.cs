@@ -181,6 +181,14 @@ using (var changing = context.CreateDataModel("smoke-structured-variant").BindSt
     if (!listed.TryGetValue(out var item) || item is not "listed" || listed.TrySetValue(ulong.MaxValue) ||
         !listed.TrySetValue(null) || variantItems[0] is not null)
         throw new InvalidOperationException("The packaged variant collection did not respect its list's storage type.");
+
+    object?[] rootItems = [ulong.MaxValue, null];
+    changing.BindVariants("mixed", rootItems);
+    var mixed = changing.Variable("mixed");
+    if (mixed.GetArraySize() != 2 || !mixed.At(0).TryGetValue(out var wide) || wide is not ulong.MaxValue ||
+        !mixed.At(1).TryGetValue(out var empty) || empty is not null ||
+        !mixed.At(1).TrySetValue("ready") || rootItems[1] is not "ready")
+        throw new InvalidOperationException("The packaged root variant list did not retain its scalar values and writable storage.");
 }
 
 int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);

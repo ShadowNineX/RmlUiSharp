@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1113 spellings** have at least one linked behavioral test. **164 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1120 spellings** have at least one linked behavioral test. **157 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -60,8 +60,8 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
 | `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 126 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 20 / 21 |
-| `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
+| `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 21 / 21 |
+| `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 2 / 7 |
 | `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 6 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 12 / 13 |
@@ -110,7 +110,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Spritesheet.h` | 6 checked · [effect-inventory.md](effect-inventory.md) | 6 / 6 |
 | `Core/StableVector.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 3 / 7 |
 | `Core/Stream.h` | 17 checked · [factory-inventory.md](factory-inventory.md) | 19 / 22 |
-| `Core/StreamMemory.h` | 16 checked · [extension-inventory.md](extension-inventory.md) | 14 / 16 |
+| `Core/StreamMemory.h` | 16 checked · [extension-inventory.md](extension-inventory.md) | 15 / 16 |
 | `Core/StringUtilities.h` | 29 checked · [extension-inventory.md](extension-inventory.md) | 17 / 33 |
 | `Core/StyleSheet.h` | 8 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 8 / 8 |
 | `Core/StyleSheetContainer.h` | 5 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 5 / 5 |
@@ -121,7 +121,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/TextInputContext.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 7 / 7 |
 | `Core/TextInputHandler.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 3 / 3 |
 | `Core/TextShapingContext.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/Texture.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 4 |
+| `Core/Texture.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 4 / 4 |
 | `Core/Traits.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 4 / 11 |
 | `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 2 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
@@ -143,7 +143,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Vector4.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Vertex.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/XMLNodeHandler.h` | 3 checked · [extension-inventory.md](extension-inventory.md) | 3 / 3 |
-| `Core/XMLParser.h` | 10 checked · [extension-inventory.md](extension-inventory.md) | 9 / 10 |
+| `Core/XMLParser.h` | 10 checked · [extension-inventory.md](extension-inventory.md) | 10 / 10 |
 
 ## Core/Containers
 
