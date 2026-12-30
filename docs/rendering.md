@@ -81,6 +81,8 @@ Implement `IRmlLegacyRenderer` when an existing host expects straight-alpha vert
 Register the adapter with `RmlUi.CreateBuilder().WithRenderer(new RmlLegacyRendererAdapter(host))`.
 The adapter follows the legacy conversion, including transparent white for zero alpha, and supplies rectangular scissors
 and an identity transform on reset. It exposes the host's supported textures, rectangular scissors, and transforms.
+Its clip-mask fallback shares the ordinary scissor. Set and Intersect replace the rectangle with the translated
+bounds of all mesh vertices, and SetInverse keeps the current bounds. Disabling a clip mask disables the shared scissor.
 
 The adapter keeps a converted CPU mesh and compiles a separate host geometry variant for each texture.
 If the host declines compilation, the adapter draws immediately and retries compilation on the next draw.

@@ -52,6 +52,8 @@ public interface IRmlLegacyRenderer
 /// on the next draw. Texture factories must return handles obtained from this adapter's load or upload methods.
 /// Each acquisition has its own identity, and releasing it discards its compiled variants before releasing the
 /// host texture. The host can recycle that handle afterward. Supports rectangular scissoring and transforms.
+/// Clip masks share the scissor with ordinary clipping. Set and Intersect replace its bounds with the
+/// translated mesh rectangle. SetInverse keeps the previous bounds.
 /// Host callbacks run on the session thread and cannot re-enter RmlUi or the adapter.</remarks>
 public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlCompiledGeometryRenderer
 {
@@ -74,6 +76,9 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     private readonly Dictionary<nuint, AdaptedTexture> _textures = [];
     private readonly AdaptedTexture _untextured = new(0);
     private nuint _nextGeometryId;
+    private bool _normalScissorEnabled;
+    private bool _effectiveScissorEnabled;
+    private RmlClip? _scissorBounds;
 
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities =>
@@ -187,7 +192,56 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     }
 
     /// <inheritdoc />
-    public void SetScissor(RmlClip? region) => _host.SetScissor(region);
+    public void SetScissor(RmlClip? region)
+    {
+        // A rectangle update while normal scissoring is already enabled does not toggle the shared scissor.
+        bool enable = region.HasValue;
+        if (!enable || !_normalScissorEnabled) _effectiveScissorEnabled = enable;
+        _normalScissorEnabled = enable;
+        if (region is { } bounds) _scissorBounds = bounds;
+        ApplyScissor();
+    }
+
+    /// <inheritdoc />
+    public void EnableClipMask(bool enable)
+    {
+        _effectiveScissorEnabled = enable;
+        ApplyScissor();
+    }
+
+    /// <inheritdoc />
+    public void RenderToClipMask(RmlClipMaskOperation operation, ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices,
+        Vector2 translation)
+    {
+        if (operation is not (RmlClipMaskOperation.Set or RmlClipMaskOperation.Intersect)) return;
+        _scissorBounds = GetMaskBounds(vertices, translation);
+        ApplyScissor();
+    }
+
+    private void ApplyScissor() => _host.SetScissor(_effectiveScissorEnabled ? _scissorBounds : null);
+
+    private static RmlClip GetMaskBounds(ReadOnlySpan<RmlVertex> vertices, Vector2 translation)
+    {
+        if (vertices.IsEmpty) return default;
+        var min = vertices[0].Position;
+        var max = min;
+        foreach (var vertex in vertices[1..])
+        {
+            min = Vector2.Min(min, vertex.Position);
+            max = Vector2.Max(max, vertex.Position);
+        }
+        min += translation;
+        max += translation;
+        if (!float.IsFinite(min.X) || !float.IsFinite(min.Y) || !float.IsFinite(max.X) || !float.IsFinite(max.Y))
+            return default;
+
+        int left = TruncatePixel(min.X), top = TruncatePixel(min.Y);
+        int right = TruncatePixel(max.X), bottom = TruncatePixel(max.Y);
+        return new(left, top, (int)Math.Min(int.MaxValue, (long)right - left),
+            (int)Math.Min(int.MaxValue, (long)bottom - top));
+    }
+
+    private static int TruncatePixel(float value) => (int)Math.Clamp((double)value, int.MinValue, int.MaxValue);
 
     /// <inheritdoc />
     public void SetTransform(Matrix4x4 transform) => _host.SetTransform(transform);

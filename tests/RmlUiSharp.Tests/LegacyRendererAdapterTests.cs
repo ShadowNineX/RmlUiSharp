@@ -114,6 +114,70 @@ public sealed class LegacyRendererAdapterTests
     }
 
     [Fact]
+    public void LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse()
+    {
+        var host = new PixelHost();
+        var renderer = new RmlLegacyRendererAdapter(host);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("legacy-mask-pixels", 8, 8);
+        using var texture = context.GetRenderManager().MakeCallbackTexture([64, 0, 0, 128, 64, 0, 0, 128], 2, 1);
+        var mask = Quad(new(255, 255, 255));
+        mask[1] = mask[1] with { Position = new(1, 0) };
+        mask[2] = mask[2] with { Position = new(0, 1) };
+        mask[3] = mask[3] with { Position = new(3.75f, 3.75f) };
+        var quad = Quad(new(255, 255, 255));
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+        {
+            draw.ApplyClipMask(RmlClipMaskOperation.Set, mask.AsSpan(0, 3), [0, 1, 2]);
+            Assert.True(draw.DrawWithTexture(texture, quad, Indices));
+            draw.ApplyClipMask(RmlClipMaskOperation.Intersect, mask, [0, 1, 2], new(2, 1));
+            Assert.True(draw.DrawWithTexture(texture, quad, Indices));
+            draw.ApplyClipMask(RmlClipMaskOperation.SetInverse, quad, Indices);
+            Assert.True(draw.DrawWithTexture(texture, quad, Indices));
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        Assert.Equal([new RmlClip(0, 0, 1, 1), new RmlClip(2, 1, 3, 3), new RmlClip(2, 1, 3, 3)], host.DrawScissors);
+        Assert.Equal(new RmlColor(64, 0, 127), host.Result[3, 2]);
+        Assert.Equal(new RmlColor(0, 0, 255), host.Result[1, 2]);
+        Assert.Equal(new RmlColor(0, 0, 255), host.Result[3, 0]);
+        Assert.Null(host.Scissor);
+    }
+
+    [Fact]
+    public void NormalBoundsUpdatesDoNotToggleScissoringAfterMaskDisable()
+    {
+        var host = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(new RmlLegacyRendererAdapter(host)).Build();
+        using var context = ui.CreateContext("legacy-scissor-state", 8, 8);
+        var quad = Quad(new(255, 255, 255));
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+        {
+            draw.SetScissor(new(0, 0, 3, 3));
+            draw.Draw(quad, Indices);
+            draw.ApplyClipMask(RmlClipMaskOperation.Set, quad, Indices, new(1, 1));
+            draw.Draw(quad, Indices);
+            draw.SetScissor(new(0, 0, 2, 2));
+            draw.Draw(quad, Indices);
+
+            draw.DisableClipMask();
+            draw.SetScissor(new(0, 0, 6, 6));
+            draw.Draw(quad, Indices);
+            draw.SetScissor(null);
+            draw.SetScissor(new(0, 0, 7, 7));
+            draw.Draw(quad, Indices);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        Assert.Equal([new RmlClip(0, 0, 3, 3), new RmlClip(1, 1, 4, 4), new RmlClip(0, 0, 2, 2),
+            null, new RmlClip(0, 0, 7, 7)], host.DrawScissors);
+        Assert.Null(host.Scissor);
+    }
+
+    [Fact]
     public void TextureProxiesAreDistinctAcrossAdaptersAndAfterHostHandleReuse()
     {
         var firstHost = new Recorder();
@@ -157,12 +221,14 @@ public sealed class LegacyRendererAdapterTests
         public List<nuint> CompileAttempts { get; } = [];
         public List<nuint> CompiledDraws { get; } = [];
         public List<nuint> ImmediateTextures { get; } = [];
+        public List<RmlClip?> DrawScissors { get; } = [];
         public List<string> Loads { get; } = [];
         public List<string> Events { get; } = [];
         public RmlLegacyVertex[]? LastVertices { get; private set; }
         public int[]? LastIndices { get; private set; }
         public Exception? ReleaseError { get; set; }
         public bool DeclineFirstCompile { get; init; } = true;
+        public RmlClip? Scissor { get; private set; }
 
         public nuint CompileGeometry(ReadOnlySpan<RmlLegacyVertex> vertices, ReadOnlySpan<int> indices, nuint texture)
         {
@@ -172,7 +238,11 @@ public sealed class LegacyRendererAdapterTests
             return DeclineFirstCompile && CompileAttempts.Count == 1 ? 0 : ++_nextGeometry;
         }
 
-        public void DrawCompiledGeometry(nuint geometry, Vector2 translation) => CompiledDraws.Add(geometry);
+        public void DrawCompiledGeometry(nuint geometry, Vector2 translation)
+        {
+            CompiledDraws.Add(geometry);
+            DrawScissors.Add(Scissor);
+        }
 
         public void ReleaseCompiledGeometry(nuint geometry)
         {
@@ -192,8 +262,13 @@ public sealed class LegacyRendererAdapterTests
 
         public void ReleaseTexture(nuint texture) => Events.Add($"texture:{texture}");
 
-        public void Draw(ReadOnlySpan<RmlLegacyVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+        public void SetScissor(RmlClip? region) => Scissor = region;
+
+        public void Draw(ReadOnlySpan<RmlLegacyVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        {
             ImmediateTextures.Add(texture);
+            DrawScissors.Add(Scissor);
+        }
     }
 
     // Samples a single axis-aligned quad with nearest texture sampling and straight-alpha source-over.
@@ -203,6 +278,7 @@ public sealed class LegacyRendererAdapterTests
             RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform;
         public byte[]? Pixels { get; private set; }
         public RmlColor[,] Result { get; } = new RmlColor[8, 4];
+        public List<RmlClip?> DrawScissors { get; } = [];
         public RmlClip? Scissor { get; private set; }
         public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
 
@@ -223,6 +299,7 @@ public sealed class LegacyRendererAdapterTests
             var start = Vector2.Transform(vertices[0].Position + translation, Transform);
             var end = Vector2.Transform(vertices[2].Position + translation, Transform);
             var clip = Assert.IsType<RmlClip>(Scissor);
+            DrawScissors.Add(clip);
             var pixels = Assert.IsType<byte[]>(Pixels);
             for (int x = 0; x < Result.GetLength(0); x++)
             for (int y = 0; y < Result.GetLength(1); y++)
