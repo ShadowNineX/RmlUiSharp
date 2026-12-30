@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "f5e4c8633af0ed4cfa64a7a0a488546d33c57c4e",
+    "sourceRevision": "b4bbc5e0d988531022d1a16f6b2bccc71eaf8dd6",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/windows-final.log, artifacts/windows-smoke.log and artifacts/windows-aot.log",
-    "result": "ABI 44 passed 3,222 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers passed with a shorter scratch path. Four Native AOT consumers passed using the installed x64 Visual Studio linker and Windows SDK library paths explicitly.",
-    "platformQualification": "ABI 44 at e1e1b52 with the same package smoke source passed 3,148 managed tests, 16 Rust tests, 16 package layout checks and four clean JIT consumers on Linux x64 under WSL. Each framework skipped 25 Direct3D 11, 10 Direct3D 12 and two OpenGL context tests. The subsequent font lookup change passed all four affected build targets on both frameworks on Windows and WSL. All 415 distinct Core managed import names resolved against the ABI 44 native exports on both platforms. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. Hosted ABI 36 passed all five RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52436282282. Hosted ABI 44, ARM64 and macOS behavior on this revision and SDL GPU Metal behavior remain unverified."
+    "log": "artifacts/ci-parity/windows-abi45-final.log and artifacts/ci-parity/windows-abi45-packages.log",
+    "result": "ABI 45 passed 3,262 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 416 distinct Core managed import names resolved against the rebuilt Windows bridge.",
+    "platformQualification": "ABI 44 at 869d21c passed the five hosted RID jobs and Sonda at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. Hosted qualification of ABI 45 is tracked separately."
   },
   "entries": [
     {
@@ -5771,6 +5771,115 @@
       "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
       "testMethod": "ImportRecreatesNativeFormSubmissionFromDestinationControls",
       "scope": "A form imported across contexts submits the destination controls in native field order after the source document closes. Disabled controls stay excluded, and the original form listener stays with its source."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetElementAtPoint(Vector2f point, const Element* ignore_element = nullptr, Element* element = nullptr) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomHitTestReceivesProjectedBorderCoordinatesAndUsesNativePointerRules",
+      "scope": "Native context hit testing projects screen coordinates onto a translated custom element. The managed shape selects or rejects that element while native stacking and pointer-event disabling still govern the result."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual bool IsPointWithinElement(Vector2f point)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomHitTestReceivesProjectedBorderCoordinatesAndUsesNativePointerRules",
+      "scope": "The native custom element supplies border-relative coordinates and border dimensions to a managed shape test. Calling the element directly supplies coordinates already on its plane."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual bool IsPointWithinElement(Vector2f point)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomHitTestCanDeferToNativeBoundsAndRecoversAfterCallbackErrors",
+      "scope": "Native bounds apply when the callback uses its default. Explicit acceptance can extend the hit shape. Callback exceptions and reentrant access report errors and leave later hit tests usable."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual bool IsPointWithinElement(Vector2f point)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "FailingHitTestCannotQueueHoverOrClickForTheRejectedShape",
+      "scope": "An exception from a custom shape during native mouse movement rejects the shape and reaches the C# caller. Subsequent mouse input does not deliver hover or click events to the rejected shape."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& SetRelativeTarget(RelativeTarget relative_target)",
+        "RelativeTarget GetRelativeTarget() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "GlobalRelativeTargetEditsAffectLiveResolutionAndPreserveSnapshots",
+      "scope": "A global custom longhand updates live percentage resolution on a loaded element while retaining its declaration and earlier metadata snapshots."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& SetRelativeTarget(RelativeTarget relative_target)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "GlobalRelativeTargetEditsRequireACurrentCustomLonghandAndValidTarget",
+      "scope": "The managed API applies native relative targets to registered custom longhands and rejects invalid targets, built-in IDs and IDs from a retired session."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "void AddMember(const String& name, UniquePtr<VariableDefinition> member)",
+        "StringList ReflectMemberNames() override",
+        "DataVariableType Type() const",
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues",
+      "scope": "Managed value members use native structure definitions and can reflect, read and assign through two nested levels. A write replaces each parent value and preserves siblings and registered integer precision."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool IsVariableDirty(const String& variable_name)",
+        "void DirtyVariable(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues",
+      "scope": "Successful writes to a deeply nested value dirty the root. Rejected assignments leave it clean."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "NestedValueStructuresRequireCopyBackAlongTheFullPathForWrites",
+      "scope": "Nested structures are readable through native child resolution. Writes require a replacement callback at every value boundary."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "NestedValueStructureWriteRejectsReplacementAfterAChangedArrayTarget",
+      "scope": "A nested write refuses to replace an array element after the callback changes the target collection and leaves subsequent writes usable."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual void RenderShader(CompiledShaderHandle shader, CompiledGeometryHandle geometry, Vector2f translation, TextureHandle texture)"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaEffectsTests.cs",
+      "testMethod": "CreationUsesVertexAlphaWithoutTintingTheProceduralColor",
+      "scope": "Skia raster readback verifies that creation ignores the vertex RGB and scales coverage by alpha. A gradient still uses vertex tint."
     }
   ]
 }
