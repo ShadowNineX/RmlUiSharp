@@ -10,7 +10,7 @@ The core package includes the managed API, a native `rmlui-rs` bridge built with
 
 ## Try it
 
-Use the [build guide](docs/building.md) to create a local feed, or point the following command at a folder of prebuilt packages. Run it in your application directory.
+Use the [build guide](docs/building.md) to create a local feed, or point the following command at a folder of prebuilt packages. Before installing a preview artifact, [set a separate NuGet cache for that snapshot](docs/building.md#install-preview-packages). Run the install command in your application directory.
 
 ```sh
 dotnet package add RmlUiSharp --version 0.1.0 --source /path/to/artifacts/packages

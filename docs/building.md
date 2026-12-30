@@ -40,6 +40,22 @@ The optional `aot-smoke` command runs two self-contained Native AOT consumers fo
 
 To build the packages in a fresh checkout with only the staged native assets, run `dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages`. This builds the libraries and their generator. A full solution build also builds the MonoGame demo, which needs the sample font from the pinned upstream source tree.
 
+## Install preview packages
+
+Preview artifacts can contain different managed and native binaries under the same package version, `0.1.0`. NuGet looks up the package ID and version in its global cache before consulting package sources. Use a separate `NUGET_PACKAGES` folder for each artifact and keep it set when restoring, building, or running your application. [NuGet package installation directories](https://learn.microsoft.com/en-us/nuget/concepts/package-installation-directories)
+
+Replace `run-123456-attempt-1` with your workflow run ID and attempt number or another identifier unique to the extracted artifact.
+
+```powershell
+$env:NUGET_PACKAGES = Join-Path $HOME '.nuget/rmlui/run-123456-attempt-1'
+```
+
+```bash
+export NUGET_PACKAGES="$HOME/.nuget/rmlui/run-123456-attempt-1"
+```
+
+Restore core and all RmlUiSharp extensions from the same extracted artifact. For later restores, add its package folder to your application's `NuGet.Config`. If you use package source mapping, map `RmlUiSharp*` to that artifact feed and keep your usual sources for third-party dependencies.
+
 ## Quality gate
 
 [Verify and package](../.github/workflows/verify.yml) runs [Sonda 0.4.1](https://github.com/lvaoliveira/sonda/releases/tag/v0.4.1) on an Ubuntu runner with read-only repository access. The workflow verifies the binary's SHA-256 digest and uses the default change gate. The pull request base supplies the configuration. Reports stay in the workflow artifacts. No Sonda account or external server is required.
