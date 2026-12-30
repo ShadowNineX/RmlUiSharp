@@ -1550,6 +1550,47 @@ public sealed class LuaTests
             System.Numerics.Vector2 translation, nuint texture) => Drawn |= texture == 71;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LuaInitializersRegisterNativeValuePropertiesAndScriptMethods(bool suppliedState)
+    {
+        using var state = suppliedState ? RmlLuaState.Create() : null;
+        var builder = RmlUi.CreateBuilder();
+        using var ui = (state is null ? builder.WithLua() : builder.WithLua(state)).Build();
+        Assert.True(ui.IsLuaEnabled);
+        var interpreter = ui.GetLuaState();
+        if (state is not null)
+            Assert.True(interpreter.IsState(state));
+        int depth = interpreter.StackDepth;
+
+        using var context = ui.CreateContext("lua-value-registration", 100, 80);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml>
+                <head><script>
+                    function Vector2i:translate(dx, dy)
+                        self.x = self.x + dx
+                        self.y = self.y + dy
+                        return self
+                    end
+                </script></head>
+                <body/>
+            </rml>
+            """);
+        using var chunk = ui.CompileLua("""
+            local vector = ...
+            assert(getmetatable(vector) == Vector2i and vector.magnitude == 5)
+            local translated = vector:translate(6, 7)
+            assert(rawequal(translated, vector))
+            return translated, Vector2i.new(3, 4)
+            """);
+
+        var results = chunk.Invoke([(3, 4)], 2);
+        Assert.Equal((9, 11), Assert.IsType<(int X, int Y)>(results[0]));
+        Assert.Equal((3, 4), Assert.IsType<(int X, int Y)>(results[1]));
+        Assert.Equal(depth, interpreter.StackDepth);
+    }
+
     [Fact]
     public void BuiltInLuaStateViewTracksTheSessionAndProtectedStack()
     {
