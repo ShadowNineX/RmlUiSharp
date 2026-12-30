@@ -14,6 +14,25 @@
   },
   "entries": [
     {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "virtual bool Get(void* ptr, Variant& variant)",
+        "virtual bool Set(void* ptr, const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructureVariantTests.cs",
+      "testMethod": "StructuredVariantsRenderExactTypesAndAcceptNativeWritesPerRow",
+      "scope": "A model-owned native variable definition dispatches exact typed reads and writes for an indexed member. Independent rows preserve their value types, including a wide unsigned integer and the empty variant."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StructureVariantTests.cs",
+      "testMethod": "StructuredVariantWritesRejectMalformedTextWithoutReplacingIt",
+      "scope": "The managed boundary rejects malformed text values and paths before native assignment, preserving the original member and dirty state. A genuine U+FFFD uses ordinary native assignment."
+    },
+    {
       "header": "Core/TypeConverter.h",
       "signatures": [
         "RMLUICORE_API static bool Convert(const TransformPtr& src, String& dest)"

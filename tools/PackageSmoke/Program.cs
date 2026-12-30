@@ -166,6 +166,17 @@ var combined = RmlMesh.Combine(quad, quad);
 if (combined.Vertices.Length != 8 || combined.Indices.Length != 12 || combined.Indices[6] != quad.Indices[0] + 4)
     throw new InvalidOperationException("The packaged mesh builder did not rebase the second quad.");
 
+object?[] variantSlots = ["label"];
+using (var changing = context.CreateDataModel("smoke-structured-variant").BindStructure("row", variantSlots, schema =>
+    schema.MemberVariant("value", values => values[0], (values, value) => values[0] = value)))
+{
+    var member = changing.Variable("row").Member("value");
+    if (!member.TryGetValue(out var label) || label is not "label" ||
+        !member.TrySetValue(ulong.MaxValue) || variantSlots[0] is not ulong.MaxValue ||
+        !member.TrySetValue(null) || !member.TryGetValue(out var cleared) || cleared is not null)
+        throw new InvalidOperationException("The packaged structured variant lost its exact numeric or empty value.");
+}
+
 int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);
 int receivedRootEvent = 0;
 using (context.Subscribe(rootEventId, e => receivedRootEvent = e.Id))
