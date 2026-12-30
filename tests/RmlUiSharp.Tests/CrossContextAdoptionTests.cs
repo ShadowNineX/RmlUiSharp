@@ -83,14 +83,18 @@ public sealed class CrossContextAdoptionTests
         var checkedEndpoint = false;
         using var inspect = element.InterceptWithEndpoints("click", (_, endpoints) =>
         {
-            checkedEndpoint = endpoints.Target.Matches(element) && !endpoints.Target.TryGetParent(out var parent);
+            Assert.True(endpoints.Target.Matches(element));
+            Assert.True(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            Assert.False(endpoints.Target.TryGetParent(out var parent));
+            Assert.False(parent.IsAvailable);
+            checkedEndpoint = true;
             return RmlEventPropagation.Continue;
         });
 
         Assert.Same(element, destination.AdoptElement(element));
         from.Dispose();
         Assert.True(element.IsDetached);
-        element.Click();
+        Assert.True(element.DispatchEvent("click"));
         Assert.True(checkedEndpoint);
         destination.Root.AppendChild(element);
         Assert.Same(to, element.Context);
