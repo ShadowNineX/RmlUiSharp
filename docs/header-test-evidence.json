@@ -1,15 +1,15 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "d3f535f0516d16844087f15bfc5a9c4cd100c1b4",
+    "sourceRevision": "a43ce87797b4e079a8cc246669250460d29c85b3",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi46.log and artifacts/ci-parity/windows-abi46-packages.log",
-    "result": "ABI 46 passed 3,284 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 418 distinct Core managed import names resolved against the rebuilt Windows bridge.",
+    "log": "artifacts/ci-parity/windows-document-instancer-style.log, artifacts/ci-parity/windows-document-instancer-style-packages.log and artifacts/ci-parity/windows-document-instancer-style-exports.json",
+    "result": "ABI 46 with managed document script loaders, managed custom factory replacement and computed line-height inheritance passed 3,320 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 420 distinct Core managed import names resolved against the rebuilt Windows bridge.",
     "platformQualification": "ABI 44 at 869d21c passed all five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180. SDL GPU Metal pixel tests passed on hosted macOS ARM64. The Intel macOS runner skipped the Metal tests because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. The ABI 45 hosted run is https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52666847041. Hosted qualification of ABI 46 is tracked separately."
   },
   "entries": [
@@ -5981,6 +5981,65 @@
       "testFile": "tests/RmlUiSharp.Tests/EventEndpointTests.cs",
       "testMethod": "DetachedSubtreeAncestorsStopAtTheirOwnTopmostElement",
       "scope": "Event-time ancestry follows a detached subtree's actual parent and stops at its detached root."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "LineHeight line_height() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ComputedLineHeightRetainsTheNativeInheritanceUnit",
+      "scope": "Unitless and percentage line heights inherit as multipliers. Computed lengths inherit as pixels. Parent and child snapshots retain both used pixels and native inheritance values after document close."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "virtual void LoadExternalScript(const String& source_path)",
+        "virtual void LoadInlineScript(const String& content, const String& source_path, int source_line)",
+        "void ProcessHeader(const DocumentHeader* header)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
+      "testMethod": "ReceivesNativeTemplateAndDocumentScriptsInLoadOrder",
+      "scope": "Native document and template headers dispatch owned script requests in load order, retaining the source path, line and script bytes after loading."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "virtual void LoadExternalScript(const String& source_path)",
+        "virtual void LoadInlineScript(const String& content, const String& source_path, int source_line)",
+        "void ProcessHeader(const DocumentHeader* header)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
+      "testMethod": "ReplaysParsedAndAuthoredHeadersAndReceivesExplicitScriptLoads",
+      "scope": "Parsed and managed-authored headers plus explicit inline and external loads share the managed script hook and preserve request metadata."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "virtual void LoadExternalScript(const String& source_path)",
+        "virtual void LoadInlineScript(const String& content, const String& source_path, int source_line)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "ManagedDocumentScriptLoaderCanHandleRequestsAndDeferOthersToLua",
+      "scope": "Managed handling suppresses native Lua execution. Declined inline and external loads run once through Lua. Throwing handlers preserve the exception and stop that script from falling through."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterElementInstancer(const String& name, ElementInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "ReplacementKeepsExistingElementsAndDirectClonesOnTheirOriginalFactory",
+      "scope": "Replacing an active managed custom element factory switches future creation. Existing and directly cloned elements retain their original instancer, geometry and release callbacks."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "ElementPtr Clone() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "ReplacementKeepsExistingElementsAndDirectClonesOnTheirOriginalFactory",
+      "scope": "Direct clone uses the instancer saved by its source element after the tag gets a new factory. Cross-document import rejects retired factories before loading another generation."
     }
   ]
 }
