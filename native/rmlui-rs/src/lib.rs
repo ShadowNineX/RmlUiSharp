@@ -14,6 +14,13 @@ mod ffi {
         include!("bridge.hpp");
         include!("math_utilities.hpp");
         include!("convolution_filter.hpp");
+        include!("owned_variant_conversion.hpp");
+        unsafe fn convert_owned_variant(
+            source: usize,
+            kind: i32,
+            destination: usize,
+            visitor: usize,
+        ) -> i32;
         fn run_convolution_filter(
             kernel: &[f32],
             radius_x: i32,
@@ -3104,6 +3111,18 @@ export!(format_unit(unit: i32, fallback: str));
 export!(format_numeric_value(number: f32, unit: i32));
 export!(format_variant(transfer: usize));
 export!(parse_variant(text: str, kind: i32, transfer: usize));
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_convert_owned_variant(
+    source: usize,
+    kind: i32,
+    destination: usize,
+    visitor: usize,
+) -> i32 {
+    // The conversion owns its result until the visitor returns. Neither the engine nor OUTPUT is borrowed.
+    unsafe { ffi::convert_owned_variant(source, kind, destination, visitor) }
+}
+
 export!(typed_attribute(id: i64, name: str, transfer: usize, write: bool));
 export!(snapshot_form_submission(id: i64, name: str, value: str, destination: usize));
 export!(get_attributes(id: i64, destination: usize));

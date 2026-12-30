@@ -133,7 +133,9 @@ When a native listener destroys the event target, RmlUi ends the remaining dispa
 
 Use `e.GetParameter("checked", false)` for a Boolean or `e.GetParameter("count", 0)` for an integer. The fallback selects the destination type. For example, `e.GetParameter("token", 0UL)` keeps all 64 bits of an unsigned integer. Numeric reads accept Booleans and 32- or 64-bit numbers. Converting to an integer truncates toward zero and returns the fallback on overflow. `e.GetNumericParameter("mouse_x", 0d)` remains available for double results.
 
-Use the exact type for strings, bytes, signed characters, vectors, colors and decoration lists. For example, `e.GetParameter("point", Vector2.Zero)` reads a stored `Vector2`. Only Boolean lookups parse strings. For other text conversions, use `ui.TryParseVariant` or `ui.FormatVariant` outside synchronous callbacks on a live session.
+Use the exact type with `GetParameter` for strings, bytes, signed characters, vectors, colors and decoration lists. For example, `e.GetParameter("point", Vector2.Zero)` reads a stored `Vector2`. Only Boolean lookups parse strings.
+
+Use `e.GetConvertedParameter("point", Vector2.Zero)` to also accept a native comma-separated vector string. The opt-in getter uses checked numeric conversions and native text formatting and parsing. You can use it during synchronous interception and after shutdown. `RmlVariant.TryConvert` applies the same rules to owned values outside event handlers. For RCSS byte-color parsing, use `ui.TryParseVariant` on a live session.
 
 Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double`, `System.Numerics.Vector2`, `Vector3`, `Vector4`, `RmlColor`, `RmlColorF`, `RmlColorStopList` and `RmlBoxShadowList`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. Snapshot lookups work during synchronous callbacks and after the session closes.
 

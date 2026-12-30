@@ -4,6 +4,21 @@ namespace RmlUiSharp;
 
 public readonly partial record struct RmlEvent
 {
+    /// <summary>Reads an owned event parameter using native text conversion and checked numeric ranges.</summary>
+    /// <typeparam name="T">A supported destination of <see cref="RmlVariant.TryConvert{T}"/>.</typeparam>
+    /// <param name="key">The case-sensitive parameter name.</param>
+    /// <param name="defaultValue">The fallback for missing, null, incompatible or out-of-range values.</param>
+    /// <returns>The converted value or the supplied fallback.</returns>
+    /// <remarks>This lookup works during synchronous dispatch and after the document or session closes.</remarks>
+    public T GetConvertedParameter<T>(string key, T defaultValue) where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(defaultValue);
+        object? source = null;
+        Parameters?.TryGetValue(key, out source);
+        return RmlVariant.TryConvert<T>(source, out var value) ? value : defaultValue;
+    }
+
     /// <summary>Reads a typed value from the owned event snapshot, including during synchronous delivery and after disposal.</summary>
     /// <typeparam name="T">A Boolean, int, uint, long, ulong, float, double, byte, sbyte, string, Vector2, Vector3,
     /// Vector4, RmlColor, RmlColorF, RmlColorStopList or RmlBoxShadowList.</typeparam>
@@ -32,39 +47,15 @@ public readonly partial record struct RmlEvent
         Parameters?.TryGetValue(key, out value);
         object result = defaultValue switch
         {
-            int fallback => ReadNumber(value, fallback),
-            uint fallback => ReadNumber(value, fallback),
-            long fallback => ReadNumber(value, fallback),
-            ulong fallback => ReadNumber(value, fallback),
-            float fallback => ReadNumber(value, fallback),
+            int fallback => RmlVariant.ConvertNumber<int>(value) ?? fallback,
+            uint fallback => RmlVariant.ConvertNumber<uint>(value) ?? fallback,
+            long fallback => RmlVariant.ConvertNumber<long>(value) ?? fallback,
+            ulong fallback => RmlVariant.ConvertNumber<ulong>(value) ?? fallback,
+            float fallback => RmlVariant.ConvertNumber<float>(value) ?? fallback,
             byte or sbyte or string or Vector2 or Vector3 or Vector4 or RmlColor or RmlColorF
                 or RmlColorStopList or RmlBoxShadowList => value is T exact ? exact : defaultValue,
             _ => throw new NotSupportedException($"Unsupported event parameter destination {typeof(T)}.")
         };
         return (T)result;
-    }
-
-    private static T ReadNumber<T>(object? value, T fallback) where T : INumber<T>
-    {
-        // Keep 64-bit integers out of double, which rounds values above 2^53.
-        try
-        {
-            return value switch
-            {
-                bool flag => flag ? T.One : T.Zero,
-                int n => T.CreateChecked(n),
-                uint n => T.CreateChecked(n),
-                long n => T.CreateChecked(n),
-                ulong n => T.CreateChecked(n),
-                float n when float.IsFinite(n) => T.CreateChecked(n),
-                // CreateChecked can produce infinity when narrowing double to float.
-                double n when Math.Abs(n) <= float.MaxValue => T.CreateChecked(n),
-                _ => fallback
-            };
-        }
-        catch (OverflowException)
-        {
-            return fallback;
-        }
     }
 }
