@@ -119,7 +119,8 @@ public sealed class LuaNamedVariableTests
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         using var context = ui.CreateContext("native-map-lua", 100, 50);
         using var model = context.CreateDataModel("shared")
-            .BindMap("settings", new Dictionary<string, object?> { ["title"] = "Managed" });
+            .BindMap("settings", new Dictionary<string, object?> { ["title"] = "Managed" })
+            .BindMapRows("rows", [new Dictionary<string, object?> { ["title"] = "Initial row" }]);
         ui.ExecuteLua("""
             local context = rmlui.contexts['native-map-lua']
             mixed = assert(context:OpenDataModel('shared', {lua_title = 'Lua', group = {key = 'Keep'}}))
@@ -127,9 +128,13 @@ public sealed class LuaNamedVariableTests
 
         var title = context.GetWritableDataModelVariable("shared", "settings").Member("title");
         var owning = model.Variable("settings").Member("title");
+        var rowTitle = context.GetWritableDataModelVariable("shared", "rows").At(0).Member("title");
         Assert.True(title.TrySetValue("Updated"));
         Assert.True(owning.TryGetValue(out var updated));
         Assert.Equal("Updated", updated);
+        Assert.True(rowTitle.TrySetValue("Updated row"));
+        Assert.True(model.Variable("rows").At(0).Member("title").TryGetValue(out var updatedRow));
+        Assert.Equal("Updated row", updatedRow);
         Assert.False(context.GetWritableDataModelVariable("shared", "group").TrySetValue("overwrite"));
         Assert.Throws<RmlException>(() => model.BindMap("lua_title", new Dictionary<string, object?>()));
         ui.ExecuteLua("assert(mixed.group.key == 'Keep' and mixed.lua_title == 'Lua')");
@@ -137,6 +142,7 @@ public sealed class LuaNamedVariableTests
         ui.ExecuteLua("rmlui.contexts['native-map-lua']:CloseDataModel('shared')");
         Assert.Throws<ObjectDisposedException>(() => owning.TryGetValue(out _));
         Assert.False(title.TryGetValue(out _));
+        Assert.False(rowTitle.TryGetValue(out _));
     }
 
     [Fact]

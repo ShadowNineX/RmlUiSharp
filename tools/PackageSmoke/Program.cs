@@ -99,6 +99,12 @@ if (!ui.TryParseStyleValue("length", "18px", out var standaloneLength) ||
     throw new InvalidOperationException("The packaged standalone parser did not preserve the parsed length.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
+var smokeManager = context.GetRenderManager();
+if (smokeManager.GetViewport() != (128, 128))
+    throw new InvalidOperationException("The packaged render manager did not report its native viewport.");
+var smokeTexture = smokeManager.GetTexture(new("unused-smoke-texture.tga"));
+if (!smokeTexture.SharesTextureWith(smokeManager.GetTexture(new("unused-smoke-texture.tga"))))
+    throw new InvalidOperationException("The packaged render manager did not recognize the shared texture cache entry.");
 if (!ReferenceEquals(context.HitTest(new(5, 5)).ContextRoot, context.RootElement) ||
     context.HitTest(new(-1, -1)) != default)
     throw new InvalidOperationException("The packaged hit test did not distinguish the context root from no target.");
@@ -145,6 +151,12 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
     map.ReplaceMap("settings", new Dictionary<string, object?> { ["value"] = "updated" });
     if (!address.TryGetValue(out var value) || value is not "updated")
         throw new InvalidOperationException("The packaged native map did not resolve replaced members through a live address.");
+
+    map.BindMapRows("rows", [new Dictionary<string, object?> { ["label"] = "old row" }]);
+    var row = map.Variable("rows").At(0).Member("label");
+    map.ReplaceMapRows("rows", [new Dictionary<string, object?> { ["label"] = "new row" }]);
+    if (!row.TryGetValue(out var label) || label is not "new row")
+        throw new InvalidOperationException("The packaged native map array did not expose replaced rows at existing addresses.");
 }
 #if SMOKE_LUA
 using (var savedContext = ui.CreateContext("smoke-retired-context", 32, 32))
