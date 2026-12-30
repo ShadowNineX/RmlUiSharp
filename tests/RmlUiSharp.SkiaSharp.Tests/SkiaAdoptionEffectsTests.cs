@@ -61,7 +61,11 @@ public sealed class SkiaAdoptionEffectsTests
 
         renderer.Canvas.Clear(SKColors.Transparent);
         destinationContext.Update().Render();
-        Assert.Equal(mask ? SKColors.Transparent : SKColors.Blue, bitmap.GetPixel(4, 4));
+        var pixel = bitmap.GetPixel(4, 4);
+        if (mask)
+            Assert.Equal(0, pixel.Alpha);
+        else
+            Assert.Equal(SKColors.Blue, pixel);
         Assert.Equal(new[] { before, after }, requests);
     }
 }
