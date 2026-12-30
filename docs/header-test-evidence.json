@@ -14,6 +14,120 @@
   },
   "entries": [
     {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String Replace(String subject, char search, char replace)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
+      "testMethod": "InspectsAndChangesRealElementTree",
+      "scope": "A native compact element address replaces the space between two assigned classes with a dot."
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "inline static const ThisType& Identity() noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TransformAuthoringTests.cs",
+      "testMethod": "EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder",
+      "scope": "Native element rendering initializes its accumulated transform with Matrix4 identity. The recorder verifies the resulting original and edited matrices."
+    },
+    {
+      "header": "Core/Transform.h",
+      "signatures": [
+        "int GetNumPrimitives() const noexcept",
+        "const TransformPrimitive& GetPrimitive(int i) const noexcept"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TransformAuthoringTests.cs",
+      "testMethod": "EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder",
+      "scope": "Native element rendering counts and indexes authored transform primitives before multiplying them. The recorder observes the independent matrices and operand order."
+    },
+    {
+      "header": "Core/Transform.h",
+      "signatures": [
+        "void AddPrimitive(const TransformPrimitive& p)",
+        "void ClearPrimitives()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "ComputedTransformCopiesInterpolatedMatrixComponents",
+      "scope": "Native animation decomposes the authored transform, clears its prior list, and adds a single decomposed primitive. The computed snapshot verifies the interpolated components."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String CreateString(const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(1, 2)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DispatcherSummaryTests.cs",
+      "testMethod": "DispatcherSummaryReflectsOnlyCurrentlyAttachedNativeListeners",
+      "scope": "Native dispatcher formatting uses CreateString for event identifiers and listener counts. The summary distinguishes the counts before and after detaching a listener."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API int FormatString(String& string, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/VariantFormattingTests.cs",
+      "testMethod": "VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules",
+      "scope": "The native color type converter calls the variadic formatter. The managed readback checks both six- and eight-digit hex output."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API bool StartsWith(StringView string, StringView start)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementStyleTests.cs",
+      "testMethod": "VariablesKeepTheirSourceExpressionAndResolveOnUpdate",
+      "scope": "Native property mutation recognizes the custom-property name prefix and preserves the authored variable value."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API bool EndsWith(StringView string, StringView end)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs",
+      "testMethod": "InlineCaptureCanStopNativePropagation",
+      "scope": "Native inline event parsing recognizes the capture suffix. The listener runs in capture and stops propagation."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API Character ToCharacter(const char* p, const char* p_end)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontReceivesShapingInputsAndPremultipliedVisualStyle",
+      "scope": "Native text layout decodes the preceding supplementary-plane scalar when preparing the shaping context."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String ToUTF8(Character character)",
+        "RMLUICORE_API String ToUTF8(const Character* characters, int num_characters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "EntityTransformsUseRmlRulesWithoutAnEngine",
+      "scope": "Decoding decimal and hex supplementary-plane entities calls the native scalar encoder, which forwards to the pointer-and-count overload."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "inline const char* get() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun",
+      "scope": "Native overflow layout uses the iterator byte position to cut a measured and rendered string at a whole scalar."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "std::ptrdiff_t offset() const",
+        "inline const char* begin() const",
+        "inline const char* end() const",
+        "inline size_t size() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints",
+      "scope": "Native conversion walks the string view and reports iterator byte offsets. The test checks scalar and byte positions and rejects offsets inside a multi-byte scalar."
+    },
+    {
       "header": "Core/ElementDocument.h",
       "signatures": [
         "void SetTitle(const String& title)"

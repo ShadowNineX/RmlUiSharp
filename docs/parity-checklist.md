@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1121 spellings have exact linked evidence. 156 have no exact link, including 8 classified internal.
+1139 spellings have exact linked evidence. 138 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1121 |
-| Needs exact evidence | 148 |
+| Exact evidence linked | 1139 |
+| Needs exact evidence | 130 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1004,7 +1004,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `inline ConstColumn GetColumn(int i) const noexcept` · line 259 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline ConstRow GetRow(int i) const noexcept` · line 238 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline Row GetRow(int i) noexcept` · line 232 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
-- [ ] **Needs exact evidence** · `inline static const ThisType& Identity() noexcept` · line 400 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L54)
+- [x] **Exact evidence linked** · `inline static const ThisType& Identity() noexcept` · line 400 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](value-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `bool Invert() noexcept` · line 279 · [`PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`PinnedInversionPreservesSingularInputAndPropagatesNonfiniteValues`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L55)
 - [ ] **Needs exact evidence** · `inline PackedAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 92 · No exact evidence
 - [ ] **Needs exact evidence** · `inline PackedVector(VectorType& vector) noexcept : vector(vector)` · line 63 · No exact evidence
@@ -1386,36 +1386,36 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `RMLUICORE_API size_t BytesUTF8(Character character)` · line 88 · No exact evidence
 - [x] **Exact evidence linked** · `RMLUICORE_API int ConvertByteOffsetToCharacterOffset(StringView string, int byte_offset)` · line 118 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `RMLUICORE_API int ConvertCharacterOffsetToByteOffset(StringView string, int character_offset)` · line 115 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L54)
-- [ ] **Needs exact evidence** · `RMLUICORE_API String CreateString(const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(1, 2)` · line 15 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API String CreateString(const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(1, 2)` · line 15 · [`DispatcherSummaryReflectsOnlyCurrentlyAttachedNativeListeners`](../tests/RmlUiSharp.Tests/DispatcherSummaryTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API String DecodeRml(const String& string)` · line 53 · [`EntityTransformsUseRmlRulesWithoutAnEngine`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `RMLUICORE_API String EncodeRml(const String& string)` · line 50 · [`EntityTransformsUseRmlRulesWithoutAnEngine`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L49)
-- [ ] **Needs exact evidence** · `RMLUICORE_API bool EndsWith(StringView string, StringView end)` · line 79 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API bool EndsWith(StringView string, StringView end)` · line 79 · [`InlineCaptureCanStopNativePropagation`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter = ',', bool ignore_repeated_delimiters = false)` · line 27 · [`ExpandAppliesNativeDefaultAndNestedQuoting`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs), [`VectorAndColorConversionChecksOnlyTheConsumedNativeFields`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs), [`ByteAndFloatColorConversionsKeepTheirOwnNativeSyntax`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L50)
 - [x] **Exact evidence linked** · `RMLUICORE_API void ExpandString(StringList& string_list, const String& string, const char delimiter, char quote_character, char unquote_character, bool ignore_repeated_delimiters = false)` · line 36 · [`ExpandAppliesNativeDefaultAndNestedQuoting`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L50)
-- [ ] **Needs exact evidence** · `RMLUICORE_API int FormatString(String& string, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3)` · line 18 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API int FormatString(String& string, const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(2, 3)` · line 18 · [`VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `inline bool IsWhitespace(const char x)` · line 61 · [`WhitespaceUsesOnlyTheFourRmlUiAsciiCharacters`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L59)
 - [x] **Exact evidence linked** · `RMLUICORE_API void JoinString(String& string, const StringList& string_list, const char delimiter = ',')` · line 42 · [`JoinUsesASeparateValueForEachItemAndSupportsConcatenation`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L51)
 - [x] **Exact evidence linked** · `RMLUICORE_API size_t LengthUTF8(StringView string_view)` · line 97 · [`Utf8ScalarCountMatchesNativeOffsetsAcrossEveryEncodingWidth`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API String Replace(String subject, char search, char replace)` · line 58 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API String Replace(String subject, char search, char replace)` · line 58 · [`InspectsAndChangesRealElementTree`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [ ] **Needs exact evidence** · `RMLUICORE_API String Replace(String subject, const String& search, const String& replace)` · line 56 · No exact evidence
 - [x] **Exact evidence linked** · `inline const char* SeekBackwardUTF8(const char* p, const char* p_begin)` · line 107 · [`Utf8SeekSnapsInteriorOffsetsAndPreservesBothEnds`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L55)
 - [x] **Exact evidence linked** · `inline const char* SeekForwardUTF8(const char* p, const char* p_end)` · line 100 · [`Utf8SeekSnapsInteriorOffsetsAndPreservesBothEnds`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L55)
-- [ ] **Needs exact evidence** · `RMLUICORE_API bool StartsWith(StringView string, StringView start)` · line 77 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API bool StartsWith(StringView string, StringView start)` · line 77 · [`VariablesKeepTheirSourceExpressionAndResolveOnUpdate`](../tests/RmlUiSharp.Tests/ElementStyleTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API bool StringCompareCaseInsensitive(StringView lhs, StringView rhs)` · line 82 · [`AsciiCaseAndComparisonMatchNativeByteRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `RMLUICORE_API String StripWhitespace(StringView string)` · line 70 · [`StripWhitespacePreservesUnicodeInteriorWhitespaceAndEmbeddedNul`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L59)
 - [x] **Exact evidence linked** · `RMLUICORE_API String StripWhitespace(const String& string)` · line 67 · [`StripWhitespacePreservesUnicodeInteriorWhitespaceAndEmbeddedNul`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L59)
-- [ ] **Needs exact evidence** · `RMLUICORE_API Character ToCharacter(const char* p, const char* p_end)` · line 85 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API Character ToCharacter(const char* p, const char* p_end)` · line 85 · [`CustomFontReceivesShapingInputsAndPremultipliedVisualStyle`](../tests/RmlUiSharp.Tests/FontTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API String ToLower(String string)` · line 45 · [`AsciiCaseAndComparisonMatchNativeByteRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L52)
-- [ ] **Needs exact evidence** · `RMLUICORE_API String ToUTF8(Character character)` · line 91 · No exact evidence
-- [ ] **Needs exact evidence** · `RMLUICORE_API String ToUTF8(const Character* characters, int num_characters)` · line 94 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API String ToUTF8(Character character)` · line 91 · [`EntityTransformsUseRmlRulesWithoutAnEngine`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
+- [x] **Exact evidence linked** · `RMLUICORE_API String ToUTF8(const Character* characters, int num_characters)` · line 94 · [`EntityTransformsUseRmlRulesWithoutAnEngine`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API String ToUpper(String string)` · line 47 · [`AsciiCaseAndComparisonMatchNativeByteRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `RMLUICORE_API void TrimTrailingDotZeros(String& string)` · line 74 · [`DecimalTrimmingPreservesTheNativeSuffixRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L53)
-- [ ] **Needs exact evidence** · `inline const char* begin() const` · line 146 · No exact evidence
+- [x] **Exact evidence linked** · `inline const char* begin() const` · line 146 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
 - [ ] **Needs exact evidence** · `inline bool empty() const` · line 149 · No exact evidence
-- [ ] **Needs exact evidence** · `inline const char* end() const` · line 147 · No exact evidence
-- [ ] **Needs exact evidence** · `inline const char* get() const` · line 190 · No exact evidence
-- [ ] **Needs exact evidence** · `std::ptrdiff_t offset() const` · line 193 · No exact evidence
-- [ ] **Needs exact evidence** · `inline size_t size() const` · line 150 · No exact evidence
+- [x] **Exact evidence linked** · `inline const char* end() const` · line 147 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
+- [x] **Exact evidence linked** · `inline const char* get() const` · line 190 · [`CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun`](../tests/RmlUiSharp.Tests/FontTests.cs)
+- [x] **Exact evidence linked** · `std::ptrdiff_t offset() const` · line 193 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
+- [x] **Exact evidence linked** · `inline size_t size() const` · line 150 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
 
 ### `Core/StyleSheet.h`
 
@@ -1535,10 +1535,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Transform.h) · [graphics-inventory.md](graphics-inventory.md)
 
-- [ ] **Needs exact evidence** · `void AddPrimitive(const TransformPrimitive& p)` · line 38 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L97)
-- [ ] **Needs exact evidence** · `void ClearPrimitives()` · line 35 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L97)
-- [ ] **Needs exact evidence** · `int GetNumPrimitives() const noexcept` · line 41 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L95)
-- [ ] **Needs exact evidence** · `const TransformPrimitive& GetPrimitive(int i) const noexcept` · line 44 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L95)
+- [x] **Exact evidence linked** · `void AddPrimitive(const TransformPrimitive& p)` · line 38 · [`ComputedTransformCopiesInterpolatedMatrixComponents`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L97)
+- [x] **Exact evidence linked** · `void ClearPrimitives()` · line 35 · [`ComputedTransformCopiesInterpolatedMatrixComponents`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L97)
+- [x] **Exact evidence linked** · `int GetNumPrimitives() const noexcept` · line 41 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
+- [x] **Exact evidence linked** · `const TransformPrimitive& GetPrimitive(int i) const noexcept` · line 44 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
 - [x] **Exact evidence linked** · `PrimitiveList& GetPrimitives() noexcept` · line 46 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
 - [ ] **Needs exact evidence** · `const PrimitiveList& GetPrimitives() const noexcept` · line 47 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L95)
 - [x] **Exact evidence linked** · `static Property MakeProperty(PrimitiveList primitives)` · line 32 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs), [`AuthoredTransformUsesNativeOrderAndResolvesPercentForRendering`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L96)
