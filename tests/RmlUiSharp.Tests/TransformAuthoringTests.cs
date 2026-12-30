@@ -44,6 +44,55 @@ public sealed class TransformAuthoringTests
         Assert.Empty(box.GetComputedStyle().Transform);
     }
 
+    [Fact]
+    public void ManagedMatrixKeepsAllNativePrimitiveCoefficientsAndRendererLayout()
+    {
+        var renderer = new TransformRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("authored-matrix", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #box { display: block; width: 20px; height: 12px; background-color: red; transform-origin: 0px 0px; }
+            </style></head><body><div id="box"/></body></rml>
+            """).Show();
+        var matrix = new Matrix4x4(
+            2, 0.25f, 0, 0.00390625f,
+            -0.5f, 3, 0, -0.0078125f,
+            0.125f, -0.25f, 4, -0.015625f,
+            17, 13, 5, 1);
+        var builder = new RmlTransformBuilder();
+        Assert.Same(builder, builder.AddMatrix(matrix));
+        var box = document["box"];
+        using (var property = builder.Build(ui))
+            box.SetStyle(property);
+        builder.Clear();
+        context.Update().Render();
+
+        var primitive = Assert.Single(box.GetComputedStyle().Transform);
+        Assert.Equal(RmlTransformPrimitiveKind.Matrix3D, primitive.Kind);
+        float[] nativeColumns =
+        [
+            2, 0.25f, 0, 0.00390625f, -0.5f, 3, 0, -0.0078125f,
+            0.125f, -0.25f, 4, -0.015625f, 17, 13, 5, 1
+        ];
+        Assert.Equal(nativeColumns.Select(value => new RmlNumericValue(value, RmlUnit.Number)), primitive.Operands);
+        Assert.Equal(matrix, Assert.Single(renderer.DrawTransforms));
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void AddingANonfiniteMatrixLeavesExistingPrimitivesUntouched(float coefficient)
+    {
+        var builder = new RmlTransformBuilder().AddMatrix(Matrix4x4.Identity);
+        var invalid = Matrix4x4.Identity with { M43 = coefficient };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => builder.AddMatrix(invalid));
+        Assert.Equal(1, builder.Count);
+    }
+
     [Theory]
     [InlineData(RmlTransformPrimitiveKind.TranslateZ, RmlUnit.Percent)]
     [InlineData(RmlTransformPrimitiveKind.ScaleX, RmlUnit.Px)]

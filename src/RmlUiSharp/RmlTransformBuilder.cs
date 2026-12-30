@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
@@ -36,6 +37,19 @@ public sealed class RmlTransformBuilder
     {
         _primitives.Add(PreparePrimitive(kind, operands));
         return this;
+    }
+
+    /// <summary>Appends a managed matrix as a native <c>matrix3d</c> primitive and returns this builder.</summary>
+    /// <param name="matrix">A matrix in the same row-vector layout used by <see cref="RmlMatrix"/> and managed renderers.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The matrix contains a nonfinite coefficient.</exception>
+    public RmlTransformBuilder AddMatrix(Matrix4x4 matrix)
+    {
+        Span<float> components = stackalloc float[16];
+        RmlMatrix.CopyToColumnMajor(matrix, components);
+        Span<RmlNumericValue> operands = stackalloc RmlNumericValue[components.Length];
+        for (int i = 0; i < operands.Length; i++)
+            operands[i] = new(components[i], RmlUnit.Number);
+        return Add(RmlTransformPrimitiveKind.Matrix3D, operands);
     }
 
     /// <summary>Inserts a typed primitive at the specified index and returns this builder.</summary>
