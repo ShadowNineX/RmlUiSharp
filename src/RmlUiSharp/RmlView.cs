@@ -28,6 +28,17 @@ public sealed class RmlView<T> : IDisposable where T : class
         return this;
     }
 
+    /// <summary>Shows this view with explicit modality, focus and scroll behavior.</summary>
+    /// <param name="modal">Whether to set, clear or retain the document's modal state.</param>
+    /// <param name="focus">Which element receives focus when the view is shown.</param>
+    /// <param name="scroll">Whether to scroll the focused element into view.</param>
+    /// <returns>This view.</returns>
+    public RmlView<T> Show(RmlModalFlag modal, RmlFocusFlag focus, RmlScrollFlag scroll = RmlScrollFlag.Auto)
+    {
+        Document.Show(modal, focus, scroll);
+        return this;
+    }
+
     /// <summary>Hides the view without losing its state or event subscriptions.</summary>
     public RmlView<T> Hide()
     {
@@ -56,7 +67,7 @@ public sealed partial class RmlContext
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicMethods;
 
     /// <summary>Loads a bound view from a path using the configured RmlUi file interface.</summary>
-    /// <remarks>The returned view owns the RML model name until disposal. Use <see cref="RmlView{T}.Show"/> to display it.</remarks>
+    /// <remarks>The returned view owns the RML model name until disposal. Use <see cref="RmlView{T}.Show(bool)"/> to display it.</remarks>
     public RmlView<T> LoadView<[DynamicallyAccessedMembers(ViewMembers)] T>(string path, T viewModel) where T : class =>
         LoadViewCore(path, viewModel, null, static (context, file, _) => context.LoadDocument(file));
 

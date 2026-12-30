@@ -84,6 +84,32 @@ public sealed partial class ViewTests
     }
 
     [Fact]
+    public void ShowFlagsControlModalStateAndFocusWhileTheViewStaysBound()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("game", 320, 240);
+        using var previous = context.LoadDocumentFromMemory("<rml><body><input id='prior'/></body></rml>").Show();
+        using var view = context.LoadViewFromMemory(Markup, new Player());
+        context.Update();
+        previous["prior"].Focus();
+
+        Assert.Same(view, view.Show(RmlModalFlag.None, RmlFocusFlag.None, RmlScrollFlag.None));
+        Assert.True(view.Document.IsVisible);
+        Assert.Equal("prior", context.FocusElement?.ElementId);
+
+        Assert.Same(view, view.Show(RmlModalFlag.Modal, RmlFocusFlag.Document));
+        Assert.True(view.Document.IsModal);
+        Assert.Same(view.Document, context.FocusElement?.OwnerDocument);
+        view.Document["add"].Click();
+        context.Update();
+        Assert.Equal(1, view.ViewModel.Score);
+        Assert.Equal("Miles 1", view.Document["output"].TextContent);
+
+        Assert.Same(view, view.Show(default));
+        Assert.False(view.Document.IsModal);
+    }
+
+    [Fact]
     public void FailedLoadAndBindingFreeModelNamesAndDocuments()
     {
         using var ui = RmlUi.CreateBuilder().WithFileInterface(_ => null).Build();
