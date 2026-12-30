@@ -122,17 +122,22 @@ inline std::vector<VariantData> named_values(const Rml::Dictionary& values) {
 
 // Valid only during the listener callback. These readers do not dispatch or modify the DOM.
 struct EventEndpointView {
+    using ParentReader = int (*)(const void*, const Rml::Element*, EventEndpointView*, const char**) noexcept;
+
     int64_t handle = 0;
     const char* tag = nullptr;
     int focus = 0;
     const Rml::Element* element = nullptr;
     int (*has_class)(const Rml::Element*, const char*, int) noexcept = nullptr;
     int (*read_attribute)(const Rml::Element*, const char*, VariantData*) noexcept = nullptr;
+    const void* reader_state = nullptr;
+    ParentReader read_parent = nullptr;
 
-    static EventEndpointView from(const Rml::Element* element, int64_t handle) {
-        if (!element || !handle) return {};
+    static EventEndpointView from(const Rml::Element* element, int64_t handle,
+                                  const void* reader_state, ParentReader read_parent) {
+        if (!element) return {};
         return {handle, element->GetTagName().c_str(), element->IsPseudoClassSet("focus"),
-                element, &HasClass, &ReadAttribute};
+                element, &HasClass, &ReadAttribute, reader_state, read_parent};
     }
 
 private:
@@ -172,18 +177,17 @@ inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments
 }
 
 template<typename Callback>
-inline int visit_event(Rml::Event& e, Callback callback, int64_t target_handle = 0, int64_t current_handle = 0) {
+inline int visit_event(Rml::Event& e, Callback callback, EventEndpointView target_endpoint = {},
+                       EventEndpointView current_endpoint = {}) {
     const auto value = e.GetParameter<Rml::String>("value", "");
     const auto parameters = named_values(e.GetParameters());
     auto pos = e.GetUnprojectedMouseScreenPos();
     const auto* target = e.GetTargetElement();
     const auto* current = e.GetCurrentElement();
-    // Only listeners with available endpoint identities may inspect endpoint state.
-    // Read the local pseudo-class, which can differ from context focus during focus/blur.
     EventData data{e.GetType().c_str(), target->GetId().c_str(), current ? current->GetId().c_str() : "",
                    value.c_str(), parameters.data(), parameters.size(), int(e.GetId()), int(e.GetPhase()),
                    e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y,
-                   EventEndpointView::from(target, target_handle), EventEndpointView::from(current, current_handle)};
+                   target_endpoint, current_endpoint};
     return callback(&data);
 }
 } // namespace sharp

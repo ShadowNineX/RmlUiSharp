@@ -61,6 +61,8 @@ class Listener final : public Rml::EventListener {
     uint64_t id;
     Engine& engine;
     std::optional<Rml::ObserverPtr<Rml::Element>> endpoint_root;
+    static int ReadParent(const void* state, const Rml::Element* element, EventEndpointView* view,
+                          const char** id) noexcept;
 public:
     Rml::Element* element;
     std::string type;
@@ -2431,13 +2433,29 @@ inline void ManagedPlugin::element(Event event, Rml::Element* value) {
     notify(event, value->GetTagName().c_str(), value->GetId().c_str(), nullptr, handle);
 }
 
+inline int Listener::ReadParent(const void* state, const Rml::Element* element, EventEndpointView* view,
+                                const char** id) noexcept {
+    try {
+        auto* parent = element->GetParentNode();
+        if (!parent) return 0;
+        const auto& listener = *static_cast<const Listener*>(state);
+        const auto handle = parent == listener.endpoint_root->get() ? Engine::context_root_handle
+            : listener.engine.existing_element_handle(parent);
+        // A parent is inspectable even if no managed element reference has been issued for it.
+        *view = EventEndpointView::from(parent, handle, state, &ReadParent);
+        *id = parent->GetId().c_str();
+        return 1;
+    } catch (...) { return -1; }
+}
+
 inline void Listener::ProcessEvent(Rml::Event& e) {
-    int64_t target = 0;
-    int64_t current = 0;
+    EventEndpointView target, current;
     // Context destruction can dispatch unload events while the core context map is being cleared.
     if (auto* root = endpoint_root ? endpoint_root->get() : nullptr; root && !engine.shutting_down) {
-        target = engine.event_element_handle(root, e.GetTargetElement());
-        current = engine.event_element_handle(root, e.GetCurrentElement());
+        auto* target_element = e.GetTargetElement();
+        auto* current_element = e.GetCurrentElement();
+        target = EventEndpointView::from(target_element, engine.event_element_handle(root, target_element), this, &ReadParent);
+        current = EventEndpointView::from(current_element, engine.event_element_handle(root, current_element), this, &ReadParent);
     }
 
     const int action = visit_event(e, [this](const EventData* data) { return cb.event(id, data); }, target, current);
@@ -2446,7 +2464,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 45)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 46)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

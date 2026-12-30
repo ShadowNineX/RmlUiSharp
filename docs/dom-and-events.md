@@ -88,6 +88,22 @@ Use `InterceptWithEndpoints` on a context or element when a synchronous handler 
 
 Read `endpoints.Target.TagName` or `endpoints.CurrentTarget.HasFocusPseudoClass` directly during interception. The listener receives each element's tag and `:focus` state at entry. A focus or blur default action can change the pseudo-class later. An unavailable endpoint reports an empty tag and false. Calling the live element's methods from this callback still throws.
 
+Use `TryGetParent` on either endpoint to inspect ancestors during the callback. Each parent supports the same tag, identity, class and attribute queries, even if the application has never obtained an `RmlElement` for it. A loaded document's native parent is the synthetic context root. The root, a detached subtree's topmost element and unavailable endpoints have no parent. This walks the live native DOM at the time of each call. Native dispatch collects its listener route before it invokes listeners, so the two paths can differ after a native listener moves an element.
+
+```csharp
+using var blockLockedSelection = context.InterceptWithEndpoints("selection", (_, endpoints) =>
+{
+    var element = endpoints.Target;
+    while (element.TryGetParent(out var parent))
+    {
+        if (parent.HasClass("locked"))
+            return RmlEventPropagation.StopImmediate;
+        element = parent;
+    }
+    return RmlEventPropagation.Continue;
+}, capture: true);
+```
+
 Use `SubscribeWithElements` on a context or element when a deferred handler needs the actual target or current element, including elements without an ID. The callback receives the event snapshot and an `RmlEventElements` value. Each endpoint exposes either a document `Element` or the read-only `ContextRoot`. The current DOM determines whether an endpoint is available when the callback starts. Earlier deferred handlers can attach or remove an element, or unload its document. A returned element follows its document's lifetime rules.
 
 Use `DispatchEvent(type, parameters, interruptible, bubbles)` to choose whether this call can be stopped and whether it reaches ancestor bubble listeners. Capture listeners and native default actions still apply. The registered options remain in effect for other dispatches.

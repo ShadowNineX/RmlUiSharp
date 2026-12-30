@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 45;
+    private readonly ulong _abiVersion = 46;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -402,9 +402,28 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         private nint _element;
         private delegate* unmanaged[Cdecl]<nint, byte*, int, int> _hasClass;
         private delegate* unmanaged[Cdecl]<nint, byte*, void*, int> _readAttribute;
+        private nint _readerState;
+        private delegate* unmanaged[Cdecl]<nint, nint, EventEndpointView*, byte**, int> _readParent;
 
+        internal readonly bool IsAvailable => _element != 0;
         internal readonly string TagName => Utf8(_tag);
         internal readonly bool HasFocusPseudoClass => _focus != 0;
+        internal readonly bool IsSameElement(EventEndpointView other) => _element != 0 && _element == other._element;
+
+        internal readonly bool TryGetParent(out EventEndpointView parent, out string elementId)
+        {
+            parent = default;
+            elementId = string.Empty;
+            if (!IsAvailable) return false;
+            EventEndpointView view = default;
+            byte* id = null;
+            var result = _readParent(_readerState, _element, &view, &id);
+            if (result < 0) throw new RmlException("Could not read the native event endpoint's parent.");
+            if (result == 0) return false;
+            parent = view;
+            elementId = Utf8(id);
+            return true;
+        }
 
         internal readonly bool HasClass(string name, bool pseudo)
         {

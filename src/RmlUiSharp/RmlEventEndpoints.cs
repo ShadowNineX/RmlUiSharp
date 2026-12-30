@@ -20,12 +20,12 @@ public readonly ref struct RmlEventEndpoint
     {
         _context = context;
         _view = view;
-        _elementId = view.Handle == 0 ? null : elementId;
+        _elementId = view.IsAvailable ? elementId : null;
         _scope = scope;
     }
 
     /// <summary>Gets whether native dispatch supplied an endpoint.</summary>
-    public bool IsAvailable => _view.Handle != 0;
+    public bool IsAvailable => _view.IsAvailable;
 
     /// <summary>Gets whether the endpoint is the synthetic context root.</summary>
     public bool IsContextRoot => _view.Handle == RmlContext.ContextRootHandle;
@@ -33,16 +33,33 @@ public readonly ref struct RmlEventEndpoint
     /// <summary>Gets the endpoint's event-time ID, or an empty string when unnamed or unavailable.</summary>
     public string ElementId => _elementId ?? string.Empty;
 
-    /// <summary>Gets the endpoint's native tag at listener entry, or an empty string when unavailable.</summary>
+    /// <summary>Gets the native tag of the inspected element, or an empty string when unavailable.</summary>
     public string TagName
     {
         get { GuardInspection(); return _view.TagName; }
     }
 
-    /// <summary>Gets whether the endpoint had the focus pseudo-class at listener entry. False when unavailable.</summary>
+    /// <summary>Gets whether the element had the focus pseudo-class when the endpoint was obtained. False when unavailable.</summary>
     /// <remarks>This reads the captured <c>:focus</c> state. During focus or blur, the native default
     /// action may still change that state after the listener returns.</remarks>
     public bool HasFocusPseudoClass => _view.HasFocusPseudoClass;
+
+    /// <summary>Reads the element's live native parent during this callback.</summary>
+    /// <param name="parent">The parent for read-only inspection within the callback, or an unavailable endpoint.</param>
+    /// <returns>Whether an available element has a parent.</returns>
+    /// <remarks>The synthetic context root can be the parent of a document root. This follows the current DOM
+    /// at the time of the call, which can differ from the route that native dispatch collected earlier.</remarks>
+    public bool TryGetParent(out RmlEventEndpoint parent)
+    {
+        GuardInspection();
+        if (_view.TryGetParent(out var view, out var elementId))
+        {
+            parent = new(_context!, view, elementId, _scope);
+            return true;
+        }
+        parent = default;
+        return false;
+    }
 
     /// <summary>Checks whether the endpoint has the given CSS class during this callback.</summary>
     /// <param name="name">The class name without a leading period.</param>
@@ -83,11 +100,11 @@ public readonly ref struct RmlEventEndpoint
     public bool Matches(RmlElement? element) =>
         _view.Handle > 0 && element is not null && element.HasElementIdentity(_context, _view.Handle);
 
-    /// <summary>Compares this endpoint with another endpoint from the callback.</summary>
+    /// <summary>Compares this element with another element inspected during the callback.</summary>
     /// <param name="other">The other endpoint to compare.</param>
     /// <returns>Whether both identify the same available element or context root.</returns>
     public bool IsSameElement(scoped RmlEventEndpoint other) =>
-        IsAvailable && _view.Handle == other._view.Handle && ReferenceEquals(_context, other._context);
+        _scope == other._scope && ReferenceEquals(_context, other._context) && _view.IsSameElement(other._view);
 }
 
 /// <summary>The target and current element at a synchronous listener's dispatch level.</summary>

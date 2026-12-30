@@ -236,7 +236,9 @@ using (var customDocument = context.LoadDocumentFromMemory("<rml><body><smoke-el
     {
         inspectedEndpoint = elements.CurrentTarget.IsContextRoot && elements.Target.HasClass("selected") &&
             elements.Target.HasPseudoClass("checked") &&
-            elements.Target.TryGetAttribute("label", out var label) && label is "probe";
+            elements.Target.TryGetAttribute("label", out var label) && label is "probe" &&
+            elements.Target.TryGetParent(out var documentRoot) && documentRoot.TagName == "body" &&
+            documentRoot.TryGetParent(out var contextRoot) && contextRoot.IsSameElement(elements.CurrentTarget);
         return RmlEventPropagation.Continue;
     }, capture: true);
     RmlEventElements endpoints = default;

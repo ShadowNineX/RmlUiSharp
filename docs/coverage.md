@@ -136,7 +136,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Owned native form submission values that can be inspected before dispatch.
 - [x] Deferred event targets and current elements, including anonymous elements and the read-only context root.
 - [x] Typed owned event parameter reads with checked numeric conversions and exact vector, color and decoration-list types.
-- [x] Synchronous event endpoints expose event-time tags and focus pseudo-class state alongside identity.
+- [x] Synchronous event endpoints expose event-time tags and focus pseudo-class state alongside identity, and can inspect native ancestors during dispatch.
 - [x] Per-dispatch event flags that preserve registered settings and native default actions.
 - [x] Byte-color variants use the pinned RCSS converter. Floating-point colors retain their separate native component syntax.
 - [x] Lua listeners resolve the owner's document on every dispatch, including retained elements between detach and reattach.

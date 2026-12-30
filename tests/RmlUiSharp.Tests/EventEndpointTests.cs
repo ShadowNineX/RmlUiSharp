@@ -66,6 +66,55 @@ public sealed class EventEndpointTests
     }
 
     [Fact]
+    public void ReadsLiveAncestryThroughUntrackedElementsToTheContextRoot()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("ancestry", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body id="menu"><section id="flygning" class="locked" data-label="lås"><div><button/></div></section></body></rml>
+            """);
+        var target = document.Query("button")!;
+        var retainedLabel = string.Empty;
+        using var listener = context.InterceptWithEndpoints("selection", (_, endpoints) =>
+        {
+            Assert.True(endpoints.Target.TryGetParent(out var wrapper));
+            Assert.True(wrapper.IsAvailable);
+            Assert.Equal("div", wrapper.TagName);
+            Assert.Empty(wrapper.ElementId);
+            Assert.False(wrapper.IsSameElement(endpoints.Target));
+            Assert.True(endpoints.Target.TryGetParent(out var sameWrapper));
+            Assert.True(wrapper.IsSameElement(sameWrapper));
+
+            Assert.True(wrapper.TryGetParent(out var section));
+            Assert.False(wrapper.IsSameElement(section));
+            Assert.Equal("flygning", section.ElementId);
+            Assert.True(section.TryGetAttribute("data-label", out var label));
+            retainedLabel = Assert.IsType<string>(label);
+            Assert.True(section.TryGetParent(out var body));
+            Assert.Equal("menu", body.ElementId);
+            Assert.True(body.TryGetParent(out var root));
+            Assert.True(root.IsSameElement(endpoints.CurrentTarget));
+            Assert.True(root.IsContextRoot);
+            Assert.False(root.TryGetParent(out var missing));
+            Assert.False(missing.IsAvailable);
+            Assert.Throws<InvalidOperationException>(() => target.DispatchEvent("selection"));
+
+            var element = endpoints.Target;
+            while (element.TryGetParent(out var ancestor))
+            {
+                if (ancestor.HasClass("locked")) return RmlEventPropagation.StopImmediate;
+                element = ancestor;
+            }
+            return RmlEventPropagation.Continue;
+        }, capture: true);
+
+        Assert.False(target.DispatchEvent("selection"));
+        document.Close();
+        Assert.Equal("lås", retainedLabel);
+    }
+
+    [Fact]
     public void DetachedTargetsStillHaveIdentityDuringTheirOwnCallback()
     {
         using var ui = RmlUi.Create();
@@ -81,10 +130,42 @@ public sealed class EventEndpointTests
             Assert.Equal("button", endpoints.Target.TagName);
             Assert.Equal(endpoints.Target.TagName, endpoints.CurrentTarget.TagName);
             Assert.True(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            Assert.False(endpoints.Target.TryGetParent(out var missing));
+            Assert.False(missing.IsAvailable);
             return RmlEventPropagation.Continue;
         });
 
         Assert.True(detached.DispatchEvent("selection"));
+        Assert.True(observed);
+        detached.ReleaseDetached();
+    }
+
+    [Fact]
+    public void DetachedSubtreeAncestorsStopAtTheirOwnTopmostElement()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("detached-subtree", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        var detached = document.CreateElement("div");
+        var button = detached.AppendChild(document.CreateElement("button"));
+        var observed = false;
+        using var listener = detached.InterceptWithEndpoints("selection", (_, endpoints) =>
+        {
+            observed = true;
+            Assert.True(endpoints.Target.Matches(button));
+            Assert.Equal("button", endpoints.Target.TagName);
+            Assert.True(endpoints.Target.TryGetParent(out var parent));
+            Assert.Equal("div", parent.TagName);
+            Assert.True(parent.Matches(detached));
+            Assert.True(parent.IsSameElement(endpoints.CurrentTarget));
+            Assert.False(parent.IsContextRoot);
+            Assert.False(endpoints.CurrentTarget.TryGetParent(out var missing));
+            Assert.False(missing.IsAvailable);
+            return RmlEventPropagation.Continue;
+        });
+
+        Assert.True(button.DispatchEvent("selection"));
         Assert.True(observed);
         detached.ReleaseDetached();
     }
@@ -110,6 +191,9 @@ public sealed class EventEndpointTests
             Assert.False(endpoints.CurrentTarget.IsContextRoot);
             Assert.False(endpoints.Target.Matches(root));
             Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            Assert.False(endpoints.Target.TryGetParent(out var parent));
+            Assert.False(parent.IsAvailable);
+            Assert.Empty(parent.ElementId);
             Assert.False(endpoints.Target.HasClass("menu"));
             Assert.False(endpoints.CurrentTarget.HasPseudoClass("focus"));
             Assert.False(endpoints.Target.TryGetAttribute("id", out var missing));
