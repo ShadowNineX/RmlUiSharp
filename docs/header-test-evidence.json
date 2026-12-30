@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "a43ce87797b4e079a8cc246669250460d29c85b3",
+    "sourceRevision": "579806bfb7bdcdd0bf2f8541667e197f8bcd3d25",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-document-instancer-style.log, artifacts/ci-parity/windows-document-instancer-style-packages.log and artifacts/ci-parity/windows-document-instancer-style-exports.json",
-    "result": "ABI 46 with managed document script loaders, managed custom factory replacement and computed line-height inheritance passed 3,320 managed tests with zero skips, 16 Rust tests and 16 package layout checks on Windows x64. Four clean JIT consumers and four Native AOT consumers passed across .NET 10 and 11. All 420 distinct Core managed import names resolved against the rebuilt Windows bridge.",
-    "platformQualification": "ABI 44 at 869d21c passed all five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180. SDL GPU Metal pixel tests passed on hosted macOS ARM64. The Intel macOS runner skipped the Metal tests because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. The ABI 45 hosted run is https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52666847041. Hosted qualification of ABI 46 is tracked separately."
+    "log": "artifacts/ci-parity/windows-abi47-verified.log, artifacts/ci-parity/windows-abi47-packages.log and artifacts/ci-parity/windows-abi47-exports.json",
+    "result": "ABI 47 passed 3,384 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layout checks, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. Skia pixel readbacks and native OpenGL 2 and 3 compositing passed. All 422 distinct Core managed import names resolved against the rebuilt Windows bridge.",
+    "platformQualification": "ABI 45 at 9560928 passed all five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52666847041. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. ABI 46 is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 47 hosted qualification is tracked separately."
   },
   "entries": [
     {
@@ -6000,7 +6000,7 @@
       ],
       "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
       "testMethod": "ReceivesNativeTemplateAndDocumentScriptsInLoadOrder",
-      "scope": "Native document and template headers dispatch owned script requests in load order, retaining the source path, line and script bytes after loading."
+      "scope": "Native document and template headers dispatch owned script requests in load order, retaining the source path, line and script text after loading."
     },
     {
       "header": "Core/ElementDocument.h",
@@ -6040,6 +6040,71 @@
       "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
       "testMethod": "ReplacementKeepsExistingElementsAndDirectClonesOnTheirOriginalFactory",
       "scope": "Direct clone uses the instancer saved by its source element after the tag gets a new factory. Cross-document import rejects retired factories before loading another generation."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static ElementPtr InstanceDocumentStream(Context* context, Stream* stream, const String& document_base_tag)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "FailingManagedLoaderDiscardsLuaInitiatedDocumentsAndSkipsLaterScripts",
+      "scope": "A nested Lua-initiated load returns nil for both documents and discards them before attaching. The managed call reports the original exception, later header scripts are skipped, and the next load succeeds."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "Texture GetTexture(RenderManager& render_manager) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "SourceSharesAnUploadAcrossSiblingContextsAndKeepsManagersIndependent",
+      "scope": "One lazy callback texture is cached per native render manager. Sibling contexts share its generation, disposal of one borrowed reference keeps other views valid, and distinct managers retain independent resources."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "Texture GetTexture(RenderManager& render_manager) const"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaCustomElementTests.cs",
+      "testMethod": "SharedCallbackTextureReuploadsPixelsOnlyOnTheEvictedRenderer",
+      "scope": "Skia pixel readback confirms a sibling context draws the already uploaded texture after the origin closes. Evicting one renderer's resources reuploads changed pixels there and preserves the other renderer's pixels."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetChild(int index) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementChildSnapshotTests.cs",
+      "testMethod": "SnapshotsDomAndRetainedChildrenInNativeOrderWithoutBorrowingThem",
+      "scope": "Owned snapshots and live read-only views expose native child order. A retained scrollbar view follows its widget across index changes. Released children and closed documents invalidate their live views."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* AppendChild(ElementPtr element, bool dom_element = true)",
+        "ElementPtr RemoveChild(Element* element)",
+        "ElementDocument* GetOwnerDocument() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomAdoptionTests.cs",
+      "testMethod": "AdoptionKeepsExistingAliasesAndSubscriptionsAliveAfterSourceClose",
+      "scope": "Adopting a supported detached subtree within one context preserves native element and listener identity. Closing the source before attachment leaves the subtree alive. Layout, style, events and release then follow the destination."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ExplicitLayerCompositeTests.cs",
+      "testMethod": "NativeLayerUsesItsPushTimeScissorAfterTheCallbackExpandsItsOwnScissor",
+      "scope": "A native inherited layer's push-time scissor bounds the pixels usable for compositing, including when a later managed callback expands its own scissor."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaLayerCompositeTests.cs",
+      "testMethod": "CompositesBaseAndGrandparentPixelsAndKeepsDrawingIntoTheCurrentLayer",
+      "scope": "Skia pixel readback verifies source base pixels and an explicit grandparent destination, applies opacity only inside the current scissor, and keeps subsequent drawings on the active layer."
     }
   ]
 }
