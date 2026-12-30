@@ -50,6 +50,26 @@ if (sheet is not null)
 
 `GetElementProperties` evaluates the sheet's selectors against the supplied element and its hierarchy, returning matching property snapshots. Keyframe, decorator, sprite and property results are snapshots too. `document.GetStyleSheet()` and `element.GetStyleSheet()` provide nullable live read-only views of the applicable compiled sheet. A detached element may have no sheet. Views are guarded by their owner and session lifetime. A borrowed view follows recompilation and replacement. Previously returned snapshots remain independent.
 
+## Copy and apply matching declarations
+
+Compile a candidate sheet against the context, then copy its matching rules into an owned property dictionary. This lets you try candidate styles on one element without installing the sheet on the document.
+
+```csharp
+using var candidate = ui.LoadStyleSheetFromMemory("""
+    #box { --spacing: 8px; padding: var(--spacing); width: 72px; }
+    """, "ui/preview.rcss");
+candidate.UpdateCompiledStyleSheet(context);
+
+if (candidate.GetCompiledStyleSheet() is { } preview && document.GetById("box") is { } box)
+{
+    using var declarations = preview.CopyElementDeclarations(box);
+    box.SetStyles(declarations);
+    context.Update();
+}
+```
+
+The dictionary preserves source locations, custom properties, and pending variable shorthands. `SetStyles` applies the declarations as inline styles alongside existing ones. Use `ReplaceInlineStyles` when the dictionary should replace all inline declarations. Named resources resolve against the element's active stylesheet.
+
 ## Combine compiled sheets
 
 Compiled sheets can also be combined independently of their containers. `Combine` returns an owned disposable `RmlCompiledStyleSheet`. Both `Combine` and `Merge` rebuild the selector index automatically. `BuildNodeIndex` is also available for an explicit rebuild.
