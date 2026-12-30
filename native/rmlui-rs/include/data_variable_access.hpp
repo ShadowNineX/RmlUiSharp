@@ -110,6 +110,10 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         if (!variable) return 0;
     }
 
+    // A malformed path to an exact variant binding must not alias a valid replacement character.
+    if (operation != 3 && (input.invalid_text || input.invalid_path_text) &&
+        dynamic_cast<const TreeVariantScalar*>(Rml::Detail::DataVariableAccessor::GetDefinition(variable))) return 0;
+
     using Kind = Rml::DataVariableType;
     switch (operation) {
     case 0: {

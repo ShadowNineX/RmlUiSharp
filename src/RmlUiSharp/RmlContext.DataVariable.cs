@@ -74,7 +74,7 @@ public sealed class RmlReadOnlyDataVariable
     internal bool TryMaterializeLuaScalar()
     {
         _context.Guard();
-        using var handle = new GCHandle<TransformTransfer>(new(_path, isDataVariableWrite: true));
+        using var handle = new GCHandle<TransformTransfer>(new(_path, trackDataVariableTextLoss: true));
         long result = _context.Ui.Check(Native.MaterializeNamedLuaDataVariable(_context.Name, _modelName, _root,
             (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback));
         return RmlDataVariable.WriteSucceeded(result);
@@ -82,7 +82,7 @@ public sealed class RmlReadOnlyDataVariable
 
     internal bool TrySetValue(object? value) =>
         RmlDataVariable.WriteSucceeded(_context.AccessNamedDataVariable(_modelName, _root, RmlDataVariable.Operation.Set,
-            new([.. _path, value], isDataVariableWrite: true)));
+            new([.. _path, value], trackDataVariableTextLoss: true)));
 }
 
 public sealed partial class RmlContext

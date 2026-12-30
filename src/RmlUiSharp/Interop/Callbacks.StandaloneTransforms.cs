@@ -3,10 +3,10 @@ using System.Runtime.InteropServices;
 
 namespace RmlUiSharp.Interop;
 
-internal sealed class TransformTransfer(object?[] arguments, Action<object?>? receive = null, bool isDataVariableWrite = false)
+internal sealed class TransformTransfer(object?[] arguments, Action<object?>? receive = null, bool trackDataVariableTextLoss = false)
 {
     internal object?[] Arguments { get; } = arguments;
-    internal bool IsDataVariableWrite { get; } = isDataVariableWrite;
+    internal bool TrackDataVariableTextLoss { get; } = trackDataVariableTextLoss;
     internal object? Result { get; private set; }
 
     internal void Write(object? result)
@@ -34,7 +34,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             {
                 var argument = transfer.Arguments[i];
                 var wire = VariantData.From(argument);
-                if (transfer.IsDataVariableWrite && argument is string text)
+                if (transfer.TrackDataVariableTextLoss && argument is string text)
                 {
                     // Report loss of UTF-16 data separately without changing the existing managed binding conversion.
                     try { RmlUi.Utf8Text(text); }

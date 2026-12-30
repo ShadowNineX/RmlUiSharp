@@ -92,6 +92,38 @@ public sealed class StructureVariantTests
     }
 
     [Fact]
+    public void StructuredVariantReadsDoNotResolveMalformedPathsToReplacementCharacters()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("structure-variant-read-path", 200, 80);
+        int reads = 0;
+        using var model = context.CreateDataModel("model").BindStructure("row", new Row("exact"), schema => schema
+            .Structure("outer\ufffd", row => row, inner => inner.MemberVariant("selection\ufffd", row =>
+            {
+                reads++;
+                return row.Selection;
+            }))
+            .Member("legacy\ufffd", _ => "legacy"));
+        var root = model.Variable("row");
+        var invalidLeaf = root.Member("outer\ufffd").Member("selection\ud800");
+        var invalidParent = root.Member("outer\ud800").Member("selection\ufffd");
+        Assert.False(invalidLeaf.TryGetValue(out _));
+        Assert.Null(invalidLeaf.GetDefinition());
+        Assert.False(invalidParent.TryGetValue(out _));
+        Assert.Null(invalidParent.GetDefinition());
+        Assert.Equal(0, reads);
+
+        var genuine = root.Member("outer\ufffd").Member("selection\ufffd");
+        Assert.Equal(RmlDataVariableKind.Scalar, genuine.GetDefinition()!.Kind);
+        Assert.Equal(0, reads);
+        Assert.True(genuine.TryGetValue(out var value));
+        Assert.Equal("exact", value);
+        Assert.Equal(1, reads);
+        Assert.True(root.Member("legacy\ud800").TryGetValue(out var legacy));
+        Assert.Equal("legacy", legacy);
+    }
+
+    [Fact]
     public void StructuredVariantRecipeSurvivesFailedRefreshAndAnotherModelsDisposal()
     {
         using var ui = RmlUi.Create();

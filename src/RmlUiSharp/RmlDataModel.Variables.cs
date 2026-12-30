@@ -48,7 +48,7 @@ public sealed class RmlDataVariable
     public RmlDataVariableDefinition? GetDefinition()
     {
         var members = new List<string>();
-        var transfer = new TransformTransfer(_path, value => members.Add((string)value!));
+        var transfer = new TransformTransfer(_path, value => members.Add((string)value!), trackDataVariableTextLoss: true);
         long result = _model.AccessVariable(_root, Operation.Describe, transfer);
         return result == 0 ? null : new((RmlDataVariableKind)(result - 1), members.AsReadOnly());
     }
@@ -66,7 +66,7 @@ public sealed class RmlDataVariable
     /// <remarks>Standard numeric bindings use a native double. Registered scalar definitions can preserve a different variant type.</remarks>
     public bool TryGetValue(out object? value)
     {
-        var transfer = new TransformTransfer(_path);
+        var transfer = new TransformTransfer(_path, trackDataVariableTextLoss: true);
         bool read = _model.AccessVariable(_root, Operation.Get, transfer) != 0;
         value = transfer.Result;
         return read;
@@ -77,7 +77,7 @@ public sealed class RmlDataVariable
     /// <returns>False for a missing address, read-only or nonscalar variable, or a rejected native conversion.</returns>
     /// <remarks>Exceptions from managed conversions and setters propagate to the caller.</remarks>
     public bool TrySetValue(object? value) =>
-        WriteSucceeded(_model.AccessVariable(_root, Operation.Set, new([.. _path, value], isDataVariableWrite: true)));
+        WriteSucceeded(_model.AccessVariable(_root, Operation.Set, new([.. _path, value], trackDataVariableTextLoss: true)));
 
     internal static bool WriteSucceeded(long result) => result == 2
         ? throw new System.Text.EncoderFallbackException("A Lua data variable address or value contains invalid UTF-16.")
