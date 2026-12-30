@@ -51,9 +51,7 @@ internal sealed class StreamRegistry : IDisposable
             return Register(new(stream, start, Owned: false, ByteCount: byteCount));
         }
 
-        var buffer = new byte[byteCount];
-        stream.ReadExactly(buffer);
-        return Open(new MemoryStream(buffer, writable: false), owned: true);
+        return Open(BufferSegment(stream, byteCount), owned: true);
     }
 
     private nuint Register(Entry entry)
@@ -61,6 +59,29 @@ internal sealed class StreamRegistry : IDisposable
         var handle = checked(++_next);
         _streams.Add(handle, entry);
         return handle;
+    }
+
+    private static MemoryStream BufferSegment(Stream source, int byteCount)
+    {
+        var buffer = new MemoryStream();
+        try
+        {
+            Span<byte> scratch = stackalloc byte[4096];
+            while (byteCount > 0)
+            {
+                var chunk = scratch[..Math.Min(byteCount, scratch.Length)];
+                source.ReadExactly(chunk);
+                buffer.Write(chunk);
+                byteCount -= chunk.Length;
+            }
+            buffer.Position = 0;
+            return buffer;
+        }
+        catch
+        {
+            buffer.Dispose();
+            throw;
+        }
     }
 
     private static MemoryStream Buffer(Stream source, bool owned)

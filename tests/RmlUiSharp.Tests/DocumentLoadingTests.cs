@@ -81,7 +81,7 @@ public sealed class DocumentLoadingTests
     [Fact]
     public void BoundedForwardOnlyDocumentLeavesTheFollowingBytesUnread()
     {
-        var markup = Encoding.UTF8.GetBytes(Markup);
+        var markup = Encoding.UTF8.GetBytes(new string(' ', 9000) + Markup);
         using var compressed = new MemoryStream();
         using (var writer = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
         {
@@ -105,6 +105,23 @@ public sealed class DocumentLoadingTests
         Assert.Throws<EndOfStreamException>(() => context.LoadDocument(stream, source, 1));
         Assert.Equal(1, context.DocumentCount);
         Assert.True(stream.CanRead);
+    }
+
+    [Fact]
+    public void OversizedForwardOnlyDocumentSegmentFailsAtEarlyEndOfStream()
+    {
+        using var compressed = new MemoryStream();
+        using (var writer = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+            writer.Write("<rml><body/></rml>"u8);
+        compressed.Position = 0;
+        using var stream = new GZipStream(compressed, CompressionMode.Decompress);
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("oversized-segment", 100, 100);
+
+        Assert.Throws<EndOfStreamException>(() => context.LoadDocument(stream, "views/short.rml", int.MaxValue));
+        Assert.Equal(0, context.DocumentCount);
+        Assert.True(stream.CanRead);
+        Assert.Equal(-1, stream.ReadByte());
     }
 
     [Theory]
