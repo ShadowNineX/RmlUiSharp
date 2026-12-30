@@ -254,6 +254,19 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
     if (!address.TryGetValue(out var value) || value is not "updated")
         throw new InvalidOperationException("The packaged native map did not resolve replaced members through a live address.");
 
+    map.BindMap("typed", new Dictionary<string, object?>
+    {
+        ["token"] = ulong.MaxValue,
+        ["offset"] = new Vector2(1.25f, -2f)
+    });
+    var typedMap = map.Variable("typed");
+    var mapToken = typedMap.Member("token");
+    if (!mapToken.TryGetValue(out var originalToken) || originalToken is not ulong.MaxValue ||
+        !mapToken.TrySetValue(9_007_199_254_740_993UL) ||
+        !mapToken.TryGetValue(out var updatedToken) || updatedToken is not 9_007_199_254_740_993UL ||
+        !typedMap.Member("offset").TryGetValue(out var mapOffset) || mapOffset is not Vector2 { X: 1.25f, Y: -2f })
+        throw new InvalidOperationException("The packaged native map did not preserve exact scalar types.");
+
     map.BindMapRows("rows", [new Dictionary<string, object?> { ["label"] = "old row" }]);
     var row = map.Variable("rows").At(0).Member("label");
     map.ReplaceMapRows("rows", [new Dictionary<string, object?> { ["label"] = "new row" }]);

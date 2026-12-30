@@ -182,6 +182,16 @@
     {
       "header": "Core/DataVariable.h",
       "signatures": [
+        "virtual bool Get(void* ptr, Variant& variant)",
+        "virtual bool Set(void* ptr, const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TypedDataMapTests.cs",
+      "testMethod": "MapMembersPreserveExactTypesAndUseCheckedNativeAssignments",
+      "scope": "Native map member definitions preserve exact unsigned and signed integers, vectors, and colors. Checked assignments reject invalid values without changing the existing member."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
         "bool Set(const Variant& variant)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/StructureVariantTests.cs",
