@@ -643,6 +643,13 @@ public:
         width = size.x;
         height = size.y;
     }
+    bool manager_textures_equal(rust::Str name, int64_t id, rust::Str source, rust::Str definition_source,
+                                rust::Str other_source, rust::Str other_definition_source) {
+        auto& manager = context(name).GetRenderManager();
+        const auto texture = render_manager_identities.texture(system, manager, id, str(source), str(definition_source));
+        const auto other = render_manager_identities.texture(system, manager, id, str(other_source), str(other_definition_source));
+        return texture == other;
+    }
     int64_t make_pixel_callback_texture(rust::Str name, int64_t id, rust::Slice<const uint8_t> pixels,
                                         int32_t width, int32_t height) {
         return render_manager_identities.make_pixel_texture(context(name).GetRenderManager(), id,

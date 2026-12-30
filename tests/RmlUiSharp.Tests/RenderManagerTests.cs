@@ -87,6 +87,46 @@ public sealed class RenderManagerTests
     }
 
     [Fact]
+    public void FileTextureViewsCompareNativeCacheEntriesWithoutUploading()
+    {
+        var renderer = new TextureRenderer(41, 16);
+        var alternateRenderer = new TextureRenderer(41, 32);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(new TextureAliases()).Build();
+        using var first = ui.CreateContext("texture-first", 80, 60);
+        using var sibling = ui.CreateContext("texture-sibling", 80, 60, renderer);
+        using var alternate = ui.CreateContext("texture-alternate", 80, 60, alternateRenderer);
+        var source = new RmlTextureSource("atlas.tga", "themes/panel.rcss");
+        var firstView = source.GetTexture(first.GetRenderManager());
+        var siblingManager = sibling.GetRenderManager();
+        var alias = siblingManager.GetTexture(new("../themes/atlas.tga", "views/main.rml"));
+        var otherRelative = siblingManager.GetTexture(new("atlas.tga", "other/panel.rcss"));
+        var otherRenderer = source.GetTexture(alternate.GetRenderManager());
+
+        Assert.True(firstView.SharesTextureWith(alias));
+        Assert.True(alias.SharesTextureWith(firstView));
+        Assert.False(firstView.SharesTextureWith(otherRelative));
+        Assert.False(firstView.SharesTextureWith(otherRenderer));
+        Assert.Empty(renderer.Loads);
+        Assert.Empty(alternateRenderer.Loads);
+
+        const string resolvedPath = "themes/atlas.tga";
+        Assert.Equal((16, 8), firstView.GetDimensions());
+        Assert.Equal(resolvedPath, Assert.Single(renderer.Loads));
+        Assert.True(ui.ReleaseTexture(resolvedPath, renderer));
+        Assert.True(firstView.SharesTextureWith(alias));
+        Assert.Single(renderer.Loads);
+        Assert.Equal((16, 8), alias.GetDimensions());
+        Assert.Equal([resolvedPath, resolvedPath], renderer.Loads);
+        ui.ReleaseTextures(renderer);
+        Assert.True(alias.SharesTextureWith(firstView));
+
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => firstView.SharesTextureWith(alias));
+        Assert.Throws<ObjectDisposedException>(() => alias.SharesTextureWith(firstView));
+        Assert.False(alias.SharesTextureWith(otherRelative));
+    }
+
+    [Fact]
     public void ThrowingPathResolverLeavesTextureUnresolvedUntilRetry()
     {
         var renderer = new TextureRenderer(41, 16);
@@ -171,6 +211,16 @@ public sealed class RenderManagerTests
 
         public void ReleaseTexture(nuint texture) => Releases.Add(texture);
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
+    }
+
+    private sealed class TextureAliases : IRmlSystemInterface
+    {
+        public string? JoinPath(string documentPath, string path) => (documentPath, path) switch
+        {
+            ("themes/panel.rcss", "atlas.tga") or ("views/main.rml", "../themes/atlas.tga") => "themes/atlas.tga",
+            ("other/panel.rcss", "atlas.tga") => "other/atlas.tga",
+            _ => null
+        };
     }
 
     private sealed class Paths(Exception? firstFailure = null) : IRmlSystemInterface

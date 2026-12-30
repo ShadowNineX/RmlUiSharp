@@ -82,6 +82,15 @@ public sealed partial class RmlRenderManager
             out int width, out int height));
         return (width, height);
     }
+
+    internal bool SharesFileTextureWith(RmlRenderManager other, RmlTextureSource source, RmlTextureSource otherSource)
+    {
+        _context.Guard();
+        other._context.Guard();
+        if (!SharesResourcesWith(other)) return false;
+        return _context.Ui.Check(Native.ManagerTexturesEqual(_context.Name, _id, source.Source, source.DefinitionSource,
+            otherSource.Source, otherSource.DefinitionSource)) != 0;
+    }
 }
 
 /// <summary>Describes a file texture or renderer source relative to its declaration.</summary>
@@ -139,6 +148,17 @@ public sealed class RmlTextureView
     /// <summary>Reads the native pixel dimensions, loading the texture on the renderer if needed.</summary>
     /// <returns>The renderer's dimensions. An unavailable texture typically returns zero width and height.</returns>
     public (int Width, int Height) GetDimensions() => Manager.ResolveTexture(Source, readDimensions: true);
+
+    /// <summary>Checks whether both views refer to the same entry in the native file texture cache.</summary>
+    /// <param name="other">A view whose originating context is also open.</param>
+    /// <remarks>Use on the session thread. The comparison does not request a texture upload. Evicting a
+    /// renderer texture leaves its cache entry intact. The result identifies the entry independently
+    /// of the uploaded handle or pixel data.</remarks>
+    public bool SharesTextureWith(RmlTextureView other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Manager.SharesFileTextureWith(other.Manager, Source, other.Source);
+    }
 }
 
 public sealed partial class RmlContext

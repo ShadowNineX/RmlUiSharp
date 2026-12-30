@@ -268,6 +268,15 @@ mod ffi {
             width: &mut i32,
             height: &mut i32,
         ) -> Result<()>;
+        fn manager_textures_equal(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            source: &str,
+            definition_source: &str,
+            other_source: &str,
+            other_definition_source: &str,
+        ) -> Result<bool>;
         fn make_pixel_callback_texture(
             self: Pin<&mut Engine>,
             name: &str,
@@ -2781,6 +2790,16 @@ export!(
         read_dimensions: bool,
         width: out_int,
         height: out_int,
+    )
+);
+export!(
+    manager_textures_equal(
+        name: str,
+        id: i64,
+        source: str,
+        definition_source: str,
+        other_source: str,
+        other_definition_source: str,
     )
 );
 #[unsafe(no_mangle)]
