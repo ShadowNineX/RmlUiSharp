@@ -151,5 +151,5 @@ public sealed partial class RmlElement
     /// <returns>A subscription that removes the listener when disposed.</returns>
     /// <remarks>Obtain any element references before the callback. Other RmlUi operations remain unavailable inside it.</remarks>
     public IDisposable InterceptWithEndpoints(string eventType, RmlEventEndpointHandler handler, bool capture = false) =>
-        Ui.InterceptWithEndpoints(Id, OwnerContext, eventType, handler, capture);
+        Ui.InterceptWithEndpoints(Id, OwnerContext, eventType, handler, capture, _owner);
 }

@@ -328,7 +328,6 @@ public sealed partial class RmlContext : IDisposable
     internal void ClearDocuments()
     {
         _documents.Clear();
-        _elementOwners.Clear();
     }
 
     /// <summary>Removes this context and invalidates its documents and elements.</summary>

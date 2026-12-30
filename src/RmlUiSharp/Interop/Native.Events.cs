@@ -11,6 +11,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_event_element_document", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long EventElementDocument(string name, long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_event_element_attachment")]
+    internal static partial long EventElementAttachment(long id);
+
     [LibraryImport(Library, EntryPoint = "rml_default_scroll", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long DefaultScroll(string name, int behavior, float speed);
 

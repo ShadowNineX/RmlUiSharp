@@ -7,7 +7,7 @@ internal sealed class RmlElementOwner(RmlDocument document)
     internal RmlDocument Document { get; set; } = document;
 }
 
-public sealed partial class RmlContext
+public sealed partial class RmlUi
 {
     private readonly Dictionary<long, WeakReference<RmlElementOwner>> _elementOwners = [];
     private int _elementOwnerSweepThreshold = 256;
@@ -40,24 +40,25 @@ public sealed partial class RmlContext
 public sealed partial class RmlDocument
 {
     /// <summary>Transfers a detached root to this document without attaching it or copying its elements.</summary>
-    /// <param name="source">A detached root from a live top-level document in the same context.</param>
+    /// <param name="source">A detached root from a live top-level document in this session.</param>
     /// <returns>The supplied element. Insert it with the destination document's ordinary tree operations.</returns>
     /// <remarks>Existing references and listeners follow the subtree. Adoption supports plain elements, text, and
-    /// managed custom elements in a context without data models. The subtree must be free of non-DOM children,
-    /// model declarations, structural bindings, and active decorator, mask, or filter effects.</remarks>
+    /// managed custom elements. Both contexts must be free of data models. When the contexts differ, they
+    /// must share a native render manager and have equal dimensions and density ratios. The subtree must be
+    /// free of non-DOM children, model declarations, structural bindings, and active decorator, mask, or filter effects.</remarks>
     public RmlElement AdoptElement(RmlElement source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var destinationId = Root.Id;
         var sourceId = source.Id;
-        if (source.OwnerContext != Context)
-            throw new ArgumentException("The element belongs to another context.", nameof(source));
-
         var ui = Context.Ui;
+        if (source.OwnerContext.Ui != ui)
+            throw new ArgumentException("The element belongs to another session.", nameof(source));
+
         var handles = Native.ReadAdoptionHandles(ui, destinationId, sourceId);
         var owners = new RmlElementOwner?[handles.Length];
         for (var i = 0; i < handles.Length; i++)
-            owners[i] = Context.FindElementOwner(handles[i]);
+            owners[i] = ui.FindElementOwner(handles[i]);
 
         // All managed allocations precede the native transfer. A successful transfer has no native
         // element callbacks, and all previously issued aliases share these already allocated cells.

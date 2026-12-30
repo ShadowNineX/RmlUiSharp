@@ -60,7 +60,7 @@ Use `GetChildView(index, includeNonDom: true)` to inspect live internal children
 
 ### Moving a subtree between documents
 
-Use `AdoptElement` to transfer a detached root between live top-level documents in the same context. Existing element references, native identity and event subscriptions follow the subtree. Adoption keeps it detached, with a null `OwnerDocument`, until it is inserted. Once adopted, the destination document is responsible for releasing it.
+Use `AdoptElement` to transfer a detached root between live top-level documents in one session. Existing element references, native identity and element subscriptions follow the subtree. Adoption keeps it detached, with a null `OwnerDocument`, until it is inserted. Once adopted, the destination document is responsible for releasing it. Across contexts, the native render manager, dimensions and density ratio must match. Resources whose wrappers are tied to the source context follow their own disposal rules.
 
 ```csharp
 var item = source["list"].RemoveChild(source["item"]);
@@ -69,7 +69,7 @@ destination["list"].AppendChild(item);
 context.Update();
 ```
 
-Adoption accepts plain elements, text, and managed custom elements in a context without registered data models. A supported subtree has no native widget or other non-DOM children, model declarations, structural bindings, or active decorators, masks or filters. If validation fails, the detached subtree stays with its current document.
+Adoption accepts plain elements, text, and managed custom elements when neither context has registered data models. A supported subtree has no native widget or other non-DOM children, model declarations, structural bindings, or active decorators, masks or filters. If validation fails, the detached subtree stays with its current document.
 
 ### Raw text nodes
 

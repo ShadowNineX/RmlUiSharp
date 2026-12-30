@@ -13,7 +13,7 @@ public sealed partial class RmlElement
     private readonly long _id;
     private RmlUi Ui => _document.Context.Ui;
 
-    internal RmlElement(RmlDocument document, long id) => (_owner, _id) = (document.Context.TrackElementOwner(document, id), id);
+    internal RmlElement(RmlDocument document, long id) => (_owner, _id) = (document.Context.Ui.TrackElementOwner(document, id), id);
 
     internal long Id
     {

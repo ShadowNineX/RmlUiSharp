@@ -1609,6 +1609,11 @@ mod ffi {
         ) -> Result<()>;
         fn element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
         fn event_element_document(self: Pin<&mut Engine>, name: &str, id: i64) -> Result<i64>;
+        fn event_element_attachment(
+            self: Pin<&mut Engine>,
+            id: i64,
+            owner: &mut String,
+        ) -> Result<i64>;
         fn request_update(self: Pin<&mut Engine>, name: &str, delay: f64) -> Result<()>;
         fn touch(
             self: Pin<&mut Engine>,
@@ -3594,6 +3599,19 @@ export!(context_target(name: str, focus: bool, handle: out_i64));
 export!(context_hit_test(name: str, x: f32, y: f32, ignore: i64, root: i64, handle: out_i64));
 export!(element_document(name: str, id: i64));
 export!(event_element_document(name: str, id: i64));
+#[unsafe(no_mangle)]
+extern "C" fn rml_event_element_attachment(id: i64) -> i64 {
+    with_engine(|engine| {
+        let mut owner = String::new();
+        let document = engine
+            .event_element_attachment(id, &mut owner)
+            .map_err(|error| error.to_string())?;
+        if document != 0 {
+            output(owner)?;
+        }
+        Ok(document)
+    })
+}
 export!(request_update(name: str, delay: f64));
 export!(relative(id: i64, relation: i32, index: i32));
 export!(closest(id: i64, selector: str));

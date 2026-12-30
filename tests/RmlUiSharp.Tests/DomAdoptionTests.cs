@@ -112,14 +112,14 @@ public sealed class DomAdoptionTests
     {
         using var ui = RmlUi.Create();
         using var context = ui.CreateContext("adoption-rejection", 100, 100);
-        using var otherContext = ui.CreateContext("other-adoption-context", 100, 100);
+        using var otherContext = ui.CreateContext("other-adoption-context", 200, 100);
         using var source = context.CreateDocument();
         using var destination = context.CreateDocument();
         using var foreign = otherContext.CreateDocument();
         var root = source.CreateElement("div");
         var leaf = root.AppendChild(source.CreateTextNode("ready"));
 
-        Assert.Throws<ArgumentException>(() => foreign.AdoptElement(root));
+        Assert.Throws<RmlException>(() => foreign.AdoptElement(root));
         Assert.Throws<RmlException>(() => destination.AdoptElement(source.Root));
         Assert.Throws<RmlException>(() => destination.AdoptElement(leaf));
         Assert.Throws<RmlException>(() => destination.AdoptElement(source.CreateElement("img")));

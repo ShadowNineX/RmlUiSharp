@@ -190,7 +190,7 @@ public sealed partial class RmlUi : IDisposable
     }
 
     private readonly Dictionary<ulong, EventListener> _handlers = [];
-    private readonly Queue<(ulong Token, RmlEvent Event, long Target, long Current)> _events = [];
+    private readonly Queue<(ulong Token, RmlEvent Event, long Target, long Current, RmlContext? RootContext)> _events = [];
     private int _checkedEventCount;
     private bool _discardUncheckedEvents;
     private ulong _nextToken;
@@ -501,23 +501,29 @@ public sealed partial class RmlUi : IDisposable
     }
 
     private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
-        Action<RmlEvent, long, long>? DeferredWithElements = null,
-        RmlContext? EndpointContext = null, RmlEventEndpointHandler? InterceptWithEndpoints = null);
+        Action<RmlEvent, RmlEventElements>? DeferredWithElements = null,
+        RmlContext? ContextRoot = null, RmlEventEndpointHandler? InterceptWithEndpoints = null,
+        RmlElementOwner? ElementOwner = null)
+    {
+        internal RmlContext? EndpointContext => ElementOwner?.Document.Context ?? ContextRoot;
+    }
 
     internal IDisposable ListenWithElements(long id, RmlContext context, string type,
-        Action<RmlEvent, RmlEventElements> handler, bool capture)
+        Action<RmlEvent, RmlEventElements> handler, bool capture, RmlElementOwner? elementOwner = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         return ListenCore(id, context.Name, type,
-            new(null, null, (e, target, current) => handler(e, context.ResolveEventElements(target, current))), capture);
+            new(null, null, DeferredWithElements: handler,
+                ContextRoot: elementOwner is null ? context : null, ElementOwner: elementOwner), capture);
     }
 
     internal IDisposable InterceptWithEndpoints(long id, RmlContext context, string type,
-        RmlEventEndpointHandler handler, bool capture)
+        RmlEventEndpointHandler handler, bool capture, RmlElementOwner? elementOwner = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
         return ListenCore(id, context.Name, type,
-            new(null, null, EndpointContext: context, InterceptWithEndpoints: handler), capture);
+            new(null, null, ContextRoot: elementOwner is null ? context : null,
+                InterceptWithEndpoints: handler, ElementOwner: elementOwner), capture);
     }
 
     internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture)
@@ -560,6 +566,7 @@ public sealed partial class RmlUi : IDisposable
     internal RmlEventPropagation Receive(ulong token, RmlEvent e,
         Callbacks.EventEndpointView target, Callbacks.EventEndpointView current)
     {
+        RmlContext? rootContext = null;
         if (_handlers.TryGetValue(token, out var handler))
         {
             if (handler.InterceptWithEndpoints is { } withEndpoints)
@@ -574,8 +581,10 @@ public sealed partial class RmlUi : IDisposable
             }
             if (handler.Intercept is { } intercept)
                 return CheckPropagation(intercept(e));
+            if (target.Handle == RmlContext.ContextRootHandle || current.Handle == RmlContext.ContextRootHandle)
+                rootContext = handler.EndpointContext;
         }
-        _events.Enqueue((token, e, target.Handle, current.Handle));
+        _events.Enqueue((token, e, target.Handle, current.Handle, rootContext));
         return RmlEventPropagation.Continue;
     }
 
@@ -604,7 +613,7 @@ public sealed partial class RmlUi : IDisposable
                 if (!_handlers.TryGetValue(pending.Token, out var handler))
                     continue;
                 if (handler.DeferredWithElements is { } withElements)
-                    withElements(pending.Event, pending.Target, pending.Current);
+                    withElements(pending.Event, ResolveEventElements(pending.Target, pending.Current, pending.RootContext));
                 else
                     handler.Deferred?.Invoke(pending.Event);
             }
@@ -631,6 +640,7 @@ public sealed partial class RmlUi : IDisposable
             _disposed = true;
             s_current = null;
             _events.Clear();
+            _elementOwners.Clear();
             _handlers.Clear();
             _inlineEventListeners.Clear();
             _inlineEventListenerFactory = null;

@@ -76,6 +76,8 @@ public:
         if (endpoint_root_element) endpoint_root.emplace(endpoint_root_element->GetObserverPtr());
     }
     void ProcessEvent(Rml::Event& e) override;
+    bool has_endpoint_root() const noexcept { return endpoint_root.has_value(); }
+    void rebind_endpoint_root(const Rml::ObserverPtr<Rml::Element>& root) noexcept { *endpoint_root = root; }
     void OnDetach(Rml::Element*) override {
         element = nullptr;
         cb.event(id, nullptr);
@@ -566,6 +568,21 @@ public:
         const auto it = nodes.find(id);
         if (it == nodes.end() || !it->second) return 0;
         return remember(attached_event_document(ctx, *it->second.get()));
+    }
+    int64_t event_element_attachment(int64_t id, rust::String& owner) {
+        const auto it = nodes.find(id);
+        if (it == nodes.end() || !it->second) return 0;
+        // A nested document can own a node without having its own context.
+        // Walk to the first enclosing document that is still mounted.
+        for (auto* element = it->second.get(); element; element = element->GetParentNode()) {
+            if (auto* doc = element->GetOwnerDocument()) {
+                if (auto* ctx = doc->GetContext(); ctx && doc->GetParentNode() == ctx->GetRootElement()) {
+                    owner = rust::String(ctx->GetName());
+                    return remember(doc);
+                }
+            }
+        }
+        return 0;
     }
     int64_t element_document(rust::Str name, int64_t id) {
         auto& ctx = context(name);
@@ -2177,17 +2194,26 @@ public:
         tree.hold(id, std::move(copy), static_cast<Rml::ElementDocument&>(*destination_ref.get()));
         return id;
     }
-    Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles) {
+    Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles,
+        std::unordered_set<Rml::Element*>* moving = nullptr) {
         auto& destination = document(destination_id);
         auto& source = node(source_id);
         auto& origin = tree.require_detached_root(source_id, source);
-        auto* ctx = destination.GetContext();
-        if (!ctx || origin.GetContext() != ctx || origin.GetParentNode() != ctx->GetRootElement() ||
-            destination.GetParentNode() != ctx->GetRootElement())
-            throw std::invalid_argument("Adoption requires live top-level documents in the same context.");
+        auto* from = origin.GetContext();
+        auto* to = destination.GetContext();
+        if (!from || !to || origin.GetParentNode() != from->GetRootElement() ||
+            destination.GetParentNode() != to->GetRootElement())
+            throw std::invalid_argument("Adoption requires live top-level documents.");
         if (&destination == &origin) return destination;
-        if (!ctx->GetDataModels().empty())
-            throw std::invalid_argument("Adoption requires a context without data models.");
+        if (from != to) {
+            if (&from->GetRenderManager() != &to->GetRenderManager())
+                throw std::invalid_argument("Adoption across contexts requires the same render manager.");
+            if (from->GetDimensions() != to->GetDimensions() ||
+                from->GetDensityIndependentPixelRatio() != to->GetDensityIndependentPixelRatio())
+                throw std::invalid_argument("Adoption across contexts requires equal dimensions and density ratios.");
+        }
+        if (!from->GetDataModels().empty() || (from != to && !to->GetDataModels().empty()))
+            throw std::invalid_argument("Adoption requires contexts without data models.");
 
         const auto& structural_bindings = Rml::Factory::GetStructuralDataViewAttributeNames();
         std::vector<Rml::Element*> pending{&source};
@@ -2208,6 +2234,7 @@ public:
             if (handles) {
                 if (const auto id = existing_element_handle(element); id != 0) handles->push_back(id);
             }
+            if (moving && from != to) moving->insert(element);
             for (int i = 0; i < element->GetNumChildren(); ++i)
                 pending.push_back(element->GetChild(i));
         }
@@ -2219,8 +2246,23 @@ public:
         return handles;
     }
     void adopt_element(int64_t destination_id, int64_t source_id) {
-        auto& destination = validate_adoption(destination_id, source_id, nullptr);
+        std::unordered_set<Rml::Element*> moving;
+        auto& destination = validate_adoption(destination_id, source_id, nullptr, &moving);
+        if (moving.empty()) {
+            tree.adopt(source_id, destination);
+            return;
+        }
+
+        auto root = destination.GetContext()->GetRootElement()->GetObserverPtr();
+        std::vector<Listener*> endpoint_listeners;
+        for (const auto& entry : listeners) {
+            const auto& listener = entry.second;
+            if (listener->has_endpoint_root() && moving.count(listener->element))
+                endpoint_listeners.push_back(listener.get());
+        }
+        // Both the document and root observers are acquired before any listener changes.
         tree.adopt(source_id, destination);
+        for (auto* listener : endpoint_listeners) listener->rebind_endpoint_root(root);
     }
     // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
     // Their owners keep raw pointers even when a widget is temporarily hidden.
