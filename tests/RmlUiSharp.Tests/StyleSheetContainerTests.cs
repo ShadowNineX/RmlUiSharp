@@ -319,29 +319,50 @@ public sealed class StyleSheetContainerTests
     }
 
     [Fact]
-    public void VirtualFilesAndDiskFilesLoadAndCacheCanBeCleared()
+    public void ClearingStyleSheetCacheRefreshesLinkedVirtualRulesAndKeepsLiveSheets()
     {
-        int opens = 0;
+        const string source = "views/styles/skin.rcss";
+        const string linked = """
+            <rml><head><link type="text/rcss" href="styles/skin.rcss"/></head>
+            <body><div id="box"/></body></rml>
+            """;
+        string rules = BaseSheet;
         var streams = new List<MemoryStream>();
         using var ui = RmlUi.CreateBuilder().WithFileInterface(path =>
         {
-            if (path != "virtual.rcss") return null;
-            opens++;
-            var stream = new MemoryStream(Encoding.UTF8.GetBytes(BaseSheet));
+            if (path != source) return null;
+            var stream = new MemoryStream(Encoding.UTF8.GetBytes(rules));
             streams.Add(stream);
             return stream;
         }).Build();
-        using var context = ui.CreateContext("sheet-files", 100, 100);
-        using var first = ui.LoadStyleSheet("virtual.rcss");
-        Assert.True(opens > 0);
-        Assert.All(streams, s => Assert.False(s.CanRead));
-        Assert.Same(ui, ui.ClearStyleSheetCache());
-        using var second = ui.LoadStyleSheet("virtual.rcss");
-        Assert.True(opens >= 2);
-        using var document = context.LoadDocumentFromMemory(Document).Show();
-        document.SetStyleSheetContainer(first);
+        using var context = ui.CreateContext("sheet-cache", 100, 100);
+        using var original = context.LoadDocumentFromMemory(linked, "views/original.rml").Show();
+        Assert.Single(streams);
+
+        rules = "#box { display:block; width:44px; height:10px; }";
+        using var direct = ui.LoadStyleSheet(source);
+        using var standalone = context.LoadDocumentFromMemory(Document).Show();
+        standalone.SetStyleSheetContainer(direct);
+        using var cached = context.LoadDocumentFromMemory(linked, "views/cached.rml").Show();
         context.Update();
-        Assert.Equal(20, document["box"].Bounds.Width);
+
+        Assert.Equal(2, streams.Count);
+        Assert.Equal(20, original["box"].Bounds.Width);
+        Assert.Equal(20, cached["box"].Bounds.Width);
+        Assert.Equal(44, standalone["box"].Bounds.Width);
+
+        Assert.Same(ui, ui.ClearStyleSheetCache());
+        Assert.Equal(2, streams.Count);
+        using var refreshed = context.LoadDocumentFromMemory(linked, "views/refreshed.rml").Show();
+        context.Update();
+
+        Assert.Equal(44, refreshed["box"].Bounds.Width);
+        Assert.Equal(3, streams.Count);
+        Assert.All(streams, stream => Assert.False(stream.CanRead));
+        Assert.Equal(source, refreshed["box"].GetLocalStyleProperty(RmlPropertyId.Width)?.Source?.Path);
+        Assert.Equal(20, original["box"].Bounds.Width);
+        Assert.Equal(20, cached["box"].Bounds.Width);
+        Assert.Equal(44, standalone["box"].Bounds.Width);
     }
 
     [Fact]
