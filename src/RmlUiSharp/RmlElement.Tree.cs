@@ -10,6 +10,21 @@ public sealed partial class RmlElement
     /// <summary>Gets the concatenated raw text of this element and its DOM descendants.</summary>
     public string TextContent => Ui.Read(Native.GetText(Id));
 
+    /// <summary>Gets a read-only snapshot of this element's immediate DOM children in native order.</summary>
+    /// <remarks>Includes text nodes and uses the same document boundary as <see cref="GetChild"/>
+    /// for each child. The returned element references follow ordinary DOM lifetime rules.</remarks>
+    public IReadOnlyList<RmlElement> GetChildren()
+    {
+        int count = ChildCount;
+        if (count == 0) return [];
+
+        var children = new List<RmlElement>(count);
+        for (int index = 0; index < count; index++)
+            if (GetChild(index) is { } child)
+                children.Add(child);
+        return children.AsReadOnly();
+    }
+
     /// <summary>Creates a detached copy of this element and its contents.</summary>
     /// <returns>The detached clone.</returns>
     public RmlElement Clone() => _document.FinishDetached(Native.CloneElement(Id));

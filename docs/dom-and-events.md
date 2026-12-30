@@ -12,6 +12,8 @@ using var subscription = document["button"].Subscribe("click", e =>
 
 `SetText` inserts plain text. `SetInnerRml` parses markup and replaces children, so only use trusted markup. Replacing children through markup changes, closing a document or disposing its context invalidates affected `RmlElement` references. Query again after structural changes. `Value` and `SetValue` apply to form controls. `Bounds` reflects layout, so update the context before relying on it.
 
+Use `element.GetChildren()` to iterate the immediate DOM children in native order, including text nodes. The read-only list keeps its original membership and order as you edit the DOM. Each entry is a live element reference and follows the same lifetime rules as `GetChild(index)`.
+
 ## Document headers
 
 `RmlDocument.ProcessHeader` applies RmlUi's header pipeline to an existing document. Use it when your application assembles the title and resources in code.

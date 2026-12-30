@@ -4,6 +4,82 @@ namespace RmlUiSharp.Tests;
 public sealed class TreeTests
 {
     [Fact]
+    public void ChildSnapshotKeepsDomOrderAndLiveReferencesAfterReordering()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("children", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="host"><span id="first"/>ready<span id="last"/></div></body></rml>
+            """);
+        var host = document["host"];
+        host.AppendChild(document.CreateElement("span").SetElementId("internal"), dom: false);
+
+        var children = host.GetChildren();
+        Assert.Equal(4, host.GetChildCount(includeNonDom: true));
+        Assert.Collection(children,
+            child => Assert.Equal("first", child.ElementId),
+            child => Assert.Equal("ready", child.GetTextNodeText()),
+            child => Assert.Equal("last", child.ElementId));
+        var first = children[0];
+        var text = children[1];
+        var last = children[2];
+        Assert.Null(first.PreviousSibling);
+        Assert.Equal("ready", first.NextSibling?.GetTextNodeText());
+        Assert.Equal("first", text.PreviousSibling?.ElementId);
+        Assert.Null(last.NextSibling);
+
+        host.AppendChild(host.RemoveChild(first));
+        Assert.Collection(host.GetChildren(),
+            child => Assert.Equal("ready", child.GetTextNodeText()),
+            child => Assert.Equal("last", child.ElementId),
+            child => Assert.Equal("first", child.ElementId));
+        Assert.Equal("first", children[0].ElementId);
+        Assert.Equal("last", first.PreviousSibling?.ElementId);
+        Assert.Equal("first", last.NextSibling?.ElementId);
+        Assert.Null(first.NextSibling);
+        Assert.Throws<NotSupportedException>(() => ((IList<RmlElement>)children).RemoveAt(0));
+
+        host.RemoveChild(first).ReleaseDetached();
+        Assert.Throws<RmlException>(() => children[0].ElementId);
+        Assert.Equal("last", children[2].ElementId);
+    }
+
+    [Fact]
+    public void ChildSnapshotKeepsLaterSiblingsWhenAChildBelongsToAnotherNativeDocument()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-children", 100, 100);
+        using var document = context.CreateDocument();
+        var host = document.Root.Append("div");
+        host.Append("body");
+        host.Append("span").SetElementId("item");
+
+        Assert.Equal(2, host.ChildCount);
+        Assert.Null(host.GetChild(0));
+        Assert.Equal("item", Assert.Single(host.GetChildren()).ElementId);
+    }
+
+    [Fact]
+    public void ChildSnapshotSupportsDetachedRootsAndExcludesNonDomOnlyChildren()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("detached-children", 100, 100);
+        using var document = context.CreateDocument();
+        var parent = document.CreateElement("div");
+        parent.AppendChild(document.CreateElement("span"), dom: false);
+        Assert.Empty(parent.GetChildren());
+
+        parent.AppendChild(document.CreateElement("p").SetElementId("item"));
+        var child = Assert.Single(parent.GetChildren());
+        Assert.Equal("item", child.ElementId);
+        Assert.True(child.IsDetached);
+
+        document.Close();
+        Assert.Throws<ObjectDisposedException>(() => parent.GetChildren());
+        Assert.Throws<ObjectDisposedException>(() => child.TagName);
+    }
+
+    [Fact]
     public void DetachedSubtreeCanBeBuiltAttachedRemovedAndReleased()
     {
         using var ui = RmlUi.Create();
