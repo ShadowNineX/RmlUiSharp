@@ -8,6 +8,8 @@ Use `element.GetStyle()` for access to the native style declarations behind an e
 
 After changing styles or classes, call `context.Update()` before inspecting computed position, display and float values or properties selected by stylesheet rules. `GetStyleProperty` follows RmlUi's property resolution and can find inherited properties. `GetLocalStyleProperty` checks the element's inline declarations and matching stylesheet rules without following inheritance. Either returns null when no property exists.
 
+Use `TryGetParsedStyleProperty` to copy a concrete cascaded longhand for reuse in the same RmlUi session. The copy preserves its native unit and declaration source and can outlive the source document. Dispose it after using it with an API such as `SetStyle` or `Animate`. Use `TryGetParsedLocalStyleProperty` to copy only a concrete local declaration. For a local `var()` expression or shorthand placeholder, use the cascaded lookup to retrieve RmlUi's resolved value.
+
 ```csharp
 context.Update();
 RmlStyleProperty? width = element.GetStyleProperty("width");

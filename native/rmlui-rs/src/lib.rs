@@ -1194,6 +1194,13 @@ mod ffi {
             local: bool,
             destination: usize,
         ) -> Result<()>;
+        fn retain_element_style_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            property: i32,
+            local: bool,
+            destination: usize,
+        ) -> Result<i64>;
         fn register_plugin(
             self: Pin<&mut Engine>,
             token: i64,
@@ -3485,6 +3492,7 @@ export!(set_parsed_property(id: i64, handle: i64));
 export!(instance_element_decorators(id: i64, declaration: i64));
 export!(remove_property_by_id(id: i64, property: i32));
 export!(style_property_by_id(id: i64, property: i32, local: bool, destination: usize));
+export!(retain_element_style_property(id: i64, property: i32, local: bool, destination: usize));
 export!(register_plugin(token: i64, events: i32, track_element_identity: bool));
 export!(unregister_plugin(token: i64));
 export!(load_style_sheet(path: str));
@@ -3933,6 +3941,7 @@ mod tests {
         assert_eq!(shorthand, [-1; 2]);
         assert_eq!(entry, [255; 4]);
         assert_eq!(unsafe { parse_property(1, c"20px".as_ptr(), 0) }, -1);
+        assert_eq!(unsafe { retain_element_style_property(1, 1, false, 0) }, -1);
         assert_eq!(unsafe { set_parsed_property(1, 1) }, -1);
         assert_eq!(unsafe { release_property(1) }, -1);
     }

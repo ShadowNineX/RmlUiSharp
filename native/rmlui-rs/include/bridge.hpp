@@ -1662,6 +1662,14 @@ public:
         const auto* value = local ? el.GetLocalProperty(key) : el.GetProperty(key);
         if (value) send_property(cb.write_style_property, destination, Specification::GetPropertyName(key), *value);
     }
+    int64_t retain_element_style_property(int64_t id, int property, bool local, size_t destination) {
+        auto& element = node(id);
+        const auto* definition = property_definition(property);
+        if (!definition) return 0;
+        const auto key = definition->GetId();
+        const auto* value = local ? element.GetLocalProperty(key) : element.GetProperty(key);
+        return parsed_properties.retain_concrete(value, *definition, cb.write_style_property, destination);
+    }
     bool animate_parsed_property(int64_t id, int64_t target, int64_t start, float seconds, int incoming, int outgoing,
                                  size_t callback, int iterations, bool alternate, float delay, bool key) {
         return parsed_properties.animate(node(id), target, start, seconds, incoming, outgoing, callback, iterations, alternate, delay, key);
@@ -1767,10 +1775,7 @@ public:
         const auto* definition = property_definition(property);
         if (!definition) return 0;
         const auto* value = property_dictionaries.global_at(id).GetProperty(Rml::PropertyId(property));
-        if (!value || value->unit == Rml::Unit::VAR_EXPRESSION || value->unit == Rml::Unit::SHORTHAND_PLACEHOLDER) return 0;
-        auto copy = *value;
-        copy.definition = definition;
-        return parsed_properties.retain(std::move(copy), cb.write_style_property, destination);
+        return parsed_properties.retain_concrete(value, *definition, cb.write_style_property, destination);
     }
     void element_apply_property_dictionary(int64_t id, int64_t dictionary) {
         apply_inline_style_dictionary(node(id), property_dictionaries.global_at(dictionary));

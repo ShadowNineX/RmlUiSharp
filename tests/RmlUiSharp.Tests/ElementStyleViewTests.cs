@@ -4,6 +4,52 @@ namespace RmlUiSharp.Tests;
 public sealed class ElementStyleViewTests
 {
     [Fact]
+    public void RetainedStylePropertiesPreserveTheNativeValueAndSourceAfterDocumentDisposal()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("retain-style", 240, 160);
+        using var rules = ui.LoadStyleSheetFromMemory("""
+            #parent { color: red; --extent: 18px; }
+            #subject { width: var(--extent); height: 7em; }
+            """, "theme/subject.rcss", 20);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent"><div id="subject"/></div></body></rml>
+            """).SetStyleSheetContainer(rules).Show();
+        context.Update();
+        var element = source["subject"];
+
+        Assert.False(element.TryGetParsedStyleProperty(RmlPropertyId.Invalid, out _));
+        Assert.False(element.TryGetParsedLocalStyleProperty(RmlPropertyId.Color, out _));
+        Assert.False(element.TryGetParsedLocalStyleProperty(RmlPropertyId.Width, out _));
+        Assert.True(element.TryGetParsedLocalStyleProperty(RmlPropertyId.Height, out var height));
+        using var retainedHeight = height;
+        Assert.Equal(new RmlNumericValue(7, RmlUnit.Em), retainedHeight.Value.NumericValue);
+        Assert.Equal(new RmlPropertySource("theme/subject.rcss", 21, "#subject"), retainedHeight.Value.Source);
+
+        Assert.True(element.TryGetParsedStyleProperty(RmlPropertyId.Width, out var width));
+        using var retainedWidth = width;
+        Assert.Equal(new RmlNumericValue(18, RmlUnit.Px), retainedWidth.Value.NumericValue);
+        Assert.True(element.TryGetParsedStyleProperty(RmlPropertyId.Color, out var color));
+        using var retainedColor = color;
+        Assert.Equal(new RmlPropertySource("theme/subject.rcss", 20, "#parent"), retainedColor.Value.Source);
+
+        Assert.False(element.TryGetParsedLocalStyleProperty(RmlPropertyId.Opacity, out _));
+        Assert.True(element.TryGetParsedStyleProperty(RmlPropertyId.Opacity, out var opacity));
+        using var retainedOpacity = opacity;
+        Assert.Equal(new RmlNumericValue(1, RmlUnit.Number), retainedOpacity.Value.NumericValue);
+
+        var savedColor = retainedColor.Value;
+        source.Dispose();
+        rules.Dispose();
+        using var target = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>").Show();
+        target["target"].SetStyle(retainedWidth).SetStyle(retainedHeight).SetStyle(retainedColor);
+        Assert.Equal(retainedWidth.Value.NumericValue, target["target"].GetLocalStyleProperty(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(retainedHeight.Value.NumericValue, target["target"].GetLocalStyleProperty(RmlPropertyId.Height)?.NumericValue);
+        Assert.Equal(savedColor.Value, target["target"].GetLocalStyleProperty(RmlPropertyId.Color)?.Value);
+        Assert.Equal(savedColor.Source, retainedColor.Value.Source);
+    }
+
+    [Fact]
     public void SpecifiedAndResolvedDeclarationsAreDistinctAndInlineCopiesAreIndependent()
     {
         using var ui = RmlUi.Create();

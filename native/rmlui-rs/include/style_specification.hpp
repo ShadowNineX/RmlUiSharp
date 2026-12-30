@@ -370,6 +370,14 @@ public:
         return next;
     }
 
+    int64_t retain_concrete(const Rml::Property* value, const Rml::PropertyDefinition& definition,
+                            WriteProperty write, uintptr_t destination) {
+        if (!value || value->unit == Rml::Unit::VAR_EXPRESSION || value->unit == Rml::Unit::SHORTHAND_PLACEHOLDER) return 0;
+        auto copy = *value;
+        copy.definition = &definition;
+        return retain(std::move(copy), write, destination);
+    }
+
     void apply(Rml::Element& element, int64_t handle) const {
         const auto& property = get(handle);
         if (!element.SetProperty(property.definition->GetId(), property))

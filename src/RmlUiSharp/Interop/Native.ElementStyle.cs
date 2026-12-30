@@ -4,6 +4,10 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [LibraryImport(Library, EntryPoint = "rml_retain_element_style_property")]
+    internal static partial long RetainElementStyleProperty(long element, int property,
+        [MarshalAs(UnmanagedType.U1)] bool local, nuint destination);
+
     [LibraryImport(Library, EntryPoint = "rml_inspect_element_style", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long InspectElementStyle(long element, int kind, int key, string name, nuint destination);
 

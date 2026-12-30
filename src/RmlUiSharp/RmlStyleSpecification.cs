@@ -190,6 +190,28 @@ public sealed partial class RmlElement
     /// <summary>Gets a local property by ID without applying inheritance or defaults. Returns null if absent.</summary>
     public RmlStyleProperty? GetLocalStyleProperty(RmlPropertyId id) => ReadStyleProperty(id, true);
 
+    /// <summary>Copies a native style longhand, including an inherited or default value, for reuse within the session.</summary>
+    /// <param name="id">A registered property identifier.</param>
+    /// <param name="property">The reusable native value to dispose after use, or null if unavailable.</param>
+    /// <returns>Whether the element had a concrete value for this property.</returns>
+    /// <remarks>The copy retains the native unit and declaration source and can outlive the element and document.</remarks>
+    public bool TryGetParsedStyleProperty(RmlPropertyId id, [NotNullWhen(true)] out RmlParsedProperty? property) =>
+        TryRetainStyleProperty(id, false, out property);
+
+    /// <summary>Copies a native local style longhand without applying inheritance or defaults.</summary>
+    /// <param name="id">A registered property identifier.</param>
+    /// <param name="property">The reusable native value to dispose after use, or null if unavailable.</param>
+    /// <returns>Whether a local style rule or inline declaration supplied a concrete value.</returns>
+    public bool TryGetParsedLocalStyleProperty(RmlPropertyId id, [NotNullWhen(true)] out RmlParsedProperty? property) =>
+        TryRetainStyleProperty(id, true, out property);
+
+    private bool TryRetainStyleProperty(RmlPropertyId id, bool local, [NotNullWhen(true)] out RmlParsedProperty? property)
+    {
+        using var transfer = new StyleTransfer();
+        var handle = Native.RetainElementStyleProperty(Id, (int)id, local, transfer.Destination);
+        return Ui.TryAdoptParsedProperty(id, handle, transfer, out property);
+    }
+
     private RmlStyleProperty? ReadStyleProperty(RmlPropertyId id, bool local)
     {
         using var transfer = new StyleTransfer();
