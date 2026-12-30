@@ -281,6 +281,54 @@ public sealed class ElementRenderStateTests
         Assert.Equal(((RmlClip?)null, Matrix4x4.Identity), Assert.Single(renderer.Releases));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ContextRenderResetsNativeClipAndTransformAfterTheLastDraw(bool fail)
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var clipped = ui.CreateContext("native-reset-clipped", 48, 48);
+        using var plain = ui.CreateContext("native-reset-plain", 48, 48, renderer);
+        using var clippedDocument = clipped.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body {margin:0;}
+            div {display:block;}
+            #outer {width:20px;height:20px;overflow:hidden;}
+            #rounded {width:24px;height:24px;border-radius:6px;overflow:hidden;}
+            #fill {width:32px;height:32px;background-color:red;
+                transform:translate(2px,3px);transform-origin:0 0;}
+            </style></head>
+            <body><div id="outer"><div id="rounded"><div id="fill"/></div></div></body></rml>
+            """).Show();
+        using var plainDocument = plain.LoadDocumentFromMemory("""
+            <rml><body style="margin:0;width:8px;height:8px;background-color:blue"/></rml>
+            """).Show();
+        Assert.True(clipped.GetRenderManager().SharesResourcesWith(plain.GetRenderManager()));
+
+        var error = new InvalidOperationException("Draw failed while native clipping was active.");
+        renderer.OnDraw = () =>
+        {
+            Assert.NotNull(renderer.Scissor);
+            Assert.NotEmpty(renderer.ActiveMask);
+            Assert.Equal(Matrix4x4.CreateTranslation(2, 3, 0), renderer.Transform);
+            if (fail) throw error;
+        };
+        clipped.Update();
+        if (fail) Assert.Same(error, Assert.Throws<InvalidOperationException>(() => clipped.Render()));
+        else clipped.Render();
+
+        Assert.Single(renderer.Draws);
+        Assert.Null(renderer.Scissor);
+        Assert.Empty(renderer.ActiveMask);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+
+        renderer.OnDraw = () => Assert.Empty(renderer.ActiveMask);
+        renderer.Draws.Clear();
+        plain.Update().Render();
+        Assert.Equal(((RmlClip?)null, Matrix4x4.Identity), Assert.Single(renderer.Draws));
+    }
+
     private static readonly RmlVertex[] Triangle =
     [
         new(new(1, 1), new(255, 0, 0, 255), default),
@@ -303,6 +351,7 @@ public sealed class ElementRenderStateTests
             : RmlRendererCapabilities.None;
         public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
         public RmlClip? Scissor { get; private set; }
+        public Action? OnDraw { get; set; }
         public List<nuint> Layers { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Draws { get; } = [];
         public List<(RmlClip? Scissor, Matrix4x4 Transform)> Releases { get; } = [];
@@ -320,8 +369,11 @@ public sealed class ElementRenderStateTests
 
         public void SetScissor(RmlClip? region) => Scissor = region;
         public void SetTransform(Matrix4x4 transform) => Transform = transform;
-        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
+        {
             Draws.Add((Scissor, Transform));
+            OnDraw?.Invoke();
+        }
         public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices) => compile ? 1u : 0u;
         public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture) => Draws.Add((Scissor, Transform));
         public void ReleaseGeometry(nuint geometry) => Releases.Add((Scissor, Transform));
