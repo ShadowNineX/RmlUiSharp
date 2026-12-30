@@ -35,7 +35,7 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## DataTypes.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h). Managed `BindFunc`, `BindEventCallback` and `RegisterTransform` provide partial equivalents for native data callback aliases, with supported managed variants and callback restrictions. `DataAddressEntry`, `DataAddress`, `DirtyVariables`, member-pointer aliases and `PointerTraits` are not public managed native types. `Dereference` is a gap for native pointer-trait operations. See the [data inventory](data-inventory.md) for variable and registry behavior.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h). Managed `BindFunc`, `BindEventCallback` and `RegisterTransform` provide partial equivalents for native data callback aliases, with supported managed variants and callback restrictions. C# variables build native addresses through `Member` and `At`. Commands can opt in to native model invalidation after a successful callback. Native address containers, member-pointer aliases, `PointerTraits` and `Dereference` remain native. See the [data inventory](data-inventory.md) for variable and registry behavior.
 
 ## DecorationTypes.h
 
@@ -43,7 +43,7 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## Element.inl
 
-[Pinned definitions](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Element.inl). Templated `GetProperty`, `SetAttribute` and `GetAttribute` are partial through `RmlElement.GetStyleProperty`, `GetStyle`, `SetAttribute` and `GetAttribute`. Managed attribute operations use strings, and style snapshots expose supported variants, rather than arbitrary native template conversions, defaults or `Variant` instances. See [element inspection](element-inspection.md).
+[Pinned definitions](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Element.inl). Templated `GetProperty`, `SetAttribute` and `GetAttribute` are partial through `RmlElement.GetStyleProperty`, `GetStyle` and [typed attribute operations](attributes.md). Typed attributes expose supported stored variants and checked conversions with fallback values. Style snapshots copy supported property values. Arbitrary native template conversions and engine-owned `Variant` values remain native.
 
 ## FontGlyph.h
 
