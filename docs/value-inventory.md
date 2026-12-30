@@ -101,6 +101,8 @@ The managed values store a position and size. Native `p0` and `p1` fields remain
 
 Integer conversion reads a decimal prefix with optional leading whitespace and sign. It ignores suffixes and requires at least one digit. The bridge uses `strtoll` or `strtoull` in the same native locale to check bounds before narrowing. It avoids unrepresentable `sscanf` assignments and rejects negative nonzero values for unsigned destinations, including byte. Negative zero is accepted.
 
+For `ui.TryParseVariant<YourEnum>(text, out var value)`, the native parser reads a signed 64-bit decimal prefix and C# checks that it fits the enum's underlying type. This matches the intermediate type used by `Variant::GetInto`. A number can produce an unnamed enum value. If the prefix is missing or the value is out of range, the method returns false with a default result.
+
 ## Variant.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.h).

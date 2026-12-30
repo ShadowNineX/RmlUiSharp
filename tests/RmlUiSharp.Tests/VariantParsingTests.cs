@@ -80,6 +80,42 @@ public sealed class VariantParsingTests
     }
 
     [Fact]
+    public void EnumConversionUsesNativeDecimalPrefixesAndCheckedIntegerWidths()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseVariant(" \t-128tail", out SignedMode signed));
+        Assert.Equal(SignedMode.Minimum, signed);
+        Assert.True(ui.TryParseVariant("+255ms", out ByteMode small));
+        Assert.Equal(ByteMode.Maximum, small);
+        Assert.True(ui.TryParseVariant("0x10", out small));
+        Assert.Equal(default, small);
+        Assert.True(ui.TryParseVariant("9007199254740993 trailing", out WideMode wide));
+        Assert.Equal(WideMode.Exact, wide);
+        Assert.True(ui.TryParseVariant("9223372036854775807", out wide));
+        Assert.Equal((WideMode)long.MaxValue, wide);
+
+        Assert.False(ui.TryParseVariant("-129", out signed));
+        Assert.Equal(default, signed);
+        Assert.False(ui.TryParseVariant("256", out small));
+        Assert.Equal(default, small);
+        Assert.False(ui.TryParseVariant("-1", out small));
+        Assert.Equal(default, small);
+        Assert.False(ui.TryParseVariant("9223372036854775808", out wide));
+        Assert.Equal(default, wide);
+        Assert.False(ui.TryParseVariant("Maximum", out small));
+        Assert.Equal(default, small);
+
+        Assert.Throws<ArgumentException>(() => ui.TryParseVariant<ByteMode>("255\0x", out _));
+        Assert.Throws<EncoderFallbackException>(() => ui.TryParseVariant<ByteMode>("\ud800", out _));
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => ui.TryParseVariant<ByteMode>("255", out _));
+    }
+
+    private enum SignedMode : sbyte { Minimum = sbyte.MinValue }
+    private enum ByteMode : byte { Maximum = byte.MaxValue }
+    private enum WideMode : ulong { Exact = 9007199254740993 }
+
+    [Fact]
     public void FloatingConversionKeepsNativePrefixAndMissingNumberSemantics()
     {
         using var ui = RmlUi.Create();

@@ -7,12 +7,14 @@ namespace RmlUiSharp;
 public sealed partial class RmlUi
 {
     /// <summary>Parses text with RmlUi's Boolean, numeric and byte-color conversion rules.</summary>
-    /// <typeparam name="T">bool, byte, int, uint, long, ulong, float, double, Vector2, Vector3, Vector4, RmlColorF or RmlColor.</typeparam>
+    /// <typeparam name="T">bool, byte, int, uint, long, ulong, float, double, an enum, Vector2, Vector3, Vector4, RmlColorF or RmlColor.</typeparam>
     /// <param name="text">Text to convert on the session thread.</param>
     /// <param name="value">The converted value on success, otherwise the default value of T.</param>
     /// <returns>Whether RmlUi accepted the text and the result fits the requested type.</returns>
     /// <remarks>Integer conversion reads a signed decimal prefix after optional whitespace. Negative nonzero values
     /// fail for unsigned types. Floating-point conversion accepts a numeric prefix and returns zero for nonnumeric text.
+    /// Enum conversion reads a signed 64-bit integer and checks the range of the enum's underlying type.
+    /// The integer can represent an unnamed enum value.
     /// Vectors and <see cref="RmlColorF"/> consume the required comma-separated fields with checked numeric ranges.
     /// <see cref="RmlColor"/> uses RmlUi's RCSS color syntax and produces straight-alpha RGBA8.</remarks>
     /// <exception cref="ArgumentNullException">Text is null.</exception>
@@ -22,11 +24,12 @@ public sealed partial class RmlUi
     {
         Guard();
         Utf8Text(text);
+        bool isEnum = typeof(T).IsEnum;
         int kind = typeof(T) == typeof(bool) ? 'B' :
             typeof(T) == typeof(byte) ? 'b' :
             typeof(T) == typeof(int) ? 'i' :
             typeof(T) == typeof(uint) ? 'u' :
-            typeof(T) == typeof(long) ? 'I' :
+            typeof(T) == typeof(long) || isEnum ? 'I' :
             typeof(T) == typeof(ulong) ? 'U' :
             typeof(T) == typeof(float) ? 'f' :
             typeof(T) == typeof(double) ? 'd' :
@@ -39,6 +42,7 @@ public sealed partial class RmlUi
         var transfer = new AttributeTransfer();
         using var handle = new GCHandle<AttributeTransfer>(transfer);
         bool success = Check(Native.ParseVariant(text, kind, (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle))) != 0;
+        if (success && isEnum) return RmlVariant.TryConvert(transfer.Value, out value);
         value = success ? (T)transfer.Value! : default;
         return success;
     }
