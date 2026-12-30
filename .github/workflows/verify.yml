@@ -236,6 +236,15 @@ jobs:
         run: dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages
       - name: Verify clean Windows consumers and package layouts
         run: dotnet run tools/verify.cs -- smoke artifacts/packages
+      - name: Verify Windows Native AOT package consumers
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vsPath = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vsPath) { throw 'The Windows runner needs the preinstalled x64 Visual C++ tools.' }
+          & (Join-Path $vsPath 'Common7/Tools/Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:IlcUseEnvironmentalTools = 'true'
+          dotnet run tools/verify.cs -- aot-smoke artifacts/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
