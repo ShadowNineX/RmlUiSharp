@@ -18,7 +18,7 @@ public sealed class ElementChildSnapshotTests
         var host = document["host"];
         var overlay = document.CreateElement("div").SetElementId("overlay");
         host.AppendChild(overlay, dom: false);
-        host.EnableScrollbar(RmlScrollbarOrientation.Vertical, 100);
+        host.EnableScrollbar(RmlScrollbarOrientation.Vertical, 100).UpdateScrollbarProperties();
 
         Assert.Equal(1, host.ChildCount);
         Assert.Equal(new RmlElementChildSnapshot("span", "item", true), host.GetChildSnapshot(0)!.Value);
@@ -35,9 +35,26 @@ public sealed class ElementChildSnapshotTests
         Assert.Contains(new RmlElementChildSnapshot("scrollbarvertical", "", false), snapshots);
         Assert.Null(host.GetChildSnapshot(total, includeNonDom: true));
 
+        Assert.Null(host.GetChildView(-1, includeNonDom: true));
+        Assert.Null(host.GetChildView(1));
+        Assert.Null(host.GetChildView(total, includeNonDom: true));
+        var overlayView = Assert.IsType<RmlElementChildView>(host.GetChildView(1, includeNonDom: true));
+        overlay.SetAttribute("data-owner", "host").SetText("owned text");
+        Assert.Equal("owned text", overlayView.TextContent);
+        Assert.Equal("host", overlayView.GetAttributes()["data-owner"]);
+        var text = Assert.IsType<RmlElementChildView>(overlayView.GetChildView(0));
+        Assert.True(text.IsTextNode);
+        Assert.Equal("owned text", text.TextContent);
+        var scrollbarIndex = Array.FindIndex(snapshots, child => child.TagName == "scrollbarvertical");
+        var scrollbar = Assert.IsType<RmlElementChildView>(host.GetChildView(scrollbarIndex, includeNonDom: true));
+        Assert.Equal(12, scrollbar.GetComputedStyle().Width.Value);
+
         host.RemoveChild(overlay).ReleaseDetached();
+        Assert.Throws<RmlException>(() => overlayView.TagName);
         Assert.Equal("scrollbarvertical", host.GetChildSnapshot(1, includeNonDom: true)?.TagName);
+        Assert.Equal("scrollbarvertical", scrollbar.TagName);
         document.Close();
+        Assert.Throws<ObjectDisposedException>(() => scrollbar.TagName);
         Assert.Throws<ObjectDisposedException>(() => host.GetChildSnapshot(0));
         Assert.Equal("overlay", snapshots[1].ElementId);
     }

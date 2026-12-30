@@ -64,6 +64,12 @@ public sealed partial class RmlElement
     public RmlElementChildSnapshot? GetChildSnapshot(int index, bool includeNonDom = false) =>
         Callbacks.ReadChildSnapshot(Ui, Id, index, includeNonDom);
 
+    /// <summary>Gets a live read-only view of a direct child in native order, or null if out of range.</summary>
+    /// <param name="index">Zero-based child index.</param>
+    /// <param name="includeNonDom">Include internal non-DOM children after the DOM children.</param>
+    public RmlElementChildView? GetChildView(int index, bool includeNonDom = false) =>
+        Relative(includeNonDom ? 4 : 3, index) is { } child ? new(child) : null;
+
     /// <summary>Gets whether this is a replaced element.</summary>
     public bool IsReplaced => Ui.Check(Native.IsReplaced(Id)) != 0;
 

@@ -1072,6 +1072,7 @@ public:
         case 1: result = el.GetPreviousSibling(); break;
         case 2: result = el.GetNextSibling(); break;
         case 3: result = index >= 0 && index < el.GetNumChildren() ? el.GetChild(index) : nullptr; break;
+        case 4: result = index >= 0 && index < el.GetNumChildren(true) ? el.GetChild(index) : nullptr; break;
         default: throw std::runtime_error("Invalid element relation.");
         }
         return related(el, result);

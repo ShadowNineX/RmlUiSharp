@@ -56,6 +56,8 @@ document["status"].InsertBefore(removed);
 
 `IsDetached` is true for roots and descendants in a detached subtree. Call `ReleaseDetached` only on a detached root that is no longer needed. Releasing it invalidates every reference to that subtree. Detached roots are also released when the document responsible for them, their context or the session closes. Insertion requires the same owning document and rejects cycles. `TextContent` reads raw text recursively. `AppendChild` can also create a non-DOM child with `dom: false`.
 
+Use `GetChildView(index, includeNonDom: true)` to inspect live internal children such as native scrollbar widgets. The read-only view follows the selected native child when sibling indices change. Attributes and computed styles are owned snapshots, and the view requires the child and document to remain live. `GetChildSnapshot` copies the immediate child's tag, ID and DOM membership.
+
 ### Moving a subtree between documents
 
 Use `AdoptElement` to transfer a detached root between live top-level documents in the same context. Existing element references, native identity and event subscriptions follow the subtree. Adoption keeps it detached, with a null `OwnerDocument`, until it is inserted. Once adopted, the destination document is responsible for releasing it.
