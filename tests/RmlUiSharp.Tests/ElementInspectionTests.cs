@@ -23,6 +23,7 @@ public sealed class ElementInspectionTests
         Assert.Same(parent, parent.SetClassNames("third fourth"));
         Assert.True(parent.HasClass("third"));
         Assert.False(parent.HasClass("first"));
+        Assert.Equal("div#parent.third.fourth", parent.GetAddress(includeParents: false));
         Assert.Same(one, one.SetElementId("renamed"));
         Assert.NotNull(document.GetById("renamed"));
         Assert.Contains("renamed", one.GetAddress(includeParents: false));
