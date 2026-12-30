@@ -6826,6 +6826,15 @@
     {
       "header": "Lua/Interpreter.h",
       "signatures": [
+        "RMLUILUA_API bool LoadString(const String& code, const String& name = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors",
+      "scope": "Native DoString invokes LoadString before running the chunk. A syntax error returns false, a valid chunk can still compile and execute afterward, and the stack returns to its initial depth."
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
         "RMLUILUA_API bool DoString(const String& code, const String& name = \"\")"
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",

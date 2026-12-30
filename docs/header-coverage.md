@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1120 spellings** have at least one linked behavioral test. **157 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1121 spellings** have at least one linked behavioral test. **156 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -189,7 +189,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | --- | --- | ---: |
 | `Lua/Header.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Lua/IncludeLua.h` | Manual · [extension-inventory.md](extension-inventory.md) | — |
-| `Lua/Interpreter.h` | 7 checked · [extension-inventory.md](extension-inventory.md) | 3 / 7 |
+| `Lua/Interpreter.h` | 7 checked · [extension-inventory.md](extension-inventory.md) | 4 / 7 |
 | `Lua/Lua.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 2 / 2 |
 | `Lua/LuaType.h` | 11 checked · [extension-inventory.md](extension-inventory.md) | 8 / 11 |
 | `Lua/LuaType.inl` | Manual · [extension-inventory.md](extension-inventory.md) | — |

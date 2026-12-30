@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1120 spellings have exact linked evidence. 157 have no exact link, including 8 classified internal.
+1121 spellings have exact linked evidence. 156 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1120 |
-| Needs exact evidence | 149 |
+| Exact evidence linked | 1121 |
+| Needs exact evidence | 148 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1748,7 +1748,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `RMLUILUA_API bool ExecuteCall(int params = 0, int res = 0)` · line 46 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API lua_State* GetLuaState()` · line 17 · [`BuiltInLuaStateViewTracksTheSessionAndProtectedStack`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`HostLuaStateViewVerifiesIdentityAndRejectsDisposedHandles`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaStateQueriesRequireLuaAndTheCreatingThread`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L133)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool LoadFile(const String& file)` · line 23 · [`TryExecuteLuaFileClosesEmptyAndIncompleteStreamsBeforeReturning`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L132)
-- [ ] **Needs exact evidence** · `RMLUILUA_API bool LoadString(const String& code, const String& name = "")` · line 32 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
+- [x] **Exact evidence linked** · `RMLUILUA_API bool LoadString(const String& code, const String& name = "")` · line 32 · [`TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L134)
 
 ### `Lua/Lua.h`
 
