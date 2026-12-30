@@ -223,7 +223,8 @@ using (var sharedModel = context.CreateDataModel("smoke-shared").Bind("caption",
 {
     ui.ExecuteLua("""
         smoke_context = rmlui.contexts['package-smoke']
-        smoke_alias = assert(smoke_context:OpenDataModel('smoke-shared', { row = { first = 1 }, ready = false }))
+        smoke_backing = { first = 1, title = 'original' }
+        smoke_alias = assert(smoke_context:OpenDataModel('smoke-shared', { row = smoke_backing, ready = false }))
         smoke_row = smoke_alias.row
         assert(smoke_row.first == 1)
         smoke_row.first = nil
@@ -237,6 +238,10 @@ using (var sharedModel = context.CreateDataModel("smoke-shared").Bind("caption",
         sharedModel.GetString("caption") != "updated")
         throw new InvalidOperationException("The packaged writer did not distinguish native Lua and managed variables.");
     ui.ExecuteLua("assert(smoke_alias.ready == true and smoke_alias.row.second == 3.5)");
+    var title = context.GetWritableDataModelVariable("smoke-shared", "row").Member("title");
+    if (title.TrySetValue("uncached") || !title.TryMaterializeLuaScalar() || !title.TrySetValue("updated"))
+        throw new InvalidOperationException("The packaged Lua model could not materialize and write an existing scalar.");
+    ui.ExecuteLua("assert(smoke_alias.row.title == 'updated' and smoke_backing.title == 'original')");
     sharedModel.Dispose();
     using var replacementModel = context.CreateDataModel("smoke-shared").Bind("ready", true);
     ui.ExecuteLua("""

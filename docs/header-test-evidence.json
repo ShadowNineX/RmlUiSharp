@@ -14,6 +14,26 @@
   },
   "entries": [
     {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaScalarMaterializationKeepsRawValuesAndOnlyCreatesTheAddressedSlot",
+      "scope": "A named Lua model path can materialize existing scalar members for later native writes, including Boolean, sequence and embedded-NUL string values. Reads preserve sibling roots, backing values, debug hooks and stack depth. A subsequent write dirties only the addressed root."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "void SetTextureHandle(TextureHandle handle, Vector2i dimensions) const"
+      ],
+      "testFile": "tests/RmlUiSharp.MonoGame.Tests/GraphicsTests.cs",
+      "testMethod": "RendersContextTexturesClipsAndTransformsOnDevice",
+      "scope": "The RmlUi callback texture draws an existing host texture on the MonoGame device. Pixel mutations are visible on later draws, eviction only releases the renderer's handle, and UI and renderer shutdown preserve the host's ownership."
+    },
+    {
       "header": "Core/ElementScroll.h",
       "signatures": [
         "void Update()"
