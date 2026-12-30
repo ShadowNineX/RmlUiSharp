@@ -5,6 +5,51 @@ namespace RmlUiSharp.Extensions.Tests;
 [Collection("RmlUi")]
 public sealed class ExtensionTests
 {
+    [Fact]
+    public void FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots()
+    {
+        const string name = "svg";
+        RmlEffectSpecification svg;
+        RmlStyleProperty svgSource;
+        using (var ui = RmlUi.CreateBuilder().WithSvg().Build())
+        {
+            Assert.True(ui.HasElementInstancer(name));
+            Assert.Null(ui.GetFilterSpecification(name));
+            Assert.Null(ui.GetFontEffectSpecification(name));
+            svg = Assert.IsType<RmlEffectSpecification>(ui.GetDecoratorSpecification(name));
+            byte sourceId = Assert.IsType<byte>(svg.GetPropertyId("source"));
+
+            Assert.Throws<RmlException>(() => ui.ReplaceElementInstancer(name, _ => null));
+            Assert.Throws<RmlException>(() => ui.RegisterDecoratorInstancer(name, [new("tint", "red", "color")], _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceDecoratorInstancer(name, _ => null));
+            ui.RegisterFilterInstancer(name, [new("radius", "2px", "length")], _ => null);
+            ui.RegisterFontEffectInstancer(name, [new("offset", "5px", "length")], _ => null);
+
+            var filter = Assert.IsType<RmlEffectSpecification>(ui.GetFilterSpecification(name));
+            var font = Assert.IsType<RmlEffectSpecification>(ui.GetFontEffectSpecification(name));
+            Assert.Equal(new RmlNumericValue(2, RmlUnit.Px), filter.GetDefaultValue("radius")?.NumericValue);
+            Assert.Equal(new RmlNumericValue(5, RmlUnit.Px), font.GetDefaultValue("offset")?.NumericValue);
+            Assert.Null(filter.GetPropertyId("offset"));
+            Assert.Null(font.GetPropertyId("radius"));
+            Assert.Null(svg.GetPropertyId("radius"));
+            Assert.Null(svg.GetPropertyId("offset"));
+            Assert.True(svg.TryParsePropertyDeclaration("source", "assets/icon.svg", out var declaration));
+            svgSource = declaration[sourceId];
+        }
+
+        Assert.Equal("assets/icon.svg", svgSource.Value);
+        using var fresh = RmlUi.Create();
+        Assert.False(fresh.HasElementInstancer(name));
+        Assert.Null(fresh.GetDecoratorSpecification(name));
+        Assert.Null(fresh.GetFilterSpecification(name));
+        Assert.Null(fresh.GetFontEffectSpecification(name));
+        fresh.RegisterDecoratorInstancer(name, [new("tint", "red", "color")], _ => null);
+        var managed = Assert.IsType<RmlEffectSpecification>(fresh.GetDecoratorSpecification(name));
+        Assert.Equal(new RmlColor(255, 0, 0), managed.GetDefaultValue("tint")?.Value);
+        Assert.Null(managed.GetPropertyId("source"));
+        Assert.Throws<ObjectDisposedException>(() => svg.GetPropertyId("source"));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
