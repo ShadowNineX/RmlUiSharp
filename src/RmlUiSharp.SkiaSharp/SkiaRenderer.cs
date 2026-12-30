@@ -60,7 +60,8 @@ public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture)
         => DrawCore(vertices, indices, translation, texture, null);
 
-    private void DrawCore(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture, SKShader? effect)
+    private void DrawCore(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture,
+        SKShader? effect, bool vertexAlphaOnly = false)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (indices.Length % 3 != 0) throw new ArgumentException("Expected triangles.", nameof(indices));
@@ -74,7 +75,7 @@ public sealed partial class SkiaRenderer : IRmlRenderer, IDisposable
             if ((uint)indices[i] >= (uint)vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
             var v = vertices[indices[i]];
             points[i] = new(v.Position.X, v.Position.Y);
-            colors[i] = Straight(v.Color);
+            colors[i] = vertexAlphaOnly ? new SKColor(255, 255, 255, v.Color.Alpha) : Straight(v.Color);
             if (coordinates is not null) coordinates[i] = effect is null
                 ? new(v.TexCoord.X * image!.Width, v.TexCoord.Y * image.Height)
                 : new(v.TexCoord.X, v.TexCoord.Y);

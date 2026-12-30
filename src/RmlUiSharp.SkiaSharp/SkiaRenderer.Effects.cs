@@ -160,7 +160,8 @@ public sealed partial class SkiaRenderer
             if (!float.IsFinite((float)elapsedTime)) throw new ArgumentOutOfRangeException(nameof(elapsedTime));
             uniforms["seconds"] = (float)elapsedTime;
             using var frame = _creation!.ToShader(uniforms) ?? throw new InvalidOperationException("Failed to create a Skia shader instance.");
-            DrawCore(vertices, indices, translation, 0, frame);
+            // The pinned creation shader obtains RGB from the effect and coverage from vertex alpha.
+            DrawCore(vertices, indices, translation, 0, frame, vertexAlphaOnly: true);
             return;
         }
         if (!_shaders.TryGetValue(shader, out var effect)) throw new ArgumentException("Unknown shader handle.", nameof(shader));

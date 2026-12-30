@@ -214,6 +214,8 @@ public sealed class SkiaEffectsTests
         var left = Pixel(surface, 1, 3); var right = Pixel(surface, 14, 3);
         Assert.True(left.Red > 200 && left.Blue < 50, $"{left}");
         Assert.True(right.Blue > 200 && right.Red < 50, $"{right}");
+        renderer.RenderShader(shader, Quad(0, 8, 16, 8, new(0, 0, 0)), Indices, Vector2.Zero, 0);
+        Assert.Equal(SKColors.Black, Pixel(surface, 1, 11));
         renderer.ReleaseShader(shader);
         Assert.Throws<ArgumentException>(() => renderer.RenderShader(shader, [], [], Vector2.Zero, 0));
         Assert.Equal((nuint)0, renderer.CompileShader("unsupported", parameters));
@@ -253,6 +255,33 @@ public sealed class SkiaEffectsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => renderer.RenderShader(shader, [], [], default, 0, double.NaN));
         renderer.ReleaseShader(shader);
         Assert.Throws<ArgumentException>(() => renderer.RenderShader(shader, [], [], default, 0));
+    }
+
+    [Fact]
+    public void CreationUsesVertexAlphaWithoutTintingTheProceduralColor()
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(32, 16, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var renderer = new SkiaRenderer(surface.Canvas);
+        var parameters = new RmlShaderParameters(false, default, default, default, default, 0, "creation", new(32, 16), []);
+        var shader = renderer.CompileShader("shader", parameters);
+        Assert.NotEqual((nuint)0, shader);
+
+        SKColor Render(RmlColor color)
+        {
+            surface.Canvas.Clear(SKColors.Transparent);
+            renderer.RenderShader(shader, Quad(0, 0, 32, 16, color), Indices, Vector2.Zero, 0);
+            return Pixel(surface, 9, 3);
+        }
+
+        var opaque = Render(new(255, 255, 255));
+        Assert.InRange(opaque.Red, (byte)1, (byte)254);
+        Assert.Equal(opaque, Render(new(0, 0, 0)));
+
+        var translucent = Render(new(128, 128, 128, 128));
+        Assert.Equal((byte)128, translucent.Alpha);
+        Assert.InRange((int)translucent.Red, opaque.Red - 2, opaque.Red + 2);
+        Assert.Equal(translucent, Render(new(0, 0, 0, 128)));
+        Assert.Equal((byte)0, Render(new(0, 0, 0, 0)).Alpha);
     }
 
     private sealed class ShaderClock : IRmlSystemInterface
