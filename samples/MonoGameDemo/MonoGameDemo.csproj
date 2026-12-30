@@ -12,7 +12,16 @@
       <NativeTarget Condition="'$(CARGO_TARGET_DIR)' == ''">../../native/rmlui-rs/target</NativeTarget>
       <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
     </PropertyGroup>
-    <ItemGroup><DemoFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/LatoLatin-Regular.ttf" /></ItemGroup>
+    <ItemGroup>
+      <RmlUiIncludeStamp Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/include-path.txt" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(RmlUiIncludeStamp.Identity)" Condition="'@(RmlUiIncludeStamp)' != ''">
+      <Output TaskParameter="Lines" ItemName="RmlUiDemoIncludePath" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <DemoFont Include="@(RmlUiDemoIncludePath->'%(Identity)/../Samples/assets/LatoLatin-Regular.ttf')" />
+      <DemoFont Remove="@(DemoFont)" Condition="!Exists('%(DemoFont.Identity)')" />
+    </ItemGroup>
     <Error Condition="'@(DemoFont)' == ''" Text="Build the native RmlUiSharp project first to make the upstream demo font available." />
     <Copy SourceFiles="@(DemoFont)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

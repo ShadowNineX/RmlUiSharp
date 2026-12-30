@@ -15,7 +15,14 @@
       <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
     </PropertyGroup>
     <ItemGroup>
-      <TestFont Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/_deps/rmlui-src/Samples/assets/LatoLatin-Regular.ttf" />
+      <RmlUiIncludeStamp Include="$(NativeTarget)/release/build/rmlui-rs*/**/out/core/include-path.txt" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(RmlUiIncludeStamp.Identity)" Condition="'@(RmlUiIncludeStamp)' != ''">
+      <Output TaskParameter="Lines" ItemName="RmlUiTestIncludePath" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <TestFont Include="@(RmlUiTestIncludePath->'%(Identity)/../Samples/assets/LatoLatin-Regular.ttf')" />
+      <TestFont Remove="@(TestFont)" Condition="!Exists('%(TestFont.Identity)')" />
     </ItemGroup>
     <Copy SourceFiles="@(TestFont)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>
