@@ -1984,6 +1984,27 @@ public:
         collect();
     }
     void render(rust::Str name) {
+        struct FrameTargets {
+            const Engine& owner;
+            std::unordered_set<int64_t> rendered;
+            const RenderElementTargets hooks{this,
+                [](void* state, Rml::Element* element) noexcept {
+                    auto& frame = *static_cast<FrameTargets*>(state);
+                    if (const auto id = frame.owner.existing_element_handle(element)) {
+                        try { frame.rendered.insert(id); }
+                        catch (...) {} // An unrecorded element is ineligible for custom drawing.
+                    }
+                },
+                [](void* state, int64_t id) noexcept -> Rml::Element* {
+                    const auto& frame = *static_cast<FrameTargets*>(state);
+                    if (!frame.rendered.count(id)) return nullptr;
+                    const auto found = frame.owner.nodes.find(id);
+                    return found == frame.owner.nodes.end() ? nullptr : found->second.get();
+                }};
+            const RenderElementTargets* previous = set_render_element_targets(&hooks);
+
+            ~FrameTargets() { set_render_element_targets(previous); }
+        } targets{*this, {}};
         if (!context(name).Render())
             throw std::runtime_error("Context render failed.");
     }
@@ -2625,7 +2646,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 48)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 49)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

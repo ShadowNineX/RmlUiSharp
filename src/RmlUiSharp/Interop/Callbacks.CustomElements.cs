@@ -78,6 +78,8 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int> EndStateScope;
     public delegate* unmanaged[Cdecl]<nint, nuint, ElementClipMaskData*, int> ReadActiveClipMask;
     public delegate* unmanaged[Cdecl]<nint, int, int, long*, nuint, int, int> CompositeLayers;
+    public delegate* unmanaged[Cdecl]<nint, long, int, int> ApplyTargetClip;
+    public delegate* unmanaged[Cdecl]<nint, long, int> ApplyTargetTransform;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

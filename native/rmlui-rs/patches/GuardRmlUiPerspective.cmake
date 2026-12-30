@@ -18,8 +18,9 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 
     sharp_read_pinned_rmlui_source("${source_core}/Element.cpp"
         "bfd84b10bd476d926cfe741ef984998ae3f1f910ea099c834aecb0fa05798f65" element)
-    string(REPLACE "#include <cmath>" "#include <cmath>\n#include <limits>"
+    string(REPLACE "#include <cmath>" "#include \"render_element_targets.hpp\"\n#include <cmath>\n#include <limits>"
         element "${element}")
+    string(REPLACE "\t\t\tOnRender();" "\t\t\tsharp::record_rendered_element(this);\n\t\t\tOnRender();" element "${element}")
     set(element_before [=[			else
 				vanish.y = pos.y + computed.perspective_origin_y().value;
 		}]=])
@@ -152,10 +153,10 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
 	}]=])
     string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
-    set(element_checksum "11ee1281386367d0b5599bb6b7862f68fa7c97985e82299fed732b31792ab330")
+    set(element_checksum "2a75ca55f81ca3e010aa5de8d85491f0effbe6d200b4994592f807dd08630025")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element(element)
-        set(element_checksum "db38abe8e51e9654471014bc2ad6620fc3d15cd7629c36611d1e7fea8a9cb46f")
+        set(element_checksum "91adc285216f8e3f40204ac5e4ad0ac08d867a2be9ca0ffc54b5b120c13bd419")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}" "${element_checksum}")
 endfunction()

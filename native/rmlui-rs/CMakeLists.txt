@@ -151,7 +151,7 @@ foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp D
     set_source_files_properties("${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${original_source_dir}")
     target_sources(rmlui_core PRIVATE "${rmlui_guarded_core}/${source}")
 endforeach()
-foreach(source Context.cpp EventDispatcher.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp Factory.cpp RenderManager.cpp)
+foreach(source Context.cpp EventDispatcher.cpp Element.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp Factory.cpp RenderManager.cpp)
     set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endforeach()
@@ -166,13 +166,18 @@ set_source_files_properties("${layer_scope_source}" TARGET_DIRECTORY rmlui_core 
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(rmlui_core PRIVATE "${layer_scope_source}")
 
+set(element_targets_source "${CMAKE_CURRENT_SOURCE_DIR}/patches/render_element_targets.cpp")
+set_source_files_properties("${element_targets_source}" TARGET_DIRECTORY rmlui_core PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_sources(rmlui_core PRIVATE "${element_targets_source}")
+
 set(drag_event_source "${CMAKE_CURRENT_SOURCE_DIR}/patches/drag_event_core.cpp")
 set_source_files_properties("${drag_event_source}" TARGET_DIRECTORY rmlui_core PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(rmlui_core PRIVATE "${drag_event_source}")
 
 if(SHARP_LUA)
-    foreach(source Core.cpp Element.cpp Event.cpp)
+    foreach(source Core.cpp Event.cpp)
         set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
             INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
     endforeach()

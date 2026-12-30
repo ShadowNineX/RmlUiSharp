@@ -3,6 +3,7 @@
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/Factory.h>
 #include "event.hpp"
+#include "render_element_targets.hpp"
 #include "render_manager_identity.hpp"
 #include "render_layer_scope.hpp"
 #include <RmlUi/Core/Geometry.h>
@@ -621,6 +622,15 @@ struct ElementMeshWriter {
         return ancestor->GetRenderManager() == manager ? ancestor : nullptr;
     }
 
+    Rml::Element* drawing_target(int64_t id) const {
+        if (!manager || id <= 0) return nullptr;
+        auto* target = find_rendered_element(id);
+        if (!target || !target->GetOwnerDocument() || !target->GetContext() ||
+            target->GetContext() != element.GetContext() || target->GetRenderManager() != manager)
+            return nullptr;
+        return target;
+    }
+
     static int apply_element_clip(ElementMeshWriter* writer, int depth, int force_self) noexcept {
         if (!writer) return 0;
         try {
@@ -641,6 +651,40 @@ struct ElementMeshWriter {
         if (!writer) return 0;
         try {
             auto* target = writer->drawing_ancestor(depth);
+            if (!target) return 0;
+            writer->state_dirty = true;
+            return Rml::ElementUtilities::ApplyTransform(*target) ? 1 : 0;
+        } catch (...) { return -1; }
+    }
+
+    static int apply_target_clip(ElementMeshWriter* writer, int64_t id, int force_self) noexcept {
+        if (!writer) return 0;
+        try {
+            auto* target = writer->drawing_target(id);
+            if (!target) return 0;
+            auto& manager = *writer->manager;
+            RenderLayerScope layer;
+            if (!resolve_layer_scope(manager, 0, layer)) return 0;
+
+            auto scissor = Rml::Rectanglei::MakeInvalid();
+            Rml::ClipMaskGeometryList masks;
+            Rml::ElementUtilities::GetClippingRegion(target, scissor, &masks, force_self != 0);
+            // A pooled offscreen target was only cleared within its push-time scissor.
+            if (layer.handle) scissor = layer.cleared_region.IntersectIfValid(scissor);
+            const auto previous = manager.GetScissorRegion();
+            const bool same_masks = masks == manager.GetState().clip_mask_list;
+            writer->state_dirty = true;
+            manager.SetScissorRegion(scissor);
+            manager.SetClipMask(std::move(masks));
+            if (same_masks && expands_scissor(manager, previous)) replay_mask(manager);
+            return 1;
+        } catch (...) { return -1; }
+    }
+
+    static int apply_target_transform(ElementMeshWriter* writer, int64_t id) noexcept {
+        if (!writer) return 0;
+        try {
+            auto* target = writer->drawing_target(id);
             if (!target) return 0;
             writer->state_dirty = true;
             return Rml::ElementUtilities::ApplyTransform(*target) ? 1 : 0;
@@ -792,6 +836,8 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::end_state_scope) end_state_scope;
     decltype(&ElementMeshWriter::read_active_clip_mask) read_active_clip_mask;
     decltype(&ElementMeshWriter::composite_layers) composite_layers;
+    decltype(&ElementMeshWriter::apply_target_clip) apply_target_clip;
+    decltype(&ElementMeshWriter::apply_target_transform) apply_target_transform;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -930,7 +976,8 @@ protected:
             ElementMeshWriter::draw_manager_geometry, ElementMeshWriter::begin_backdrop, ElementMeshWriter::draw_backdrop,
             ElementMeshWriter::set_geometry_mask, ElementMeshWriter::set_geometry_masks,
             ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope,
-            ElementMeshWriter::read_active_clip_mask, ElementMeshWriter::composite_layers};
+            ElementMeshWriter::read_active_clip_mask, ElementMeshWriter::composite_layers,
+            ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

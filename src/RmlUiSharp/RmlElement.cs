@@ -15,6 +15,9 @@ public sealed partial class RmlElement
 
     internal RmlElement(RmlDocument document, long id) => (_owner, _id) = (document.Context.Ui.TrackElementOwner(document, id), id);
 
+    // The draw operation validates the observer, current context and render manager without re-entering UI APIs.
+    internal long GetRenderStateTargetId(RmlUi ui) => !_document.IsDisposed && ReferenceEquals(Ui, ui) ? _id : 0;
+
     internal long Id
     {
         get

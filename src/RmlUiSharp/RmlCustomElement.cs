@@ -233,6 +233,24 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         return result != 0;
     }
 
+    /// <summary>Replaces the current scissor and clip mask with those of an element rendered in this pass.</summary>
+    /// <param name="target">An attached element in the same context and render manager.</param>
+    /// <param name="forceClipSelf">Whether to also clip to the target's border box, including rounded or transformed masks.</param>
+    /// <returns>False if the target has not rendered in this pass or is unavailable.</returns>
+    /// <remarks>An offscreen drawing target remains clipped to the region cleared at its creation.
+    /// Geometry still draws relative to this custom element's content box. Use <see cref="RestoreDrawingState"/>
+    /// to restore the inherited state.</remarks>
+    public bool TryApplyElementClipping(RmlElement target, bool forceClipSelf = false)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(target);
+        var id = target.GetRenderStateTargetId(_owner);
+        if (id == 0) return false;
+        var result = _operations->ApplyTargetClip(_writer, id, forceClipSelf ? 1 : 0);
+        if (result < 0) throw new RmlException("RmlUi could not apply the element's clipping region.");
+        return result != 0;
+    }
+
     /// <summary>Applies the accumulated native CSS transform of this element or its ancestor for subsequent draws.</summary>
     /// <param name="ancestorDepth">Zero for this element, one for its parent, and so on, up to the owning document.</param>
     /// <returns>False if the requested ancestor is not in this document or has no render context.</returns>
@@ -242,6 +260,21 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         Guard();
         if (ancestorDepth < 0) throw new ArgumentOutOfRangeException(nameof(ancestorDepth));
         var result = _operations->ApplyElementTransform(_writer, ancestorDepth);
+        if (result < 0) throw new RmlException("RmlUi could not apply the element's transform.");
+        return result != 0;
+    }
+
+    /// <summary>Applies the accumulated native CSS transform of an element rendered in this pass.</summary>
+    /// <param name="target">An attached element in the same context and render manager.</param>
+    /// <returns>False if the target has not rendered in this pass or is unavailable.</returns>
+    /// <remarks>Geometry translation remains relative to the custom element's content box.</remarks>
+    public bool TryApplyElementTransform(RmlElement target)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(target);
+        var id = target.GetRenderStateTargetId(_owner);
+        if (id == 0) return false;
+        var result = _operations->ApplyTargetTransform(_writer, id);
         if (result < 0) throw new RmlException("RmlUi could not apply the element's transform.");
         return result != 0;
     }
