@@ -19,12 +19,13 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
                                     const Rml::String& root, int32_t operation,
                                     size_t transfer, size_t read, size_t write,
                                     DataVariableWriter writer = nullptr, Rml::Context* context = nullptr,
-                                    bool managed_root = false) {
+                                    bool managed_root = false, DataVariableInspector inspector = nullptr) {
     using Append = int (*)(void*, const VariantData*) noexcept;
     using Read = int (*)(size_t, void*, Append);
     using Write = int (*)(size_t, const VariantData*);
 
-    if (operation < 0 || operation > 3 || (operation == 3 ? !writable : !write) || !read || (writer && !context))
+    if (operation < 0 || operation > 4 || (operation == 3 ? !writable : !write) || !read ||
+        ((writer || inspector) && !context))
         throw std::invalid_argument("Invalid data variable access operation.");
     const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
     const auto found = variables.find(root);
@@ -51,6 +52,24 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
     // DataVariables may borrow backing collection addresses. Keep them within this call.
     auto variable = found->second;
     const size_t path_length = arguments.size() - (operation == 3 ? 1 : 0);
+    auto send = [=](const Rml::Variant& value) {
+        const auto wire = VariantData::from(value, nullptr);
+        if (!reinterpret_cast<Write>(write)(transfer, &wire))
+            throw std::runtime_error("Could not return a data variable result.");
+    };
+    if (inspector && (operation == 4 || (operation == 2 && path_length != 0))) {
+        const auto inspection = operation == 4 ? DataVariableInspection::RawSequenceLength : DataVariableInspection::ScalarLeaf;
+        Rml::Variant value;
+        const auto result = inspector(*context, variable, arguments.data(), path_length, inspection, value);
+        if (result == DataVariableInspectionResult::Inspected) {
+            if (operation == 4) return int64_t(value.GetReference<int>()) + 1;
+            send(value);
+            return 1;
+        }
+        if (result == DataVariableInspectionResult::Rejected) return 0;
+    }
+    if (operation == 4) return 0;
+
     for (size_t i = 0; i < path_length; ++i) {
         const auto& entry = arguments[i];
         switch (entry.GetType()) {
@@ -70,11 +89,6 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         if (!variable) return 0;
     }
 
-    auto send = [=](const Rml::Variant& value) {
-        const auto wire = VariantData::from(value, nullptr);
-        if (!reinterpret_cast<Write>(write)(transfer, &wire))
-            throw std::runtime_error("Could not return a data variable result.");
-    };
     using Kind = Rml::DataVariableType;
     switch (operation) {
     case 0: {

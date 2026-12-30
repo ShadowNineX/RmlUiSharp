@@ -7,6 +7,121 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void NamedLuaProxyInspectionReadsExistingLeavesWithoutPopulatingTheCache()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-proxy-read", 220, 100);
+        using var managed = context.CreateDataModel("shared").Bind("managed_title", "Managed");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-proxy-read']
+            metamethod_calls = 0
+            local function unexpected()
+                metamethod_calls = metamethod_calls + 1
+                error('proxy inspection should not invoke a metamethod')
+            end
+            backing = setmetatable({
+                'first', true, ['1'] = 'named key', size = 27,
+                detail = {count = 2.5, label = '飛行'}, draft = 'before',
+                binary = 'a' .. string.char(0) .. 'b'
+            }, {__index = unexpected, __len = unexpected})
+            proxy_model = assert(context:OpenDataModel('shared', {settings = backing}))
+            """);
+
+        var root = context.GetDataModelVariable("shared", "settings");
+        var writable = context.GetWritableDataModelVariable("shared", "settings");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        Assert.Equal(RmlDataVariableKind.Scalar, root.GetDefinition()?.Kind);
+        Assert.Null(root.GetArraySize());
+        Assert.Equal(2, root.GetLuaTableRawLength());
+        Assert.Equal(2, writable.GetLuaTableRawLength());
+        Assert.True(root.At(0).TryGetValue(out var first));
+        Assert.Equal("first", first);
+        Assert.True(root.At(1).TryGetValue(out var second));
+        Assert.True(Assert.IsType<bool>(second));
+        Assert.True(root.Member("1").TryGetValue(out var named));
+        Assert.Equal("named key", named);
+        Assert.True(root.Member("size").TryGetValue(out var size));
+        Assert.Equal(27d, Assert.IsType<double>(size));
+        Assert.True(root.Member("detail").Member("count").TryGetValue(out var count));
+        Assert.Equal(2.5d, Assert.IsType<double>(count));
+        Assert.True(managed.Variable("settings").Member("detail").Member("label").TryGetValue(out var label));
+        Assert.Equal("飛行", label);
+        Assert.True(context.GetDataModelVariable("shared", "managed_title").TryGetValue(out var title));
+        Assert.Equal("Managed", title);
+        Assert.False(root.At(9).TryGetValue(out _));
+        Assert.False(root.Member("missing").TryGetValue(out _));
+        Assert.False(root.Member("binary").TryGetValue(out _));
+        Assert.Null(root.Member("detail").GetLuaTableRawLength());
+        Assert.False(writable.At(0).TrySetValue("replace"));
+        Assert.False(managed.Variable("settings").Member("detail").Member("label").TrySetValue("replace"));
+
+        var draft = root.Member("draft");
+        Assert.True(draft.TryGetValue(out var before));
+        ui.ExecuteLua("backing.draft = 'after'");
+        Assert.True(draft.TryGetValue(out var after));
+        Assert.Equal("before", before);
+        Assert.Equal("after", after);
+        ui.ExecuteLua("proxy_model.settings.draft = 'cached'; proxy_model.settings[3] = 'proxy-only'; backing.draft = 'unused'");
+        Assert.True(draft.TryGetValue(out var cached));
+        Assert.Equal("cached", cached);
+        Assert.True(root.At(2).TryGetValue(out var third));
+        Assert.Equal("proxy-only", third);
+        Assert.Equal(2, root.GetLuaTableRawLength());
+        ui.ExecuteLua("proxy_model.settings.draft = nil; assert(proxy_model.settings.detail)");
+        Assert.False(draft.TryGetValue(out _));
+        Assert.Equal(0, root.Member("detail").GetLuaTableRawLength());
+        Assert.Equal(depth, state.StackDepth);
+        ui.ExecuteLua("assert(metamethod_calls == 0)");
+    }
+
+    [Fact]
+    public void NamedLuaProxyInspectionPreservesDebugHooksAndFollowsTheLiveRoot()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-proxy-hook", 220, 100);
+        int hookCalls = 0;
+        ui.BindLuaObject("recorder", new object(), new RmlLuaObject<object>()
+            .Method("record", (_, _) =>
+            {
+                hookCalls++;
+                return null;
+            }));
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-proxy-hook']
+            proxy_model = assert(context:OpenDataModel('Table', {entries = {{value = 'original'}}}))
+            saved_proxy_hook = function() recorder:record() end
+            debug.sethook(saved_proxy_hook, 'cr', 73)
+            """);
+
+        var root = context.GetDataModelVariable("Table", "entries");
+        var leaf = root.At(0).Member("value");
+        int beforeInspection = hookCalls;
+        Assert.Equal(1, root.GetLuaTableRawLength());
+        Assert.True(leaf.TryGetValue(out var original));
+        Assert.Equal("original", original);
+        Assert.Equal(beforeInspection, hookCalls);
+
+        ui.ExecuteLua("""
+            local hook, mask, count = debug.gethook()
+            debug.sethook()
+            assert(hook == saved_proxy_hook and mask == 'cr' and count == 73)
+            proxy_model.entries = {{value = 'replacement'}}
+            """);
+        Assert.True(hookCalls > beforeInspection);
+        Assert.True(leaf.TryGetValue(out var replacement));
+        Assert.Equal("replacement", replacement);
+
+        ui.ExecuteLua("rmlui.contexts['native-model-proxy-hook']:CloseDataModel('Table')");
+        Assert.False(leaf.TryGetValue(out _));
+        Assert.Null(root.GetLuaTableRawLength());
+        ui.ExecuteLua("assert(rmlui.contexts['native-model-proxy-hook']:OpenDataModel('Table', {entries = {{value = 'new model'}}}))");
+        Assert.True(leaf.TryGetValue(out var newModel));
+        Assert.Equal("new model", newModel);
+        Assert.Equal("original", original);
+    }
+
+    [Fact]
     public void MixedModelWritesDispatchByTheResolvedVariableDefinition()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

@@ -178,6 +178,8 @@ public static partial class LuaExtensions
     private static partial int InitializeState(nint state);
     [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_writer")]
     private static partial nuint DataVariableWriter();
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_inspector")]
+    private static partial nuint DataVariableInspector();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_create_state")]
     internal static partial nint CreateState();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_close_state")]
@@ -197,6 +199,13 @@ public static partial class LuaExtensions
     /// <summary>Gets the interpreter version compiled into the selected native plugin.</summary>
     public static string LuaVersion => Marshal.PtrToStringUTF8(Version())!;
 
+    private static void RegisterDataModelOperations()
+    {
+        var ui = RmlUi.Current;
+        ui.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
+        ui.Check(Native.RegisterLuaDataVariableInspector(DataVariableInspector()));
+    }
+
     extension(RmlUiBuilder builder)
     {
         /// <summary>Enables a session-owned Lua interpreter for trusted documents.</summary>
@@ -204,7 +213,7 @@ public static partial class LuaExtensions
         public RmlUiBuilder WithLua() => builder.Register("Lua", () =>
         {
             var status = InitializeLua();
-            if (status == 1) RmlUi.Current.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
+            if (status == 1) RegisterDataModelOperations();
             return status;
         });
 
@@ -220,7 +229,7 @@ public static partial class LuaExtensions
                 var status = InitializeState(RmlUi.Current.RetainPluginHandle(state));
                 if (status == StateAlreadyAttached)
                     throw new InvalidOperationException("This Lua state has already attached to an RmlUi session. Create a new RmlLuaState for each session.");
-                if (status == 1) RmlUi.Current.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
+                if (status == 1) RegisterDataModelOperations();
                 return status;
             });
         }

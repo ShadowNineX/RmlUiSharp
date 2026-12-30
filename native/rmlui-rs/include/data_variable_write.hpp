@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace Rml {
@@ -13,5 +14,10 @@ namespace sharp {
 enum class DataVariableWriteResult : int32_t { Unrecognized, Rejected, Written, InvalidText };
 // A null input identifies a string that did not survive the managed UTF-8 transfer.
 using DataVariableWriter = DataVariableWriteResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*) noexcept;
+
+enum class DataVariableInspection : int32_t { ScalarLeaf, RawSequenceLength };
+enum class DataVariableInspectionResult : int32_t { Unrecognized, Rejected, Inspected };
+using DataVariableInspector = DataVariableInspectionResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*,
+    size_t, DataVariableInspection, Rml::Variant&) noexcept;
 
 } // namespace sharp

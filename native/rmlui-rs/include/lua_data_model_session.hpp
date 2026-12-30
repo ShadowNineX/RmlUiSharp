@@ -7,6 +7,8 @@ namespace sharp_lua {
 
 sharp::DataVariableWriteResult write_data_variable(Rml::Context& context, Rml::DataVariable& variable,
                                                    const Rml::Variant* value) noexcept;
+sharp::DataVariableInspectionResult inspect_data_variable(Rml::Context& context, Rml::DataVariable& variable,
+    const Rml::Variant* path, size_t size, sharp::DataVariableInspection operation, Rml::Variant& value) noexcept;
 
 // The owning interpreter is stored in this VM's registry, which its coroutines share.
 inline void* data_model_registry_key() {

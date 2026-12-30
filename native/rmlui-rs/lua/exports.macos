@@ -15,3 +15,4 @@ _rmlui_lua_stack_depth
 _rmlui_lua_matches_state
 _rmlui_lua_bind_object
 _rmlui_lua_data_variable_writer
+_rmlui_lua_data_variable_inspector

@@ -16,12 +16,12 @@ public sealed class RmlReadOnlyDataVariable
     internal RmlReadOnlyDataVariable(RmlContext context, string modelName, string root, object?[] path) =>
         (_context, _modelName, _root, _path) = (context, modelName, root, path);
 
-    /// <summary>Returns a new address for a named child of a native structure or the size member of a native array.</summary>
+    /// <summary>Returns a new address for a named child of a structure or Lua table, or the size member of a native array.</summary>
     /// <param name="name">The exact native member name.</param>
     public RmlReadOnlyDataVariable Member(string name) =>
         new(_context, _modelName, _root, [.. _path, RmlUi.Utf8Text(RmlUi.Name(name), nameof(name))]);
 
-    /// <summary>Returns a new address for a zero-based index of a native array.</summary>
+    /// <summary>Returns a new address for a zero-based index of a native array or Lua table.</summary>
     /// <param name="index">The zero-based index.</param>
     public RmlReadOnlyDataVariable At(int index)
     {
@@ -45,11 +45,21 @@ public sealed class RmlReadOnlyDataVariable
         return result == 0 ? null : checked((int)(result - 1));
     }
 
+    /// <summary>Returns the raw sequence length of the Lua table behind a native model proxy.</summary>
+    /// <returns>Null for a missing address, a nonproxy value, or a length outside the supported range.</returns>
+    /// <remarks>Lua determines the boundary for sparse sequences. This operation ignores Lua length metamethods.
+    /// Proxy assignments update separate slots and may leave the backing table's length unchanged.</remarks>
+    public int? GetLuaTableRawLength()
+    {
+        long result = Inspect(RmlDataVariable.Operation.LuaRawLength, new(_path));
+        return result == 0 ? null : checked((int)(result - 1));
+    }
+
     /// <summary>Reads the current scalar value as an owned managed variant.</summary>
     /// <param name="value">The value returned by the native definition. A successful read may return null.</param>
     /// <returns>False if the model or address is absent, or the native definition rejects the read.</returns>
-    /// <remarks>Lua table proxy definitions can yield an empty native variant. Their children are unavailable
-    /// through this address because Lua reports those definitions as scalar.</remarks>
+    /// <remarks>Lua table proxy definitions can yield an empty native variant. Paths through a Lua table can read
+    /// existing Boolean, number and string leaves without invoking Lua metamethods.</remarks>
     public bool TryGetValue(out object? value)
     {
         var transfer = new TransformTransfer(_path);

@@ -24,7 +24,7 @@ public sealed record RmlDataVariableDefinition(RmlDataVariableKind Kind, IReadOn
 /// the value at that address or make it unavailable. Operations require a live model and its session thread.</remarks>
 public sealed class RmlDataVariable
 {
-    internal enum Operation { Describe, Size, Get, Set }
+    internal enum Operation { Describe, Size, Get, Set, LuaRawLength }
 
     private readonly RmlDataModel _model;
     private readonly string _root;

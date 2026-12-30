@@ -8,10 +8,10 @@ public sealed class RmlNamedDataVariable
 
     internal RmlNamedDataVariable(RmlReadOnlyDataVariable address) => _address = address;
 
-    /// <summary>Returns a new address for a named structure member or an array's read-only size member.</summary>
+    /// <summary>Returns a new address for a structure member, a Lua table key, or an array's read-only size member.</summary>
     public RmlNamedDataVariable Member(string name) => new(_address.Member(name));
 
-    /// <summary>Returns a new address for a zero-based array index.</summary>
+    /// <summary>Returns a new address for a zero-based index of a native array or Lua table.</summary>
     public RmlNamedDataVariable At(int index) => new(_address.At(index));
 
     /// <summary>Returns an owned snapshot of the current definition, or null when the address is absent.</summary>
@@ -19,6 +19,10 @@ public sealed class RmlNamedDataVariable
 
     /// <summary>Returns the current size of an array, or null for a missing address or another variable kind.</summary>
     public int? GetArraySize() => _address.GetArraySize();
+
+    /// <summary>Returns the raw sequence length of the Lua table behind a native model proxy.</summary>
+    /// <returns>Null for a missing address, a nonproxy value, or a length outside the supported range.</returns>
+    public int? GetLuaTableRawLength() => _address.GetLuaTableRawLength();
 
     /// <summary>Reads the current scalar as an owned managed variant.</summary>
     /// <returns>False for missing addresses, nonscalars, or a rejected native read.</returns>
@@ -28,8 +32,8 @@ public sealed class RmlNamedDataVariable
     /// <param name="value">A supported managed variant to pass to the definition.</param>
     /// <returns>False if the address is missing, read-only, or the definition rejects this write.</returns>
     /// <remarks>Managed models use their ordinary binding conversions. Lua models accept Boolean, string, int,
-    /// and finite float or double inputs for existing Boolean, string or number variables. Lua table proxies
-    /// expose a scalar definition, and member and index addressing is unavailable for those proxies.</remarks>
+    /// and finite float or double inputs for existing Boolean, string or number root variables. Lua proxy children
+    /// support raw reads through <see cref="Member"/> and <see cref="At"/>.</remarks>
     /// <exception cref="NotSupportedException">The CLR type of the input has no RmlUi variant representation.</exception>
     /// <exception cref="System.Text.EncoderFallbackException">The input for a Lua string assignment contains invalid UTF-16.</exception>
     public bool TrySetValue(object? value) => _address.TrySetValue(value);

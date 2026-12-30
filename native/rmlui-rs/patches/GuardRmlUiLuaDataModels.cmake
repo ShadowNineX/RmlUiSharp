@@ -666,36 +666,73 @@ bool OpenLuaDataModel(lua_State* L, Context* context, int name_index, int table_
 
     string(REPLACE [=[#include <utility>]=] [=[#include <cmath>]=] bindings "${bindings}")
 
+    string(REPLACE [=[class LuaObjectDef : public VariableDefinition]=] [=[struct NamedScalarInspection;
+
+class LuaObjectDef : public VariableDefinition]=] bindings "${bindings}")
+
     string(REPLACE [=[protected:
 	struct LuaDataModel* model;
 };]=] [=[	bool SetNamed(DataVariable& variable, const Variant& value);
+	bool InspectNamed(DataVariable& variable, NamedScalarInspection& request, Variant& value);
 
 protected:
 	struct LuaDataModel* model;
 
 private:
 	bool named_write = false;
+	NamedScalarInspection* named_inspection = nullptr;
 };]=] bindings "${bindings}")
+
+    string(REPLACE [=[bool LuaObjectDef::Get(void* ptr, Variant& variant)
+{
+	lua_State* L = model->native_state;
+	if (!L || !model->context)
+		return false;
+	int ref = (int)(intptr_t)ptr;
+	PushValue(L, model, ref);]=] [=[static bool InspectNamedScalar(lua_State* L, LuaDataModel* model, int ref, NamedScalarInspection& request, Variant& value);
+
+bool LuaObjectDef::Get(void* ptr, Variant& variant)
+{
+	auto* inspection = named_inspection;
+	named_inspection = nullptr;
+	lua_State* L = model->native_state;
+	if (!L || !model->context)
+		return false;
+	int ref = (int)(intptr_t)ptr;
+	if (inspection)
+		return InspectNamedScalar(L, model, ref, *inspection, variant);
+	PushValue(L, model, ref);]=] bindings "${bindings}")
 
     string(REPLACE [=[bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 ]=] [=[struct NamedScalarWrite {
-	lua_State* state;
 	LuaDataModel* model;
 	const Variant* value;
 	int ref;
 	bool written = false;
 };
 
-static thread_local NamedScalarWrite* pending_named_write = nullptr;
+struct NamedModelOperation {
+	lua_State* state;
+	int (*run)(lua_State*, void*);
+	void* request;
+};
 
-static int WriteNamedScalar(lua_State* L)
+static thread_local NamedModelOperation* pending_named_operation = nullptr;
+
+static int InvokeNamedModelOperation(lua_State* L)
 {
 	// Lua can retain a C function obtained through the debug library. Only the
-	// current native operation can supply a write request, and only once.
-	if (!pending_named_write || pending_named_write->state != L)
+	// current native operation can supply a request, and only once.
+	if (!pending_named_operation || pending_named_operation->state != L)
 		return 0;
-	auto& request = *pending_named_write;
-	pending_named_write = nullptr;
+	const auto& operation = *pending_named_operation;
+	pending_named_operation = nullptr;
+	return operation.run(L, operation.request);
+}
+
+static int WriteNamedScalar(lua_State* L, void* opaque)
+{
+	auto& request = *static_cast<NamedScalarWrite*>(opaque);
 	auto* model = request.model;
 	luaL_checkstack(L, 4, "writing a named data variable");
 	lua_rawgeti(L, LUA_REGISTRYINDEX, model->valuestore_ref);
@@ -723,6 +760,52 @@ static int WriteNamedScalar(lua_State* L)
 	return 0;
 }
 
+static bool RunNamedModelOperation(lua_State* L, LuaDataModel* model, int (*run)(lua_State*, void*), void* request)
+{
+	NamedModelOperation operation{L, run, request};
+	const NativeModelAccess access(*model);
+	const auto* context = model->context;
+	int status;
+	{
+		// This is an internal storage operation. A debug return hook could
+		// otherwise raise an error after the raw slot had already changed.
+		const struct LuaOperationScope {
+			lua_State* state;
+			int top;
+			lua_Hook hook;
+			int mask;
+			int count;
+			NamedModelOperation* pending;
+			~LuaOperationScope()
+			{
+				lua_settop(state, top);
+				pending_named_operation = pending;
+				if (hook || lua_gethook(state))
+					lua_sethook(state, hook, mask, count);
+			}
+		} restore{L, lua_gettop(L), lua_gethook(L), lua_gethookmask(L), lua_gethookcount(L), pending_named_operation};
+		if (restore.hook)
+			lua_sethook(L, nullptr, 0, 0);
+		pending_named_operation = &operation;
+#if LUA_VERSION_NUM == 501
+		status = lua_cpcall(L, InvokeNamedModelOperation, nullptr);
+#else
+		if (!lua_checkstack(L, 1))
+			return false;
+		lua_pushcfunction(L, InvokeNamedModelOperation);
+		status = lua_pcall(L, 0, 0, 0);
+#endif
+	}
+	// The bridge must only dirty its saved handle while the original model and
+	// interpreter are still live. The access scope keeps the descriptor pinned.
+	if (status != LUA_OK || model->context != context || Interpreter::GetLuaState() != L)
+		return false;
+	for (const auto* tracked = tracked_models; tracked; tracked = tracked->next)
+		if (tracked == model)
+			return true;
+	return false;
+}
+
 static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Variant& value)
 {
 	switch (value.GetType())
@@ -738,48 +821,8 @@ static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Var
 	default: return false;
 	}
 
-	NamedScalarWrite request{L, model, &value, ref};
-	const NativeModelAccess access(*model);
-	const auto* context = model->context;
-	int status;
-	{
-		// This is an internal storage operation. A debug return hook could
-		// otherwise raise an error after the raw slot had already changed.
-		const struct LuaWriteScope {
-			lua_State* state;
-			int top;
-			lua_Hook hook;
-			int mask;
-			int count;
-			NamedScalarWrite* pending;
-			~LuaWriteScope()
-			{
-				lua_settop(state, top);
-				pending_named_write = pending;
-				if (hook || lua_gethook(state))
-					lua_sethook(state, hook, mask, count);
-			}
-		} restore{L, lua_gettop(L), lua_gethook(L), lua_gethookmask(L), lua_gethookcount(L), pending_named_write};
-		if (restore.hook)
-			lua_sethook(L, nullptr, 0, 0);
-		pending_named_write = &request;
-#if LUA_VERSION_NUM == 501
-		status = lua_cpcall(L, WriteNamedScalar, nullptr);
-#else
-		if (!lua_checkstack(L, 1))
-			return false;
-		lua_pushcfunction(L, WriteNamedScalar);
-		status = lua_pcall(L, 0, 0, 0);
-#endif
-	}
-	// The bridge must only dirty its saved handle while the original model and
-	// interpreter are still live. The access scope keeps the descriptor pinned.
-	if (status != LUA_OK || !request.written || model->context != context || Interpreter::GetLuaState() != L)
-		return false;
-	for (const auto* tracked = tracked_models; tracked; tracked = tracked->next)
-		if (tracked == model)
-			return true;
-	return false;
+	NamedScalarWrite request{model, &value, ref};
+	return RunNamedModelOperation(L, model, WriteNamedScalar, &request) && request.written;
 }
 
 bool LuaObjectDef::SetNamed(DataVariable& variable, const Variant& value)
@@ -804,26 +847,38 @@ bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 
     string(REPLACE [=[} // namespace Lua
 } // namespace Rml
-]=] [=[static sharp::DataVariableWriteResult WriteLuaDataVariable(Context& context, DataVariable& variable, const Variant* value)
+]=] [=[static LuaDataModel* GetLuaVariableOwner(const DataVariable& variable)
+{
+	const auto* definition = Detail::DataVariableAccessor::GetDefinition(variable);
+	for (auto* model = tracked_models; model; model = model->next)
+		if (model->objectDef == definition)
+			return model;
+	return nullptr;
+}
+
+static bool IsLiveLuaVariableOwner(const LuaDataModel& model, const Context& context)
+{
+	const auto* state = Interpreter::GetLuaState();
+	return state && model.context == &context && model.native_state == state;
+}
+
+static sharp::DataVariableWriteResult WriteLuaDataVariable(Context& context, DataVariable& variable, const Variant* value)
 {
 	using Result = sharp::DataVariableWriteResult;
-	const auto* definition = Detail::DataVariableAccessor::GetDefinition(variable);
-	auto* state = Interpreter::GetLuaState();
-	for (auto* model = tracked_models; model; model = model->next)
-	{
-		if (model->objectDef != definition)
-			continue;
-		if (!state || model->context != &context || model->native_state != state)
-			return Result::Rejected;
-		if (!value)
-			return Result::InvalidText;
-		return model->objectDef->SetNamed(variable, *value) ? Result::Written : Result::Rejected;
-	}
-	return Result::Unrecognized;
+	auto* model = GetLuaVariableOwner(variable);
+	if (!model)
+		return Result::Unrecognized;
+	if (!IsLiveLuaVariableOwner(*model, context))
+		return Result::Rejected;
+	if (!value)
+		return Result::InvalidText;
+	return model->objectDef->SetNamed(variable, *value) ? Result::Written : Result::Rejected;
 }
 
 } // namespace Lua
 } // namespace Rml
+
+#include "lua_data_model_inspection.hpp"
 
 sharp::DataVariableWriteResult sharp_lua::write_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant* value) noexcept
 {
@@ -833,5 +888,5 @@ sharp::DataVariableWriteResult sharp_lua::write_data_variable(Rml::Context& cont
 ]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "094768a448dae65cb99b1f823faacac059c07ec0da0fd1164c43eba5ca55364b")
+        "2dabffbdbabd39ae3bed07f64dc565b0daced663ce07f68b02afea146a7554e4")
 endfunction()

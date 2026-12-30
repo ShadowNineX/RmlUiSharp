@@ -143,6 +143,7 @@ class Engine {
     int64_t next_model_id = 1;
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
     DataVariableWriter lua_data_variable_writer = nullptr;
+    DataVariableInspector lua_data_variable_inspector = nullptr;
 
     class DataModelLifetime final : public Rml::Plugin {
         Engine& engine;
@@ -933,12 +934,17 @@ public:
         constexpr int32_t set = 3;
         const bool managed_root = operation == set && current.contains(name);
         return access_data_variable(current.constructor, &current.handle, name, operation, transfer, read, write,
-            lua_data_variable_writer, current.native_context, managed_root);
+            lua_data_variable_writer, current.native_context, managed_root, lua_data_variable_inspector);
     }
     void register_lua_data_variable_writer(size_t writer) {
         if (!writer || lua_data_variable_writer)
             throw std::invalid_argument("Invalid Lua data variable writer registration.");
         lua_data_variable_writer = reinterpret_cast<DataVariableWriter>(writer);
+    }
+    void register_lua_data_variable_inspector(size_t inspector) {
+        if (!inspector || lua_data_variable_inspector)
+            throw std::invalid_argument("Invalid Lua data variable inspector registration.");
+        lua_data_variable_inspector = reinterpret_cast<DataVariableInspector>(inspector);
     }
     bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                   size_t transfer, size_t read, size_t write) {
@@ -947,10 +953,12 @@ public:
     }
     int64_t inspect_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                        int32_t operation, size_t transfer, size_t read, size_t write) {
-        const auto data_models = context(context_name).GetDataModels();
+        auto& current = context(context_name);
+        const auto data_models = current.GetDataModels();
         const auto found = data_models.find(str(model_name));
         if (found == data_models.end()) return 0;
-        return access_data_variable(found->second, nullptr, str(root), operation, transfer, read, write);
+        return access_data_variable(found->second, nullptr, str(root), operation, transfer, read, write,
+            nullptr, &current, false, lua_data_variable_inspector);
     }
     int64_t write_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                       size_t transfer, size_t read) {
