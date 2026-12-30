@@ -1,18 +1,57 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "243b6043c3d4faa48ac7e0e335c60575e9e2508e",
+    "sourceRevision": "22982b5f3b706227c114f5a806f0741bd58147ba",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi49-final.log, artifacts/ci-parity/windows-abi49-final-packages.log and artifacts/ci-parity/windows-abi49-final-exports.json",
-    "result": "ABI 49 passed 3,562 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. The tested package smoke source is also recorded in 77040fd482954bd24c83e47e613636ddc9b31cd0. All 430 distinct Core managed import names resolved against the rebuilt bridge, and all six Lua packages exported the guarded writer and proxy inspector.",
-    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 48 hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
+    "log": "artifacts/ci-parity/windows-abi50.log, artifacts/ci-parity/windows-abi50-packages.log and artifacts/ci-parity/windows-abi50-exports.json",
+    "result": "ABI 50 passed 3,624 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 432 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
+    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaWritesUpdateOnlyTheMaterializedLeafOfTheAddressedRoot",
+      "scope": "A checked C# write on a materialized Lua proxy path updates the exact model-local scalar and its native view. Aliased roots, raw backing values, uncached paths and unrelated managed variables keep their state."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaLeafWritesFollowCachedAncestorReplacementAndPreserveDebugHooks",
+      "scope": "Resolving a cached nested path after ancestor replacement finds the new materialized value. Writes preserve stack depth and the user debug hook, and reject nil or absent model slots."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterEventListenerInstancer(EventListenerInstancer* instancer)",
+        "static EventListener* InstanceEventListener(const String& value, Element* element)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs",
+      "testMethod": "ReplacingTheFactoryPreservesAttachedListenersAndChangesFutureInstancing",
+      "scope": "The original listeners remain attached until native detachment. New markup and changed inline attributes instantiate listeners through the replacement factory."
+    },
+    {
+      "header": "Core/XMLParser.h",
+      "signatures": [
+        "static XMLNodeHandler* RegisterNodeHandler(const String& tag, SharedPtr<XMLNodeHandler> handler)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "ReplacesCallbacksBetweenParsesAndKeepsTheActiveFramesConsistent",
+      "scope": "A registered managed adapter retains its native parser shape. Callback replacement changes subsequent parses and preserves previous DOM. The active parser rejects replacement and completes its original start, child, data and end callbacks."
+    },
     {
       "header": "Core/Element.h",
       "signatures": [
