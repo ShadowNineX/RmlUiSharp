@@ -6,9 +6,11 @@
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/Elements/ElementForm.h>
 #include <RmlUi/Core/Elements/ElementFormControlInput.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 #include <RmlUi/Core/Elements/ElementProgress.h>
 #include <RmlUi/Core/Elements/ElementTabSet.h>
 #include <RmlUi/Core/PropertyDictionary.h>
+#include <RmlUi/Core/XMLParser.h>
 #include <cmath>
 #include <limits>
 #include <optional>
@@ -18,18 +20,33 @@
 
 namespace sharp {
 
+struct DomImportSelect {
+    Rml::String value;
+    int selected;
+    int option_count;
+};
+
+enum class DomImportRoute { Dom, SelectOption, OptionLabel };
+
 struct DomImportNode {
     Rml::String tag, instancer_name, classes;
     Rml::XMLAttributes attributes;
     Rml::PropertyDictionary inline_style;
     std::optional<Rml::String> text;
     std::optional<Rml::String> range_value;
+    std::optional<DomImportSelect> select;
     std::type_index native_type;
     size_t parent;
+    DomImportRoute route;
 };
 
 inline bool importable_value(const Rml::Variant& value) {
     return value.GetType() != Rml::Variant::VOIDPTR && value.GetType() != Rml::Variant::SCRIPTINTERFACE;
+}
+
+inline bool importable_option_markup_name(const Rml::String& name) {
+    // The widget serializes labels into RML for its selected-value display.
+    return !name.empty() && name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") == Rml::String::npos;
 }
 
 inline bool importable_control_number(const Rml::Variant& value) {
@@ -84,6 +101,57 @@ inline Rml::String snapshot_dom_import_range(const Rml::ElementFormControlInput&
     return value;
 }
 
+inline DomImportSelect snapshot_dom_import_select(Rml::ElementFormControlSelect& select) {
+    // GetNumOptions and GetOption call MoveChildren. Refuse unprocessed children
+    // so the source is unchanged during snapshotting.
+    if (select.GetNumChildren() != 0 || select.GetNumChildren(true) != 3 ||
+        select.GetChild(2)->GetTagName() != "selectbox")
+        throw std::invalid_argument("Import requires an initialized native select with no pending DOM options.");
+    auto& box = *select.GetChild(2);
+    auto* context = select.GetContext();
+    if (select.IsSelectBoxVisible() || select.IsPseudoClassSet("focus") ||
+        (context && select.Contains(context->GetFocusElement())) ||
+        select.GetScrollLeft() != 0.f || select.GetScrollTop() != 0.f ||
+        box.GetScrollLeft() != 0.f || box.GetScrollTop() != 0.f)
+        throw std::invalid_argument("Import requires a closed, unfocused and unscrolled select.");
+    if (select.HasAttribute("disabled") != select.IsPseudoClassSet("disabled"))
+        throw std::invalid_argument("Import cannot restore a select's disabled pseudo-class override.");
+    for (const auto& name : select.GetActivePseudoClasses())
+        if (name != "disabled")
+            throw std::invalid_argument("Import cannot restore active pseudo-classes on a select.");
+    DomImportSelect state{select.GetValue(), select.GetSelection(), select.GetNumOptions()};
+    if (state.selected < 0 && (state.option_count != 0 || !state.value.empty()))
+        throw std::invalid_argument("Import cannot restore a select without a selected option unless it is empty.");
+    if (state.selected >= 0) {
+        const auto* option = select.GetOption(state.selected);
+        if (!option || state.value != option->GetAttribute<Rml::String>("value", ""))
+            throw std::invalid_argument("Import cannot restore a select whose value differs from its selected option.");
+    }
+    return state;
+}
+
+inline void require_dom_import_option_node(Rml::Element& element, DomImportRoute route) {
+    const auto& tag = element.GetTagName();
+    if (route == DomImportRoute::SelectOption) {
+        if (typeid(element) != typeid(Rml::Element) || tag != "option" ||
+            element.HasAttribute("selected") != element.IsPseudoClassSet("checked"))
+            throw std::invalid_argument("Import requires native select options without checked pseudo-class overrides.");
+    } else if (typeid(element) != typeid(Rml::ElementText)) {
+        const auto markup_tag = Rml::StringUtilities::ToLower(tag);
+        if (typeid(element) != typeid(Rml::Element) || !importable_option_markup_name(markup_tag) ||
+            Rml::XMLParser::GetNodeHandler(markup_tag) ||
+            Rml::Factory::GetElementInstancer(markup_tag) != Rml::Factory::GetElementInstancer("*"))
+            throw std::invalid_argument("Import supports only plain markup and text in select option labels.");
+    }
+
+    for (const auto& name : element.GetActivePseudoClasses())
+        if (route != DomImportRoute::SelectOption || name != "checked")
+            throw std::invalid_argument("Import cannot restore active pseudo-classes inside a select option.");
+    if (element.GetNumChildren() != element.GetNumChildren(true) ||
+        element.GetScrollLeft() != 0.f || element.GetScrollTop() != 0.f)
+        throw std::invalid_argument("Import cannot restore scrolled or non-DOM content in a select option.");
+}
+
 inline Rml::String dom_import_instancer(const Rml::Element& element) {
     if (const auto* managed = dynamic_cast<const ManagedElement*>(&element))
         return managed->get_instancer_name();
@@ -96,6 +164,8 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
     // The form constructor adds no widget children. Submission reads the current DOM descendants.
     if (typeid(element) == typeid(Rml::ElementForm) && tag == "form")
         return tag;
+    if (typeid(element) == typeid(Rml::ElementFormControlSelect) && tag == "select")
+        return tag;
     // The progress factory creates its own non-DOM fill. Its value, maximum
     // and direction are reconstructed from the original attributes.
     if (typeid(element) == typeid(Rml::ElementProgress) && (tag == "progress" || tag == "progressbar"))
@@ -106,7 +176,7 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         require_dom_import_input(element);
         return tag;
     }
-    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, checkbox and range inputs, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, selects, checkbox and range inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
@@ -115,6 +185,8 @@ inline void require_dom_import_source(const Rml::Element& element) {
             if (parent->GetChild(i) == child)
                 throw std::invalid_argument("Import requires a source outside non-DOM children.");
         }
+        if (dynamic_cast<Rml::ElementFormControlSelect*>(parent))
+            throw std::invalid_argument("Import requires copying a select together with its options.");
         // A nested document can sit under a non-DOM child or native control of another document.
         // Exempt its type from classification and keep checking the edges above it.
         if (!dynamic_cast<const Rml::ElementDocument*>(parent))
@@ -128,9 +200,10 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
         Rml::Element* element;
         size_t parent;
         int depth;
+        DomImportRoute route;
     };
     constexpr int max_depth = 256;
-    std::vector<Pending> pending{{&root, 0, 0}};
+    std::vector<Pending> pending{{&root, 0, 0, DomImportRoute::Dom}};
     std::vector<DomImportNode> result;
     while (!pending.empty()) {
         const auto next = pending.back();
@@ -140,14 +213,19 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
             throw std::invalid_argument("Import supports subtrees up to 256 levels deep.");
         if (dynamic_cast<Rml::ElementDocument*>(&element) || element.GetDataModel())
             throw std::invalid_argument("Import requires a DOM subtree without a document node or attached data model.");
+        if (next.route != DomImportRoute::Dom)
+            require_dom_import_option_node(element, next.route);
 
         auto instancer = dom_import_instancer(element);
         if (const auto* managed = dynamic_cast<const ManagedElement*>(&element); managed && !managed->has_active_instancer())
             throw std::invalid_argument("Cannot import a managed element whose original instancer is no longer active.");
         const auto& attributes = element.GetAttributes();
         for (const auto& [name, value] : attributes) {
+            if (next.route != DomImportRoute::Dom && !importable_option_markup_name(name))
+                throw std::invalid_argument("Import cannot serialize an invalid select option attribute name.");
             if (!importable_value(value) || name == "data-model" ||
                 Rml::Factory::GetStructuralDataViewAttributeNames().count(name) ||
+                (next.route != DomImportRoute::Dom && name.compare(0, 5, "data-") == 0) ||
                 (name.size() > 2 && name[0] == 'o' && name[1] == 'n' && value.GetType() == Rml::Variant::STRING))
                 throw std::invalid_argument("Cannot import a runtime pointer, inline event, or data-model declaration.");
             if (typeid(element) == typeid(Rml::ElementProgress) && (name == "value" || name == "max") &&
@@ -164,16 +242,30 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
         std::optional<Rml::String> range_value;
         if (const auto* type = dom_import_input_type(element); type && *type == "range")
             range_value = snapshot_dom_import_range(static_cast<const Rml::ElementFormControlInput&>(element));
+        auto* select = dynamic_cast<Rml::ElementFormControlSelect*>(&element);
+        std::optional<DomImportSelect> select_state;
+        if (select) select_state = snapshot_dom_import_select(*select);
         const size_t index = result.size();
         result.push_back({element.GetTagName(), std::move(instancer),
             element.GetClassNames(), attributes, properties, text ? std::optional<Rml::String>(text->GetText()) : std::nullopt,
-            std::move(range_value), typeid(element), next.parent});
+            std::move(range_value), std::move(select_state), typeid(element), next.parent, next.route});
         // The widget's value can diverge from the attribute, for example when min and max are equal.
         // Give the factory the live value in place of its original markup.
         if (const auto& live = result.back().range_value)
             result.back().attributes["value"] = *live;
-        for (int i = element.GetNumChildren() - 1; i >= 0; --i)
-            pending.push_back({element.GetChild(i), index, next.depth + 1});
+        if (select) {
+            const auto& state = *result.back().select;
+            for (int i = state.option_count - 1; i >= 0; --i) {
+                auto* option = select->GetOption(i);
+                if (option->HasAttribute("selected") != (i == state.selected))
+                    throw std::invalid_argument("Import cannot restore multiple selected options in one select.");
+                pending.push_back({option, index, next.depth + 1, DomImportRoute::SelectOption});
+            }
+        } else {
+            const auto route = next.route == DomImportRoute::Dom ? DomImportRoute::Dom : DomImportRoute::OptionLabel;
+            for (int i = element.GetNumChildren() - 1; i >= 0; --i)
+                pending.push_back({element.GetChild(i), index, next.depth + 1, route});
+        }
     }
     return result;
 }
@@ -190,15 +282,35 @@ inline Rml::ElementPtr instance_dom_import(const std::vector<DomImportNode>& nod
         if (entry.range_value && static_cast<const Rml::ElementFormControlInput&>(*copy).GetValue() != *entry.range_value)
             throw std::invalid_argument("The destination range input could not restore the live source value.");
         if (entry.text) static_cast<Rml::ElementText&>(*copy).SetText(*entry.text);
-        restore_imported_inline_style(*copy, entry.inline_style, entry.classes);
         auto* pointer = copy.get();
-        if (parent) {
-            if (parent->AppendChild(std::move(copy)) != pointer)
-                throw std::runtime_error("Could not append an imported child.");
+        if (entry.route == DomImportRoute::SelectOption) {
+            auto& select = static_cast<Rml::ElementFormControlSelect&>(*parent);
+            const int index = select.Add(std::move(copy));
+            if (index < 0 || select.GetOption(index) != pointer)
+                throw std::runtime_error("Could not append an imported select option.");
+            // Adding an option applies widget defaults for display and clip. Restore
+            // the source's live inline declarations after those defaults are installed.
+            restore_imported_inline_style(*pointer, entry.inline_style, entry.classes);
         } else {
-            root = std::move(copy);
+            restore_imported_inline_style(*copy, entry.inline_style, entry.classes);
+            if (parent) {
+                if (parent->AppendChild(std::move(copy)) != pointer)
+                    throw std::runtime_error("Could not append an imported child.");
+            } else {
+                root = std::move(copy);
+            }
         }
         instances.push_back(pointer);
+    }
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (const auto& state = nodes[i].select) {
+            auto& select = static_cast<Rml::ElementFormControlSelect&>(*instances[i]);
+            if (state->selected >= 0 && select.GetSelection() != state->selected)
+                select.SetSelection(state->selected);
+            if (select.GetNumOptions() != state->option_count || select.GetSelection() != state->selected ||
+                select.GetValue() != state->value)
+                throw std::runtime_error("The destination select could not restore the live source selection.");
+        }
     }
     return root;
 }

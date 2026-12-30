@@ -341,6 +341,101 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("select-source", 400, 300);
+        using var second = ui.CreateContext("select-destination", 400, 300);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><form id="form"><select id="target" name="route">
+              <option value="same" selected="">First</option>
+              <option value="same"><span class="label">Third &amp; final</span></option>
+            </select></form></body></rml>
+            """).Show();
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        first.Update();
+
+        var select = source["target"];
+        Assert.Equal(1, select.AddOption("Unavailable", "disabled", before: 1, selectable: false));
+        var third = Assert.IsType<RmlElement>(select.GetOption(2));
+        third.SetStyle("display", "inline-block").SetStyle("padding-left", "7px").SetClass("live");
+        var labelMarkup = third.InnerRml;
+        Assert.Equal(0, select.SelectedOptionIndex);
+
+        select.Focus().SetSelectBoxVisible();
+        first.Update();
+        first.KeyDown(RmlKey.Down);
+        first.KeyUp(RmlKey.Down);
+        Assert.Equal(2, select.SelectedOptionIndex);
+        Assert.Equal("same", select.Value);
+        select.Blur().SetSelectBoxVisible(false);
+        Assert.Empty(select.ActivePseudoClasses);
+        var sourcePopup = Assert.IsType<RmlElement>(third.Parent);
+        Assert.Equal(0f, sourcePopup.ScrollTop);
+
+        var form = destination.ImportElement(source["form"]);
+        var copy = Assert.IsType<RmlElement>(form.GetChild(0));
+        Assert.True(form.IsDetached);
+        Assert.False(copy.IsSelectBoxVisible);
+        Assert.Equal(3, copy.OptionCount);
+        Assert.Equal(0, copy.ChildCount);
+        Assert.Equal(2, copy.SelectedOptionIndex);
+        Assert.Equal("same", form.GetFormSubmissionValues()["route"]);
+        Assert.True(copy.GetOption(1)!.HasAttribute("disabled"));
+        var copiedThird = Assert.IsType<RmlElement>(copy.GetOption(2));
+        Assert.True(copiedThird.HasAttribute("selected"));
+        Assert.True(copiedThird.HasPseudoClass("checked"));
+        Assert.Equal(labelMarkup, copiedThird.InnerRml);
+        Assert.True(copiedThird.HasClass("live"));
+        Assert.Equal("inline-block", copiedThird.GetLocalStyle("display"));
+        Assert.Equal("7px", copiedThird.GetLocalStyle("padding-left"));
+
+        destination.Root.AppendChild(form);
+        second.Update();
+        Assert.Equal(2, copy.SelectedOptionIndex);
+        copy.Focus().SetSelectBoxVisible();
+        second.Update();
+        second.KeyDown(RmlKey.Up);
+        second.KeyUp(RmlKey.Up);
+        Assert.Equal(0, copy.SelectedOptionIndex);
+        Assert.Equal(2, select.SelectedOptionIndex);
+        source.Close();
+        Assert.Equal(labelMarkup, copiedThird.InnerRml);
+        Assert.Equal("same", copy.Value);
+    }
+
+    [Fact]
+    public void ImportRejectsLiveSelectStateThatCannotBeRecreated()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("select-reject", 400, 300);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body><select id="select"><option value="a">First</option></select></body></rml>
+            """).Show();
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+        var select = source["select"];
+        var option = Assert.IsType<RmlElement>(select.GetOption(0));
+
+        select.SetSelectBoxVisible();
+        Assert.Contains("closed", Assert.Throws<RmlException>(() => destination.ImportElement(select)).Message);
+        select.SetSelectBoxVisible(false).Focus();
+        Assert.Contains("unfocused", Assert.Throws<RmlException>(() => destination.ImportElement(select)).Message);
+        select.Blur();
+        Assert.Contains("non-DOM", Assert.Throws<RmlException>(() => destination.ImportElement(option)).Message);
+
+        select.SetValue("unmatched");
+        Assert.Equal(0, select.SelectedOptionIndex);
+        Assert.Contains("differs", Assert.Throws<RmlException>(() => destination.ImportElement(select)).Message);
+        select.SetSelectedOption(0);
+        option.SetInnerRml("<input type='checkbox'/>");
+        Assert.Contains("plain markup", Assert.Throws<RmlException>(() => destination.ImportElement(select)).Message);
+        Assert.Equal(1, select.OptionCount);
+        Assert.Equal("a", select.Value);
+        Assert.Equal(0, destination.Root.ChildCount);
+    }
+
+    [Fact]
     public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
     {
         using var ui = RmlUi.Create();

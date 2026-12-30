@@ -45,6 +45,8 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `Remove`, `RemoveAll` | Available as `RemoveOption` and `ClearOptions`. |
 | `ShowSelectBox`, `HideSelectBox`, `CancelSelectBox`, `IsSelectBoxVisible` | Partial as `SetSelectBoxVisible`, `CancelSelectBox`, and `IsSelectBoxVisible`. One managed setter combines show and hide. |
 
+`RmlDocument.ImportElement` uses the destination widget to install independent copies of a native select's active options. It preserves plain option label markup, classes, inline declarations, disabled options and the selected index when values repeat. The source must have finished installing its options and be closed, unfocused and unscrolled. An empty select can be imported with no value. A populated select must have a selected option whose value matches the control. Option labels support plain DOM elements and text. The importer rejects data bindings, active pseudo-classes other than the native checked and disabled states, custom or native widget children, non-DOM content and independent import of a widget-owned option.
+
 ## Elements/ElementFormControlTextArea.h
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Elements/ElementFormControlTextArea.h).
