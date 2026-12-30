@@ -28,8 +28,9 @@ public static class RmlVariant
 
         return (left, right) switch
         {
-            (float a, float b) => a == b,
-            (double a, double b) => a == b,
+            // CLR Equals considers two NaNs equal. Native Variant equality does not.
+            (float a, float b) => !float.IsNaN(a) && a.Equals(b),
+            (double a, double b) => !double.IsNaN(a) && a.Equals(b),
             (Vector2 a, Vector2 b) => a.X == b.X && a.Y == b.Y,
             (Vector3 a, Vector3 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z,
             (Vector4 a, Vector4 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.W == b.W,
