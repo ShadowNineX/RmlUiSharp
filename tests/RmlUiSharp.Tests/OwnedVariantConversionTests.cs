@@ -10,8 +10,10 @@ public sealed class OwnedVariantConversionTests
     private enum UnsignedShortCode : ushort { Maximum = ushort.MaxValue }
     private enum SignedIntCode { Minimum = int.MinValue }
     private enum UnsignedIntCode : uint { Maximum = uint.MaxValue }
-    private enum SignedWideCode : long { Minimum = long.MinValue }
+    private enum SignedWideCode : long { Minimum = long.MinValue, Maximum = long.MaxValue }
     private enum WideCode : ulong { None, LargestConvertible = long.MaxValue }
+    [Flags]
+    private enum UnsignedFlags : uint { First = 1 }
 
     [Fact]
     public void EventConversionsMatchNativeTextRulesDuringDispatchAndAfterShutdown()
@@ -88,6 +90,51 @@ public sealed class OwnedVariantConversionTests
         Assert.False(RmlVariant.TryConvert(new Vector3(1, 2, 3), out Vector2 _));
         Assert.False(RmlVariant.TryConvert(1, out byte _));
         Assert.Throws<NotSupportedException>(() => RmlVariant.TryConvert("1", out decimal _));
+    }
+
+    [Fact]
+    public void BoxedEnumsConvertAsExactSignedIntegerVariants()
+    {
+        object signed = SignedCode.Minimum;
+        Assert.True(RmlVariant.TryConvert(signed, out long minimum));
+        Assert.Equal((long)sbyte.MinValue, minimum);
+        Assert.False(RmlVariant.TryConvert(signed, out uint _));
+        Assert.True(RmlVariant.TryConvert(signed, out SignedShortCode narrowed));
+        Assert.Equal((SignedShortCode)sbyte.MinValue, narrowed);
+
+        var unnamed = UnsignedFlags.First | (UnsignedFlags)(1U << 31);
+        Assert.True(RmlVariant.TryConvert(unnamed, out long flags));
+        Assert.Equal(2_147_483_649L, flags);
+        Assert.True(RmlVariant.TryConvert(unnamed, out string? text));
+        Assert.Equal("2147483649", text);
+        Assert.True(RmlVariant.TryConvert(unnamed, out UnsignedIntCode unnamedDestination));
+        Assert.Equal((UnsignedIntCode)2_147_483_649U, unnamedDestination);
+
+        Assert.True(RmlVariant.TryConvert(SignedWideCode.Minimum, out long signedMin));
+        Assert.Equal(long.MinValue, signedMin);
+        Assert.True(RmlVariant.TryConvert(SignedWideCode.Maximum, out long signedMax));
+        Assert.Equal(long.MaxValue, signedMax);
+        Assert.True(RmlVariant.TryConvert(WideCode.LargestConvertible, out long wide));
+        Assert.Equal(long.MaxValue, wide);
+    }
+
+    [Fact]
+    public void BoxedEnumConversionRejectsOversizeSourcesAndDestinations()
+    {
+        object outside = (WideCode)((ulong)long.MaxValue + 1);
+        Assert.False(RmlVariant.TryConvert(outside, out long signed));
+        Assert.Equal(0L, signed);
+        Assert.False(RmlVariant.TryConvert(outside, out ulong unsigned));
+        Assert.Equal(0UL, unsigned);
+        Assert.False(RmlVariant.TryConvert(outside, out WideCode enumResult));
+        Assert.Equal(WideCode.None, enumResult);
+        Assert.False(RmlVariant.TryConvert(outside, out string? formatted));
+        Assert.Null(formatted);
+
+        Assert.False(RmlVariant.TryConvert(UnsignedIntCode.Maximum, out SignedCode narrow));
+        Assert.Equal(SignedCode.None, narrow);
+        Assert.True(RmlVariant.TryConvert(ulong.MaxValue, out unsigned));
+        Assert.Equal(ulong.MaxValue, unsigned);
     }
 
     [Fact]

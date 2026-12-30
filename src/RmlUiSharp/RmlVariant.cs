@@ -91,8 +91,9 @@ public static class RmlVariant
     /// interpret text without a numeric prefix as zero. Vectors and <see cref="RmlColorF"/> use native comma and quote rules.
     /// Numeric narrowing rejects overflow and unsigned destinations reject negative integer results. Nonfinite components,
     /// malformed Unicode, embedded NUL, and incompatible values fail. Character formatting supports nonzero ASCII.
-    /// Enum reads convert through a signed 64-bit integer and check the range of the underlying type. A value within that
-    /// range can be returned even if the enum defines no member for it. Decoration lists require the exact snapshot type.
+    /// Enum operands are represented as signed 64-bit integers. Unsigned enum values above <see cref="long.MaxValue"/> fail.
+    /// Enum destinations also check their underlying integer range. Values within range are valid even when the enum
+    /// defines no member for them. Decoration lists require the exact snapshot type.
     /// Use <see cref="RmlUi.TryParseVariant{T}"/> for native RCSS byte-color parsing in a live session.
     /// </remarks>
     /// <exception cref="NotSupportedException">The destination is outside the supported types.</exception>
@@ -113,6 +114,7 @@ public static class RmlVariant
             T exact => exact,
             string when kind is not ('h' or 'c' or 'C' or 'S') => Callbacks.ConvertOwnedVariant(source, kind),
             bool or int or uint or long or ulong or float or double => ConvertScalar(source, kind),
+            Enum enumeration => ConvertEnum(enumeration, kind),
             byte or Vector2 or Vector3 or Vector4 or RmlColorF or RmlColor when kind == 's' =>
                 Callbacks.ConvertOwnedVariant(source, kind),
             sbyte character when kind == 's' && character > 0 => Callbacks.ConvertOwnedVariant(source, kind),
@@ -175,6 +177,15 @@ public static class RmlVariant
         RmlColorF c => float.IsFinite(c.Red) && float.IsFinite(c.Green) && float.IsFinite(c.Blue) && float.IsFinite(c.Alpha),
         _ => true
     };
+
+    private static object? ConvertEnum(Enum source, int kind)
+    {
+        // Variant::Set stores enums as Int64. Checked conversion rejects an overflowing ulong-backed enum.
+        long integer;
+        try { integer = Convert.ToInt64(source); }
+        catch (OverflowException) { return null; }
+        return ConvertScalar(integer, kind);
+    }
 
     private static object? ConvertScalar(object source, int kind) => kind switch
     {
