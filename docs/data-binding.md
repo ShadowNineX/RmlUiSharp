@@ -191,7 +191,7 @@ using var model = context.CreateDataModel("workspace")
 
 ## Value-type structures
 
-Use `BindValueStructure` to expose scalar members of a struct or record struct. Supply a getter for the current value. For each writable member, supply an update function that takes the current value and returns the complete replacement. The root replacement callback stores it.
+Use `BindValueStructure` to expose members of a struct or record struct. Supply a getter for the current value. For each writable member, supply an update function that takes the current value and returns the complete replacement. The root replacement callback stores it.
 
 ```csharp
 FlightPlan plan = new(80, "Scout");
@@ -204,6 +204,19 @@ readonly record struct FlightPlan(int Altitude, string CallSign);
 ```
 
 Use `MemberScalar` for a member with a registered codec. A member is read-only when its update function is omitted. Call `DirtyVariable("plan")` after replacing the value outside the binding.
+
+Use `ValueStructure` inside a reference or value schema to expose a struct property at a nested address, such as `flight.plan.altitude`. A writable member requires a replacement callback at each level that stores a value type. A reference parent can assign its property directly. A value parent returns its own updated value.
+
+```csharp
+Flight flight = new(new FlightPlan(80, "Scout"));
+model.BindValueStructure("flight", () => flight, schema => schema
+    .ValueStructure("plan", value => value.Plan, plan => plan
+        .Member("altitude", value => value.Altitude, (value, altitude) => value with { Altitude = altitude }),
+        update: (value, plan) => value with { Plan = plan }),
+    replace: value => flight = value);
+
+readonly record struct Flight(FlightPlan Plan);
+```
 
 Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 

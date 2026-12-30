@@ -102,6 +102,21 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
+    /// <summary>Adds a value-type property as a named RML structure.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the value from its containing object.</param>
+    /// <param name="configure">Declares the members exposed to RML.</param>
+    /// <param name="replace">Stores the complete updated value. Required for writable members.</param>
+    public RmlStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get,
+        Action<RmlValueStructure<TChild>> configure, Action<T, TChild>? replace = null) where TChild : struct
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        return Structure(name, item => RmlValueStructure<TChild>.Source.FromAccessors(
+            () => get(item), replace is null ? null : value => replace(item, value)),
+            child => RmlValueStructure<TChild>.Configure(child, configure, replace is not null));
+    }
+
     /// <summary>Adds a nested scalar array. Null lists appear empty. Mutable lists accept item assignments.</summary>
     /// <typeparam name="TValue">String, Boolean, integer, single or double.</typeparam>
     public RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)

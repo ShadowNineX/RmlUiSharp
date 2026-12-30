@@ -5,6 +5,116 @@ public sealed class ValueStructureTests
 {
     private readonly record struct Quantity(ulong Value);
     private readonly record struct FlightPlan(int Altitude, string CallSign, Quantity Sequence);
+    private readonly record struct Flight(FlightPlan Plan, string Departure);
+
+    private sealed class FlightBoard
+    {
+        public Flight Selected { get; set; } = new(new(80, "Scout", new(1)), "North");
+    }
+
+    [Fact]
+    public void NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-value-structure", 240, 100);
+        var board = new FlightBoard();
+        using var model = context.CreateDataModel("flight")
+            .RegisterScalar<Quantity, ulong>(value => value.Value, TryDecode)
+            .BindStructure("board", board, schema => schema.ValueStructure("selected", value => value.Selected,
+                selected => selected.ValueStructure("plan", value => value.Plan, plan => plan
+                    .Member("altitude", value => value.Altitude, (value, altitude) => value with { Altitude = altitude })
+                    .MemberScalar("sequence", value => value.Sequence, (value, sequence) => value with { Sequence = sequence }),
+                    update: (value, plan) => value with { Plan = plan }),
+                replace: (value, selected) => value.Selected = selected));
+
+        var planAddress = model.Variable("board").Member("selected").Member("plan");
+        var definition = Assert.IsType<RmlDataVariableDefinition>(planAddress.GetDefinition());
+        Assert.Equal(RmlDataVariableKind.Struct, definition.Kind);
+        Assert.Equal(new[] { "altitude", "sequence" }, definition.MemberNames.Order(StringComparer.Ordinal));
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <p id="output">{{board.selected.plan.altitude}}</p>
+              <button id="write" data-event-click="board.selected.plan.altitude = 120"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("80", document["output"].TextContent);
+
+        board.Selected = new(new(90, "Delta", new(2)), "South");
+        document["write"].Click();
+        context.Update();
+        Assert.Equal(new Flight(new(120, "Delta", new(2)), "South"), board.Selected);
+        Assert.Equal("120", document["output"].TextContent);
+
+        var sequence = planAddress.Member("sequence");
+        const ulong exact = (1UL << 53) + 1;
+        Assert.False(sequence.TrySetValue(-1));
+        Assert.False(model.IsDirty("board"));
+        Assert.True(sequence.TrySetValue(exact));
+        Assert.True(model.IsDirty("board"));
+        Assert.True(sequence.TryGetValue(out var current));
+        Assert.Equal(exact, Assert.IsType<ulong>(current));
+        Assert.Equal(new Flight(new(120, "Delta", new(exact)), "South"), board.Selected);
+    }
+
+    [Fact]
+    public void NestedValueStructuresRequireCopyBackAlongTheFullPathForWrites()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-value-structure-read-only", 240, 100);
+        var board = new FlightBoard();
+        using var model = context.CreateDataModel("flight");
+
+        Assert.Throws<ArgumentException>("update", () => model.BindStructure("board", board,
+            schema => schema.ValueStructure("selected", value => value.Selected,
+                selected => selected.ValueStructure("plan", value => value.Plan,
+                    plan => plan.Member("altitude", value => value.Altitude),
+                    update: (value, plan) => value with { Plan = plan }))));
+        Assert.Throws<ArgumentException>("update", () => model.BindValueStructure("selected", () => board.Selected,
+            selected => selected.ValueStructure("plan", value => value.Plan, plan => plan
+                .Member("altitude", value => value.Altitude, (value, altitude) => value with { Altitude = altitude })),
+            replace: selected => board.Selected = selected));
+        Assert.Empty(model.GetVariableKinds());
+
+        model.BindStructure("board", board, schema => schema.ValueStructure("selected", value => value.Selected,
+            selected => selected.ValueStructure("plan", value => value.Plan,
+                plan => plan.Member("altitude", value => value.Altitude))));
+        var altitude = model.Variable("board").Member("selected").Member("plan").Member("altitude");
+        Assert.True(altitude.TryGetValue(out var current));
+        Assert.Equal(80d, Assert.IsType<double>(current));
+        Assert.False(altitude.TrySetValue(120));
+        Assert.Equal(80, board.Selected.Plan.Altitude);
+    }
+
+    [Fact]
+    public void NestedValueStructureWriteRejectsReplacementAfterAChangedArrayTarget()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-value-structure-array", 240, 100);
+        var first = new Flight(new(80, "Scout", new(1)), "North");
+        var second = new Flight(new(90, "Delta", new(2)), "South");
+        var flights = new List<Flight> { first, second };
+        var reorder = true;
+        using var model = context.CreateDataModel("flight").BindValueStructures("flights", flights,
+            schema => schema.ValueStructure("plan", value => value.Plan, plan => plan
+                .Member("altitude", value => value.Altitude, (value, altitude) =>
+                {
+                    if (reorder) flights.Reverse();
+                    return value with { Altitude = altitude };
+                }), update: (value, plan) => value with { Plan = plan }));
+
+        var altitude = model.Variable("flights").At(0).Member("plan").Member("altitude");
+        Assert.False(altitude.TrySetValue(120));
+        Assert.Equal(new[] { second, first }, flights);
+        Assert.False(model.IsDirty("flights"));
+
+        reorder = false;
+        Assert.True(altitude.TrySetValue(120));
+        Assert.Equal(new Flight(new(120, "Delta", new(2)), "South"), flights[0]);
+        Assert.Equal(first, flights[1]);
+        Assert.True(model.IsDirty("flights"));
+    }
 
     [Fact]
     public void ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers()

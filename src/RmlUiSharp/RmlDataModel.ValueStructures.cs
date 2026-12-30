@@ -1,6 +1,6 @@
 namespace RmlUiSharp;
 
-/// <summary>Defines scalar members of a value-type structure bound to an RML model.</summary>
+/// <summary>Defines scalar and nested value members of a structure bound to an RML model.</summary>
 /// <typeparam name="T">The value type stored by the application.</typeparam>
 /// <remarks>Each write computes a replacement from the current structure value.
 /// Configure the schema in <see cref="RmlDataModel.BindValueStructure{T}"/> or
@@ -10,7 +10,7 @@ public sealed class RmlValueStructure<T> where T : struct
     private RmlStructure<Source>? _schema;
     private readonly bool _canReplace;
 
-    internal RmlValueStructure(RmlStructure<Source> schema, bool canReplace) =>
+    private RmlValueStructure(RmlStructure<Source> schema, bool canReplace) =>
         (_schema, _canReplace) = (schema, canReplace);
 
     /// <summary>Adds a built-in scalar member.</summary>
@@ -39,19 +39,66 @@ public sealed class RmlValueStructure<T> where T : struct
         return this;
     }
 
+    /// <summary>Adds a nested value-type structure as a named RML member.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the child from the current parent value.</param>
+    /// <param name="configure">Declares the child members exposed to RML.</param>
+    /// <param name="update">Returns the updated parent value. Required for writable child members.</param>
+    public RmlValueStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get,
+        Action<RmlValueStructure<TChild>> configure, Func<T, TChild, T>? update = null) where TChild : struct
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        ValidateUpdate(update);
+        Schema.Structure(name, source =>
+        {
+            ReplaceTreeValue<TChild>? BeginUpdate()
+            {
+                if (update is null || source.BeginUpdate() is not { } write) return null;
+                return apply => write(parent => update(parent, apply(get(parent))));
+            }
+
+            return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate);
+        }, child => RmlValueStructure<TChild>.Configure(child, configure, update is not null));
+        return this;
+    }
+
     private RmlStructure<Source> Schema =>
         _schema ?? throw new InvalidOperationException("The value structure schema is already configured.");
 
     private Func<Source, Func<TValue, bool>?>? Setter<TValue>(Func<T, TValue, T>? update)
     {
         if (update is null) return null;
-        if (!_canReplace) throw new ArgumentException("A writable member requires a structure replacement callback.", nameof(update));
+        ValidateUpdate(update);
         return source => source.BeginUpdate() is { } write ? value => write(current => update(current, value)) : null;
     }
 
-    internal void Complete() => _schema = null;
+    private void ValidateUpdate(Delegate? update)
+    {
+        if (update is not null && !_canReplace)
+            throw new ArgumentException("A writable member requires a structure replacement callback.", nameof(update));
+    }
 
-    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate);
+    internal static void Configure(RmlStructure<Source> schema, Action<RmlValueStructure<T>> configure, bool canReplace)
+    {
+        var valueSchema = new RmlValueStructure<T>(schema, canReplace);
+        try { configure(valueSchema); }
+        finally { valueSchema._schema = null; }
+    }
+
+    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate)
+    {
+        internal static Source FromAccessors(Func<T> get, Action<T>? replace)
+        {
+            bool Update(Func<T, T> update)
+            {
+                replace!(update(get()));
+                return true;
+            }
+
+            return new(get, () => replace is null ? null : Update);
+        }
+    }
 }
 
 public sealed partial class RmlDataModel
@@ -60,7 +107,7 @@ public sealed partial class RmlDataModel
     /// <typeparam name="T">The structure's managed value type.</typeparam>
     /// <param name="name">Root RML variable name.</param>
     /// <param name="get">Obtains the current structure value.</param>
-    /// <param name="configure">Declares the scalar members exposed to RML.</param>
+    /// <param name="configure">Declares the members exposed to RML.</param>
     /// <param name="replace">Stores the whole updated structure value. Required for writable members.</param>
     /// <returns>This model.</returns>
     /// <remarks>Getters and replacement callbacks run on the session thread and must avoid RmlUi re-entry.
@@ -70,21 +117,15 @@ public sealed partial class RmlDataModel
     {
         ArgumentNullException.ThrowIfNull(get);
         ArgumentNullException.ThrowIfNull(configure);
-        bool Update(Func<T, T> update)
-        {
-            replace!(update(get()));
-            return true;
-        }
-
-        var source = new RmlValueStructure<T>.Source(get, () => replace is null ? null : Update);
-        return BindStructure(name, source, schema => ConfigureValueSchema(schema, configure, replace is not null));
+        var source = RmlValueStructure<T>.Source.FromAccessors(get, replace);
+        return BindStructure(name, source, schema => RmlValueStructure<T>.Configure(schema, configure, replace is not null));
     }
 
-    /// <summary>Binds a root RML array of value-type structures with scalar members.</summary>
+    /// <summary>Binds a root RML array of value-type structures.</summary>
     /// <typeparam name="T">The structure's managed value type.</typeparam>
     /// <param name="name">Root RML array name.</param>
     /// <param name="items">Collection retained for the model's lifetime.</param>
-    /// <param name="configure">Declares the scalar members exposed for each item.</param>
+    /// <param name="configure">Declares the members exposed for each item.</param>
     /// <returns>This model.</returns>
     /// <remarks>A writable member computes a whole replacement from the current item. Writes require an array or
     /// a writable <see cref="IList{T}"/>. Accessors run on the session thread and must avoid RmlUi re-entry or changing
@@ -100,15 +141,7 @@ public sealed partial class RmlDataModel
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(configure);
         AttachProperty(RmlProperty.FromValueStructures(name, items,
-            schema => ConfigureValueSchema(schema, configure, canReplace: true), _context));
+            schema => RmlValueStructure<T>.Configure(schema, configure, canReplace: true), _context));
         return this;
-    }
-
-    private static void ConfigureValueSchema<T>(RmlStructure<RmlValueStructure<T>.Source> schema,
-        Action<RmlValueStructure<T>> configure, bool canReplace) where T : struct
-    {
-        var valueSchema = new RmlValueStructure<T>(schema, canReplace);
-        try { configure(valueSchema); }
-        finally { valueSchema.Complete(); }
     }
 }
