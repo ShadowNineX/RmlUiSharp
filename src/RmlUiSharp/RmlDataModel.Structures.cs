@@ -179,6 +179,44 @@ public sealed class RmlStructure<T> where T : class
         return this;
     }
 
+    /// <summary>Adds a nested array whose items can have different RmlUi variant types.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the collection from its containing object. Null collections appear empty.</param>
+    /// <returns>This structure schema.</returns>
+    /// <remarks>Uses the same supported values as <see cref="RmlDataModel.BindVariantFunc"/>.
+    /// A writable list accepts item assignments. Typed arrays also require the value to fit their element type.
+    /// The getter runs on the session thread and must avoid RmlUi re-entry.</remarks>
+    public RmlStructure<T> CollectionOfVariants(string name, Func<T, IReadOnlyList<object?>?> get)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        name = RmlUi.Utf8Text(name, nameof(name));
+        Name(name);
+        var layout = new TreeArrayLayout<T, object?>(get);
+        _tree.OnDispose(layout.Clear);
+        object? Read(int index)
+        {
+            var value = layout.Read(index);
+            return value is string text ? RmlUi.Utf8Text(text) : value;
+        }
+
+        bool Write(int index, object? value)
+        {
+            var entry = layout.GetEntry(index);
+            if (entry.WritableList is not { } list || (uint)entry.Index >= (uint)list.Count) return false;
+            // A covariant array can implement IList<object?> without being able to store every variant.
+            if (list is Array array && value is not null && !array.GetType().GetElementType()!.IsInstanceOfType(value))
+                return false;
+            list[entry.Index] = value;
+            return true;
+        }
+
+        var node = layout.CreateDefinition();
+        node.Children.Add(("", TreeDefinition.Variant(new(Read, Write))));
+        Definition.Children.Add((name, node));
+        _refresh.Add((items, refresh) => layout.Stage(items, refresh));
+        return this;
+    }
+
     /// <summary>Adds a nested collection of non-null reference objects, each with the specified schema.</summary>
     public RmlStructure<T> Collection<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
         Action<RmlStructure<TChild>> configure) where TChild : class
@@ -661,4 +699,5 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
 
     internal TItem Read(int index) => _entries[index].Value;
     internal bool Write(int index, TItem value) => _entries[index].Write(value);
+    internal Entry GetEntry(int index) => _entries[index];
 }
