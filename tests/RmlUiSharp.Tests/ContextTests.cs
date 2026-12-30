@@ -4,6 +4,33 @@ namespace RmlUiSharp.Tests;
 public sealed class ContextTests
 {
     [Fact]
+    public void UpdateSchedulingKeepsTheEarliestRequestUntilThatContextUpdates()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("update-first", 100, 100);
+        using var second = ui.CreateContext("update-second", 100, 100);
+        first.Update();
+        second.Update();
+
+        Assert.Equal(double.PositiveInfinity, first.NextUpdateDelay);
+        Assert.Equal(double.PositiveInfinity, second.NextUpdateDelay);
+
+        first.RequestNextUpdate(0.5).RequestNextUpdate(2);
+        second.RequestNextUpdate(0.75);
+        Assert.Equal(0.5, first.NextUpdateDelay);
+        Assert.Equal(0.75, second.NextUpdateDelay);
+
+        first.RequestNextUpdate(0).RequestNextUpdate(1);
+        Assert.Equal(0, first.NextUpdateDelay);
+
+        first.Update();
+        Assert.Equal(double.PositiveInfinity, first.NextUpdateDelay);
+        Assert.Equal(0.75, second.NextUpdateDelay);
+        second.Update();
+        Assert.Equal(double.PositiveInfinity, second.NextUpdateDelay);
+    }
+
+    [Fact]
     public void ContextExposesDimensionsThemesAndEmptyDocuments()
     {
         using var ui = RmlUi.Create();
