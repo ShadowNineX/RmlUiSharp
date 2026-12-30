@@ -41,6 +41,47 @@ public sealed class XmlParserTests
     }
 
     [Fact]
+    public void RawInnerXmlKeepsNestedMarkupAndNativeLineLocations()
+    {
+        const string source = "views/航空.rml";
+        const string raw = "before\r\n<fragment raw='nested'>飛行 &amp;</fragment>\r\nafter";
+        const string markup = "<root>\r\n<fragment\r\n raw='A &amp; B'>" + raw +
+            "</fragment>\r\n<plain RAW><leaf/></plain>\r\n</root>";
+        var events = new List<RmlXmlEvent>();
+        RmlXmlParseResult result;
+        using (var ui = RmlUi.Create())
+        using (var stream = RmlMemoryStream.FromReadOnly(Encoding.UTF8.GetBytes(markup), source))
+        {
+            var parser = ui.CreateXmlParser().RegisterInnerXmlAttribute("raw");
+            result = parser.Parse(stream, events.Add);
+            Assert.True(stream.CanRead);
+            Assert.Equal(stream.Length, stream.Position);
+        }
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(new RmlXmlLocation(source, 7, 6), result.EndLocation);
+        Assert.Collection(events.Where(entry => entry is not RmlXmlData { Kind: RmlXmlDataKind.Text } text ||
+                !string.IsNullOrWhiteSpace(text.Text)),
+            entry => AssertStart(entry, "root", 1),
+            entry => Assert.Equal("A & B", AssertStart(entry, "fragment", 3).Attributes["raw"]),
+            entry => Assert.Equal(new RmlXmlData(new(source, 5, 4), raw, RmlXmlDataKind.InnerXml), entry),
+            entry => Assert.Equal(new RmlXmlElementEnd(new(source, 5, 4), "fragment"), entry),
+            entry => Assert.True(AssertStart(entry, "plain", 6).Attributes.ContainsKey("RAW")),
+            entry => AssertStart(entry, "leaf", 6),
+            entry => Assert.Equal(new RmlXmlElementEnd(new(source, 6, 6), "leaf"), entry),
+            entry => Assert.Equal(new RmlXmlElementEnd(new(source, 6, 6), "plain"), entry),
+            entry => Assert.Equal(new RmlXmlElementEnd(new(source, 7, 6), "root"), entry));
+
+        static RmlXmlElementStart AssertStart(RmlXmlEvent entry, string name, int line)
+        {
+            var start = Assert.IsType<RmlXmlElementStart>(entry);
+            Assert.Equal(name, start.Name);
+            Assert.Equal(new RmlXmlLocation(source, line, line), start.Location);
+            return start;
+        }
+    }
+
+    [Fact]
     public void ReportsMismatchedAndIncompleteTagsAlongsideNativeDiagnostics()
     {
         var logger = new RecordingLogger();
