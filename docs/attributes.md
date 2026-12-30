@@ -2,6 +2,8 @@
 
 `RmlElement` can read and write typed native attributes as well as strings. Bulk updates merge with the existing attributes and invoke RmlUi's attribute-change handling. `GetAttributes` returns an independent read-only snapshot that remains unchanged after later edits.
 
+Removing `lang` or `dir` clears the corresponding inline text property when the attribute still supplies its value. The next context update reapplies the stylesheet or inherited language and direction for measurement and rendering. Explicit inline RCSS, including values set through `SetStyle`, survives attribute removal. An identical unparsed property set directly by native code shares the same representation as an attribute mapping.
+
 ```csharp
 using System.Numerics;
 

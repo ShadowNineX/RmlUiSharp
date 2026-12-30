@@ -21,6 +21,35 @@ function(sharp_guard_rmlui_perspective source_core output_core)
     string(REPLACE "#include <cmath>" "#include \"render_element_targets.hpp\"\n#include <cmath>\n#include <limits>"
         element "${element}")
     string(REPLACE "\t\t\tOnRender();" "\t\t\tsharp::record_rendered_element(this);\n\t\t\tOnRender();" element "${element}")
+    set(attribute_before [=[void Element::RemoveAttribute(const String& name)
+{
+	auto it = attributes.find(name);
+	if (it != attributes.end())
+	{
+		attributes.erase(it);]=])
+    set(attribute_guarded [=[void Element::RemoveAttribute(const String& name)
+{
+	auto it = attributes.find(name);
+	if (it != attributes.end())
+	{
+		if ((name == "lang" || name == "dir") && it->second.GetType() == Variant::STRING)
+		{
+			const bool is_language = name == "lang";
+			const auto id = is_language ? PropertyId::RmlUi_Language : PropertyId::RmlUi_Direction;
+			const Property* property = meta->style.GetLocalStyleProperties().GetProperty(id);
+
+			// Attribute mappings are unparsed inline values. An authored RCSS property
+			// can replace one, even with the same value, and must survive the removal.
+			if (property && property->parser_index == -1)
+			{
+				const bool matches_attribute = is_language ? property->unit == Unit::STRING && property->value == it->second
+					: property->unit == Unit::KEYWORD && property->ToString() == it->second.GetReference<String>();
+				if (matches_attribute)
+					meta->style.RemoveProperty(id);
+			}
+		}
+		attributes.erase(it);]=])
+    string(REPLACE "${attribute_before}" "${attribute_guarded}" element "${element}")
     set(element_before [=[			else
 				vanish.y = pos.y + computed.perspective_origin_y().value;
 		}]=])
@@ -153,10 +182,10 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
 	}]=])
     string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
-    set(element_checksum "2a75ca55f81ca3e010aa5de8d85491f0effbe6d200b4994592f807dd08630025")
+    set(element_checksum "9957c04b1f727a5eb7eb83cb8ba002b22cd2355835f73056119458625f643e1c")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element(element)
-        set(element_checksum "91adc285216f8e3f40204ac5e4ad0ac08d867a2be9ca0ffc54b5b120c13bd419")
+        set(element_checksum "88d9db402e1d37bd0b46b56bb01b7b5363a7c7cc3b68be1c6a74c80e334c0d16")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}" "${element_checksum}")
 endfunction()

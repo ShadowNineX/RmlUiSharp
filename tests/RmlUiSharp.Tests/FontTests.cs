@@ -304,6 +304,68 @@ public sealed class FontTests
     }
 
     [Theory]
+    [InlineData("ar", "rtl", RmlDirection.RightToLeft)]
+    [InlineData("", "auto", RmlDirection.Auto)]
+    [InlineData("ja", "ltr", RmlDirection.LeftToRight)]
+    public void RemovingTextAttributesReflowsAndRendersWithInheritedShaping(string language, string direction, RmlDirection expectedDirection)
+    {
+        var renderer = new RecordingRenderer();
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("inherited-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { font-family: demo; font-size: 16px; }</style></head>
+            <body lang="he" dir="rtl"><div id="target"><span>Ship</span></div></body></rml>
+            """).Show();
+        var target = doc["target"].SetAttribute("lang", language).SetAttribute("dir", direction);
+        var shaped = new RmlTextRun(11, "Ship", language, expectedDirection, RmlKerning.Auto, 0);
+
+        context.Update().Render();
+        Assert.Equal(shaped, Assert.Single(engine.GeneratedRuns).Run);
+        Assert.Contains((shaped, 0), engine.Measurements);
+        Assert.Single(renderer.Draws);
+
+        engine.GeneratedRuns.Clear();
+        engine.Measurements.Clear();
+        renderer.Draws.Clear();
+        target.RemoveAttribute("lang").RemoveAttribute("dir");
+        context.Update().Render();
+
+        var inherited = shaped with { Language = "he", Direction = RmlDirection.RightToLeft };
+        Assert.Equal(inherited, Assert.Single(engine.GeneratedRuns).Run);
+        Assert.Contains((inherited, 0), engine.Measurements);
+        Assert.Single(renderer.Draws);
+    }
+
+    [Theory]
+    [InlineData(false, "rtl")]
+    [InlineData(true, "rtl")]
+    [InlineData(false, "")]
+    [InlineData(false, "invalid")]
+    public void RemovingTextAttributesPreservesExplicitInlineShaping(bool usePropertyIds, string direction)
+    {
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(new RecordingRenderer()).WithFontEngine(engine).Build();
+        using var context = ui.CreateContext("authored-shaping", 300, 160);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>body { font-family: demo; font-size: 16px; }</style></head>
+            <body lang="en" dir="ltr"><div id="target">Ship</div></body></rml>
+            """).Show();
+        var target = doc["target"].SetAttribute("lang", "ar").SetAttribute("dir", direction);
+
+        if (usePropertyIds)
+            target.SetStyle(RmlPropertyId.Language, "ar").SetStyle(RmlPropertyId.Direction, "rtl");
+        else
+            target.SetAttribute("style", "-rmlui-language: ar; -rmlui-direction: rtl;");
+        target.RemoveAttribute("lang").RemoveAttribute("dir");
+        context.Update().Render();
+
+        var styled = new RmlTextRun(11, "Ship", "ar", RmlDirection.RightToLeft, RmlKerning.Auto, 0);
+        Assert.Equal(styled, Assert.Single(engine.GeneratedRuns).Run);
+        Assert.Contains((styled, 0), engine.Measurements);
+    }
+
+    [Theory]
     [InlineData(true, "A🚀B…")]
     [InlineData(false, "A...")]
     public void CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun(bool hasEllipsis, string expected)
