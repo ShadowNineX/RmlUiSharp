@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1151 spellings** have at least one linked behavioral test. **126 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1152 spellings** have at least one linked behavioral test. **125 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -62,7 +62,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 21 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 2 / 7 |
-| `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 6 / 8 |
+| `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 7 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 12 / 13 |
 | `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 15 / 15 |

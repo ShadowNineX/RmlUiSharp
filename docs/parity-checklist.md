@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1151 spellings have exact linked evidence. 126 have no exact link, including 8 classified internal.
+1152 spellings have exact linked evidence. 125 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1151 |
-| Needs exact evidence | 117 |
+| Exact evidence linked | 1152 |
+| Needs exact evidence | 116 |
 | Gap | 1 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -660,7 +660,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Element* GetScrollbar(Orientation orientation)` · line 40 · [`ScrollbarWidgetsCanBeSizedHiddenAndReusedWithoutExposingNativeChildren`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L63)
 - [x] **Exact evidence linked** · `float GetScrollbarSize(Orientation orientation)` · line 44 · [`ScrollbarWidgetsCanBeSizedHiddenAndReusedWithoutExposingNativeChildren`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
 - [x] **Exact evidence linked** · `void Update()` · line 23 · [`HeldScrollbarArrowRepeatsOnTheHostClockUntilRelease`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
-- [ ] **Needs exact evidence** · `void UpdateProperties()` · line 50 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L62)
+- [x] **Exact evidence linked** · `void UpdateProperties()` · line 50 · [`UpdatingScrollbarPropertiesRefreshesVisibilityBeforeContextUpdate`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
 - [ ] **Needs exact evidence** · `void UpdateScrollbar(Orientation orientation)` · line 35 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L62)
 
 ### `Core/ElementText.h`

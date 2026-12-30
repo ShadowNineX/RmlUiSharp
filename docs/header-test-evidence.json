@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/ElementScroll.h",
+      "signatures": [
+        "void UpdateProperties()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "UpdatingScrollbarPropertiesRefreshesVisibilityBeforeContextUpdate",
+      "scope": "A retained scrollbar widget's computed visibility stays at its previous value after toggling the scrollbar. The explicit native property refresh updates it both ways without a context update."
+    },
+    {
       "header": "Core/Elements/ElementFormControlTextArea.h",
       "signatures": [
         "void SetCompositionRange(int range_start, int range_end)"
