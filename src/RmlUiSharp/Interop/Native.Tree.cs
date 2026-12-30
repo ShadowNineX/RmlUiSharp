@@ -16,6 +16,19 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_import_element")]
     internal static partial long ImportElement(long destination, long source);
 
+    [LibraryImport(Library, EntryPoint = "rml_adoption_handles")]
+    private static unsafe partial long AdoptionHandles(long destination, long source, out long* handles);
+
+    // The Rust buffer is borrowed until the next native query using the shared handle buffer.
+    internal static unsafe ReadOnlySpan<long> ReadAdoptionHandles(RmlUi ui, long destination, long source)
+    {
+        var result = AdoptionHandles(destination, source, out var handles);
+        return new(handles, checked((int)ui.Check(result)));
+    }
+
+    [LibraryImport(Library, EntryPoint = "rml_adopt_element")]
+    internal static partial long AdoptElement(long destination, long source);
+
     [LibraryImport(Library, EntryPoint = "rml_append_child")]
     internal static partial long AppendChild(long parent, long child, [MarshalAs(UnmanagedType.U1)] bool dom);
 

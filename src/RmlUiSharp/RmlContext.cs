@@ -336,6 +336,7 @@ public sealed partial class RmlContext : IDisposable
         {
             IsDisposed = true;
             _documents.Clear();
+            _elementOwners.Clear();
             Ui.ForgetContext(Name);
             DetachProperties();
         }

@@ -332,6 +332,12 @@ mod ffi {
         fn create_text_node(self: Pin<&mut Engine>, doc: i64, text: &str) -> Result<i64>;
         fn clone_element(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn import_element(self: Pin<&mut Engine>, destination: i64, source: i64) -> Result<i64>;
+        fn adoption_handles(
+            self: Pin<&mut Engine>,
+            destination: i64,
+            source: i64,
+        ) -> Result<Vec<i64>>;
+        fn adopt_element(self: Pin<&mut Engine>, destination: i64, source: i64) -> Result<()>;
         fn append_child(self: Pin<&mut Engine>, parent: i64, child: i64, dom: bool) -> Result<i64>;
         fn insert_before(
             self: Pin<&mut Engine>,
@@ -2837,6 +2843,27 @@ export!(create_element(doc: i64, tag: str));
 export!(create_text_node(doc: i64, text: str));
 export!(clone_element(id: i64));
 export!(import_element(destination: i64, source: i64));
+export!(adopt_element(destination: i64, source: i64));
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_adoption_handles(
+    destination: i64,
+    source: i64,
+    data: *mut *const i64,
+) -> i64 {
+    with_engine(|engine| {
+        if data.is_null() {
+            return Err("Missing adoption handle output".into());
+        }
+        let handles = engine
+            .adoption_handles(destination, source)
+            .map_err(|error| error.to_string())?;
+        let count = handles.len();
+        unsafe { *data = handles.as_ptr() };
+        MATCHES.set(handles);
+        Ok(count as i64)
+    })
+}
 export!(append_child(parent: i64, child: i64, dom: bool));
 export!(insert_before(parent: i64, child: i64, adjacent: i64));
 export!(replace_child(parent: i64, inserted: i64, replaced: i64));

@@ -54,7 +54,20 @@ var removed = document["status"].RemoveChild(item);
 document["status"].InsertBefore(removed);
 ```
 
-`IsDetached` is true for roots and descendants in a detached subtree. Call `ReleaseDetached` only on a detached root that is no longer needed. Releasing it invalidates every reference to that subtree. Detached roots are also released when their originating document, context or session closes. Insertion rejects a different originating document and cycles. `TextContent` reads raw text recursively. `AppendChild` can also create a non-DOM child with `dom: false`.
+`IsDetached` is true for roots and descendants in a detached subtree. Call `ReleaseDetached` only on a detached root that is no longer needed. Releasing it invalidates every reference to that subtree. Detached roots are also released when the document responsible for them, their context or the session closes. Insertion requires the same owning document and rejects cycles. `TextContent` reads raw text recursively. `AppendChild` can also create a non-DOM child with `dom: false`.
+
+### Moving a subtree between documents
+
+Use `AdoptElement` to transfer a detached root between live top-level documents in the same context. Existing element references, native identity and event subscriptions follow the subtree. Adoption keeps it detached, with a null `OwnerDocument`, until it is inserted. Once adopted, the destination document is responsible for releasing it.
+
+```csharp
+var item = source["list"].RemoveChild(source["item"]);
+destination.AdoptElement(item);
+destination["list"].AppendChild(item);
+context.Update();
+```
+
+Adoption accepts plain elements, text, and managed custom elements in a context without registered data models. A supported subtree has no native widget or other non-DOM children, model declarations, structural bindings, or active decorators, masks or filters. If validation fails, the detached subtree stays with its current document.
 
 ### Raw text nodes
 

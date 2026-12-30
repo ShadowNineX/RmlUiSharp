@@ -2151,6 +2151,52 @@ public:
         tree.hold(id, std::move(copy), static_cast<Rml::ElementDocument&>(*destination_ref.get()));
         return id;
     }
+    Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles) {
+        auto& destination = document(destination_id);
+        auto& source = node(source_id);
+        tree.require_detached_root(source_id, source);
+        auto& origin = tree.owner(source);
+        auto* ctx = destination.GetContext();
+        if (!ctx || origin.GetContext() != ctx || origin.GetParentNode() != ctx->GetRootElement() ||
+            destination.GetParentNode() != ctx->GetRootElement())
+            throw std::invalid_argument("Adoption requires live top-level documents in the same context.");
+        if (&destination == &origin) return destination;
+        if (!ctx->GetDataModels().empty())
+            throw std::invalid_argument("Adoption requires a context without data models.");
+
+        const auto& structural_bindings = Rml::Factory::GetStructuralDataViewAttributeNames();
+        std::vector<Rml::Element*> pending{&source};
+        while (!pending.empty()) {
+            auto* element = pending.back();
+            pending.pop_back();
+            if (typeid(*element) != typeid(Rml::Element) && typeid(*element) != typeid(Rml::ElementText) &&
+                !dynamic_cast<ManagedElement*>(element))
+                throw std::invalid_argument("Adoption supports plain elements, text, and managed custom elements.");
+            if (element->GetNumChildren(true) != element->GetNumChildren(false))
+                throw std::invalid_argument("Adoption does not support non-DOM children.");
+            const auto& computed = element->GetComputedValues();
+            if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
+                throw std::invalid_argument("Adoption does not support elements with active render effects.");
+            for (const auto& entry : element->GetAttributes())
+                if (entry.first == "data-model" || structural_bindings.count(entry.first))
+                    throw std::invalid_argument("Adoption does not support model declarations or structural bindings.");
+            if (handles) {
+                if (const auto id = existing_element_handle(element); id != 0) handles->push_back(id);
+            }
+            for (int i = 0; i < element->GetNumChildren(); ++i)
+                pending.push_back(element->GetChild(i));
+        }
+        return destination;
+    }
+    rust::Vec<int64_t> adoption_handles(int64_t destination_id, int64_t source_id) {
+        rust::Vec<int64_t> handles;
+        validate_adoption(destination_id, source_id, &handles);
+        return handles;
+    }
+    void adopt_element(int64_t destination_id, int64_t source_id) {
+        auto& destination = validate_adoption(destination_id, source_id, nullptr);
+        tree.adopt(source_id, destination);
+    }
     // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
     // Their owners keep raw pointers even when a widget is temporarily hidden.
     void require_editable_subtree(Rml::Element& element) {
