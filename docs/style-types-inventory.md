@@ -83,7 +83,7 @@ RmlPropertyIdSet inheritedLayout = inherited.Intersect(layout);
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h). The managed `RmlLegacyRendererAdapter` takes an `IRmlLegacyRenderer` through the usual renderer registration path. It exposes straight-alpha draw and upload callbacks, per-texture compiled geometry with retry after a decline, and scissor and transform state.
 
-The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture` and `SetTransform` have partial managed counterparts. The managed adapter evicts compiled variants before releasing their texture so that hosts can safely reuse handles. The native `GetAdaptedInterface`, raw callback overloads, and legacy `EnableClipMask` and `RenderToClipMask` behavior remain open.
+The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture`, `EnableClipMask`, `RenderToClipMask` and `SetTransform` have partial managed counterparts. The managed adapter evicts compiled variants before releasing their texture so hosts can reuse handles. It uses translated rectangular bounds for legacy masks. The native `GetAdaptedInterface` and raw callback overloads remain open.
 
 ## ScrollTypes.h
 

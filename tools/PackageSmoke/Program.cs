@@ -288,6 +288,20 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
         .BindListMap("signal", "signals", new Dictionary<string, double[]> { ["speed"] = [1.25] });
     if (!map.Variable("signal").Member("speed").At(0).TryGetValue(out var sample) || sample is not 1.25d)
         throw new InvalidOperationException("The packaged list map did not bind a registered native definition from arrays.");
+
+    map.BindDataTree("tree", new Dictionary<string, object?>
+    {
+        ["rows"] = new object?[] { new Dictionary<string, object?> { ["id"] = ulong.MaxValue } }
+    });
+    var treeId = map.Variable("tree").Member("rows").At(0).Member("id");
+    if (!treeId.TryGetValue(out var previousId) || previousId is not ulong.MaxValue)
+        throw new InvalidOperationException("The packaged data tree did not read an exact value through nested addresses.");
+    map.ReplaceDataTree("tree", new Dictionary<string, object?>
+    {
+        ["rows"] = new object?[] { new Dictionary<string, object?> { ["id"] = null } }
+    });
+    if (!treeId.TryGetValue(out var nextId) || nextId is not null)
+        throw new InvalidOperationException("The packaged data tree did not resolve an empty variant after replacement.");
 }
 using (var removedModel = context.CreateDataModel("smoke-native-removal").Bind("ready", true))
 {

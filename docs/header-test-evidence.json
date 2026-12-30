@@ -14,6 +14,26 @@
   },
   "entries": [
     {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataSnapshotTests.cs",
+      "testMethod": "RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace",
+      "scope": "A model-owned native variable binds recursive runtime-shaped data. RML renders the mixed rows and resolves existing addresses after replacement."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "virtual StringList ReflectMemberNames()",
+        "virtual int Size(void* ptr)",
+        "virtual DataVariable Child(void* ptr, const DataAddressEntry& address)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataSnapshotTests.cs",
+      "testMethod": "RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace",
+      "scope": "Each native dictionary reports its own member names. Array and named lookups traverse nested values, with empty variants distinguishable from absent entries."
+    },
+    {
       "header": "Core/StringUtilities.h",
       "signatures": [
         "RMLUICORE_API String Replace(String subject, char search, char replace)"
