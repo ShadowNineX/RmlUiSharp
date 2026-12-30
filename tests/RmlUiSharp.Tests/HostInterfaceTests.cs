@@ -185,6 +185,45 @@ public sealed class HostInterfaceTests
         Assert.Contains("pointer", services.Cursors);
     }
 
+    [Fact]
+    public void MouseCursorToggleSuppressesNotificationsAndResumesAtTheCurrentHover()
+    {
+        var services = new InputServices();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(services).Build();
+        using var context = ui.CreateContext("カーソル", 200, 120);
+        var indexedContext = ui.GetContext(0);
+        Assert.Same(context, indexedContext);
+        Assert.Same(context, indexedContext.EnableMouseCursor());
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              div { display:block; width:100px; height:40px; }
+              #upper { cursor:pointer; }
+              #lower { cursor:crosshair; }
+            </style></head><body><div id="upper"/><div id="lower"/></body></rml>
+            """).Show();
+        context.Update();
+        context.MouseMove(20, 20);
+        Assert.Equal("upper", context.HoverElement?.ElementId);
+        Assert.Equal("pointer", services.Cursors[^1]);
+        services.Cursors.Clear();
+
+        Assert.Same(context, context.EnableMouseCursor(false));
+        context.MouseMove(20, 60);
+        context.Update();
+        Assert.Equal("lower", context.HoverElement?.ElementId);
+        Assert.Empty(services.Cursors);
+
+        Assert.Same(context, context.EnableMouseCursor());
+        Assert.Empty(services.Cursors);
+        context.Update();
+        Assert.Equal("crosshair", Assert.Single(services.Cursors));
+        context.MouseMove(21, 60);
+        Assert.Single(services.Cursors);
+        context.MouseMove(20, 20);
+        Assert.Equal(["crosshair", "pointer"], services.Cursors);
+    }
+
     private sealed class InputServices : IRmlSystemInterface
     {
         public string? Copied { get; private set; }
