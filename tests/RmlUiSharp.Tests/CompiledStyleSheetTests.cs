@@ -68,6 +68,53 @@ public sealed class CompiledStyleSheetTests
     }
 
     [Fact]
+    public void CopiedDeclarationsCanBeEditedAndAppliedAfterTheirSheetAndElementAreDisposed()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("copy-matched-style", 160, 120);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body><div class="preview"><div id="card" class="card" style="display: block; width: 11px; height: 10px"/></div>
+            <div id="other" class="card"/></body></rml>
+            """).Show();
+        using var candidate = ui.LoadStyleSheetFromMemory("""
+            .preview .card { display: block; width: 52px; height: 10px; --spacing: 5px 9px; margin: var(--spacing); }
+            """, "ui/preview.rcss", beginLineNumber: 8);
+        context.Update();
+        candidate.UpdateCompiledStyleSheet(context);
+        var sheet = Assert.IsType<RmlStyleSheet>(candidate.GetCompiledStyleSheet());
+
+        var card = source["card"];
+        using var copy = sheet.CopyElementDeclarations(card);
+        using var unmatched = sheet.CopyElementDeclarations(source["other"]);
+        Assert.True(unmatched.IsEmpty);
+        Assert.Equal(11, card.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(52, RmlUnit.Px), copy.Get(RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal("5px 9px", copy.Get("--spacing")?.Value);
+        var margin = Assert.IsType<RmlStyleProperty>(copy.Get(RmlShorthandId.Margin));
+        Assert.Equal("var(--spacing)", margin.Value);
+        var sourceLocation = Assert.IsType<RmlPropertySource>(margin.Source);
+        Assert.Equal("ui/preview.rcss", sourceLocation.Path);
+        Assert.True(sourceLocation.LineNumber >= 8);
+
+        source.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => sheet.CopyElementDeclarations(card));
+        candidate.Dispose();
+
+        using var destination = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>").Show();
+        var target = destination["target"].ReplaceInlineStyles(copy);
+        context.Update();
+        Assert.Equal(52, target.Bounds.Width);
+        Assert.Equal(9, target.GetComputedStyle().GetNumber("margin-left"));
+        Assert.Equal(margin, target.GetStyle().GetSpecifiedShorthand(RmlShorthandId.Margin));
+
+        Assert.True(copy.TryParseDeclaration("--spacing", "4px 8px"));
+        Assert.Equal(9, target.GetComputedStyle().GetNumber("margin-left"));
+        target.ReplaceInlineStyles(copy);
+        context.Update();
+        Assert.Equal(8, target.GetComputedStyle().GetNumber("margin-left"));
+    }
+
+    [Fact]
     public void DocumentAndElementViewsTrackDocumentLifetime()
     {
         using var ui = RmlUi.Create();

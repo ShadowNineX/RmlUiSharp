@@ -68,6 +68,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_sheet_properties")]
     internal static partial long SheetProperties(int kind, long id, long element, nuint destination);
 
+    [LibraryImport(Library, EntryPoint = "rml_copy_sheet_element_declarations")]
+    internal static partial long CopySheetElementDeclarations(int kind, long id, long element, long dictionary);
+
     [LibraryImport(Library, EntryPoint = "rml_combine_style_sheets")]
     internal static partial long CombineStyleSheets(int kind, long id, int otherKind, long otherId);
 

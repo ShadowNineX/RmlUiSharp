@@ -1622,6 +1622,9 @@ public:
     void sheet_properties(int kind, int64_t id, int64_t element, size_t destination) {
         send_dictionary(cb.write_style_property, destination, matching_properties(require_sheet(kind, id), node(element)));
     }
+    void copy_sheet_element_declarations(int kind, int64_t id, int64_t element, int64_t dictionary) {
+        property_dictionaries.global_at(dictionary) = matching_properties(require_sheet(kind, id), node(element));
+    }
     int64_t keyframes(int kind, int64_t id, rust::Str name, PropertyIds& ids, int& count) {
         const auto* frames = require_sheet(kind, id).GetKeyframes(str(name));
         count = frames ? int(frames->blocks.size()) : -1;

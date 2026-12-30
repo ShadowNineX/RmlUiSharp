@@ -116,6 +116,30 @@ public class RmlStyleSheet
         return transfer.Properties.AsReadOnly();
     }
 
+    /// <summary>Copies the declarations from this sheet's rules that match an element.</summary>
+    /// <param name="element">Element in the same RmlUi session whose hierarchy is used to match selectors.</param>
+    /// <returns>A mutable native dictionary to dispose when finished. No matches produce an empty dictionary.</returns>
+    /// <remarks>The copy preserves source information, custom properties, and pending variable shorthands.
+    /// It survives disposal of the stylesheet and element. When applied to another element, named stylesheet
+    /// resources resolve against that element's stylesheet.</remarks>
+    public RmlPropertyDictionary CopyElementDeclarations(RmlElement element)
+    {
+        var id = Resolve(_ui);
+        ArgumentNullException.ThrowIfNull(element);
+        var elementId = element.Id;
+        var copy = _ui.CreatePropertyDictionary();
+        try
+        {
+            _ui.Check(Native.CopySheetElementDeclarations(_kind, id, elementId, copy.GetHandle(_ui)));
+            return copy;
+        }
+        catch
+        {
+            copy.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Combines this sheet with another into a new owned stylesheet.</summary>
     /// <param name="other">The later sheet, whose equally specific rules take precedence.</param>
     /// <returns>A stylesheet that must be disposed on the RmlUi thread.</returns>

@@ -1378,6 +1378,13 @@ mod ffi {
             element: i64,
             destination: usize,
         ) -> Result<()>;
+        fn copy_sheet_element_declarations(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            id: i64,
+            element: i64,
+            dictionary: i64,
+        ) -> Result<()>;
         fn combine_style_sheets(
             self: Pin<&mut Engine>,
             kind: i32,
@@ -3734,6 +3741,7 @@ export!(set_document_style_sheet_container(id: i64, handle: i64));
 export!(has_style_sheet(kind: i32, id: i64));
 export!(sprite_source(kind: i32, id: i64, name: str, definition: bool));
 export!(sheet_properties(kind: i32, id: i64, element: i64, destination: usize));
+export!(copy_sheet_element_declarations(kind: i32, id: i64, element: i64, dictionary: i64));
 export!(combine_style_sheets(kind: i32, id: i64, other_kind: i32, other_id: i64));
 export!(merge_style_sheet(owned: i64, other_kind: i32, other_id: i64));
 export!(build_node_index(owned: i64));
