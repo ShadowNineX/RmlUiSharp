@@ -4,9 +4,82 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
-/// <summary>Converts owned values with RmlUi's text rules, checked numeric ranges, and exact snapshot reads.</summary>
+/// <summary>Converts and compares owned RmlUi variant snapshots.</summary>
 public static class RmlVariant
 {
+    /// <summary>Compares owned values using RmlUi's exact variant storage types and equality rules.</summary>
+    /// <remarks>
+    /// Supports null, Boolean, byte, sbyte, int, uint, long, ulong, float, double, valid UTF-8 strings without NUL,
+    /// Vector2, Vector3, Vector4, <see cref="RmlColorF"/>, <see cref="RmlColor"/>, <see cref="RmlColorStopList"/>,
+    /// and <see cref="RmlBoxShadowList"/>. Both operands must have the same storage type. Floating-point comparisons
+    /// treat signed zeros as equal and NaN as unequal. Decoration lists compare each item in order, including its
+    /// stored units and premultiplied color. Can be called without a live RmlUi session.
+    /// </remarks>
+    /// <exception cref="ArgumentException">A string contains embedded NUL or malformed UTF-16.</exception>
+    /// <exception cref="NotSupportedException">
+    /// An operand is outside the supported types, including opaque transform, decorator, filter, and font-effect
+    /// snapshots, or transition and animation snapshots.
+    /// </exception>
+    public static bool ContentEquals(object? left, object? right)
+    {
+        ValidateComparisonValue(left, nameof(left));
+        ValidateComparisonValue(right, nameof(right));
+        if (left?.GetType() != right?.GetType()) return false;
+
+        return (left, right) switch
+        {
+            (float a, float b) => a == b,
+            (double a, double b) => a == b,
+            (Vector2 a, Vector2 b) => a.X == b.X && a.Y == b.Y,
+            (Vector3 a, Vector3 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z,
+            (Vector4 a, Vector4 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z && a.W == b.W,
+            (RmlColorF a, RmlColorF b) => a.Red == b.Red && a.Green == b.Green && a.Blue == b.Blue && a.Alpha == b.Alpha,
+            (RmlColorStopList a, RmlColorStopList b) => ColorStopsEqual(a, b),
+            (RmlBoxShadowList a, RmlBoxShadowList b) => BoxShadowsEqual(a, b),
+            _ => object.Equals(left, right)
+        };
+    }
+
+    private static void ValidateComparisonValue(object? value, string parameter)
+    {
+        if (value is string text)
+            RmlUi.Utf8Text(text, parameter);
+        else if (value is not (null or bool or byte or sbyte or int or uint or long or ulong or float or double
+            or Vector2 or Vector3 or Vector4 or RmlColorF or RmlColor or RmlColorStopList or RmlBoxShadowList))
+            throw new NotSupportedException($"Unsupported variant comparison operand {value.GetType()}.");
+    }
+
+    private static bool ColorStopsEqual(RmlColorStopList left, RmlColorStopList right)
+    {
+        if (left.Count != right.Count) return false;
+        for (int i = 0; i < left.Count; i++)
+        {
+            var a = left[i];
+            var b = right[i];
+            if (a.PremultipliedColor != b.PremultipliedColor || !NumericValuesEqual(a.Position, b.Position))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool BoxShadowsEqual(RmlBoxShadowList left, RmlBoxShadowList right)
+    {
+        if (left.Count != right.Count) return false;
+        for (int i = 0; i < left.Count; i++)
+        {
+            var a = left[i];
+            var b = right[i];
+            if (a.PremultipliedColor != b.PremultipliedColor || a.IsInset != b.IsInset ||
+                !NumericValuesEqual(a.OffsetX, b.OffsetX) || !NumericValuesEqual(a.OffsetY, b.OffsetY) ||
+                !NumericValuesEqual(a.BlurRadius, b.BlurRadius) || !NumericValuesEqual(a.SpreadDistance, b.SpreadDistance))
+                return false;
+        }
+        return true;
+    }
+
+    private static bool NumericValuesEqual(RmlNumericValue left, RmlNumericValue right) =>
+        left.Number == right.Number && left.Unit == right.Unit;
+
     /// <summary>Tries to convert an owned variant without a live RmlUi session, including inside synchronous callbacks.</summary>
     /// <typeparam name="T">A Boolean, byte, sbyte, int, uint, long, ulong, float, double, string, Vector2,
     /// Vector3, Vector4, RmlColorF, RmlColor, an enum, RmlColorStopList or RmlBoxShadowList.</typeparam>
