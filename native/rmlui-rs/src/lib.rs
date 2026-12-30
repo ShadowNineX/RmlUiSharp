@@ -1366,6 +1366,21 @@ mod ffi {
             context: &str,
         ) -> Result<bool>;
         fn document_style_sheet_container(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn media_query_block_count(
+            self: Pin<&mut Engine>,
+            id: i64,
+            document_owned: bool,
+            compiled: &mut i32,
+        ) -> Result<i64>;
+        fn media_query_block(
+            self: Pin<&mut Engine>,
+            id: i64,
+            document_owned: bool,
+            index: i32,
+            destination: usize,
+            active: &mut i32,
+            negated: &mut i32,
+        ) -> Result<bool>;
         fn set_document_style_sheet_container(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3763,6 +3778,17 @@ export!(combine_sheet_containers(first: i64, second: i64));
 export!(merge_sheet_container(first: i64, second: i64));
 export!(update_compiled_style_sheet(handle: i64, context: str));
 export!(document_style_sheet_container(id: i64));
+export!(media_query_block_count(id: i64, document_owned: bool, compiled: out_int));
+export!(
+    media_query_block(
+        id: i64,
+        document_owned: bool,
+        index: i32,
+        destination: usize,
+        active: out_int,
+        negated: out_int,
+    )
+);
 export!(set_document_style_sheet_container(id: i64, handle: i64));
 export!(has_style_sheet(kind: i32, id: i64));
 export!(sprite_source(kind: i32, id: i64, name: str, definition: bool));

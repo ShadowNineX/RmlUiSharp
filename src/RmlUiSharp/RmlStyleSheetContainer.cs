@@ -99,6 +99,9 @@ public sealed class RmlStyleSheetContainer : IDisposable
     /// <summary>Gets a view of the compiled sheet, or null until one has been compiled.</summary>
     public RmlStyleSheet? GetCompiledStyleSheet() => RmlStyleSheet.FromContainer(this, _owner);
 
+    /// <summary>Snapshots parsed media features and their status from the latest compilation of this container.</summary>
+    public RmlMediaQuerySnapshot GetMediaQueries() => RmlMediaQuerySnapshot.Read(_owner, GetHandle(_owner), false);
+
     /// <summary>Releases this container. Session disposal also releases any remaining native containers.</summary>
     public void Dispose()
     {
@@ -226,6 +229,10 @@ public sealed partial class RmlDocument
 
     /// <summary>Gets a view of the document's compiled stylesheet, or null when none is available.</summary>
     public RmlStyleSheet? GetStyleSheet() => Root.GetStyleSheet();
+
+    /// <summary>Snapshots parsed media features and their status from the latest compilation for this document.</summary>
+    /// <remarks>A document without a stylesheet container returns an uncompiled, empty snapshot.</remarks>
+    public RmlMediaQuerySnapshot GetMediaQueries() => RmlMediaQuerySnapshot.Read(Context.Ui, Root.Id, true);
 }
 
 public sealed partial class RmlElement

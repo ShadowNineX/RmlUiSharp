@@ -180,6 +180,63 @@ public sealed class StyleSheetContainerTests
         Assert.True(fresh.UpdateCompiledStyleSheet(large));
     }
 
+    [Fact]
+    public void MediaQueriesSnapshotEachDocumentsLastCompilationAndSurviveDisposal()
+    {
+        using var ui = RmlUi.Create();
+        using var small = ui.CreateContext("media-read-small", 120, 100).SetTheme("night");
+        using var wide = ui.CreateContext("media-read-wide", 320, 100).SetTheme("night");
+        using var baseSheet = ui.LoadStyleSheetFromMemory(BaseSheet);
+        using var theme = ui.LoadStyleSheetFromMemory("""
+            @media (min-width: 200px) and (theme: night) { #box { width:52px; } }
+            """);
+        using var compact = ui.LoadStyleSheetFromMemory("""
+            @media not (min-width: 140px) { #box { width:31px; } }
+            """);
+        using var combined = baseSheet.Combine(theme).Merge(compact);
+
+        var unevaluated = combined.GetMediaQueries();
+        Assert.False(unevaluated.IsCompiled);
+        Assert.Equal(2, unevaluated.Queries.Count);
+        Assert.All(unevaluated.Queries, query => Assert.Null(query.IsActive));
+        Assert.False(unevaluated.Queries[0].IsNegated);
+        Assert.Equal(new RmlNumericValue(200, RmlUnit.Px), unevaluated.Queries[0].Features["min-width"].NumericValue);
+        Assert.Equal("night", unevaluated.Queries[0].Features["theme"].Value);
+        Assert.True(unevaluated.Queries[1].IsNegated);
+
+        using var first = small.LoadDocumentFromMemory(Document).SetStyleSheetContainer(combined).Show();
+        using var second = wide.LoadDocumentFromMemory(Document).SetStyleSheetContainer(combined).Show();
+        small.Update();
+        wide.Update();
+        var firstMatch = first.GetMediaQueries();
+        var secondMatch = second.GetMediaQueries();
+        Assert.True(firstMatch.IsCompiled);
+        Assert.True(secondMatch.IsCompiled);
+        Assert.Equal(new bool?[] { false, true }, firstMatch.Queries.Select(query => query.IsActive));
+        Assert.Equal(new bool?[] { true, false }, secondMatch.Queries.Select(query => query.IsActive));
+        Assert.Equal(31, first["box"].Bounds.Width);
+        Assert.Equal(52, second["box"].Bounds.Width);
+
+        using var documentCopy = Assert.IsType<RmlStyleSheetContainer>(second.GetStyleSheetContainer());
+        Assert.False(documentCopy.GetMediaQueries().IsCompiled);
+        Assert.True(documentCopy.UpdateCompiledStyleSheet(wide));
+        Assert.Equal(new bool?[] { true, false }, documentCopy.GetMediaQueries().Queries.Select(query => query.IsActive));
+        small.Resize(240, 100).SetTheme("night", false);
+        Assert.Equal(new bool?[] { false, false }, first.GetMediaQueries().Queries.Select(query => query.IsActive));
+        small.Update();
+        Assert.Equal(new bool?[] { false, false }, first.GetMediaQueries().Queries.Select(query => query.IsActive));
+        Assert.Equal(20, first["box"].Bounds.Width);
+
+        baseSheet.UpdateCompiledStyleSheet(small);
+        var withoutQueries = baseSheet.GetMediaQueries();
+        Assert.True(withoutQueries.IsCompiled);
+        Assert.Empty(withoutQueries.Queries);
+        first.Dispose();
+        combined.Dispose();
+        Assert.Equal(new bool?[] { false, true }, firstMatch.Queries.Select(query => query.IsActive));
+        Assert.Throws<ObjectDisposedException>(() => first.GetMediaQueries());
+    }
+
     [Theory]
     [InlineData(int.MaxValue - 1)]
     [InlineData(int.MaxValue)]

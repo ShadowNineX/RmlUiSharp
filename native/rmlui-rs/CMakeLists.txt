@@ -89,13 +89,18 @@ elseif(UNIX)
 endif()
 FetchContent_Declare(rmlui
     URL https://codeload.github.com/mikke89/RmlUi/tar.gz/refs/tags/6.3
-    URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede)
+    URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
+    SOURCE_SUBDIR sharp-populate-only)
 FetchContent_MakeAvailable(rmlui)
+include(patches/GuardRmlUiNumbers.cmake)
+include(patches/GuardRmlUiMediaQueries.cmake)
+sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+set(rmlui_SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+add_subdirectory("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-build")
 set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
 set(modules rmlui_core rmlui_debugger)
 
 # Build the guarded Core sources from the pinned 6.3 inputs in every native module build.
-include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiDebugger.cmake)
 include(patches/GuardRmlUiTemplates.cmake)
 include(patches/GuardRmlUiDataTransforms.cmake)

@@ -12,6 +12,7 @@
 #include "transform_authoring.hpp"
 #include "stylesheets.hpp"
 #include "stylesheet_decorators.hpp"
+#include "stylesheet_media_queries.hpp"
 #include "property_dictionaries.hpp"
 #include "element_style_view.hpp"
 #include "data_binding_apply.hpp"
@@ -1614,6 +1615,27 @@ public:
     }
     void set_document_style_sheet_container(int64_t id, int64_t handle) {
         document(id).SetStyleSheetContainer(handle == 0 ? SheetContainer{} : copy_sheet(*sheets.containers.at(handle)));
+    }
+    const Rml::StyleSheetContainer* media_query_container(int64_t id, bool document_owned) {
+        return document_owned ? document(id).GetStyleSheetContainer() : sheets.containers.at(id).get();
+    }
+    int64_t media_query_block_count(int64_t id, bool document_owned, int32_t& compiled) {
+        const auto* container = media_query_container(id, document_owned);
+        using Inspector = Rml::SharpMediaQueryInspector;
+        compiled = container && Inspector::compiled(*container);
+        return container ? int64_t(Inspector::count(*container)) : 0;
+    }
+    bool media_query_block(int64_t id, bool document_owned, int32_t index, size_t destination, int32_t& active, int32_t& negated) {
+        const auto* container = media_query_container(id, document_owned);
+        if (!container || index < 0) throw std::invalid_argument("Invalid media query block.");
+        using Inspector = Rml::SharpMediaQueryInspector;
+        const auto& block = Inspector::block(*container, size_t(index));
+        if (block.properties.Empty()) return false;
+        active = Inspector::active(*container, index);
+        negated = block.modifier == Rml::MediaQueryModifier::Not;
+        for (const auto& [key, property] : block.properties.GetProperties())
+            send_property(cb.write_style_property, destination, media_feature_name(Rml::MediaQueryId(key)), property);
+        return true;
     }
     // A media change can replace the compiled sheet. Resolve borrowed views on every call.
     const Rml::StyleSheet* find_sheet(int kind, int64_t id) {

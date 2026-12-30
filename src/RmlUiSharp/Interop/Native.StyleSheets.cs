@@ -56,6 +56,14 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_document_style_sheet_container")]
     internal static partial long DocumentStyleSheetContainer(long id);
 
+    [LibraryImport(Library, EntryPoint = "rml_media_query_block_count")]
+    internal static partial long MediaQueryBlockCount(long id, [MarshalAs(UnmanagedType.U1)] bool documentOwned,
+        out int compiled);
+
+    [LibraryImport(Library, EntryPoint = "rml_media_query_block")]
+    internal static partial long MediaQueryBlock(long id, [MarshalAs(UnmanagedType.U1)] bool documentOwned,
+        int index, nuint destination, out int active, out int negated);
+
     [LibraryImport(Library, EntryPoint = "rml_set_document_style_sheet_container")]
     internal static partial long SetDocumentStyleSheetContainer(long id, long handle);
 
