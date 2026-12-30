@@ -8,13 +8,22 @@ namespace RmlUiSharp;
 /// <param name="Rectangle">Sprite rectangle in image pixels.</param>
 public readonly record struct RmlSpriteDefinition(string Name, RmlBounds Rectangle);
 
+/// <summary>One authored sprite sheet declaration in insertion order.</summary>
+/// <param name="Name">Sheet name, which can occur in more than one declaration.</param>
+/// <param name="ImageSource">Image path in the declaration.</param>
+/// <param name="DefinitionSource">Source URL against which the renderer resolves the image.</param>
+/// <param name="DefinitionLineNumber">Positive line number reported for the declaration.</param>
+/// <param name="DisplayScale">Display scale derived from the RCSS resolution.</param>
+/// <param name="Sprites">Sprite definitions in declaration order, including shadowed names.</param>
+public sealed record RmlSpriteSheetDeclaration(string Name, string ImageSource, string DefinitionSource,
+    int DefinitionLineNumber, float DisplayScale, IReadOnlyList<RmlSpriteDefinition> Sprites);
+
 /// <summary>Owns sprite sheet declarations and a case-sensitive lookup of their sprites.</summary>
 /// <remarks>Use <see cref="BuildStyleSheet"/> to install the declarations through an ordinary RCSS container.
 /// The list never holds a renderer texture or an address into a compiled stylesheet.</remarks>
 public sealed class RmlSpriteSheetList
 {
-    private sealed record Sheet(string Name, string ImageSource, string DefinitionSource,
-        int DefinitionLineNumber, float Resolution, RmlSpriteDefinition[] Sprites);
+    private sealed record Sheet(RmlSpriteSheetDeclaration Declaration, float Resolution);
 
     private readonly List<Sheet> _sheets = [];
     private readonly Dictionary<string, RmlSprite> _sprites = new(StringComparer.Ordinal);
@@ -49,6 +58,61 @@ public sealed class RmlSpriteSheetList
     public RmlSpriteSheetList AddSpriteSheet(string name, string imageSource, string definitionSource,
         int definitionLineNumber, float displayScale, ReadOnlySpan<RmlSpriteDefinition> sprites)
     {
+        var sheet = CreateSheet(name, imageSource, definitionSource, definitionLineNumber, displayScale, sprites.ToArray());
+        _sheets.Add(sheet);
+        IndexSprites(sheet.Declaration);
+        return this;
+    }
+
+    /// <summary>Appends a copy of a declaration. Its sprites replace existing sprites of the same name.</summary>
+    /// <param name="declaration">Declaration to validate and copy.</param>
+    /// <returns>This list.</returns>
+    public RmlSpriteSheetList AddSpriteSheet(RmlSpriteSheetDeclaration declaration)
+    {
+        var sheet = CreateSheet(declaration);
+        _sheets.Add(sheet);
+        IndexSprites(sheet.Declaration);
+        return this;
+    }
+
+    /// <summary>Returns an owned declaration snapshot, including sprite definitions hidden by later declarations.</summary>
+    /// <param name="index">Zero-based index in declaration order.</param>
+    public RmlSpriteSheetDeclaration GetSpriteSheet(int index) => _sheets[index].Declaration;
+
+    /// <summary>Replaces a declaration in place and updates which sprite definitions take precedence.</summary>
+    /// <param name="index">Zero-based index in declaration order.</param>
+    /// <param name="declaration">Replacement declaration to validate and copy.</param>
+    /// <returns>This list.</returns>
+    public RmlSpriteSheetList ReplaceSpriteSheet(int index, RmlSpriteSheetDeclaration declaration)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _sheets.Count);
+        _sheets[index] = CreateSheet(declaration);
+        RebuildSpriteLookup();
+        return this;
+    }
+
+    /// <summary>Removes a declaration. Earlier definitions of its winning sprites may become visible again.</summary>
+    /// <param name="index">Zero-based index in declaration order.</param>
+    /// <returns>This list.</returns>
+    public RmlSpriteSheetList RemoveSpriteSheetAt(int index)
+    {
+        _sheets.RemoveAt(index);
+        RebuildSpriteLookup();
+        return this;
+    }
+
+    private static Sheet CreateSheet(RmlSpriteSheetDeclaration declaration)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        ArgumentNullException.ThrowIfNull(declaration.Sprites, nameof(declaration.Sprites));
+        return CreateSheet(declaration.Name, declaration.ImageSource, declaration.DefinitionSource,
+            declaration.DefinitionLineNumber, declaration.DisplayScale, declaration.Sprites.ToArray());
+    }
+
+    private static Sheet CreateSheet(string name, string imageSource, string definitionSource,
+        int definitionLineNumber, float displayScale, RmlSpriteDefinition[] sprites)
+    {
         ValidateName(name, nameof(name));
         RmlUi.Name(imageSource);
         RmlUi.Name(definitionSource);
@@ -62,10 +126,9 @@ public sealed class RmlSpriteSheetList
         var effectiveScale = 1f / resolution;
         if (resolution is not (> 0f and < 100f) || !float.IsFinite(effectiveScale))
             throw new ArgumentOutOfRangeException(nameof(displayScale), "Expected a finite scale with resolution greater than zero and less than 100.");
-        if (sprites.IsEmpty) throw new ArgumentException("A sprite sheet must define at least one sprite.", nameof(sprites));
+        if (sprites.Length == 0) throw new ArgumentException("A sprite sheet must define at least one sprite.", nameof(sprites));
 
-        var definitions = sprites.ToArray();
-        foreach (var sprite in definitions)
+        foreach (var sprite in sprites)
         {
             ValidateName(sprite.Name, nameof(sprites));
             if (sprite.Name is "src" or "resolution")
@@ -77,10 +140,22 @@ public sealed class RmlSpriteSheetList
                 throw new ArgumentException("Sprite rectangles must have finite corners.", nameof(sprites));
         }
 
-        _sheets.Add(new(name, imageSource, definitionSource, definitionLineNumber, resolution, definitions));
-        foreach (var sprite in definitions)
-            _sprites[sprite.Name] = new(name, imageSource, definitionSource, definitionLineNumber, effectiveScale, sprite.Rectangle);
-        return this;
+        return new(new(name, imageSource, definitionSource, definitionLineNumber, effectiveScale, Array.AsReadOnly(sprites)),
+            resolution);
+    }
+
+    private void RebuildSpriteLookup()
+    {
+        _sprites.Clear();
+        foreach (var sheet in _sheets)
+            IndexSprites(sheet.Declaration);
+    }
+
+    private void IndexSprites(RmlSpriteSheetDeclaration sheet)
+    {
+        foreach (var sprite in sheet.Sprites)
+            _sprites[sprite.Name] = new(sheet.Name, sheet.ImageSource, sheet.DefinitionSource,
+                sheet.DefinitionLineNumber, sheet.DisplayScale, sprite.Rectangle);
     }
 
     /// <summary>Finds the latest definition of a sprite, or null if its name is absent.</summary>
@@ -115,7 +190,8 @@ public sealed class RmlSpriteSheetList
         {
             foreach (var sheet in _sheets)
             {
-                var part = ui.LoadStyleSheetFromMemory(ToRcss(sheet), sheet.DefinitionSource, sheet.DefinitionLineNumber);
+                var part = ui.LoadStyleSheetFromMemory(ToRcss(sheet), sheet.Declaration.DefinitionSource,
+                    sheet.Declaration.DefinitionLineNumber);
                 if (result is null)
                 {
                     result = part;
@@ -142,10 +218,11 @@ public sealed class RmlSpriteSheetList
     private static string ToRcss(Sheet sheet)
     {
         // Keep the entire declaration on the supplied definition line.
+        var declaration = sheet.Declaration;
         var body = new StringBuilder();
         body.Append(CultureInfo.InvariantCulture,
-            $"@spritesheet {sheet.Name} {{ src: \"{sheet.ImageSource}\"; resolution: {sheet.Resolution:R}x; ");
-        foreach (var sprite in sheet.Sprites)
+            $"@spritesheet {declaration.Name} {{ src: \"{declaration.ImageSource}\"; resolution: {sheet.Resolution:R}x; ");
+        foreach (var sprite in declaration.Sprites)
         {
             var (x, y, width, height) = sprite.Rectangle;
             body.Append(CultureInfo.InvariantCulture, $"{sprite.Name}: {x:R}px {y:R}px {width:R}px {height:R}px; ");

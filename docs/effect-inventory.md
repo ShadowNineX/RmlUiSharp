@@ -113,4 +113,12 @@ Independent specifications accept explicit numeric IDs using overloads with the 
 
 Native `Sprite` carries a rectangle and a pointer to its `Spritesheet`. Native `Spritesheet` carries its name, definition line, display scale and texture source. `RmlSprite` snapshots the rectangle, sheet name, image and definition sources, definition line, and display scale without exposing those pointers or a mutable native spritesheet object.
 
-`RmlSpriteSheetList.BuildStyleSheet(ui)` parses one typed RCSS declaration per source and line, then appends the resulting rules into a fresh uncompiled container. Apps install or combine that container through the ordinary stylesheet APIs. Renderer cache ownership and relative atlas resolution remain in the native stylesheet and render manager. The managed authoring API supports nonempty declarations with simple ASCII names, RCSS-representable image sources, and the pinned RCSS resolution range. Direct mutation and counts of an existing stylesheet's private native list remain gaps.
+`RmlSpriteSheetList.GetSpriteSheet(index)` returns an owned snapshot of one authored declaration, including sprite definitions hidden by later declarations. Use `ReplaceSpriteSheet` to edit the declaration at the same position, `RemoveSpriteSheetAt` to bring earlier definitions into scope, or `AddSpriteSheet` to copy a declaration into another list.
+
+```csharp
+var declaration = sprites.GetSpriteSheet(1);
+sprites.ReplaceSpriteSheet(1, declaration with { ImageSource = "icons-dark.tga" });
+using var spriteRules = sprites.BuildStyleSheet(ui);
+```
+
+`BuildStyleSheet` parses one typed RCSS declaration per source and line, then appends the resulting rules into a fresh uncompiled container. Apps install or combine that container through the ordinary stylesheet APIs. Renderer cache ownership and relative atlas resolution remain in the native stylesheet and render manager. The managed authoring API supports nonempty declarations with simple ASCII names, RCSS-representable image sources, and the pinned RCSS resolution range. A compiled native stylesheet exposes sprite lookup by name. Its private list only retains the winning sprite definition per name, so direct enumeration or reconstruction of original declarations remains unavailable.

@@ -106,6 +106,68 @@ public sealed class SpriteSheetListTests
         Assert.Equal(0, list.SpriteCount);
     }
 
+    [Fact]
+    public void ReplacingAndRemovingDeclarationsUpdatesManagedAndCompiledSpritePrecedence()
+    {
+        var list = new RmlSpriteSheetList()
+            .AddSpriteSheet("icons", "old.tga", "themes/base/style.rcss", 14, 1,
+                [new("pilot", new(0, 0, 4, 4)), new("first-only", new(8, 0, 4, 4))])
+            .AddSpriteSheet("icons", "new.tga", "themes/overlay/style.rcss", 31, 0.5f,
+                [new("pilot", new(4, 0, 8, 8)), new("overlay-only", new(0, 4, 8, 8))]);
+        var original = list.GetSpriteSheet(0);
+        var overlay = list.GetSpriteSheet(1);
+        var originalWinner = list.GetSprite("pilot");
+        Assert.Equal("themes/base/style.rcss", original.DefinitionSource);
+        Assert.Equal(new RmlSpriteDefinition("pilot", new(0, 0, 4, 4)), original.Sprites[0]);
+        Assert.Equal("new.tga", originalWinner!.ImageSource);
+        var copy = new RmlSpriteSheetList().AddSpriteSheet(overlay);
+
+        var editedSprites = new[] { new RmlSpriteDefinition("pilot", new(2, 0, 6, 6)), new("first-only", new(6, 0, 4, 4)) };
+        var edited = original with
+        {
+            ImageSource = "edited atlas.tga", DefinitionSource = "themes/edited/style.rcss", DefinitionLineNumber = 53,
+            DisplayScale = 0.25f, Sprites = editedSprites
+        };
+        Assert.Same(list, list.ReplaceSpriteSheet(0, edited));
+        editedSprites[0] = new("changed", new(1, 0, 1, 1));
+        Assert.Equal(originalWinner, list.GetSprite("pilot"));
+        Assert.Equal(3, list.SpriteCount);
+        Assert.Throws<ArgumentException>(() => list.ReplaceSpriteSheet(1, overlay with { Sprites = [] }));
+        Assert.Same(overlay, list.GetSpriteSheet(1));
+        Assert.Same(list, list.RemoveSpriteSheetAt(1));
+        Assert.Equal(1, list.SpriteSheetCount);
+        Assert.Equal(2, list.SpriteCount);
+        Assert.Null(list.GetSprite("overlay-only"));
+        Assert.Equal(originalWinner, copy.GetSprite("pilot"));
+        Assert.Equal("old.tga", original.ImageSource);
+        Assert.Equal("pilot", list.GetSpriteSheet(0).Sprites[0].Name);
+
+        var renderer = new AtlasRenderer(84);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        ui.RegisterDecoratorInstancerWithResources("sprite-probe", [new("sprite", "pilot", "string")], context =>
+        {
+            var name = Assert.IsType<string>(context.Properties["sprite"].Value);
+            var sprite = Assert.IsType<RmlDecoratorSprite>(context.GetSprite(name));
+            return new ProbeDecorator(sprite.Texture);
+        });
+        using var sprites = list.BuildStyleSheet(ui);
+        using var rules = ui.LoadStyleSheetFromMemory("#box { width: 16px; height: 8px; decorator: sprite-probe(pilot); }");
+        using var combined = sprites.Combine(rules);
+        using var context = ui.CreateContext("edited-atlas", 64, 64);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'/></body></rml>")
+            .SetStyleSheetContainer(combined).Show();
+        context.Update().Render();
+
+        var compiled = Assert.IsType<RmlStyleSheet>(document.GetStyleSheet());
+        var winner = new RmlSprite("icons", "edited atlas.tga", "themes/edited/style.rcss", 53, 0.25f, new(2, 0, 6, 6));
+        Assert.Equal(winner, list.GetSprite("pilot"));
+        Assert.Equal(winner, compiled.GetSprite("pilot"));
+        Assert.Equal(list.GetSprite("first-only"), compiled.GetSprite("first-only"));
+        Assert.Null(compiled.GetSprite("overlay-only"));
+        Assert.Equal("themes/edited/edited atlas.tga", Assert.Single(renderer.Sources));
+        Assert.Equal((nuint)84, Assert.Single(renderer.Draws));
+    }
+
     private sealed class ProbeDecorator(RmlDecoratorTexture texture) : IRmlCustomDecorator
     {
         public void GenerateGeometry(RmlDecoratorGeometryContext context)
