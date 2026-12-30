@@ -191,6 +191,23 @@ public sealed class RmlEffectSpecification
         return success;
     }
 
+    /// <summary>Passes a value directly to the parsers of a local longhand definition.</summary>
+    /// <param name="id">A longhand property ID from this specification.</param>
+    /// <param name="value">Raw input for the property parsers, without RCSS declaration tokenization.</param>
+    /// <param name="property">The parsed property snapshot, including the text written by the definition, or null on failure.</param>
+    /// <param name="converted">The native definition's conversion result. RmlUi can return false while writing a keyword's text.</param>
+    /// <returns>Whether a parser accepted the value.</returns>
+    public bool TryParseValue(byte id, string value, [NotNullWhen(true)] out RmlStyleProperty? property, out bool converted)
+    {
+        _ui.Guard();
+        using var transfer = new StyleTransfer();
+        var parsed = _ui.Check(Native.ParseEffectPropertyValue(_kind, _name, id, RmlUi.Text(value),
+            transfer.Destination, out var nativeConverted)) != 0;
+        property = parsed ? transfer.Properties.Single() : null;
+        converted = nativeConverted != 0;
+        return parsed;
+    }
+
     /// <summary>Parses a longhand by its local property ID into value snapshots.</summary>
     /// <param name="id">A longhand property ID from this specification.</param>
     /// <param name="value">RCSS value to parse.</param>

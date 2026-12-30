@@ -4,6 +4,53 @@ namespace RmlUiSharp.Tests;
 public sealed class LocalPropertySpecificationTests
 {
     [Fact]
+    public void DirectDefinitionParsingUsesTheExactLocalParserChainAndNativeConversion()
+    {
+        using var ui = RmlUi.Create();
+        const string literal = "var(--extent)";
+        var local = ui.CreatePropertySpecification("direct-definition");
+        var view = local.View;
+        int calls = 0;
+        ui.RegisterStyleParser("literal-extent", (value, parameters) =>
+        {
+            calls++;
+            if (value != literal) return null;
+            Assert.Throws<InvalidOperationException>(() => view.TryParseValue(9, "5px", out _, out _));
+            return RmlParserValue.FromNumber(17, RmlUnit.Px);
+        });
+        local.RegisterProperty(9, "extent", "2px", [new("length"), new("literal-extent"), new("keyword", "compact=7")]);
+        var other = ui.CreatePropertySpecification("other-definition").RegisterProperty(9, "extent", "3px", "length").View;
+
+        Assert.True(view.TryParseDeclaration(9, literal, out var declaration));
+        Assert.Equal(RmlUnit.VarExpression, declaration.Properties[9].Unit);
+        Assert.Equal(literal, declaration.Properties[9].Value);
+        Assert.Equal(0, calls);
+        Assert.False(other.TryParseValue(9, literal, out var rejected, out var convertedRejected));
+        Assert.Null(rejected);
+        Assert.False(convertedRejected);
+
+        Assert.True(view.TryParseValue(9, literal, out var parsed, out var converted));
+        Assert.Equal(1, calls);
+        Assert.Equal(1, parsed.ParserIndex);
+        Assert.Equal(new RmlNumericValue(17, RmlUnit.Px), parsed.NumericValue);
+        Assert.Equal("17px", parsed.Text);
+        Assert.True(converted);
+
+        Assert.True(view.TryParseValue(9, "compact", out var keyword, out var convertedKeyword));
+        Assert.Equal(2, keyword.ParserIndex);
+        Assert.Equal(7, keyword.Value);
+        Assert.Equal("compact", keyword.Text);
+        Assert.False(convertedKeyword);
+        Assert.False(view.TryParseValue(255, literal, out _, out _));
+        Assert.Equal(2, calls);
+
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => view.TryParseValue(9, literal, out _, out _));
+        Assert.Equal("17px", parsed.Text);
+        Assert.Equal("compact", keyword.Text);
+    }
+
+    [Fact]
     public void SparseIdsStayStableAndAutomaticRegistrationFillsTheLowestFreeSlots()
     {
         using var ui = RmlUi.Create();

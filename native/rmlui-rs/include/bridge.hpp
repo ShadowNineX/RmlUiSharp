@@ -1410,6 +1410,20 @@ public:
         if (success) send_effect_properties(cb.write_style_property, destination, properties, ids);
         return success;
     }
+    bool parse_effect_property_value(int kind, rust::Str effect, uint8_t id, rust::Str value,
+                                     size_t destination, int32_t& converted) {
+        converted = 0;
+        const auto* specification = effect_specification(kind, str(effect));
+        if (!specification || id == 0 || id >= int(Rml::PropertyId::MaxNumIds)) return false;
+        const auto* definition = specification->GetProperty(Rml::PropertyId(id));
+        Rml::Property property;
+        if (!definition || !definition->ParseValue(property, str(value))) return false;
+
+        Rml::String text;
+        converted = definition->GetValue(text, property);
+        send_property(cb.write_style_property, destination, "", property, text);
+        return true;
+    }
     bool effect_declaration_snapshot(int kind, rust::Str effect, int id, bool shorthand, rust::Str name, rust::Str value,
                                      size_t destination, PropertyIds& ids, int& property_count, int& variable_shorthand) {
         const auto* specification = effect_specification(kind, str(effect));

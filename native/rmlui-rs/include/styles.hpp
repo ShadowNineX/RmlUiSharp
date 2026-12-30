@@ -76,8 +76,8 @@ void borrow_style_effect_declarations(VariantData& value, const Rml::SharedPtr<c
     }
 }
 
-inline void send_property(WriteProperty write, uintptr_t destination, const Rml::String& name, const Rml::Property& property) {
-    const auto text = property.ToString();
+inline void send_property(WriteProperty write, uintptr_t destination, const Rml::String& name, const Rml::Property& property,
+                          const Rml::String& text) {
     const auto numeric = property.GetNumericValue();
     const auto* source = property.source.get();
     auto value = VariantData::from(property.value, name.c_str());
@@ -90,6 +90,10 @@ inline void send_property(WriteProperty write, uintptr_t destination, const Rml:
         int(property.unit), property.specificity, property.parser_index, numeric.number, int(numeric.unit)};
     if (!write(destination, &data))
         throw std::runtime_error("Could not return a style property.");
+}
+
+inline void send_property(WriteProperty write, uintptr_t destination, const Rml::String& name, const Rml::Property& property) {
+    send_property(write, destination, name, property, property.ToString());
 }
 
 inline int read_style_effect_arguments(const Rml::PropertyDictionary* values, uintptr_t properties, uintptr_t custom,

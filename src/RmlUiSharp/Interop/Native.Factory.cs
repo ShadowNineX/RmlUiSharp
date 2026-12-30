@@ -32,6 +32,10 @@ internal static partial class Native
     internal static partial long ParseEffectDeclaration(int kind, string effect, byte id, [MarshalAs(UnmanagedType.U1)] bool shorthand,
         string value, nuint destination, out PropertyIds ids);
 
+    [LibraryImport(Library, EntryPoint = "rml_parse_effect_property_value", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long ParseEffectPropertyValue(int kind, string effect, byte id, string value,
+        nuint destination, out int converted);
+
     [LibraryImport(Library, EntryPoint = "rml_effect_declaration_snapshot", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long EffectDeclarationSnapshot(int kind, string effect, int id, [MarshalAs(UnmanagedType.U1)] bool shorthand,
         string name, string value, nuint destination, out PropertyIds ids, out int propertyCount, out int variableShorthand);

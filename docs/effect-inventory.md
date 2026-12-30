@@ -79,6 +79,8 @@ var snapshot = declarations.Snapshot();
 
 Independent specifications accept explicit numeric IDs using overloads with the ID first. Longhand IDs range from 1 to 127 and shorthand IDs range from 1 to 254. Each declaration kind automatically allocates the lowest free ID when omitted, even when explicit IDs leave gaps. An ID is stable for the session once registered. `SetRelativeTarget(id, target)` changes a local longhand's reference target and leaves existing snapshots unchanged. Call `AddParser(id, "keyword", "compact=1,wide=2")` to append a fallback parser to an existing local longhand. Native RmlUi tries the existing parsers first. The default must already be parsed and is preserved.
 
+Use `view.TryParseValue(id, value, out var property, out var converted)` to send raw input directly to a local longhand's parser chain. This lets a parser read text such as `var(--extent)` literally. `TryParseDeclaration` recognizes that text as an RCSS variable expression. On a successful direct parse, `property.Text` contains the text written by the definition's native conversion and `converted` holds its Boolean result. For example, a parsed keyword can have text even when `converted` is false.
+
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `RegisterProperty`, `RegisterShorthand` | Partial through `RmlPropertySpecification` on an independent specification. Supports ordered parser chains, property flags, relative targets, explicit local IDs and local shorthand members. Existing effect specifications remain read-only. |

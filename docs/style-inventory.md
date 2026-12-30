@@ -50,7 +50,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `AddParser`, `SetRelativeTarget` | Partial through `RegisterStyleProperty` and `RegisterStylePropertyWithParsers`. A new definition accepts an ordered parser chain, per-parser arguments and a relative target. After registration, `RmlPropertySpecification.AddParser` and `SetRelativeTarget` edit independent local longhands, and `RmlUi.AddStylePropertyParser` and `SetStylePropertyRelativeTarget` edit global custom longhands registered through the session. Appending a parser requires a parsed default. Built-in and effect definitions are available for inspection. |
-| `ParseValue`, `GetValue` | Available through `RmlUi.TryParseProperty` and `RmlParsedProperty.GetDefinitionValue()` for a retained property's own definition. The latter preserves both the formatted text and the native Boolean result, including false for recognized keywords. |
+| `ParseValue`, `GetValue` | Available through `RmlUi.TryParseProperty` and `RmlParsedProperty.GetDefinitionValue()` for a retained global property. Use `RmlEffectSpecification.TryParseValue` for direct parsing by a local longhand ID. Both return the native conversion result alongside the formatted text, including false for recognized keywords. |
 | `IsInherited`, `IsLayoutForced`, `GetDefaultValue`, `GetRelativeTarget`, `GetId` | Available on [RmlPropertyDefinition](styles.md#property-ids-and-definitions) returned by `RmlUi.GetPropertyDefinition` by ID or name. `RmlElementStyle.ResolvePropertyRelativeLength` uses the live definition's relative target while evaluating an element's supplied value. |
 
 ## StyleSheetSpecification.h

@@ -1443,6 +1443,15 @@ mod ffi {
             property_count: &mut i32,
             variable_shorthand: &mut i32,
         ) -> Result<bool>;
+        fn parse_effect_property_value(
+            self: Pin<&mut Engine>,
+            kind: i32,
+            effect: &str,
+            id: u8,
+            value: &str,
+            destination: usize,
+            converted: &mut i32,
+        ) -> Result<bool>;
         fn effect_properties(
             self: Pin<&mut Engine>,
             kind: i32,
@@ -3637,6 +3646,16 @@ export!(
     )
 );
 export!(effect_property_id(kind: i32, effect: str, name: str));
+export!(
+    parse_effect_property_value(
+        kind: i32,
+        effect: str,
+        id: u8,
+        value: str,
+        destination: usize,
+        converted: out_int,
+    )
+);
 export!(is_structural_data_view(name: str));
 export!(structural_attribute_count());
 export!(structural_attribute_at(index: i32));
