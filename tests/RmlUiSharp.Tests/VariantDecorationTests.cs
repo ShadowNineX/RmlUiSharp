@@ -187,6 +187,42 @@ public sealed class VariantDecorationTests
     }
 
     [Fact]
+    public void TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown()
+    {
+        const string attribute = "decoration";
+        var firstStop = new RmlStyleColorStop(new(25, RmlUnit.Percent), new(128, 0, 0, 128));
+        var secondStop = new RmlStyleColorStop(new(12, RmlUnit.Dp), new(0, 0, 255));
+        var expectedStops = new RmlColorStopList([firstStop, secondStop]);
+        var fallbackStops = new RmlColorStopList([secondStop]);
+        var expectedShadows = ExampleShadows();
+        var fallbackShadows = new RmlBoxShadowList([expectedShadows[1]]);
+        RmlColorStopList savedStops;
+        RmlBoxShadowList savedShadows;
+
+        using (var ui = RmlUi.Create())
+        {
+            using var context = ui.CreateContext("typed-decoration-copy", 120, 80);
+            using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+            var element = document["target"];
+            element.SetAttributes(new Dictionary<string, object?> { [attribute] = expectedStops });
+            savedStops = element.GetAttribute(attribute, fallbackStops);
+            Assert.Equal(expectedStops.ToArray(), savedStops);
+            Assert.Equal(fallbackShadows.ToArray(), element.GetAttribute(attribute, fallbackShadows));
+
+            element.SetAttributes(new Dictionary<string, object?> { [attribute] = expectedShadows });
+            savedShadows = element.GetAttribute(attribute, fallbackShadows);
+            Assert.Equal(expectedShadows.ToArray(), savedShadows);
+            Assert.Equal(fallbackStops.ToArray(), element.GetAttribute(attribute, fallbackStops));
+
+            element.SetAttributes(new Dictionary<string, object?> { [attribute] = new RmlBoxShadowList([]) });
+            Assert.Empty(element.GetAttribute(attribute, fallbackShadows));
+        }
+
+        Assert.Equal(expectedStops.ToArray(), savedStops);
+        Assert.Equal(expectedShadows.ToArray(), savedShadows);
+    }
+
+    [Fact]
     public void NamedEventParametersKeepBothListsAndNeighboringValuesAfterDispatch()
     {
         var stops = new RmlColorStopList([new(new(.5f, RmlUnit.Rad), new(64, 0, 32, 128))]);
