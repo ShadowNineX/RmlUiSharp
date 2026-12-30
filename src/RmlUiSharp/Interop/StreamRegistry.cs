@@ -5,7 +5,10 @@ namespace RmlUiSharp.Interop;
 // Handles are session-local integers. Managed object addresses never cross the ABI.
 internal sealed class StreamRegistry : IDisposable
 {
-    private sealed record Entry(Stream Source, long Start, bool Owned, int? ByteCount = null);
+    private sealed record Entry(Stream Source, long Start, bool Owned, int? ByteCount = null)
+    {
+        public long SegmentOffset { get; set; }
+    }
 
     private readonly Dictionary<nuint, Entry> _streams = [];
     private nuint _next;
@@ -92,27 +95,39 @@ internal sealed class StreamRegistry : IDisposable
     public long Length(nuint handle)
     {
         var entry = _streams[handle];
-        return entry.ByteCount ?? Math.Max(0, entry.Source.Length - entry.Start);
+        if (entry.ByteCount is not { } byteCount) return Math.Max(0, entry.Source.Length - entry.Start);
+        GetPosition(entry);
+        return byteCount;
     }
 
-    public long Position(nuint handle)
+    public long Position(nuint handle) => GetPosition(_streams[handle]);
+
+    private static long GetPosition(Entry entry)
     {
-        var entry = _streams[handle];
-        return entry.Source.Position - entry.Start;
+        long position = entry.Source.Position - entry.Start;
+        if (entry.ByteCount is not null && position != entry.SegmentOffset)
+            throw new IOException("The stream position changed while loading a bounded document segment.");
+        return position;
     }
 
     public bool Seek(nuint handle, long offset, SeekOrigin origin)
     {
+        var entry = _streams[handle];
+        long? segmentPosition = entry.ByteCount is not null ? GetPosition(entry) : null;
         long position = origin switch
         {
             SeekOrigin.Begin => offset,
-            SeekOrigin.Current => checked(Position(handle) + offset),
-            SeekOrigin.End => checked(Length(handle) + offset),
+            SeekOrigin.Current => checked((segmentPosition ?? GetPosition(entry)) + offset),
+            SeekOrigin.End => checked((entry.ByteCount ?? Length(handle)) + offset),
             _ => throw new ArgumentOutOfRangeException(nameof(origin))
         };
-        if (position < 0 || position > Length(handle)) return false;
-        var entry = _streams[handle];
+        if (position < 0 || position > (entry.ByteCount ?? Length(handle))) return false;
         entry.Source.Position = checked(entry.Start + position);
+        if (segmentPosition is not null)
+        {
+            entry.SegmentOffset = position;
+            GetPosition(entry);
+        }
         return true;
     }
 
@@ -121,7 +136,7 @@ internal sealed class StreamRegistry : IDisposable
         var entry = _streams[handle];
         var stream = entry.Source;
         if (entry.ByteCount is { } limit)
-            count = Math.Min(count, (nuint)Math.Max(0, limit - Position(handle)));
+            count = Math.Min(count, (nuint)(limit - GetPosition(entry)));
         nuint total = 0;
         while (total < count)
         {
@@ -135,6 +150,11 @@ internal sealed class StreamRegistry : IDisposable
                 break;
             }
             total += (nuint)read;
+            if (entry.ByteCount is not null)
+            {
+                entry.SegmentOffset += read;
+                GetPosition(entry);
+            }
         }
         return total;
     }

@@ -59,6 +59,7 @@ public sealed partial class RmlContext
     /// <remarks>On success, the cursor advances by <paramref name="byteCount"/> and leaves subsequent bytes unread. The stream stays open.</remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount"/> is zero or negative.</exception>
     /// <exception cref="EndOfStreamException">The stream ends before the complete segment is available.</exception>
+    /// <exception cref="IOException">The backing position of a seekable stream changes outside the loader while it is reading the segment.</exception>
     public RmlDocument LoadDocument(Stream stream, string? sourceUrl, int byteCount) => LoadDocumentCore(stream, sourceUrl, byteCount);
 
     private RmlDocument LoadDocumentCore(Stream stream, string? sourceUrl, int? byteCount)

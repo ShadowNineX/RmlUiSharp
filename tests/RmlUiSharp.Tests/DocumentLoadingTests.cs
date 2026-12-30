@@ -51,6 +51,33 @@ public sealed class DocumentLoadingTests
         Assert.True(stream.CanRead);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BoundedDocumentsRejectCursorMovementDuringDocumentOpen(bool moveBeforeSegment)
+    {
+        const string prefix = "<rml><head><title>Outside the segment</title></head><body/></rml>";
+        const string source = "views/moved.rml";
+        int byteCount = Encoding.UTF8.GetByteCount(Markup);
+        long movedPosition = moveBeforeSegment ? 0 : prefix.Length + 1;
+        using var stream = new ShortReads(Encoding.UTF8.GetBytes(prefix + Markup)) { Position = prefix.Length };
+        using (var ui = RmlUi.CreateBuilder().WithPlugin(new MoveStreamOnDocumentOpen(source, stream, movedPosition)).Build())
+        using (var context = ui.CreateContext("moved-segment", 100, 100))
+        {
+            Assert.Throws<IOException>(() => context.LoadDocument(stream, source, byteCount));
+            Assert.Equal(0, context.DocumentCount);
+            Assert.Equal(0, stream.ReadCount);
+            Assert.Equal(movedPosition, stream.Position);
+
+            stream.Position = prefix.Length;
+            using var document = context.LoadDocument(stream, "views/recovered.rml", byteCount);
+            Assert.Equal("飛行機", document.Title);
+            Assert.Equal(stream.Length, stream.Position);
+        }
+
+        Assert.True(stream.CanRead);
+    }
+
     [Fact]
     public void BoundedForwardOnlyDocumentLeavesTheFollowingBytesUnread()
     {
@@ -230,6 +257,16 @@ public sealed class DocumentLoadingTests
         public bool? LogMessage(RmlLogType type, string message) { Messages.Add(message); return true; }
         public string? JoinPath(string documentPath, string path) => path == "colors.rcss" ? "theme/colors.rcss" : null;
         public (string Text, int Count)? TranslateString(string input) => input == "greeting" ? ("こんにちは", 1) : null;
+    }
+
+    private sealed class MoveStreamOnDocumentOpen(string source, Stream stream, long position) : IRmlPlugin
+    {
+        public RmlPluginEvents Events => RmlPluginEvents.Document;
+
+        public void OnDocumentOpen(string contextName, string path)
+        {
+            if (path == source) stream.Position = position;
+        }
     }
 
     private sealed class ShortReads(byte[] bytes) : MemoryStream(bytes)
