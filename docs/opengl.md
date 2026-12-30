@@ -8,6 +8,8 @@ OpenGL 3 clamps large blur and drop-shadow standard deviations to the maximum su
 
 For each frame update the context, call `BeginFrame` with the target pixel dimensions, render the RmlUi context, and call `EndFrame` before presenting. GL3 also accepts the viewport offset. Pair frame calls even when rendering fails. Finish any active frame before disposing the session.
 
+GL3 composites to the default framebuffer. `EndFrame` restores the separate read and draw framebuffer bindings that were current before `BeginFrame`.
+
 ```csharp
 using RmlUiSharp;
 using RmlUiSharp.OpenGL;

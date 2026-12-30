@@ -180,6 +180,9 @@ internal sealed partial class WglContext : TestGlContext
 
     public override string Version => Marshal.PtrToStringAnsi(GlGetString(0x1F02)) ?? throw new InvalidOperationException("OpenGL did not report its version.");
 
+    public override nint GetProcAddress(string name) => WglGetProcAddress(name);
+    public override int GetInteger(uint name) { GlGetIntegerv(name, out int value); return value; }
+
     public override unsafe (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
     {
         byte* pixel = stackalloc byte[4];
@@ -217,6 +220,8 @@ internal sealed partial class WglContext : TestGlContext
     [LibraryImport("opengl32", EntryPoint = "wglCreateContext")] private static partial nint WglCreateContext(nint dc);
     [LibraryImport("opengl32", EntryPoint = "wglMakeCurrent")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool WglMakeCurrent(nint dc, nint context);
     [LibraryImport("opengl32", EntryPoint = "wglDeleteContext")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool WglDeleteContext(nint context);
+    [LibraryImport("opengl32", EntryPoint = "wglGetProcAddress", StringMarshalling = StringMarshalling.Utf8)] private static partial nint WglGetProcAddress(string name);
+    [LibraryImport("opengl32", EntryPoint = "glGetIntegerv")] private static partial void GlGetIntegerv(uint name, out int value);
     [LibraryImport("opengl32", EntryPoint = "glFinish")] private static partial void GlFinish();
     [LibraryImport("opengl32", EntryPoint = "glGetString")] private static partial nint GlGetString(uint name);
     [LibraryImport("opengl32", EntryPoint = "glReadPixels")] private static unsafe partial void GlReadPixels(int x, int y, int width, int height, uint format, uint type, byte* pixels);

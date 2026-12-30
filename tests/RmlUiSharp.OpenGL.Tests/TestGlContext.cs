@@ -5,6 +5,8 @@ namespace RmlUiSharp.OpenGL.Tests;
 internal abstract class TestGlContext : IDisposable
 {
     public abstract string Version { get; }
+    public abstract nint GetProcAddress(string name);
+    public abstract int GetInteger(uint name);
     public abstract (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel();
     public abstract void Dispose();
 
@@ -88,6 +90,9 @@ internal sealed unsafe partial class GlxContext : TestGlContext
 
     public override string Version => Marshal.PtrToStringAnsi(GlGetString(0x1F02)) ?? throw new InvalidOperationException("OpenGL did not report its version.");
 
+    public override nint GetProcAddress(string name) => GlxGetProcAddress(name);
+    public override int GetInteger(uint name) { GlGetIntegerv(name, out int value); return value; }
+
     public override (byte Red, byte Green, byte Blue, byte Alpha) ReadPixel()
     {
         byte* pixel = stackalloc byte[4];
@@ -117,6 +122,8 @@ internal sealed unsafe partial class GlxContext : TestGlContext
     [LibraryImport("libGL.so.1", EntryPoint = "glXCreateNewContext")] private static partial nint GlxCreateNewContext(nint display, nint config, int renderType, nint shared, int direct);
     [LibraryImport("libGL.so.1", EntryPoint = "glXMakeContextCurrent")] private static partial int GlxMakeContextCurrent(nint display, nuint draw, nuint read, nint context);
     [LibraryImport("libGL.so.1", EntryPoint = "glXDestroyContext")] private static partial void GlxDestroyContext(nint display, nint context);
+    [LibraryImport("libGL.so.1", EntryPoint = "glXGetProcAddress", StringMarshalling = StringMarshalling.Utf8)] private static partial nint GlxGetProcAddress(string name);
+    [LibraryImport("libGL.so.1", EntryPoint = "glGetIntegerv")] private static partial void GlGetIntegerv(uint name, out int value);
     [LibraryImport("libGL.so.1", EntryPoint = "glGetString")] private static partial nint GlGetString(uint name);
     [LibraryImport("libGL.so.1", EntryPoint = "glFinish")] private static partial void GlFinish();
     [LibraryImport("libGL.so.1", EntryPoint = "glReadPixels")] private static partial void GlReadPixels(int x, int y, int width, int height, uint format, uint type, byte* pixels);

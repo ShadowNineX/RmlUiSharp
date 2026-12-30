@@ -6,7 +6,18 @@
 
 class SafeGL3 final : public RenderInterface_GL3 {
 public:
-    GLint previous_program = 0;
+    void SaveFrameBindings() {
+        glGetIntegerv(GL_CURRENT_PROGRAM, &previous_program);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous_draw_framebuffer);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read_framebuffer);
+    }
+
+    void RestoreFrameBindings() const {
+        glUseProgram(previous_program);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previous_draw_framebuffer);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, previous_read_framebuffer);
+    }
+
     Rml::TextureHandle LoadTexture(Rml::Vector2i& size, const Rml::String& source) override {
         return sharp::load_tga(*this, size, source);
     }
@@ -33,6 +44,11 @@ public:
         bounded["sigma"] = Rml::Variant(max_sigma);
         return RenderInterface_GL3::CompileFilter(name, bounded);
     }
+
+private:
+    GLint previous_program = 0;
+    GLint previous_draw_framebuffer = 0;
+    GLint previous_read_framebuffer = 0;
 };
 
 // The session is thread-affine. All GL renderers use the same current context
@@ -59,19 +75,18 @@ SHARP_RENDERER_EXPORT void sharp_gl3_destroy(RenderInterface_GL3* renderer) noex
     if (--gl3_instances == 0) RmlGL3::Shutdown();
 }
 SHARP_RENDERER_EXPORT int sharp_gl3_begin(RenderInterface_GL3* renderer, int width, int height, int x, int y) noexcept {
-    // GL3's final pass leaves its shader bound. GL2 needs fixed-function
-    // drawing, and a host application may also have bound its own shader.
-    auto& program = static_cast<SafeGL3*>(renderer)->previous_program;
-    glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+    auto* safe_renderer = static_cast<SafeGL3*>(renderer);
+    safe_renderer->SaveFrameBindings();
     try {
         renderer->SetViewport(width, height, x, y);
         renderer->BeginFrame();
         return 1;
-    } catch (...) { glUseProgram(program); return 0; }
+    } catch (...) { safe_renderer->RestoreFrameBindings(); return 0; }
 }
 SHARP_RENDERER_EXPORT int sharp_gl3_end(RenderInterface_GL3* renderer) noexcept {
     int success = 1;
     try { renderer->EndFrame(); } catch (...) { success = 0; }
-    glUseProgram(static_cast<SafeGL3*>(renderer)->previous_program);
+    // Let upstream finish compositing to framebuffer 0 before handing both bindings back to the host.
+    static_cast<SafeGL3*>(renderer)->RestoreFrameBindings();
     return success;
 }

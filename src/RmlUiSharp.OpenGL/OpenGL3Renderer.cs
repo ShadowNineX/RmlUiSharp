@@ -33,7 +33,7 @@ public sealed class OpenGL3Renderer : RmlNativeRenderer
         _frame = true;
     }
 
-    /// <summary>Composites the active frame and restores the state tracked by the upstream backend.</summary>
+    /// <summary>Composites the active frame to the default framebuffer and restores the caller's framebuffer bindings.</summary>
     public void EndFrame()
     {
         var handle = Handle;
