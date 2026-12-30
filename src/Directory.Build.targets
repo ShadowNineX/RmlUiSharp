@@ -1,8 +1,6 @@
 <Project>
   <!-- Consumed only when building this repository. NuGet ships native assets, never these targets. -->
   <PropertyGroup>
-    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' == ''">$(MSBuildThisFileDirectory)../native/rmlui-rs/target</RmlCargoTarget>
-    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</RmlCargoTarget>
     <RmlRid>$(NETCoreSdkRuntimeIdentifier)</RmlRid>
     <RmlStage Condition="'$(RmlStage)' == ''">$(MSBuildThisFileDirectory)../artifacts/runtimes</RmlStage>
     <RmlBin>$(RmlCargoTarget)/release</RmlBin>

@@ -5,7 +5,10 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 var root = Directory.GetCurrentDirectory();
-var target = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR") ?? Path.Combine(root, "native", "rmlui-rs", "target");
+var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
+var target = string.IsNullOrEmpty(cargoTarget)
+    ? Path.Combine(root, "native", "rmlui-rs", "target")
+    : Path.GetFullPath(cargoTarget, root);
 var build = Path.Combine(target, "release", "build");
 // Cargo supports both <crate>/<hash>/out and <crate>-<hash>/out layouts.
 var includes = Directory.Exists(build)

@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <Target Name="BuildRmlUi" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true' and '$(RmlUiPrebuilt)' != 'true'">
-    <Exec WorkingDirectory="$(NativeDir)" Command="&quot;$(CargoExe)&quot; build --release --locked" />
+    <PropertyGroup Condition="'$(CARGO_TARGET_DIR)' != ''">
+      <_RmlCargoEnvironment>CARGO_TARGET_DIR=$(RmlCargoTarget)</_RmlCargoEnvironment>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(NativeDir)" Command="&quot;$(CargoExe)&quot; build --release --locked"
+          EnvironmentVariables="$(_RmlCargoEnvironment)" />
   </Target>
 </Project>

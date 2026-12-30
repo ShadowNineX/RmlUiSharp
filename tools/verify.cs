@@ -50,7 +50,7 @@ void Stage(string? stageRoot = null)
     var rid = RuntimeInformation.RuntimeIdentifier;
     var nativeDir = Path.Combine(root, "native", "rmlui-rs");
     var cargoTarget = Environment.GetEnvironmentVariable("CARGO_TARGET_DIR");
-    var target = string.IsNullOrEmpty(cargoTarget) ? Path.Combine(nativeDir, "target") : Path.GetFullPath(cargoTarget, nativeDir);
+    var target = string.IsNullOrEmpty(cargoTarget) ? Path.Combine(nativeDir, "target") : Path.GetFullPath(cargoTarget, root);
     var destination = Path.Combine(stageRoot ?? Path.Combine(root, "artifacts", "runtimes"), rid, "native");
     Directory.CreateDirectory(destination);
     foreach (var name in RuntimeFiles(rid, packageModules.Values.SelectMany(names => names)))

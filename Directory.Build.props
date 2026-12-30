@@ -5,5 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' == ''">$(MSBuildThisFileDirectory)native/rmlui-rs/target</RmlCargoTarget>
+    <RmlCargoTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$([System.IO.Path]::GetFullPath('$(CARGO_TARGET_DIR)', '$(MSBuildThisFileDirectory)'))</RmlCargoTarget>
   </PropertyGroup>
 </Project>

@@ -8,13 +8,9 @@
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
   </ItemGroup>
   <Target Name="CopyDemoFont" AfterTargets="Build" Condition="'$(IsCrossTargetingBuild)' != 'true'">
-    <PropertyGroup>
-      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' == ''">../../native/rmlui-rs/target</NativeTarget>
-      <NativeTarget Condition="'$(CARGO_TARGET_DIR)' != ''">$(CARGO_TARGET_DIR)</NativeTarget>
-    </PropertyGroup>
     <ItemGroup>
-      <RmlUiIncludeStamp Include="$(NativeTarget)/release/build/rmlui-rs-*/out/core/include-path.txt" />
-      <RmlUiIncludeStamp Include="$(NativeTarget)/release/build/rmlui-rs/*/out/core/include-path.txt" />
+      <RmlUiIncludeStamp Include="$(RmlCargoTarget)/release/build/rmlui-rs-*/out/core/include-path.txt" />
+      <RmlUiIncludeStamp Include="$(RmlCargoTarget)/release/build/rmlui-rs/*/out/core/include-path.txt" />
     </ItemGroup>
     <ReadLinesFromFile File="%(RmlUiIncludeStamp.Identity)" Condition="'@(RmlUiIncludeStamp)' != ''">
       <Output TaskParameter="Lines" ItemName="RmlUiDemoIncludePath" />
