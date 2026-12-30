@@ -32,14 +32,15 @@ public sealed partial class RmlDataModel
 
     /// <summary>Binds a computed scalar to a managed getter and optional setter.</summary>
     /// <typeparam name="T">A string, Boolean, int, float, double, uint, long, ulong, System.Numerics vector
-    /// (two to four components), <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</typeparam>
+    /// (two to four components), <see cref="RmlColor"/>, <see cref="RmlColorF"/> or an enum.</typeparam>
     /// <param name="name">Variable name used by RML expressions.</param>
     /// <param name="get">Reads the current value synchronously on the session thread.</param>
     /// <param name="set">Applies assignments from RML or C#. Omit this delegate for a read-only variable.</param>
     /// <returns>This model.</returns>
     /// <remarks>For changes made outside this binding, call <see cref="DirtyVariable"/> when the getter's result changes.
     /// Unsigned integers, long integers, vectors and colors retain their types when read through <see cref="Variable"/>.
-    /// Those bindings reject invalid conversions. Delegates must not re-enter RmlUi.</remarks>
+    /// Enums appear as long values, or ulong values for enums with a ulong underlying type.
+    /// These bindings reject invalid conversions. Delegates must not re-enter RmlUi.</remarks>
     public RmlDataModel BindFunc<T>(string name, Func<T> get, Action<T>? set = null)
     {
         Guard();

@@ -125,14 +125,39 @@ public sealed partial class RmlDataModel
 
     private RmlDataModel BindTypedFunc<T>(string name, Func<T> get, Action<T>? set)
     {
-        int kind = ScalarRepresentation(typeof(T));
-        return BindScalarSlot(new(() => get()!, set is null ? null : value =>
+        return typeof(T).IsEnum ? BindEnumFunc(name, get, set) : BindTypedSlot(name, get, set is null ? null : value =>
         {
-            if (value is not T typed) return false;
-            set(typed);
+            set(value);
             return true;
-        }), token => Native.ModelBindTypedFunc(_id, name, token, kind,
-            Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, set is not null));
+        });
+    }
+
+    private RmlDataModel BindEnumFunc<T>(string name, Func<T> get, Action<T>? set)
+    {
+        var type = typeof(T);
+        if (Enum.GetUnderlyingType(type) == typeof(ulong))
+        {
+            return BindTypedSlot(name, () => Convert.ToUInt64(get()), set is null ? null : value =>
+            {
+                set((T)Enum.ToObject(type, value));
+                return true;
+            });
+        }
+
+        return BindTypedSlot(name, () => Convert.ToInt64(get()), set is null ? null : value =>
+        {
+            if (!RmlVariant.TryConvert<T>(value, out var decoded)) return false;
+            set(decoded);
+            return true;
+        });
+    }
+
+    private RmlDataModel BindTypedSlot<T>(string name, Func<T> get, Func<T, bool>? set)
+    {
+        int kind = ScalarRepresentation(typeof(T));
+        return BindScalarSlot(new(() => get(), set is null ? null : value => value is T typed && set(typed)),
+            token => Native.ModelBindTypedFunc(_id, name, token, kind,
+                Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, set is not null));
     }
 
     private RmlDataModel BindScalarSlot(RegisteredScalarSlot slot, Func<long, long> bind)

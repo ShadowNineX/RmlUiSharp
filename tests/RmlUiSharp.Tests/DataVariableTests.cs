@@ -7,6 +7,87 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class DataVariableTests
 {
+    private enum ByteMode : byte { Ready = 1 }
+    private enum SignedMode : long { Minimum = long.MinValue }
+    private enum WideMode : ulong { Maximum = ulong.MaxValue }
+
+    [Fact]
+    public void EnumFunctionBindingRendersAndRejectsOutOfRangeAssignmentsWithoutDirtying()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-enum", 200, 80);
+        ByteMode mode = ByteMode.Ready;
+        int writes = 0;
+        using var model = context.CreateDataModel("model")
+            .BindFunc("mode", () => mode, value =>
+            {
+                mode = value;
+                writes++;
+            })
+            .BindFunc("readonly_mode", static () => SignedMode.Minimum)
+            .RegisterTransform("format_mode", static values => ((long)values[0]!).ToString(CultureInfo.InvariantCulture));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><p id="mode">{{mode | format_mode}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        var variable = model.Variable("mode");
+        var readOnly = model.Variable("readonly_mode");
+        Assert.Equal("1", document["mode"].TextContent);
+        Assert.True(variable.TryGetValue(out var original));
+        Assert.Equal(1L, Assert.IsType<long>(original));
+        Assert.True(readOnly.TryGetValue(out var minimum));
+        Assert.Equal(long.MinValue, Assert.IsType<long>(minimum));
+        Assert.False(readOnly.TrySetValue(1L));
+        Assert.False(model.IsDirty("readonly_mode"));
+
+        Assert.False(variable.TrySetValue(256L));
+        Assert.False(variable.TrySetValue(-1L));
+        Assert.False(variable.TrySetValue(1.5));
+        Assert.Equal(ByteMode.Ready, mode);
+        Assert.Equal(0, writes);
+        Assert.False(model.IsDirty("mode"));
+
+        Assert.True(variable.TrySetValue("255"));
+        Assert.Equal((ByteMode)255, mode);
+        Assert.Equal(1, writes);
+        Assert.True(model.IsDirty("mode"));
+        context.Update();
+        Assert.Equal("255", document["mode"].TextContent);
+        Assert.False(model.IsDirty("mode"));
+    }
+
+    [Fact]
+    public void WideEnumFunctionBindingKeepsAllBitsAlongsideAnExplicitCodec()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-wide-enum", 200, 80);
+        WideMode mode = WideMode.Maximum;
+        using var model = context.CreateDataModel("model")
+            .BindFunc("mode", () => mode, value => mode = value);
+        var variable = model.Variable("mode");
+        Assert.True(variable.TryGetValue(out var original));
+        Assert.Equal(ulong.MaxValue, Assert.IsType<ulong>(original));
+        Assert.Null(context.GetRegisteredScalarDefinition<WideMode>());
+
+        model.RegisterScalar<WideMode, string>(static mode => mode == WideMode.Maximum ? "maximum" : "other")
+            .BindScalar("custom", () => mode);
+        Assert.True(model.Variable("custom").TryGetValue(out var encoded));
+        Assert.Equal("maximum", Assert.IsType<string>(encoded));
+
+        Assert.False(variable.TrySetValue(-1L));
+        Assert.False(variable.TrySetValue("18446744073709551616"));
+        Assert.False(model.IsDirty("mode"));
+        Assert.Equal(WideMode.Maximum, mode);
+
+        Assert.True(variable.TrySetValue("9223372036854775809"));
+        Assert.Equal((WideMode)9_223_372_036_854_775_809UL, mode);
+        Assert.True(variable.TrySetValue(ulong.MaxValue));
+        Assert.Equal(WideMode.Maximum, mode);
+        Assert.True(variable.TryGetValue(out var roundTrip));
+        Assert.Equal(ulong.MaxValue, Assert.IsType<ulong>(roundTrip));
+    }
+
     [Fact]
     public void TypedFunctionBindingPreservesIdentifiersAndKeepsModelsIndependent()
     {

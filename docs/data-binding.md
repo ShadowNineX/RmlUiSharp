@@ -459,6 +459,8 @@ Use `BindFunc` when an engine already owns the data and exposes callbacks. The d
 
 `BindFunc` also accepts `uint`, `long`, `ulong`, `Vector2`, `Vector3`, `Vector4`, `RmlColor` and `RmlColorF`. Read and write these bindings through `model.Variable(name)` in C#. The native variable preserves the exact type and rejects out-of-range integers, nonfinite components and mismatched vector or color types. Each binding owns its getter and setter without taking a registration slot in the context. The existing `int`, `float` and `double` callbacks continue to use RmlUi double values.
 
+Bind a C# enum with the same getter and setter pattern. RML expressions and `TryGetValue` see a numeric variant. Most enums use the signed 64-bit representation used by upstream RmlUi. Enums backed by `ulong` use an unsigned 64-bit variant to preserve the entire CLR range. Assignments accept unnamed values within the enum's underlying integer range and reject fractions and overflow. Use `RegisterScalar` and `BindScalar` for an application-specific representation such as a string.
+
 ```csharp
 int lives = 3;
 using var model = context.CreateDataModel("hud")
@@ -482,7 +484,7 @@ selected.TrySetValue(9_007_199_254_740_993UL);
 selected.TrySetValue(null);
 ```
 
-The setter receives the assigned type directly. Supported values include the `BindFunc` types, `byte`, `sbyte`, `RmlColorStopList`, `RmlBoxShadowList` and `null`. Native pointers and nonfinite numbers are rejected before the setter runs. A successful `TryGetValue` with a null result means the variable holds an empty variant. This binding leaves custom scalar registrations unchanged.
+The setter receives the assigned type directly. Supported values include the numeric and other non-enum `BindFunc` types, `byte`, `sbyte`, `RmlColorStopList`, `RmlBoxShadowList` and `null`. Native pointers and nonfinite numbers are rejected before the setter runs. A successful `TryGetValue` with a null result means the variable holds an empty variant. This binding leaves custom scalar registrations unchanged.
 
 ### Custom native data views and controllers
 
