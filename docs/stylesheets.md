@@ -34,6 +34,8 @@ The replacement starts uncompiled. While it is uncompiled, `GetCompiledStyleShee
 
 Containers compile against a context so media queries can use its current dimensions. Before compilation, `GetCompiledStyleSheet` returns null. `UpdateCompiledStyleSheet(context)` reports whether compilation changed the result. A document's copied container is compiled for that document's context during updates, so separate contexts can select different media rules.
 
+`GetMediaQueries()` on a container or document copies the parsed features and match results. Use the document method to inspect the currently installed rules, including the match results after a resize or theme change. An uncompiled container returns null for each query's active state. Snapshots can outlive the session and contain only blocks with parsed media features.
+
 ```csharp
 combined.UpdateCompiledStyleSheet(context);
 RmlStyleSheet? sheet = combined.GetCompiledStyleSheet();

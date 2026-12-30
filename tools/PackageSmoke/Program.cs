@@ -611,6 +611,13 @@ using (var view = context.LoadViewFromMemory("""
     if (activeSheet is null || activeSheet.GetElementProperties(button).Single(p => p.Name == "height").NumericValue != new RmlNumericValue(19, RmlUnit.Px))
         throw new InvalidOperationException("The package did not reload and match a stylesheet.");
     using var matched = activeSheet.CopyElementDeclarations(button);
+    using var media = ui.LoadStyleSheetFromMemory("@media (min-width: 1px) { #ready { height: 20px; } }"u8, "media.rcss");
+    if (media.GetMediaQueries() is not { IsCompiled: false, Queries: [{ IsActive: null }] })
+        throw new InvalidOperationException("The packaged media snapshot did not preserve its uncompiled state.");
+    media.UpdateCompiledStyleSheet(context);
+    if (media.GetMediaQueries() is not { IsCompiled: true, Queries: [{ IsActive: true } query] } ||
+        query.Features["min-width"].NumericValue != new RmlNumericValue(1, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged media snapshot did not preserve the matched feature.");
     view.Document.ClearStyleSheetContainer();
     context.Update();
     if (view.Document.GetStyleSheet() is not null || view.Document.GetStyleSheetContainer() is not null)

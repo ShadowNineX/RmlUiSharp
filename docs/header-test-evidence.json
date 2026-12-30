@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/StyleSheetContainer.h",
+      "signatures": [
+        "bool UpdateCompiledStyleSheet(const Context* context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "MediaQueriesSnapshotEachDocumentsLastCompilationAndSurviveDisposal",
+      "scope": "Native compilation selects distinct media blocks for the document contexts. Resizing changes the recorded match state and layout, and copied query values survive disposal."
+    },
+    {
       "header": "Core/ElementScroll.h",
       "signatures": [
         "void UpdateProperties()"
