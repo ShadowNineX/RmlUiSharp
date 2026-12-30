@@ -4,6 +4,8 @@ The goal is to cover the public behavior of [RmlUi 6.3](https://github.com/mikke
 
 The [header audit](header-coverage.md) accounts for all 133 files under `Include/RmlUi`. The automated check matches 1,060 distinct header and declaration-name pairs in 98 files to the inventories below. Another 32 files have manual entries for constructs such as templates, fields, macros and inline implementations. Three files contain third-party containers excluded by the native configuration. An inventory entry can describe a gap. Overloads, ownership, runtime behavior and test coverage need separate verification.
 
+Use the [public parity checklist](parity-checklist.md) to pick a batch by header, find declarations that need exact evidence, and track manual reviews and exclusions.
+
 Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` for a JSON record of the 1,277 detected signature spellings, their source locations, matching inventory rows and selected exact test evidence. The verification workflow uploads this file as `rmlui-header-declarations`. See the [header audit](header-coverage.md) for the extraction limits and links to the behavioral inventories.
 
 The header audit lists how many distinct signatures in each header have linked behavioral tests. In schema 4, follow a declaration's `testEvidenceIndices` into `behavioralTestEvidence.entries` in the same manifest. An empty array identifies a candidate for evidence review. Each entry describes the assertions it covers. Regenerate the report with `--write-header-coverage` when adding evidence.

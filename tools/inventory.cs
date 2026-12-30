@@ -1,4 +1,5 @@
 #:property TargetFramework=net11.0
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -244,7 +245,10 @@ if (selfTest)
 }
 Console.WriteLine(missing == 0 ? "All detected names are recorded in the inventories." : $"Missing {missing} detected names.");
 if (missing != 0 || !reportMatches || !evidenceValid) return 1;
-if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
+var writeManifest = args.Contains("--write-declaration-manifest", StringComparer.Ordinal);
+var writeChecklist = args.Contains("--write-parity-checklist", StringComparer.Ordinal);
+var checkChecklist = args.Contains("--check-parity-checklist", StringComparer.Ordinal);
+if (writeManifest || writeChecklist || checkChecklist)
 {
     var manifestPath = Path.Combine(root, "artifacts", "upstream-parity", "header-declarations.json");
     var headers = files.Select(path =>
@@ -267,12 +271,148 @@ if (args.Contains("--write-declaration-manifest", StringComparer.Ordinal))
         return new HeaderEntry(path, scope, scoped[path], entries, unresolvedNames);
     }).ToArray();
     var manifest = new DeclarationManifest(4, DeclarationManifest.CurrentPin, "identifier-recorded", "linked-inventory-families", "selected-behavioral-tests", headers, evidence!);
-    var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
-    Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-    File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
-    Console.WriteLine($"Wrote {signatureCount} signatures to {Path.GetRelativePath(root, manifestPath)}.");
+    if (writeManifest)
+    {
+        var json = JsonSerializer.Serialize(manifest, InventoryJsonContext.Default.DeclarationManifest);
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(manifestPath, json.ReplaceLineEndings("\n") + "\n");
+        Console.WriteLine($"Wrote {signatureCount} signatures to {Path.GetRelativePath(root, manifestPath)}.");
+    }
+
+    if (writeChecklist || checkChecklist)
+    {
+        var checklistPath = Path.Combine(root, "docs", "parity-checklist.md");
+        var current = File.Exists(checklistPath) ? File.ReadAllText(checklistPath).ReplaceLineEndings("\n") : "";
+        var recordedDate = Regex.Match(current, @"(?m)^Updated ([0-9]{4}-[0-9]{2}-[0-9]{2}) \(UTC\)\.$").Groups[1].Value;
+        var updated = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (!writeChecklist && !DateOnly.TryParseExact(recordedDate, "yyyy-MM-dd",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out updated))
+        {
+            Console.Error.WriteLine("Parity checklist has no valid update date. Run with --write-parity-checklist.");
+            return 1;
+        }
+
+        var checklist = RenderParityChecklist(root, manifest, signatureCount, evidenceIndex.Count, updated);
+        if (writeChecklist)
+            File.WriteAllText(checklistPath, checklist);
+        else if (current != checklist)
+        {
+            Console.Error.WriteLine("Parity checklist is stale. Run with --write-parity-checklist.");
+            return 1;
+        }
+
+        Console.WriteLine($"{(writeChecklist ? "Wrote" : "Verified")} {Path.GetRelativePath(root, checklistPath)}.");
+    }
 }
 return 0;
+
+static string RenderParityChecklist(string root, DeclarationManifest manifest, int signatureCount, int evidenceCount, DateOnly updated)
+{
+    const string linked = "Exact evidence linked";
+    const string needs = "Needs exact evidence";
+    const string gap = "Gap";
+    const string manual = "Manual review";
+    const string internalState = "Internal";
+    const string excluded = "Excluded dependency";
+    var counts = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        [linked] = 0, [needs] = 0, [gap] = 0, [manual] = 0, [internalState] = 0, [excluded] = 0
+    };
+    var declarations = new StringBuilder("## Declarations\n\n");
+    var reviews = new StringBuilder("## Manual header reviews and exclusions\n\n");
+    var headers = new HashSet<string>(StringComparer.Ordinal);
+    var keys = new HashSet<(string Header, string Signature)>();
+    var inventoryLines = new Dictionary<string, string[]>(StringComparer.Ordinal);
+    int exact = 0;
+    string upstream = $"https://github.com/mikke89/RmlUi/blob/{manifest.PinnedVersion}/Include/RmlUi";
+
+    foreach (var header in manifest.Headers)
+    {
+        if (!headers.Add(header.Path))
+            throw new InvalidDataException($"Duplicate checklist header {header.Path}.");
+        var section = header.Scope == "name-checked" ? declarations : reviews;
+        var pages = string.Join(" · ", header.InventoryPages.Select(page => $"[{page}]({page})"));
+        section.AppendLine($"### `{header.Path}`").AppendLine()
+            .AppendLine($"[Upstream header]({upstream}/{header.Path}) · {pages}").AppendLine();
+        if (header.Scope != "name-checked")
+        {
+            if (header.Scope == "excluded-dependency")
+                Item(section, excluded, "Vendored container disabled by `RMLUI_NO_THIRDPARTY_CONTAINERS` · No exact evidence");
+            else
+                Item(section, manual, "Review the header and its inventory section for declarations the name check cannot extract · No exact evidence");
+        }
+
+        foreach (var entry in header.Declarations)
+        {
+            if (!keys.Add((header.Path, entry.Signature)))
+                throw new InvalidDataException($"Duplicate checklist signature in {header.Path}: {entry.Signature}");
+            var cases = entry.TestEvidenceIndices.Select(index => manifest.BehavioralTestEvidence.Entries[index])
+                .DistinctBy(test => (test.TestFile, test.TestMethod)).ToArray();
+            if (cases.Length != 0) exact++;
+            var statuses = entry.InventoryReferences.Select(reference => reference.FamilyStatus)
+                .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+            var state = statuses.Contains(gap, StringComparer.Ordinal) ? gap :
+                statuses is [internalState] ? internalState : cases.Length != 0 ? linked : needs;
+            var links = cases.Length == 0 ? "No exact evidence" : string.Join(", ",
+                cases.Select(test => $"[`{test.TestMethod}`](../{test.TestFile})"));
+            var references = string.Join(", ", entry.InventoryReferences.Where(reference => reference.FamilyStatus is not null)
+                .Distinct().Select(reference =>
+                    $"[{reference.FamilyStatus}]({Path.GetFileName(reference.Path)}?plain=1#L{reference.Line})"));
+            var annotations = references.Length == 0 ? "" : $" · Inventory {references}";
+            if (state == internalState)
+            {
+                var reference = entry.InventoryReferences.First(reference => reference.FamilyStatus == internalState);
+                if (!inventoryLines.TryGetValue(reference.Path, out var lines))
+                    inventoryLines[reference.Path] = lines = File.ReadAllLines(Path.Combine(root, reference.Path));
+                var row = lines[reference.Line - 1];
+                annotations += " · " + row[..row.LastIndexOf('|')].Split('|', 3)[2].Trim();
+            }
+
+            var source = string.Join(", ", entry.SourceLines);
+            Item(section, state, $"{CodeSpan(entry.Signature)} · {(entry.SourceLines.Length == 1 ? "line" : "lines")} {source} · {links}{annotations}");
+        }
+        foreach (var name in header.UnresolvedNames)
+            Item(section, manual, $"{CodeSpan(name)} · Signature extraction did not resolve this name · No exact evidence");
+        section.AppendLine();
+    }
+
+    if (keys.Count != signatureCount || exact != evidenceCount)
+        throw new InvalidDataException("Checklist signature and evidence totals differ from the header coverage report.");
+
+    var result = new StringBuilder("# RmlUiSharp public parity checklist\n\n");
+    result.AppendLine($"Updated {updated.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)} (UTC).").AppendLine()
+        .AppendLine($"Pinned upstream [RmlUi {manifest.PinnedVersion} headers](https://github.com/mikke89/RmlUi/tree/{manifest.PinnedVersion}/Include/RmlUi).")
+        .AppendLine()
+        .AppendLine(FormattableString.Invariant($"**{headers.Count:N0} headers · {counts.Values.Sum():N0} checklist items · {keys.Count:N0} detected signature spellings.**"))
+        .AppendLine($"{exact} spellings have exact linked evidence. {keys.Count - exact} have no exact link, including {counts[internalState]} classified internal.")
+        .AppendLine()
+        .AppendLine("| State | Items |").AppendLine("| --- | ---: |");
+    foreach (var (state, count) in counts) result.AppendLine($"| {state} | {count} |");
+    result.AppendLine().AppendLine("## How to use").AppendLine()
+        .AppendLine("Take a batch of unchecked items from one header. Exercise the real behavior and link each exact signature to its test in [header-test-evidence.json](header-test-evidence.json). Update the relevant inventory and regenerate [header coverage](header-coverage.md) and this checklist. Regeneration checks items with valid exact evidence. One linked test may cover only part of a signature's behavior.")
+        .AppendLine()
+        .AppendLine("```powershell")
+        .AppendLine("dotnet run --file tools/inventory.cs -- --write-header-coverage --write-declaration-manifest --write-parity-checklist")
+        .AppendLine("dotnet run --file tools/inventory.cs -- --check-parity-checklist")
+        .AppendLine("```").AppendLine()
+        .AppendLine("Inventory labels apply to function families. A documented gap takes precedence over evidence. Other public spellings stay open until the exact header and signature pair has evidence. Manual reviews and exclusions remain unchecked.")
+        .AppendLine().Append(declarations).Append(reviews);
+    return result.ToString().ReplaceLineEndings("\n").TrimEnd() + "\n";
+
+    void Item(StringBuilder section, string state, string description)
+    {
+        counts[state]++;
+        section.AppendLine($"- [{(state == linked ? "x" : " ")}] **{state}** · {description}");
+    }
+
+    static string CodeSpan(string value)
+    {
+        int ticks = value.Count(character => character == '`');
+        if (ticks == 0) return $"`{value}`";
+        var fence = new string('`', ticks + 1);
+        return $"{fence} {value} {fence}";
+    }
+}
 
 static IEnumerable<(string Name, InventoryReference Reference)> FindInventoryReferences(string path, string section, int firstLine, IEnumerable<string> names)
 {
