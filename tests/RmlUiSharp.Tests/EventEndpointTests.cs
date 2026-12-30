@@ -110,6 +110,10 @@ public sealed class EventEndpointTests
             Assert.False(endpoints.CurrentTarget.IsContextRoot);
             Assert.False(endpoints.Target.Matches(root));
             Assert.False(endpoints.Target.IsSameElement(endpoints.CurrentTarget));
+            Assert.False(endpoints.Target.HasClass("menu"));
+            Assert.False(endpoints.CurrentTarget.HasPseudoClass("focus"));
+            Assert.False(endpoints.Target.TryGetAttribute("id", out var missing));
+            Assert.Null(missing);
             return RmlEventPropagation.Continue;
         }, capture: true);
 
@@ -143,6 +147,54 @@ public sealed class EventEndpointTests
         button.SetPseudoClass("focus", false);
         Assert.True(button.DispatchEvent("selection"));
         Assert.Equal([true, false], observed);
+    }
+
+    [Fact]
+    public void ReadsLiveEndpointClassesAndCopiesStoredAttributesDuringDispatch()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType("selection", interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("inspection", 160, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><div class='container' data-label='parent'><button class='enabled' data-label='mål'/></div></body></rml>");
+        var parent = document.Query("div")!;
+        var button = document.Query("button")!;
+        button.SetAttribute("data-count", 37);
+        button.SetAttributes(new Dictionary<string, object?> { ["data-empty"] = null });
+        button.SetPseudoClass("checked");
+        var retained = new List<string>();
+        var state = new List<(bool Enabled, bool Checked)>();
+        using var listener = parent.InterceptWithEndpoints("selection", (_, endpoints) =>
+        {
+            Assert.True(endpoints.CurrentTarget.HasClass("container"));
+            Assert.False(endpoints.Target.HasClass("container"));
+            Assert.False(endpoints.CurrentTarget.HasPseudoClass("checked"));
+            Assert.True(endpoints.CurrentTarget.TryGetAttribute("data-label", out var parentLabel));
+            Assert.Equal("parent", Assert.IsType<string>(parentLabel));
+            Assert.True(endpoints.Target.TryGetAttribute("data-count", out var count));
+            Assert.Equal(37, Assert.IsType<int>(count));
+            Assert.True(endpoints.Target.TryGetAttribute("data-empty", out var empty));
+            Assert.Null(empty);
+            Assert.False(endpoints.Target.TryGetAttribute("missing", out var missing));
+            Assert.Null(missing);
+            Assert.True(endpoints.Target.TryGetAttribute("data-label", out var targetLabel));
+            retained.Add(Assert.IsType<string>(targetLabel));
+            Assert.Throws<InvalidOperationException>(() => button.HasClass("enabled"));
+            var enabled = endpoints.Target.HasClass("enabled");
+            var isChecked = endpoints.Target.HasPseudoClass("checked");
+            state.Add((enabled, isChecked));
+            return enabled && isChecked
+                ? RmlEventPropagation.StopImmediate : RmlEventPropagation.Continue;
+        }, capture: true);
+
+        Assert.False(button.DispatchEvent("selection"));
+        button.SetClass("enabled", false);
+        button.SetPseudoClass("checked", false);
+        button.SetAttribute("data-label", "ny");
+        Assert.True(button.DispatchEvent("selection"));
+        document.Close();
+        Assert.Equal(["mål", "ny"], retained);
+        Assert.Equal([(true, true), (false, false)], state);
     }
 
     [Fact]

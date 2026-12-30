@@ -183,6 +183,8 @@ public sealed partial class RmlUi : IDisposable
     private ulong _nextToken;
     private ExceptionDispatchInfo? _callbackError;
     private int _callbackDepth;
+    private ulong _nextEndpointScope;
+    private ulong _activeEndpointScope;
     private bool _dispatching;
     private bool _disposed;
 
@@ -483,7 +485,7 @@ public sealed partial class RmlUi : IDisposable
 
     private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
         Action<RmlEvent, long, long>? DeferredWithElements = null,
-        Func<RmlEvent, EventEndpointSnapshot, EventEndpointSnapshot, RmlEventPropagation>? InterceptWithEndpoints = null);
+        RmlContext? EndpointContext = null, RmlEventEndpointHandler? InterceptWithEndpoints = null);
 
     internal IDisposable ListenWithElements(long id, RmlContext context, string type,
         Action<RmlEvent, RmlEventElements> handler, bool capture)
@@ -498,7 +500,7 @@ public sealed partial class RmlUi : IDisposable
     {
         ArgumentNullException.ThrowIfNull(handler);
         return ListenCore(id, context.Name, type,
-            new(null, null, InterceptWithEndpoints: (e, target, current) => handler(e, new(context, e, target, current))), capture);
+            new(null, null, EndpointContext: context, InterceptWithEndpoints: handler), capture);
     }
 
     internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture)
@@ -538,17 +540,32 @@ public sealed partial class RmlUi : IDisposable
 
     internal void Detach(ulong token) => _handlers.Remove(token);
 
-    internal RmlEventPropagation Receive(ulong token, RmlEvent e, EventEndpointSnapshot target, EventEndpointSnapshot current)
+    internal RmlEventPropagation Receive(ulong token, RmlEvent e,
+        Callbacks.EventEndpointView target, Callbacks.EventEndpointView current)
     {
         if (_handlers.TryGetValue(token, out var handler))
         {
             if (handler.InterceptWithEndpoints is { } withEndpoints)
-                return CheckPropagation(withEndpoints(e, target, current));
+            {
+                var previousScope = _activeEndpointScope;
+                _activeEndpointScope = checked(++_nextEndpointScope);
+                try
+                {
+                    return CheckPropagation(withEndpoints(e, new(handler.EndpointContext!, e, target, current, _activeEndpointScope)));
+                }
+                finally { _activeEndpointScope = previousScope; }
+            }
             if (handler.Intercept is { } intercept)
                 return CheckPropagation(intercept(e));
         }
         _events.Enqueue((token, e, target.Handle, current.Handle));
         return RmlEventPropagation.Continue;
+    }
+
+    internal void GuardEventEndpoint(ulong scope)
+    {
+        if (s_current != this || scope == 0 || scope != _activeEndpointScope)
+            throw new InvalidOperationException("Inspect event endpoints on the dispatching thread during their listener callback.");
     }
 
     private static RmlEventPropagation CheckPropagation(RmlEventPropagation result) =>

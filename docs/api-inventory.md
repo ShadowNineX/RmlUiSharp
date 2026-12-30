@@ -66,7 +66,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `Clone`, `AppendChild`, `InsertBefore`, `ReplaceChild`, `RemoveChild` | Partial through same-named managed methods. Insertions require detached roots from the same document, removed roots are retained until reinserted or released, and cloning a document is rejected. `RmlDocument.ImportElement` creates a destination-owned detached copy of plain elements, text, registered managed elements and native progress controls and leaf checkbox inputs across documents in the UI session. A progress control's value, maximum and direction come from the copied attributes, and its fill is regenerated. A checkbox keeps its checked, value and disabled attributes. Checkbox checked and disabled pseudo-class overrides, other input types and other native compound controls such as tabsets are excluded. |
-| `SetClass`, `IsClassSet` | Available as `SetClass`, `HasClass`. |
+| `SetClass`, `IsClassSet` | Available as `SetClass`, `HasClass`. The scoped `RmlEventEndpoint.HasClass` also reads the native class during synchronous dispatch. |
 | `SetClassNames`, `GetClassNames`, `GetAddress` | Available as `SetClassNames`, `ClassNames` and `GetAddress`. |
 | `GetStyleSheet` | Available through a live stylesheet view on the element. |
 | `SetOffset`, `GetRelativeOffset`, `GetAbsoluteOffset` | Partial through the same-named [offset methods](layout.md#boxes-and-offsets). A non-null offset parent must be an ancestor in the same document. |
@@ -81,9 +81,9 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetLocalStyleProperties`, `IterateLocalProperties` | Partial through same-named snapshot methods. The optional inheritance filter must belong to the same document. |
 | `ResolveLength`, `ResolveNumericValue`, `GetPosition`, `GetFloat`, `GetDisplay` | Available through `ResolveLength`, `ResolveNumericValue` and the computed `Position`, `Float` and `Display` properties. |
 | `Animate`, `AddAnimationKey` | Partial through [native animation](animation.md) with RCSS strings, `TimeSpan`, native curves, mixed curves and custom easing callbacks. The `RmlParsedProperty` overloads pass the property ID and parsed values directly. |
-| `SetPseudoClass`, `IsPseudoClassSet` | Available as `SetPseudoClass`, `HasPseudoClass`. |
+| `SetPseudoClass`, `IsPseudoClassSet` | Available as `SetPseudoClass`, `HasPseudoClass`. The scoped `RmlEventEndpoint.HasPseudoClass` also reads the native pseudo-class during synchronous dispatch. |
 | `ArePseudoClassesSet`, `GetActivePseudoClasses` | Available through `HasPseudoClasses` and `ActivePseudoClasses`. The former checks each requested name using the native single-name operation. |
-| `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` | Partial through string and [typed attributes](attributes.md) with native conversion and fallback values. Engine-owned variants remain native. |
+| `SetAttribute`, `GetAttribute`, `HasAttribute`, `RemoveAttribute` | Partial through string and [typed attributes](attributes.md) with native conversion and fallback values. The scoped `RmlEventEndpoint.TryGetAttribute` copies supported stored variants during synchronous dispatch. Engine-owned variants remain native. |
 | `GetNumAttributes`, `GetFocusLeafNode`, `GetContext`, `GetOwnerDocument` | Available through `AttributeCount`, `FocusLeaf`, `Context` and `OwnerDocument`. |
 | `SetAttributes`, `GetAttributes` | Partial through bulk updates and read-only snapshots. Scalars, vectors and colors retain their types. Opaque engine objects read as null. |
 | `GetRenderManager` | Available through `RmlElement.GetRenderManager`. Returns null for a detached element and identifies the same manager as its context when attached. |

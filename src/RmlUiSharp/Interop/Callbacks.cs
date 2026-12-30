@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 43;
+    private readonly ulong _abiVersion = 44;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -390,9 +390,49 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         public nuint Count;
         public int Id, Phase, Interruptible, Propagating, Immediate;
         public float X, Y;
-        public long TargetHandle, CurrentHandle;
-        public byte* TargetTag, CurrentTag;
-        public int TargetFocus, CurrentFocus;
+        public EventEndpointView TargetEndpoint, CurrentEndpoint;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct EventEndpointView
+    {
+        internal long Handle;
+        private byte* _tag;
+        private int _focus;
+        private nint _element;
+        private delegate* unmanaged[Cdecl]<nint, byte*, int, int> _hasClass;
+        private delegate* unmanaged[Cdecl]<nint, byte*, void*, int> _readAttribute;
+
+        internal readonly string TagName => Utf8(_tag);
+        internal readonly bool HasFocusPseudoClass => _focus != 0;
+
+        internal readonly bool HasClass(string name, bool pseudo)
+        {
+            RmlUi.Name(name);
+            if (_element == 0) return false;
+            fixed (byte* key = Encoding.UTF8.GetBytes(name + '\0'))
+            {
+                var result = _hasClass(_element, key, pseudo ? 1 : 0);
+                if (result < 0) throw new RmlException("Could not read the native event endpoint's class.");
+                return result != 0;
+            }
+        }
+
+        internal readonly bool TryGetAttribute(string name, out object? value)
+        {
+            RmlUi.Name(name);
+            value = null;
+            if (_element == 0) return false;
+            VariantData attribute = default;
+            fixed (byte* key = Encoding.UTF8.GetBytes(name + '\0'))
+            {
+                var result = _readAttribute(_element, key, &attribute);
+                if (result < 0) throw new RmlException("Could not read the native event endpoint's attribute.");
+                if (result == 0) return false;
+            }
+            value = attribute.Read();
+            return true;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -606,9 +646,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                 Host.Detach(token);
                 return 0;
             }
-            return (int)Host.Receive(token, Snapshot(data),
-                data->TargetHandle == 0 ? default : new(data->TargetHandle, Utf8(data->TargetTag), data->TargetFocus != 0),
-                data->CurrentHandle == 0 ? default : new(data->CurrentHandle, Utf8(data->CurrentTag), data->CurrentFocus != 0));
+            return (int)Host.Receive(token, Snapshot(data), data->TargetEndpoint, data->CurrentEndpoint);
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }

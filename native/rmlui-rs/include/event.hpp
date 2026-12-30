@@ -120,6 +120,38 @@ inline std::vector<VariantData> named_values(const Rml::Dictionary& values) {
     return result;
 }
 
+// Valid only during the listener callback. These readers do not dispatch or modify the DOM.
+struct EventEndpointView {
+    int64_t handle = 0;
+    const char* tag = nullptr;
+    int focus = 0;
+    const Rml::Element* element = nullptr;
+    int (*has_class)(const Rml::Element*, const char*, int) noexcept = nullptr;
+    int (*read_attribute)(const Rml::Element*, const char*, VariantData*) noexcept = nullptr;
+
+    static EventEndpointView from(const Rml::Element* element, int64_t handle) {
+        if (!element || !handle) return {};
+        return {handle, element->GetTagName().c_str(), element->IsPseudoClassSet("focus"),
+                element, &HasClass, &ReadAttribute};
+    }
+
+private:
+    static int HasClass(const Rml::Element* element, const char* name, int pseudo) noexcept {
+        try {
+            return pseudo ? element->IsPseudoClassSet(name) : element->IsClassSet(name);
+        } catch (...) { return -1; }
+    }
+
+    static int ReadAttribute(const Rml::Element* element, const char* name, VariantData* result) noexcept {
+        try {
+            const auto* attribute = element->GetAttribute(name);
+            if (!attribute) return 0;
+            *result = VariantData::from(*attribute, nullptr);
+            return 1;
+        } catch (...) { return -1; }
+    }
+};
+
 struct EventData {
     const char* type;
     const char* target;
@@ -129,10 +161,7 @@ struct EventData {
     size_t count;
     int id, phase, interruptible, propagating, immediate;
     float x, y;
-    int64_t target_handle, current_handle;
-    const char* target_tag;
-    const char* current_tag;
-    int target_focus, current_focus;
+    EventEndpointView target_endpoint, current_endpoint;
 };
 
 inline std::vector<VariantData> data_arguments(const Rml::VariantList& arguments) {
@@ -154,11 +183,7 @@ inline int visit_event(Rml::Event& e, Callback callback, int64_t target_handle =
     EventData data{e.GetType().c_str(), target->GetId().c_str(), current ? current->GetId().c_str() : "",
                    value.c_str(), parameters.data(), parameters.size(), int(e.GetId()), int(e.GetPhase()),
                    e.IsInterruptible(), e.IsPropagating(), e.IsImmediatePropagating(), pos.x, pos.y,
-                   target_handle, current_handle,
-                   target_handle ? target->GetTagName().c_str() : nullptr,
-                   current_handle && current ? current->GetTagName().c_str() : nullptr,
-                   target_handle && target->IsPseudoClassSet("focus"),
-                   current_handle && current && current->IsPseudoClassSet("focus")};
+                   EventEndpointView::from(target, target_handle), EventEndpointView::from(current, current_handle)};
     return callback(&data);
 }
 } // namespace sharp

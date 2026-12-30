@@ -1,3 +1,5 @@
+using RmlUiSharp.Interop;
+
 namespace RmlUiSharp;
 
 /// <summary>Decides how native event dispatch continues using its callback-time endpoints.</summary>
@@ -6,59 +8,96 @@ namespace RmlUiSharp;
 /// <returns>The propagation decision to apply after the callback returns.</returns>
 public delegate RmlEventPropagation RmlEventEndpointHandler(RmlEvent eventData, scoped RmlEventEndpoints endpoints);
 
-internal readonly record struct EventEndpointSnapshot(long Handle, string? TagName, bool HasFocusPseudoClass);
-
 /// <summary>Read-only identity and metadata of one native event endpoint during a synchronous handler.</summary>
 public readonly ref struct RmlEventEndpoint
 {
     private readonly RmlContext? _context;
-    private readonly EventEndpointSnapshot _snapshot;
+    private readonly Callbacks.EventEndpointView _view;
     private readonly string? _elementId;
+    private readonly ulong _scope;
 
-    internal RmlEventEndpoint(RmlContext context, EventEndpointSnapshot snapshot, string elementId)
+    internal RmlEventEndpoint(RmlContext context, Callbacks.EventEndpointView view, string elementId, ulong scope)
     {
         _context = context;
-        _snapshot = snapshot;
-        _elementId = snapshot.Handle == 0 ? null : elementId;
+        _view = view;
+        _elementId = view.Handle == 0 ? null : elementId;
+        _scope = scope;
     }
 
     /// <summary>Gets whether native dispatch supplied an endpoint.</summary>
-    public bool IsAvailable => _snapshot.Handle != 0;
+    public bool IsAvailable => _view.Handle != 0;
 
     /// <summary>Gets whether the endpoint is the synthetic context root.</summary>
-    public bool IsContextRoot => _snapshot.Handle == RmlContext.ContextRootHandle;
+    public bool IsContextRoot => _view.Handle == RmlContext.ContextRootHandle;
 
     /// <summary>Gets the endpoint's event-time ID, or an empty string when unnamed or unavailable.</summary>
     public string ElementId => _elementId ?? string.Empty;
 
     /// <summary>Gets the endpoint's native tag at listener entry, or an empty string when unavailable.</summary>
-    public string TagName => _snapshot.TagName ?? string.Empty;
+    public string TagName
+    {
+        get { GuardInspection(); return _view.TagName; }
+    }
 
     /// <summary>Gets whether the endpoint had the focus pseudo-class at listener entry. False when unavailable.</summary>
     /// <remarks>This reads the captured <c>:focus</c> state. During focus or blur, the native default
     /// action may still change that state after the listener returns.</remarks>
-    public bool HasFocusPseudoClass => _snapshot.HasFocusPseudoClass;
+    public bool HasFocusPseudoClass => _view.HasFocusPseudoClass;
+
+    /// <summary>Checks whether the endpoint has the given CSS class during this callback.</summary>
+    /// <param name="name">The class name without a leading period.</param>
+    /// <returns>Whether the class is set. Returns false if the endpoint is unavailable.</returns>
+    public bool HasClass(string name)
+    {
+        GuardInspection();
+        return _view.HasClass(name, pseudo: false);
+    }
+
+    /// <summary>Checks whether the endpoint has the given pseudo-class during this callback.</summary>
+    /// <param name="name">The pseudo-class name without a leading colon.</param>
+    /// <returns>Whether the pseudo-class is set. Returns false if the endpoint is unavailable.</returns>
+    public bool HasPseudoClass(string name)
+    {
+        GuardInspection();
+        return _view.HasClass(name, pseudo: true);
+    }
+
+    /// <summary>Copies an attribute's stored value during this callback.</summary>
+    /// <param name="name">The attribute name.</param>
+    /// <param name="value">The owned value. Empty variants and unsupported native types appear as null.</param>
+    /// <returns>Whether the attribute exists. Returns false if the endpoint is unavailable.</returns>
+    public bool TryGetAttribute(string name, out object? value)
+    {
+        GuardInspection();
+        return _view.TryGetAttribute(name, out value);
+    }
+
+    private void GuardInspection()
+    {
+        if (IsAvailable) _context!.Ui.GuardEventEndpoint(_scope);
+    }
 
     /// <summary>Checks whether a previously obtained element reference identifies this endpoint.</summary>
     /// <param name="element">The previously obtained document or detached element reference to compare.</param>
     /// <returns>Whether both refer to the same native element in this context.</returns>
     public bool Matches(RmlElement? element) =>
-        _snapshot.Handle > 0 && element is not null && element.HasElementIdentity(_context, _snapshot.Handle);
+        _view.Handle > 0 && element is not null && element.HasElementIdentity(_context, _view.Handle);
 
     /// <summary>Compares this endpoint with another endpoint from the callback.</summary>
     /// <param name="other">The other endpoint to compare.</param>
     /// <returns>Whether both identify the same available element or context root.</returns>
     public bool IsSameElement(scoped RmlEventEndpoint other) =>
-        IsAvailable && _snapshot.Handle == other._snapshot.Handle && ReferenceEquals(_context, other._context);
+        IsAvailable && _view.Handle == other._view.Handle && ReferenceEquals(_context, other._context);
 }
 
 /// <summary>The target and current element at a synchronous listener's dispatch level.</summary>
 public readonly ref struct RmlEventEndpoints
 {
-    internal RmlEventEndpoints(RmlContext context, RmlEvent eventData, EventEndpointSnapshot target, EventEndpointSnapshot current)
+    internal RmlEventEndpoints(RmlContext context, RmlEvent eventData,
+        Callbacks.EventEndpointView target, Callbacks.EventEndpointView current, ulong scope)
     {
-        Target = new(context, target, eventData.TargetId);
-        CurrentTarget = new(context, current, eventData.CurrentTargetId);
+        Target = new(context, target, eventData.TargetId, scope);
+        CurrentTarget = new(context, current, eventData.CurrentTargetId, scope);
     }
 
     /// <summary>Gets the element on which dispatch began.</summary>
@@ -72,7 +111,7 @@ public sealed partial class RmlContext
 {
     /// <summary>Decides whether to continue an event using callback-time endpoint identity at the context root.</summary>
     /// <param name="eventType">Registered native event type.</param>
-    /// <param name="handler">Receives the owned event snapshot and compares endpoints during native dispatch.</param>
+    /// <param name="handler">Receives the owned event snapshot and inspects endpoints during native dispatch.</param>
     /// <param name="capture">Whether to listen during native capture.</param>
     /// <returns>A subscription that removes the listener when disposed.</returns>
     /// <remarks>Obtain any element references before the callback. Other RmlUi operations remain unavailable inside it.</remarks>
@@ -90,7 +129,7 @@ public sealed partial class RmlElement
 
     /// <summary>Decides whether to continue an event using callback-time endpoint identity at this element.</summary>
     /// <param name="eventType">Registered native event type.</param>
-    /// <param name="handler">Receives the owned event snapshot and compares endpoints during native dispatch.</param>
+    /// <param name="handler">Receives the owned event snapshot and inspects endpoints during native dispatch.</param>
     /// <param name="capture">Whether to listen during native capture.</param>
     /// <returns>A subscription that removes the listener when disposed.</returns>
     /// <remarks>Obtain any element references before the callback. Other RmlUi operations remain unavailable inside it.</remarks>
