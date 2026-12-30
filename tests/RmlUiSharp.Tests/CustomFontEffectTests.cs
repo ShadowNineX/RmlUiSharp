@@ -5,10 +5,11 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class CustomFontEffectTests
 {
-    private sealed class Effect(bool unique, Action? onRelease = null, byte pixel = 173) : IRmlCustomFontEffect
+    private sealed class Effect(bool unique, Action? onRelease = null, byte pixel = 173,
+        RmlColor? color = null, RmlEffectLayer layer = RmlEffectLayer.Back) : IRmlCustomFontEffect
     {
-        public RmlColor Color => new(255, 0, 0);
-        public RmlEffectLayer Layer => RmlEffectLayer.Back;
+        public RmlColor Color => color ?? new(255, 0, 0);
+        public RmlEffectLayer Layer => layer;
         public bool HasUniqueTexture => unique;
         public int Metrics { get; private set; }
         public int Generates { get; private set; }
@@ -177,6 +178,37 @@ public sealed class CustomFontEffectTests
         }
         Assert.All(effects, effect => Assert.Equal(1, effect.Releases));
         Assert.Equal(renderer.Atlas.Keys.Order(), renderer.Released.Order());
+    }
+
+    [Theory]
+    [InlineData(RmlEffectLayer.Back)]
+    [InlineData(RmlEffectLayer.Front)]
+    public void NativeFreeTypeDrawsCustomFontEffectInItsLayerWithPremultipliedColor(RmlEffectLayer layer)
+    {
+        var renderer = new FontRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo");
+        ui.RegisterFontEffectInstancer("tint-effect", [new("tint", "white", "color")], properties =>
+        {
+            var tint = Assert.IsType<RmlColor>(properties["tint"].Value);
+            Assert.Equal(new RmlColor(128, 64, 32, 128), tint);
+            return new Effect(false, color: tint, layer: layer);
+        });
+        using var context = ui.CreateContext("font-effect-layers", 120, 80);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-size: 20px; color: white; opacity: 0.5; font-effect: tint-effect(#80402080); }
+            </style></head><body><div id="glyph">A</div></body></rml>
+            """).Show();
+        context.Update().Render();
+
+        Assert.Equal("tint-effect(#80402080)", doc["glyph"].GetStyleProperty("font-effect")!.Text);
+        var baseColor = new RmlColor(127, 127, 127, 127);
+        var effectColor = new RmlColor(32, 16, 8, 64);
+        RmlColor[] expected = layer == RmlEffectLayer.Back ? [effectColor, baseColor] : [baseColor, effectColor];
+        Assert.Equal(expected, renderer.Draws.Select(draw => draw.Color));
+        Assert.Equal(renderer.Draws[0].Texture, renderer.Draws[1].Texture);
+        Assert.True(renderer.Atlas.ContainsKey(renderer.Draws[0].Texture));
     }
 
     [Theory]
