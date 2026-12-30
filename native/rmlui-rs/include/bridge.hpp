@@ -2258,6 +2258,23 @@ public:
         tree.hold(id, std::move(copy), static_cast<Rml::ElementDocument&>(*destination_ref.get()));
         return id;
     }
+    static void validate_adoption_element(Rml::Element& element,
+        const Rml::SmallUnorderedSet<Rml::String>& structural_bindings, std::vector<Rml::Element*>* effects) {
+        if (typeid(element) != typeid(Rml::Element) && typeid(element) != typeid(Rml::ElementText) &&
+            !dynamic_cast<ManagedElement*>(&element))
+            throw std::invalid_argument("Adoption supports plain elements, text, and managed custom elements.");
+        if (element.GetNumChildren(true) != element.GetNumChildren(false))
+            throw std::invalid_argument("Adoption does not support non-DOM children.");
+        if (effects) {
+            const auto& computed = element.GetComputedValues();
+            if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
+                effects->push_back(&element);
+        }
+        for (const auto& entry : element.GetAttributes())
+            if (entry.first == "data-model" || structural_bindings.count(entry.first))
+                throw std::invalid_argument("Adoption does not support model declarations or structural bindings.");
+    }
+
     Rml::ElementDocument& validate_adoption(int64_t destination_id, int64_t source_id, rust::Vec<int64_t>* handles,
         std::unordered_set<Rml::Element*>* moving = nullptr, std::vector<Rml::Element*>* effects = nullptr) {
         auto& destination = document(destination_id);
@@ -2284,19 +2301,7 @@ public:
         while (!pending.empty()) {
             auto* element = pending.back();
             pending.pop_back();
-            if (typeid(*element) != typeid(Rml::Element) && typeid(*element) != typeid(Rml::ElementText) &&
-                !dynamic_cast<ManagedElement*>(element))
-                throw std::invalid_argument("Adoption supports plain elements, text, and managed custom elements.");
-            if (element->GetNumChildren(true) != element->GetNumChildren(false))
-                throw std::invalid_argument("Adoption does not support non-DOM children.");
-            if (effects) {
-                const auto& computed = element->GetComputedValues();
-                if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
-                    effects->push_back(element);
-            }
-            for (const auto& entry : element->GetAttributes())
-                if (entry.first == "data-model" || structural_bindings.count(entry.first))
-                    throw std::invalid_argument("Adoption does not support model declarations or structural bindings.");
+            validate_adoption_element(*element, structural_bindings, effects);
             if (handles) {
                 if (const auto id = existing_element_handle(element); id != 0) handles->push_back(id);
             }
