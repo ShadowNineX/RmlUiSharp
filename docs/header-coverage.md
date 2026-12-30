@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**686 spellings** have at least one linked behavioral test. **591 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**689 spellings** have at least one linked behavioral test. **588 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -37,7 +37,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | Header | Inventory status | Linked / detected |
 | --- | --- | ---: |
 | `Core/Animation.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/BaseXMLParser.h` | 9 checked · [extension-inventory.md](extension-inventory.md) | 0 / 9 |
+| `Core/BaseXMLParser.h` | 9 checked · [extension-inventory.md](extension-inventory.md) | 1 / 9 |
 | `Core/Box.h` | 8 checked · [style-inventory.md](style-inventory.md) | 8 / 9 |
 | `Core/CallbackTexture.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 6 / 6 |
 | `Core/Colour.h` | 2 checked · [value-inventory.md](value-inventory.md) | 3 / 3 |
@@ -62,14 +62,14 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 15 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
-| `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 5 / 8 |
+| `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 6 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 11 / 13 |
 | `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 15 / 15 |
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
 | `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
-| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 15 / 31 |
+| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 16 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 4 / 7 |
 | `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 2 / 3 |
 | `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 5 / 9 |
