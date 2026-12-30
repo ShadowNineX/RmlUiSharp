@@ -81,6 +81,35 @@ public sealed class ControlTests
     }
 
     [Fact]
+    public void TextAreaIntrinsicSizeUsesGlyphWidthAndRoundedLineHeight()
+    {
+        using var ui = RmlUi.Create();
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "deck");
+        using var context = ui.CreateContext("textarea-intrinsics", 400, 300);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              textarea { font-family:deck; font-size:16px; line-height:18.6px; }
+            </style></head><body><textarea id="area" cols="5" rows="3"/></body></rml>
+            """).Show();
+        context.Update();
+        var area = document["area"];
+
+        Assert.True(ui.TryMeasureText("m", "deck", 16, out var glyph));
+        Assert.True(glyph.Advance > 0);
+        Assert.True(area.TryGetIntrinsicDimensions(out var size, out var ratio));
+        Assert.Equal(5f * glyph.Advance, size.X);
+        Assert.Equal(3f * 19, size.Y);
+        Assert.Equal(0f, ratio);
+
+        area.SetTextAreaColumns(8).SetTextAreaRows(2).SetStyle("line-height", "24px");
+        context.Update();
+        Assert.True(area.TryGetIntrinsicDimensions(out var resized, out var resizedRatio));
+        Assert.Equal(8f * glyph.Advance, resized.X);
+        Assert.Equal(2f * 24, resized.Y);
+        Assert.Equal(0f, resizedRatio);
+    }
+
+    [Fact]
     public void SelectOptionsAreDocumentOwnedAndInvalidatedOnRemoval()
     {
         using var ui = RmlUi.Create();
