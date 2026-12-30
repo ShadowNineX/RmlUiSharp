@@ -20,7 +20,7 @@ Choose a single form per face. The path overload passes a filename to the native
 
 RmlUi [requires memory fonts to survive shutdown](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Core.h). The bridge retains a native copy through shutdown. Release, overwrite or return your managed buffer to a pool immediately after `LoadFont` returns. Seekable streams read directly into that native storage. Forward-only streams use a temporary buffer. No temporary file is needed.
 
-Omit `family` to use the face metadata with the default engine. Supply a family name when overriding style. Set `faceIndex` for a collection, `weight` to select a weight, and `fallback: true` for missing characters. Use the same family in RCSS, for example `body { font-family: Inter; font-size: 16px; }`. The renderer must support generated textures for FreeType glyph atlases. `ReleaseFontResources()` clears font caches and retains the registered faces.
+Omit `family` to use the face metadata with the default engine. Supply a family name when overriding style. Set `faceIndex` for a collection, `weight` to select a weight, and `fallback: true` for missing characters. Use the same family in RCSS, for example `body { font-family: Inter; font-size: 16px; }`. The renderer must support generated textures for FreeType glyph atlases. If you register a fallback after the document has laid out text, call `ReleaseFontResources()` to refresh existing text across contexts. It clears font caches and retains the registered faces.
 
 ## Measure a run
 

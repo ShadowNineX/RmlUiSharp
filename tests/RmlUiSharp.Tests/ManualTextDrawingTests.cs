@@ -60,6 +60,72 @@ public sealed class ManualTextDrawingTests
     }
 
     [Fact]
+    public void LateFallbackRefreshesExistingTextAndKeepsRendererAtlasesIndependent()
+    {
+        const string text = "🚀";
+        const int size = 48;
+        const string markup = """
+            <rml><head><style>body { font-family: deck; font-size: 48px; }</style></head>
+            <body><div id="run">🚀</div></body></rml>
+            """;
+        var firstRenderer = new TextRenderer(100);
+        var secondRenderer = new TextRenderer(200);
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build())
+        {
+            ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "deck");
+            Assert.True(ui.TryMeasureText("\uFFFD", "deck", size, out var replacement));
+            using var first = ui.CreateContext("native-fallback-first", 160, 100);
+            using var second = ui.CreateContext("native-fallback-second", 160, 100, secondRenderer);
+            using var firstDocument = first.LoadDocumentFromMemory(markup).Show();
+            using var secondDocument = second.LoadDocumentFromMemory(markup).Show();
+            var firstNode = firstDocument["run"].GetChild(0)!;
+            var secondNode = secondDocument["run"].GetChild(0)!;
+            first.Update().Render();
+            second.Update().Render();
+            var firstReplacement = Assert.Single(firstRenderer.Draws).Texture;
+            var secondReplacement = Assert.Single(secondRenderer.Draws).Texture;
+            Assert.Equal(replacement.Advance, Assert.Single(firstNode.GetTextLines()).Width);
+            Assert.Equal(replacement.Advance, Assert.Single(secondNode.GetTextLines()).Width);
+
+            var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "NotoEmoji-Regular.ttf"));
+            ui.LoadFont(bytes.AsSpan(), "emoji", fallback: true);
+            Array.Clear(bytes);
+            Assert.True(ui.TryMeasureText(text, "emoji", size, out var fallback));
+            Assert.NotEqual(replacement.Advance, fallback.Advance);
+            ui.ReleaseFontResources();
+            Assert.Empty(firstRenderer.LiveTextures);
+            Assert.Empty(secondRenderer.LiveTextures);
+            firstRenderer.Draws.Clear();
+            secondRenderer.Draws.Clear();
+            first.Render();
+            second.Render();
+
+            Assert.Equal(fallback.Advance, Assert.Single(firstNode.GetTextLines()).Width);
+            Assert.Equal(fallback.Advance, Assert.Single(secondNode.GetTextLines()).Width);
+            var firstAtlas = Assert.Single(firstRenderer.Draws).Texture;
+            var secondAtlas = Assert.Single(secondRenderer.Draws).Texture;
+            Assert.NotEqual(firstReplacement, firstAtlas);
+            Assert.NotEqual(secondReplacement, secondAtlas);
+            Assert.False(firstRenderer.Uploads[firstReplacement].AsSpan().SequenceEqual(firstRenderer.Uploads[firstAtlas]));
+            Assert.Equal(firstRenderer.Uploads[firstAtlas], secondRenderer.Uploads[secondAtlas]);
+
+            ui.ReleaseTextures(firstRenderer);
+            Assert.Empty(firstRenderer.LiveTextures);
+            Assert.Equal(secondAtlas, Assert.Single(secondRenderer.LiveTextures));
+            firstRenderer.Draws.Clear();
+            secondRenderer.Draws.Clear();
+            first.Render();
+            second.Render();
+            var recreated = Assert.Single(firstRenderer.Draws).Texture;
+            Assert.NotEqual(firstAtlas, recreated);
+            Assert.Equal(firstRenderer.Uploads[firstAtlas], firstRenderer.Uploads[recreated]);
+            Assert.Equal(secondAtlas, Assert.Single(secondRenderer.Draws).Texture);
+        }
+        Assert.Empty(firstRenderer.LiveTextures);
+        Assert.Empty(secondRenderer.LiveTextures);
+    }
+
+    [Fact]
     public void FreeTypeBoundsGeneratedAdvanceWithExtremeSpacing()
     {
         var renderer = new TextRenderer(100);
