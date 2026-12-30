@@ -96,8 +96,12 @@ if (ui.GetLuaGlobalScalar("caption") is not "A\0B" || ui.GetLuaGlobalVariant("ca
     throw new InvalidOperationException("The packaged Lua scalar and variant readers lost their distinct string conversions.");
 ui.SetLuaGlobalVariant("offset", new Vector2(1.5f, -2))
     .SetLuaGlobalVariant("tint", new RmlColor(255, 0, 128, 64))
-    .SetLuaGlobalVariant("linear", new RmlColorF(0, 0.25f, 0.5f));
+    .SetLuaGlobalVariant("linear", new RmlColorF(0, 0.25f, 0.5f))
+    .SetLuaGlobalVariant("integer_point", (16_777_217, -16_777_219));
 ui.ExecuteLua("assert(offset.x == 1.5 and offset.y == -2 and tint.alpha == 64 and linear.green == 0.25)");
+ui.ExecuteLua("assert(getmetatable(integer_point) == Vector2i and integer_point.x == 16777217 and integer_point.y == -16777219)");
+if (ui.GetLuaGlobalVariant("integer_point") is not ValueTuple<int, int> point || point != (16_777_217, -16_777_219))
+    throw new InvalidOperationException("The packaged Lua module did not preserve the integer vector coordinates.");
 ui.SetLuaGlobalIndex("selected", 1);
 if (ui.GetLuaGlobalIndex("selected") != 1 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua helpers did not preserve the active interpreter stack.");
