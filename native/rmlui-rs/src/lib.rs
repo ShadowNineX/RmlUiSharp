@@ -792,6 +792,14 @@ mod ffi {
             name: &str,
             destination: usize,
         ) -> Result<()>;
+        fn inspect_resolved_keyframe_property(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            index: i32,
+            key: i32,
+            destination: usize,
+        ) -> Result<()>;
         fn copy_element_inline_styles(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3287,6 +3295,15 @@ export!(
     )
 );
 export!(inspect_element_style(id: i64, kind: i32, key: i32, name: str, destination: usize));
+export!(
+    inspect_resolved_keyframe_property(
+        id: i64,
+        name: str,
+        index: i32,
+        key: i32,
+        destination: usize,
+    )
+);
 export!(copy_element_inline_styles(id: i64, dictionary: i64));
 export!(element_style_is_dirty(id: i64));
 export!(

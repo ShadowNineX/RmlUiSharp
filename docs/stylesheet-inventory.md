@@ -20,7 +20,7 @@ Each section covers public declarations in its own header. Constructors, destruc
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetNamedDecorator`, `GetKeyframes`, `GetSprite` | Partial through same-named methods that return managed snapshots that survive regeneration. |
+| `GetNamedDecorator`, `GetKeyframes`, `GetSprite` | Partial through same-named methods that return managed snapshots that survive regeneration. `RmlElementStyle.GetResolvedKeyframeProperty` uses the element's live stylesheet and the native keyframe resolver to inspect a block's longhand after variable substitution. |
 | `GetElementDefinition` | Partial through `GetElementProperties(element)`, which returns property snapshots. Direct `ElementDefinition` access remains internal. |
 | `CombineStyleSheet`, `MergeStyleSheet`, `BuildNodeIndex` | Partial as `RmlStyleSheet.Combine`, which returns an owned disposable `RmlCompiledStyleSheet`, and its fluent `Merge` and `BuildNodeIndex` methods. The managed container has separate combine and merge operations. |
 | `InstanceDecorators` | Partial through `RmlElement.InstanceDecorators`. This warms the active stylesheet's native instance cache for a parsed decorator or mask declaration and returns the instance count. Named rules and relative resources resolve against the same sheet and source used for drawing. The stylesheet retains the instances. Managed code does not borrow their native pointers or pair arbitrary sheets with a render manager. |

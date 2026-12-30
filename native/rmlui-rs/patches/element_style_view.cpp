@@ -2,6 +2,7 @@
 #include "ElementStyle.h"
 #include <RmlUi/Core/ComputedValues.h>
 #include <RmlUi/Core/PropertyDefinition.h>
+#include <RmlUi/Core/StyleSheet.h>
 #include <RmlUi/Core/StyleSheetSpecification.h>
 #include <stdexcept>
 #include <type_traits>
@@ -23,6 +24,22 @@ const Rml::Property* specified_shorthand(Rml::Element& element, Rml::ShorthandId
 
 const Rml::Property* resolved_local_property(Rml::Element& element, Rml::PropertyId id) {
     return element.GetStyle()->GetLocalPropertyWithResolvedVariables(id);
+}
+
+bool resolve_keyframe_property(Rml::Element& element, const Rml::String& name, size_t index,
+    Rml::PropertyId id, Rml::Property& result) {
+    const auto* sheet = element.GetStyleSheet();
+    const auto* keyframes = sheet ? sheet->GetKeyframes(name) : nullptr;
+    if (!keyframes || index >= keyframes->blocks.size()) return false;
+
+    const auto& declarations = keyframes->blocks[index].properties;
+    std::optional<Rml::PropertyDictionary> substituted_shorthands;
+    Rml::SmallUnorderedSet<Rml::String> variable_dependencies;
+    const auto* property = element.GetStyle()->ResolveKeyFrameProperty(id, declarations.GetProperty(id),
+        declarations, substituted_shorthands, variable_dependencies, result);
+    if (!property) return false;
+    if (property != &result) result = *property;
+    return true;
 }
 
 const Rml::PropertyDictionary& inline_style_dictionary(Rml::Element& element) {

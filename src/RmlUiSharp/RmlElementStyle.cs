@@ -46,6 +46,22 @@ public sealed class RmlElementStyle
     public RmlStyleProperty? GetSpecifiedShorthand(RmlShorthandId id) =>
         Read(Lookup.SpecifiedShorthand, (int)id, "");
 
+    /// <summary>Resolves a keyframe declaration against this element using the same variable rules as RCSS animation.</summary>
+    /// <param name="name">Name of a keyframes rule in the element's current stylesheet.</param>
+    /// <param name="blockIndex">Zero-based index in the rule's ordered blocks, as returned by <see cref="RmlStyleSheet.GetKeyframes"/>.</param>
+    /// <param name="id">A registered longhand ID.</param>
+    /// <returns>A property snapshot, or null if the sheet, rule, block or property is absent or the value cannot resolve.</returns>
+    /// <remarks>Update the context before reading cascaded declarations. This query does not start an animation or apply the value.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="blockIndex"/> is negative.</exception>
+    public RmlStyleProperty? GetResolvedKeyframeProperty(string name, int blockIndex, RmlPropertyId id)
+    {
+        var element = _element.Id;
+        ArgumentOutOfRangeException.ThrowIfNegative(blockIndex);
+        using var transfer = new StyleTransfer();
+        _ui.Check(Native.InspectResolvedKeyframeProperty(element, RmlUi.Name(name), blockIndex, (int)id, transfer.Destination));
+        return transfer.Properties.SingleOrDefault();
+    }
+
     /// <summary>Copies the inline style dictionary, including custom properties and pending variable shorthands.</summary>
     /// <returns>A mutable, independently owned native dictionary to dispose when finished.</returns>
     public RmlPropertyDictionary CopyInlineDeclarations()

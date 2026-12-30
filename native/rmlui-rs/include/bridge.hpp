@@ -1793,6 +1793,14 @@ public:
         }
         if (property) send_property(cb.write_style_property, destination, canonical_name, *property);
     }
+    void inspect_resolved_keyframe_property(int64_t id, rust::Str name, int32_t index, int32_t key, size_t destination) {
+        auto& element = node(id);
+        if (index < 0 || !property_definition(key)) return;
+        const auto property_id = Rml::PropertyId(key);
+        Rml::Property property;
+        if (resolve_keyframe_property(element, str(name), size_t(index), property_id, property))
+            send_property(cb.write_style_property, destination, Specification::GetPropertyName(property_id), property);
+    }
     void copy_element_inline_styles(int64_t id, int64_t dictionary) {
         property_dictionaries.global_at(dictionary) = inline_style_dictionary(node(id));
     }

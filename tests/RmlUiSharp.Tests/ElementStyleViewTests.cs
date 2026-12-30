@@ -4,6 +4,66 @@ namespace RmlUiSharp.Tests;
 public sealed class ElementStyleViewTests
 {
     [Fact]
+    public void KeyframeInspectionResolvesBlockDeclarationsWithoutApplyingThem()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("keyframe-style-view", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              @keyframes flight {
+                from { --delta: var(--extent); width: var(--delta); margin: var(--space); height: var(--missing); }
+                to { width: 40px; }
+              }
+            </style></head>
+              <body><div id="parent" style="--extent: 13px; --space: 2px 6px;">
+                <div id="subject" style="--delta: 77px; height: 22px;"></div>
+              </div></body>
+            </rml>
+            """).Show();
+        context.Update();
+        var element = document["subject"];
+        var style = element.GetStyle();
+        var sheet = Assert.IsAssignableFrom<RmlStyleSheet>(element.GetStyleSheet());
+        var keyframes = Assert.IsType<RmlKeyframes>(sheet.GetKeyframes("flight"));
+        Assert.Contains(keyframes.Blocks[0].Properties, p => p.Name == "margin" && p.Unit == RmlUnit.VarExpression);
+        Assert.Contains(keyframes.Blocks[0].Properties, p => p.Name == "margin-left" && p.Unit == RmlUnit.ShorthandPlaceholder);
+
+        var width = Assert.IsType<RmlStyleProperty>(style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Width));
+        Assert.Equal(new RmlNumericValue(13, RmlUnit.Px), width.NumericValue);
+        Assert.Equal(new RmlNumericValue(2, RmlUnit.Px),
+            style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.MarginTop)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px),
+            style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(40, RmlUnit.Px),
+            style.GetResolvedKeyframeProperty("flight", 1, RmlPropertyId.Width)?.NumericValue);
+        Assert.Null(style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Height));
+        Assert.Null(style.GetResolvedKeyframeProperty("flight", 1, RmlPropertyId.MarginLeft));
+        Assert.Null(style.GetResolvedKeyframeProperty("flight", 2, RmlPropertyId.Width));
+        Assert.Null(style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Invalid));
+        Assert.Null(style.GetResolvedKeyframeProperty("missing", 0, RmlPropertyId.Width));
+        Assert.Throws<ArgumentOutOfRangeException>(() => style.GetResolvedKeyframeProperty("flight", -1, RmlPropertyId.Width));
+
+        document["parent"].SetStyle("--extent", "31px").SetStyle("--space", "8px 11px");
+        context.Update();
+        Assert.Equal(new RmlNumericValue(31, RmlUnit.Px),
+            style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Width)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(11, RmlUnit.Px),
+            style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.MarginLeft)?.NumericValue);
+        Assert.False(style.HasDirtyProperties);
+        using var inline = style.CopyInlineDeclarations();
+        Assert.Null(inline.Get(RmlPropertyId.Width));
+        Assert.Null(inline.Get(RmlShorthandId.Margin));
+        Assert.Equal(new RmlNumericValue(22, RmlUnit.Px), inline.Get(RmlPropertyId.Height)?.NumericValue);
+
+        var detached = document.CreateElement("div");
+        Assert.Null(detached.GetStyle().GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Width));
+        detached.ReleaseDetached();
+        document.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => style.GetResolvedKeyframeProperty("flight", 0, RmlPropertyId.Width));
+        Assert.Equal(new RmlNumericValue(13, RmlUnit.Px), width.NumericValue);
+    }
+
+    [Fact]
     public void RetainedStylePropertiesPreserveTheNativeValueAndSourceAfterDocumentDisposal()
     {
         using var ui = RmlUi.Create();
