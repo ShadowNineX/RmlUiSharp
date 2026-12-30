@@ -83,7 +83,11 @@ RmlPropertyIdSet inheritedLayout = inherited.Intersect(layout);
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h). The managed `RmlLegacyRendererAdapter` takes an `IRmlLegacyRenderer` through the usual renderer registration path. It exposes straight-alpha draw and upload callbacks, per-texture compiled geometry with retry after a decline, and scissor and transform state.
 
-The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture`, `EnableClipMask`, `RenderToClipMask` and `SetTransform` have partial managed counterparts. The managed adapter evicts compiled variants before releasing their texture so hosts can reuse handles. It uses translated rectangular bounds for legacy masks. The native `GetAdaptedInterface` and raw callback overloads remain open.
+The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture`, `EnableClipMask`, `RenderToClipMask` and `SetTransform` have partial managed counterparts. The managed adapter evicts compiled variants before releasing their texture so hosts can reuse handles. It uses translated rectangular bounds for legacy masks. Raw callback overloads remain open.
+
+| Upstream function | Status and managed mapping |
+| --- | --- |
+| `GetAdaptedInterface` | Gap. The managed adapter registers through `WithRenderer`. No public method returns the upstream compatibility adapter's borrowed C++ interface. |
 
 ## ScrollTypes.h
 
@@ -95,7 +99,7 @@ The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeomet
 
 ## StyleTypes.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleTypes.h). `RmlPosition`, `RmlDisplay`, `RmlFloat`, `RmlFontStyle`, `RmlFontWeight`, `RmlDirection` and `RmlKerning` represent selected native enums in their managed contexts. Most other native style enums and value structs, including length-percentage, number-auto, line-height and vertical-align wrappers, are not direct public managed equivalents. `GetNumber` and `GetType` on native `Clip` are gaps. `RmlNumericValue` and property snapshots expose a different subset of numeric and style data.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleTypes.h). `RmlPosition`, `RmlDisplay`, `RmlFloat`, `RmlFontStyle`, `RmlFontWeight`, `RmlDirection` and `RmlKerning` represent selected native enums in their managed contexts. Most other native style enums and value structs, including length-percentage, number-auto, line-height and vertical-align wrappers, are not direct public managed equivalents. The computed clip value reads `GetNumber` and `GetType` to distinguish a numeric policy from the native keywords.
 
 ## TextShapingContext.h
 

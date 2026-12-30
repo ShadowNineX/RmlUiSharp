@@ -5,13 +5,13 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1139 spellings have exact linked evidence. 138 have no exact link, including 8 classified internal.
+1147 spellings have exact linked evidence. 130 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1139 |
-| Needs exact evidence | 130 |
-| Gap | 0 |
+| Exact evidence linked | 1147 |
+| Needs exact evidence | 121 |
+| Gap | 1 |
 | Manual review | 32 |
 | Internal | 8 |
 | Excluded dependency | 3 |
@@ -454,9 +454,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `virtual DecoratorDataHandle GenerateElementData(Element* element, BoxArea paint_area) const = 0` · line 32 · [`FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs), [`ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `RenderManager& GetRenderManager() const` · line 96 · [`FactoryManagerMatchesItsContextAndSharesTheNativeFileCache`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L17)
-- [ ] **Needs exact evidence** · `const Sprite* GetSprite(const String& name) const` · line 89 · No exact evidence · Inventory [Partial](effect-inventory.md?plain=1#L15)
+- [x] **Exact evidence linked** · `const Sprite* GetSprite(const String& name) const` · line 89 · [`TexturesAndSpritesLoadFromTheirDeclaringStylesheetsAndRenderAsRetainedMeshes`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L15)
 - [x] **Exact evidence linked** · `Texture GetTexture(const String& filename) const` · line 93 · [`FactoryManagerMatchesItsContextAndSharesTheNativeFileCache`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L16)
-- [ ] **Needs exact evidence** · `virtual SharedPtr<Decorator> InstanceDecorator(const String& name, const PropertyDictionary& properties, const DecoratorInstancerInterface& instancer_interface) = 0` · line 78 · No exact evidence · Inventory [Available](effect-inventory.md?plain=1#L14)
+- [x] **Exact evidence linked** · `virtual SharedPtr<Decorator> InstanceDecorator(const String& name, const PropertyDictionary& properties, const DecoratorInstancerInterface& instancer_interface) = 0` · line 78 · [`TexturesAndSpritesLoadFromTheirDeclaringStylesheetsAndRenderAsRetainedMeshes`](../tests/RmlUiSharp.Tests/DecoratorResourceTests.cs) · Inventory [Available](effect-inventory.md?plain=1#L14)
 - [x] **Exact evidence linked** · `virtual void ReleaseElementData(DecoratorDataHandle element_data) const = 0` · line 35 · [`FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs), [`ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `virtual void RenderElement(Element* element, DecoratorDataHandle element_data) const = 0` · line 40 · [`FrameCallbackReusesCachedGeometryAndRestoresStateBeforeDefaultReplay`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs), [`ElementDataFollowsNativePaintBoxesAcrossRenderManagersAndFailedRegeneration`](../tests/RmlUiSharp.Tests/DecoratorFrameTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L13)
 
@@ -881,7 +881,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `virtual CompiledFilter CompileFilter(Element* element) const = 0` · line 24 · [`FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L27)
 - [x] **Exact evidence linked** · `virtual void ExtendInkOverflow(Element* element, Rectanglef& overflow) const` · line 31 · [`FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Available](effect-inventory.md?plain=1#L28)
-- [ ] **Needs exact evidence** · `virtual SharedPtr<Filter> InstanceFilter(const String& name, const PropertyDictionary& properties) = 0` · line 46 · No exact evidence · Inventory [Available](effect-inventory.md?plain=1#L28)
+- [x] **Exact evidence linked** · `virtual SharedPtr<Filter> InstanceFilter(const String& name, const PropertyDictionary& properties) = 0` · line 46 · [`NativeFilterCompilesResolvesLengthExtendsOverflowAndReleasesResources`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Available](effect-inventory.md?plain=1#L28)
 
 ### `Core/FontEffect.h`
 
@@ -901,7 +901,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontEffectInstancer.h) · [effect-inventory.md](effect-inventory.md)
 
-- [ ] **Needs exact evidence** · `const PropertySpecification& GetPropertySpecification() const` · line 32 · No exact evidence · Inventory [Partial](effect-inventory.md?plain=1#L49)
+- [x] **Exact evidence linked** · `const PropertySpecification& GetPropertySpecification() const` · line 32 · [`FilterAndFontEffectSpecificationsPreserveIndependentDefaultsAndIds`](../tests/RmlUiSharp.Tests/EffectSpecificationTests.cs) · Inventory [Partial](effect-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `virtual SharedPtr<FontEffect> InstanceFontEffect(const String& name, const PropertyDictionary& properties) = 0` · line 29 · [`ThrowingEffectReleaseLeavesDictionaryDisposed`](../tests/RmlUiSharp.Tests/CustomFontEffectTests.cs), [`ReloadPreservesOldContentsOnParseCallbackFailureAndDefersTheirRelease`](../tests/RmlUiSharp.Tests/CustomFontEffectTests.cs) · Inventory [Available](effect-inventory.md?plain=1#L48)
 
 ### `Core/FontEngineInterface.h`
@@ -1082,8 +1082,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Property.h) · [style-inventory.md](style-inventory.md)
 
-- [ ] **Needs exact evidence** · `T Get() const` · line 42 · No exact evidence · Inventory [Partial](style-inventory.md?plain=1#L44)
-- [ ] **Needs exact evidence** · `NumericValue GetNumericValue() const` · line 38 · No exact evidence · Inventory [Available](style-inventory.md?plain=1#L43)
+- [x] **Exact evidence linked** · `T Get() const` · line 42 · [`NumericAndKeywordClipPoliciesControlTheNativeScissor`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L44)
+- [x] **Exact evidence linked** · `NumericValue GetNumericValue() const` · line 38 · [`PropertySnapshotsDistinguishInlineRulesAndInheritance`](../tests/RmlUiSharp.Tests/ElementStyleTests.cs) · Inventory [Available](style-inventory.md?plain=1#L43)
 - [x] **Exact evidence linked** · `String ToString() const` · line 35 · [`StandalonePropertyFormattingCombinesNativeRoundingAndUnitSuffixes`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs) · Inventory [Available](style-inventory.md?plain=1#L43)
 
 ### `Core/PropertyDefinition.h`
@@ -1247,7 +1247,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `void EnableScissorRegion(bool enable) override` · line 63 · No exact evidence
 - [ ] **Needs exact evidence** · `TextureHandle GenerateTexture(Span<const byte> source_data, Vector2i source_dimensions) override` · line 67 · No exact evidence
 - [ ] **Needs exact evidence** · `virtual bool GenerateTexture(TextureHandle& texture_handle, const byte* source, const Vector2i& source_dimensions)` · line 42 · No exact evidence
-- [ ] **Needs exact evidence** · `RenderInterface* GetAdaptedInterface()` · line 47 · No exact evidence
+- [ ] **Gap** · `RenderInterface* GetAdaptedInterface()` · line 47 · No exact evidence · Inventory [Gap](style-types-inventory.md?plain=1#L90)
 - [ ] **Needs exact evidence** · `TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) override` · line 66 · No exact evidence
 - [ ] **Needs exact evidence** · `virtual bool LoadTexture(TextureHandle& texture_handle, Vector2i& texture_dimensions, const String& source)` · line 41 · No exact evidence
 - [ ] **Needs exact evidence** · `virtual void ReleaseCompiledGeometry(CompiledGeometryHandle geometry)` · line 36 · No exact evidence
@@ -1469,8 +1469,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleTypes.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Needs exact evidence** · `int GetNumber() const` · line 97 · No exact evidence
-- [ ] **Needs exact evidence** · `Type GetType() const` · line 98 · No exact evidence
+- [x] **Exact evidence linked** · `int GetNumber() const` · line 97 · [`NumericAndKeywordClipPoliciesControlTheNativeScissor`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
+- [x] **Exact evidence linked** · `Type GetType() const` · line 98 · [`NumericAndKeywordClipPoliciesControlTheNativeScissor`](../tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs)
 
 ### `Core/SystemInterface.h`
 
