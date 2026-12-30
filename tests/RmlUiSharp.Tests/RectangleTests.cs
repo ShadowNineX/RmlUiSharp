@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace RmlUiSharp.Tests;
 
+[Collection("RmlUi")]
 public sealed class RectangleTests
 {
     [Fact]
@@ -156,5 +157,38 @@ public sealed class RectangleTests
             new RmlClip(int.MaxValue, 0, 1, 1).ToString());
         Assert.Equal($"RmlBounds {{ X = {float.MaxValue}, Y = 0, Width = {float.MaxValue}, Height = 1 }}",
             new RmlBounds(float.MaxValue, 0, float.MaxValue, 1).ToString());
+    }
+
+    [Fact]
+    public void NativeScissorTransfersTheWidthAndHeightOfNestedClips()
+    {
+        var renderer = new ScissorRenderer();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("rectangle-extents", 160, 120);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin: 0; }
+              #outer { position: absolute; left: 12px; top: 19px; width: 45px; height: 40px; clip: always; }
+              #inner { position: absolute; left: 17px; top: 11px; width: 50px; height: 21px; overflow: hidden; }
+              #fill { display: block; width: 80px; height: 60px; background-color: white; }
+            </style></head><body><div id="outer"><div id="inner"><div id="fill"/></div></div></body></rml>
+            """).Show();
+
+        context.Update().Render();
+
+        var clip = Assert.IsType<RmlClip>(Assert.Single(renderer.DrawClips));
+        Assert.Equal((29, 30, 28, 21), (clip.X, clip.Y, clip.Width, clip.Height));
+        Assert.Equal(clip, document["fill"].GetScissorRegion());
+    }
+
+    private sealed class ScissorRenderer : IRmlRenderer
+    {
+        private RmlClip? _currentClip;
+        public List<RmlClip?> DrawClips { get; } = [];
+
+        public void SetScissor(RmlClip? region) => _currentClip = region;
+
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+            DrawClips.Add(_currentClip);
     }
 }
