@@ -18,6 +18,12 @@ ui.LoadFont(resource, "Symbols", fallback: true);
 
 Choose a single form per face. The path overload passes a filename to the native engine, including a virtual path when you use `WithFileInterface`. The memory overloads accept arrays, read-only spans and memory slices. A readable stream can come from an assembly resource, archive, file or other .NET provider. Registration reads from the current position through the end and leaves the stream open. Fetch remote assets in your own application and register the resulting bytes on the UI thread.
 
+Load required faces during session startup with `Build(Action<RmlUi>)`. If loading throws, the builder disposes the session before propagating the error.
+
+```csharp
+using var ui = RmlUi.CreateBuilder().Build(session => session.LoadFont("assets/Inter-Regular.ttf"));
+```
+
 RmlUi [requires memory fonts to survive shutdown](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Core.h). The bridge retains a native copy through shutdown. Release, overwrite or return your managed buffer to a pool immediately after `LoadFont` returns. Seekable streams read directly into that native storage. Forward-only streams use a temporary buffer. No temporary file is needed.
 
 Omit `family` to use the face metadata with the default engine. Supply a family name when overriding style. Set `faceIndex` for a collection, `weight` to select a weight, and `fallback: true` for missing characters. Use the same family in RCSS, for example `body { font-family: Inter; font-size: 16px; }`. The renderer must support generated textures for FreeType glyph atlases. If you register a fallback after the document has laid out text, call `ReleaseFontResources()` to refresh existing text across contexts. It clears font caches and retains the registered faces.

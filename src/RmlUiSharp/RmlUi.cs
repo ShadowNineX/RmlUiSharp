@@ -115,6 +115,35 @@ public sealed class RmlUiBuilder
     /// <returns>The new session.</returns>
     public RmlUi Build() => new(_renderer, _fonts, _plugins, _openFile, _system, _textInput, _managedPlugins, _fileSystem,
         _documentScriptLoader);
+
+    /// <summary>Creates and configures a session on the calling thread.</summary>
+    /// <param name="configure">Configures the initialized session synchronously. Leave the session open for the caller.</param>
+    /// <returns>The configured session.</returns>
+    /// <remarks>If configuration throws, the builder disposes the session before propagating the error.</remarks>
+    /// <exception cref="AggregateException">Both configuration and disposal failed. The configuration error is first.</exception>
+    public RmlUi Build(Action<RmlUi> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        var ui = Build();
+        try
+        {
+            configure(ui);
+            return ui;
+        }
+        catch (Exception configurationError)
+        {
+            try
+            {
+                ui.Dispose();
+            }
+            catch (Exception disposalError)
+            {
+                throw new AggregateException("RmlUi configuration failed and session disposal also reported an error.",
+                    configurationError, disposalError);
+            }
+            throw;
+        }
+    }
 }
 
 /// <summary>One process-wide RmlUi session. Use and dispose it on the creating thread.</summary>

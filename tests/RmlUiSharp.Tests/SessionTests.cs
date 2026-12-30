@@ -26,6 +26,55 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public void BuildReturnsTheConfiguredSession()
+    {
+        RmlUi? configured = null;
+        using var ui = RmlUi.CreateBuilder().Build(session =>
+        {
+            configured = session;
+            session.CreateContext("startup", 120, 80);
+        });
+
+        Assert.Same(configured, ui);
+        Assert.NotNull(ui.GetContext("startup"));
+    }
+
+    [Fact]
+    public void BuildDisposesTheSessionWhenARequiredFontCannotBeLoaded()
+    {
+        const string fontPath = "assets/required.ttf";
+        var requests = new List<string>();
+        var builder = RmlUi.CreateBuilder().WithFileInterface(path =>
+        {
+            requests.Add(path);
+            return null;
+        });
+
+        var error = Assert.Throws<RmlException>(() => builder.Build(ui => ui.LoadFont(fontPath)));
+
+        Assert.Contains(fontPath, error.Message, StringComparison.Ordinal);
+        Assert.Contains(fontPath, requests);
+        using var next = RmlUi.Create();
+        using var context = next.CreateContext("after-font-error", 100, 100);
+    }
+
+    [Fact]
+    public void BuildPreservesBothConfigurationAndDisposalErrors()
+    {
+        var configurationError = new InvalidOperationException("Configuration failed.");
+        var disposalError = new InvalidOperationException("Plugin shutdown failed.");
+        var builder = RmlUi.CreateBuilder().WithPlugin(new FailingShutdownPlugin(disposalError));
+
+        var error = Assert.Throws<AggregateException>(() => builder.Build(_ => throw configurationError));
+
+        Assert.Collection(error.InnerExceptions,
+            first => Assert.Same(configurationError, first),
+            second => Assert.Same(disposalError, second));
+        using var next = RmlUi.Create();
+        using var context = next.CreateContext("after-startup-and-shutdown-errors", 100, 100);
+    }
+
+    [Fact]
     public void DocumentSupportsUtf8SelectorsStylesAndPlainText()
     {
         using var ui = RmlUi.Create();
@@ -134,5 +183,10 @@ public sealed class SessionTests
         Assert.Equal(20, Marshal.SizeOf<RmlVertex>());
         Assert.Equal(IntPtr.Size == 8 ? 24 : 16, Marshal.SizeOf<RmlFontEffect>());
         Assert.Equal((nint)(IntPtr.Size + 8), Marshal.OffsetOf<RmlFontEffect>("_hasUniqueTexture"));
+    }
+
+    private sealed class FailingShutdownPlugin(Exception error) : IRmlPlugin
+    {
+        public void OnShutdown() => throw error;
     }
 }
