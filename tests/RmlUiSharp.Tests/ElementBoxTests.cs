@@ -55,21 +55,51 @@ public sealed class ElementBoxTests
         Assert.Equal(3, corners.BottomRight);
         Assert.Equal(4, corners.BottomLeft);
         var box = new RmlBox(new(20, 10), Border: new(2, 3, 4, 5), Padding: new(6, 7, 8, 9));
-        element.SetBox(box).AddBox(box, new(11, 12));
+        element.SetBox(box).SetOffset(new(60, 40), offsetParent: null).AddBox(box, new(10.5f, -3.5f));
+        var border = element.GetRenderBox(RmlBoxArea.Border, 1);
+        Assert.Equal(new RmlBounds(11, -3, 44, 30), border.FillBounds);
+        Assert.Equal(default, border.BorderWidths);
+        Assert.Equal(corners, border.BorderRadius);
         var padding = element.GetRenderBox(index: 1);
         Assert.Equal(new Vector2(36, 24), padding.FillSize);
-        Assert.Equal(new Vector2(11, 12), padding.BorderOffset);
+        Assert.Equal(new Vector2(11, -3), padding.BorderOffset);
         Assert.Equal(new RmlEdges(2, 3, 4, 5), padding.BorderWidths);
         Assert.Equal(new Vector2(5, 2), padding.FillOffset);
+        Assert.Equal(new RmlBounds(16, -1, 36, 24), padding.FillBounds);
         var content = element.GetRenderBox(RmlBoxArea.Content, 1);
         Assert.Equal(new Vector2(20, 10), content.FillSize);
         Assert.Equal(new RmlEdges(8, 10, 12, 14), content.BorderWidths);
         Assert.Equal(new Vector2(14, 8), content.FillOffset);
+        Assert.Equal(new RmlBounds(25, 5, 20, 10), content.FillBounds);
+        Assert.Equal(new RmlBounds(5, 2, 36, 24), element.GetRenderBox().FillBounds);
         Assert.Equal(element.GetRenderBox(), element.GetRenderBox(index: -1));
         Assert.Equal(element.GetRenderBox(), element.GetRenderBox(index: int.MinValue));
         Assert.Equal(element.GetRenderBox(), element.GetRenderBox(index: 999));
         Assert.ThrowsAny<ArgumentException>(() => element.GetRenderBox(RmlBoxArea.Margin));
         Assert.ThrowsAny<ArgumentException>(() => element.GetRenderBox((RmlBoxArea)99));
+    }
+
+    [Fact]
+    public void BuildLayoutBoxResolvesContentFromTheSuppliedBorderBoxDimensions()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("box-content", 240, 180);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              #probe { display: block; box-sizing: border-box; width: 50%; height: 25%;
+                       border-width: 1px 2px 3px 4px; padding: 5px 6px 7px 8px; margin: -2px 3px 4px 5px; }
+            </style></head><body><div id="probe"/></body></rml>
+            """).Show();
+        context.Update();
+        var element = document["probe"];
+        var original = element.GetBox();
+
+        var first = element.BuildLayoutBox(new(180, 120));
+        var second = element.BuildLayoutBox(new(200, 160));
+        Assert.Equal(new RmlBox(new(70, 14), new(-2, 3, 4, 5), new(1, 2, 3, 4), new(5, 6, 7, 8)), first);
+        Assert.Equal(first with { Content = new(80, 24) }, second);
+        Assert.Equal(new Vector2(100, 40), second.GetSize(RmlBoxArea.Border));
+        Assert.Equal(original, element.GetBox());
     }
 
     [Fact]

@@ -166,11 +166,21 @@ public readonly record struct RmlBox(Vector2 Content, RmlEdges Margin = default,
 }
 
 /// <summary>Dimensions and border data used to render a box.</summary>
-/// <param name="FillSize">Fill dimensions.</param><param name="BorderOffset">Border position.</param>
+/// <param name="FillSize">Fill dimensions.</param><param name="BorderOffset">Border position relative to the main box's border corner.</param>
 /// <param name="BorderWidths">Border widths.</param><param name="BorderRadius">Corner radii.</param>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlRenderBox(Vector2 FillSize, Vector2 BorderOffset, RmlEdges BorderWidths, RmlCorners BorderRadius)
 {
     /// <summary>Gets the fill's offset from the border area's top-left corner.</summary>
     public Vector2 FillOffset => new(BorderWidths.Left, BorderWidths.Top);
+
+    /// <summary>Gets the fill bounds relative to the main box's border corner.</summary>
+    public RmlBounds FillBounds
+    {
+        get
+        {
+            var position = BorderOffset + FillOffset;
+            return new(position.X, position.Y, FillSize.X, FillSize.Y);
+        }
+    }
 }
