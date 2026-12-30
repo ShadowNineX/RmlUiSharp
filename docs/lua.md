@@ -66,11 +66,11 @@ Console.WriteLine((string)values[0]!);
 
 Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and strings encoded as UTF-8. You can also pass `System.Numerics.Vector2`, `RmlColor` and `RmlColorF` as `Vector2f`, `Colourb` and `Colourf`. Lua owns a fresh copy for each argument and can retain it after the call.
 
-Results are owned C# values. Lua 5.3 and later preserve integers as `long`. Older versions and LuaJIT report numbers as `double`. The older versions reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. Results containing tables, functions, or userdata are rejected. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
+Results are owned C# values. RmlUiSharp copies live `Vector2f`, `Colourb` and `Colourf` userdata into the corresponding managed vector and color types. Tables, functions and other userdata are rejected. Lua 5.3 and later preserve integers as `long`. Older versions and LuaJIT report numbers as `double` and reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
 
 ## Exchange globals
 
-The session can copy scalar entries into and out of the selected interpreter's global table and publish vectors and colors. Global names are exact strings and reads and writes bypass table metamethods.
+The session can copy scalar, vector and color entries into and out of the selected interpreter's global table. Global names are exact strings and reads and writes bypass table metamethods.
 
 ```csharp
 ui.SetLuaGlobalVariant("active", true).SetLuaGlobalIndex("selected", 0);
@@ -78,16 +78,16 @@ ui.ExecuteLua("assert(active and selected == 1); selected = 2");
 int selectedIndex = ui.GetLuaGlobalIndex("selected"); // 1 in C#
 ```
 
-`SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs. It uses RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. `GetLuaGlobalVariant` copies an owned snapshot using the native reader. That reader represents every Lua number as a double, ends strings at the first NUL byte, and maps missing globals, nil, tables, functions and regular userdata to null. Native light userdata cannot cross the managed boundary.
+`SetLuaGlobalVariant` accepts nil, Boolean, signed integer, double and UTF-8 string inputs using RmlUi's native variant writer. Lua 5.1, 5.2 and LuaJIT reject integer writes outside the inclusive range −2⁵³ to 2⁵³ to avoid precision loss. For scalars, `GetLuaGlobalVariant` uses RmlUi's native reader, which represents every Lua number as a double and ends strings at the first NUL byte. Missing globals, nil, tables, functions, threads and unsupported userdata map to null. Native light userdata cannot cross the managed boundary.
 
-Use `ui.GetLuaGlobalScalar("caption")` for the same conversions as a chunk result. The copy preserves embedded NULs in UTF-8 strings and returns tagged integers as `long` on Lua 5.3 and later. Other numbers return as `double`. Nil and missing globals return null. Tables, functions, threads and userdata raise `RmlException`.
+Use `ui.GetLuaGlobalScalar("caption")` for the scalar conversions of a chunk result. The copy preserves embedded NULs in UTF-8 strings and returns tagged integers as `long` on Lua 5.3 and later. Other numbers return as `double`. Nil and missing globals return null. Tables, functions, threads and userdata raise `RmlException`.
 
-`SetLuaGlobalVariant` also copies `System.Numerics.Vector2`, `RmlColor` and `RmlColorF` into Lua-owned `Vector2f`, `Colourb` and `Colourf` userdata, respectively. Colors retain the supplied RGBA channels. The native reader returns null for these values. To read individual components, return numbers from a chunk.
+`SetLuaGlobalVariant` also copies `System.Numerics.Vector2`, `RmlColor` and `RmlColorF` into Lua-owned `Vector2f`, `Colourb` and `Colourf` userdata, respectively. `GetLuaGlobalVariant` returns the corresponding managed copy from live owned userdata, including values created by Lua constructors. Colors retain their RGBA channels.
 
 ```csharp
 ui.SetLuaGlobalVariant("offset", new System.Numerics.Vector2(2, 4));
-using var position = ui.CompileLua("return offset.x, offset.y");
-var coordinates = position.Invoke([], resultCount: 2);
+ui.ExecuteLua("offset.x = 8");
+var offset = (System.Numerics.Vector2)ui.GetLuaGlobalVariant("offset")!;
 ```
 
 ## Expose a managed object
@@ -104,7 +104,7 @@ ui.ExecuteLua("pilot.name = 'Miles'; assert(pilot:greet() == 'Hello Miles')");
 
 Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Callbacks cannot re-enter RmlUi. Methods accept up to 32 arguments and setters accept one value. By default, both accept only scalars.
 
-Call `schema.AllowVectorAndColorArguments()` before `BindLuaObject` to also receive copies of owned Lua `Vector2f`, `Colourb` and `Colourf` values as `System.Numerics.Vector2`, `RmlColor` and `RmlColorF`. This includes Lua constructors and values previously returned by managed members. Later edits to the Lua userdata leave the managed copy unchanged. Other userdata remain unsupported. The option applies to future bindings of this schema and leaves global reads and chunk results unchanged.
+Call `schema.AllowVectorAndColorArguments()` before `BindLuaObject` to also receive copies of owned Lua `Vector2f`, `Colourb` and `Colourf` values as `System.Numerics.Vector2`, `RmlColor` and `RmlColorF`. This includes Lua constructors and values previously returned by managed members. Later edits to the Lua userdata leave the managed copy unchanged. The option applies to future bindings of this schema.
 
 Methods and getters can return a scalar, `System.Numerics.Vector2`, `RmlColor` or `RmlColorF`. Each vector or color becomes a fresh Lua-owned `Vector2f`, `Colourb` or `Colourf`. A script can edit or retain that copy after releasing the managed object. A later property read or method call gets a new copy.
 

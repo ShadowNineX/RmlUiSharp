@@ -3195,8 +3195,8 @@
         "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
-      "testMethod": "NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback",
-      "scope": "Writing Vector2f, Colourb and Colourf globals creates native Lua userdata with the expected metatables and components. Replacing a vector leaves the old Lua alias independently usable. Reading those userdata through the variant API returns no value, and the managed operations preserve the Lua stack depth."
+      "testMethod": "NamedGlobalVectorsAndColorsRoundTripAsIndependentCopies",
+      "scope": "Writing Vector2f, Colourb and Colourf globals creates native Lua userdata with the expected metatables and components. Variant reads return owned managed copies that survive mutation and collection of the Lua source. Replacing a vector leaves the old Lua alias independently usable and the stack is preserved."
     },
     {
       "header": "Core/Variant.h",
@@ -3736,8 +3736,8 @@
         "void RMLUILUA_API PushVariant(lua_State* L, const Variant* var)"
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
-      "testMethod": "ScalarGlobalSnapshotsPreserveChunkTypesAndLeaveVariantReadsUnchanged",
-      "scope": "An integer pushed by the native variant writer reads back as a double through the pinned reader. The pinned reader truncates Lua strings at embedded NULs and maps tables, functions and vector userdata to null. The separate managed scalar reader preserves UTF-8 strings and Lua integer tags, rejects non-scalars and restores the stack on failure."
+      "testMethod": "ScalarGlobalSnapshotsPreserveTypesAndRejectUserdata",
+      "scope": "An integer pushed by the native variant writer reads back as a double through the pinned reader. Variant reads truncate Lua strings at embedded NULs, map tables and functions to null and copy live owned vector userdata. The separate managed scalar reader preserves UTF-8 strings and Lua integer tags, rejects non-scalars and restores the stack on failure."
     },
     {
       "header": "Core/Context.h",
@@ -4607,7 +4607,17 @@
       ],
       "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
       "testMethod": "CompiledChunkVectorAndColorArgumentsSurviveTheCallAsIndependentCopies",
-      "scope": "Compiled chunks receive independent Lua-owned vector and color copies. The test checks channels, retention across calls, collection, a vector in the last slot of a 64-argument call and rejection of userdata results."
+      "scope": "Compiled chunks receive independent Lua-owned vectors and colors and return managed copies that survive Lua mutation and collection. The test checks all channels, retention across calls, a vector in the last slot of a 64-argument call and a vector at the 250-result limit."
+    },
+    {
+      "header": "Lua/LuaType.h",
+      "signatures": [
+        "static inline T* check(lua_State* L, int narg)",
+        "static inline int gc_T(lua_State* L)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "OwnedLuaValueReadsRejectFinalizedRetaggedAndForeignUserdata",
+      "scope": "Global variant reads return null for a finalized vector, a color without its original metatable and unrelated userdata. Chunk results reject the same values and restore the stack even after copying a preceding valid result. Restoring the original metatable permits a live color to be read again."
     },
     {
       "header": "Lua/LuaType.h",

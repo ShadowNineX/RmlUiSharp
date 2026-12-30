@@ -82,7 +82,8 @@ public sealed class RmlLuaChunk : IDisposable
     /// <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
     /// Each vector and color is copied into independently owned Lua userdata.</param>
     /// <param name="resultCount">The number of results to return, from zero to 250. Lua pads missing results with nil and discards extra results.</param>
-    /// <returns>Owned nil, Boolean, string or number values. Lua 5.3 and later return integral values as <see cref="long"/> when tagged as integers.</returns>
+    /// <returns>Owned nil, Boolean, string, number, <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
+    /// Lua 5.3 and later return numbers tagged as integers as <see cref="long"/>.</returns>
     /// <exception cref="RmlException">Lua failed to execute the chunk or could not represent a value.</exception>
     public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0)
     {
@@ -279,7 +280,7 @@ public static partial class LuaExtensions
         /// <param name="name">The exact global name.</param>
         /// <param name="value">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, <see cref="double"/>,
         /// <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.</param>
-        /// <remarks>Lua owns a copy of each vector or color. Reading that userdata with <c>GetLuaGlobalVariant</c> returns null.</remarks>
+        /// <remarks>Lua owns a copy of each vector or color.</remarks>
         /// <returns>This session.</returns>
         /// <exception cref="ArgumentException">The name or managed value type is unsupported.</exception>
         /// <exception cref="RmlException">The interpreter could not represent the value or complete the write.</exception>
@@ -290,9 +291,10 @@ public static partial class LuaExtensions
             return ui;
         }
 
-        /// <summary>Reads a named Lua global using RmlUi's variant conversion rules.</summary>
+        /// <summary>Reads a named Lua global using RmlUi's scalar variant rules and copies supported owned userdata.</summary>
         /// <param name="name">The exact global name.</param>
-        /// <returns>A Boolean, double, string or null. Nil, an absent global, and non-scalar Lua values return null.</returns>
+        /// <returns>A Boolean, double, string, <see cref="Vector2"/>, <see cref="RmlColor"/> or <see cref="RmlColorF"/>.
+        /// An absent global, nil and values such as tables or foreign userdata return null.</returns>
         /// <remarks>String snapshots end at the first NUL byte, as in RmlUi's native variant reader.</remarks>
         /// <exception cref="RmlException">The interpreter could not copy the value, or the global holds a native pointer.</exception>
         public object? GetLuaGlobalVariant(string name)
@@ -302,7 +304,7 @@ public static partial class LuaExtensions
             return value;
         }
 
-        /// <summary>Copies a named Lua global using the same scalar conversions as a compiled chunk result.</summary>
+        /// <summary>Copies a scalar from a named Lua global.</summary>
         /// <param name="name">The exact global name. Lookup bypasses global table metamethods.</param>
         /// <returns>Null for a missing global or nil, a Boolean, a UTF-8 string including embedded NULs,
         /// a <see cref="long"/> for a Lua integer on Lua 5.3 or later, or a <see cref="double"/> for other numbers.</returns>
@@ -565,13 +567,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                 if (!binding.AcceptsVectorAndColorArguments &&
                     argument->Kind is LuaValueKind.Vector2 or LuaValueKind.Color or LuaValueKind.ColorF)
                     return -2; // Preserve the scalar-only Lua error without invoking the user's callback.
-                values[i] = argument->Kind switch
-                {
-                    LuaValueKind.Vector2 => ReadComponents<Vector2>(argument),
-                    LuaValueKind.Color => ReadComponents<RmlColor>(argument),
-                    LuaValueKind.ColorF => ReadComponents<RmlColorF>(argument),
-                    _ => ReadWire(argument)
-                };
+                values[i] = ReadWire(argument);
             }
             int status = binding.Invoke(operation, Marshal.PtrToStringUTF8((nint)name, checked((int)length))!, values, out var value);
             if (status == 1) *result = MakeValueForLua(value);
@@ -722,6 +718,9 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         LuaValueKind.Index => checked((int)wire->Integer),
         LuaValueKind.Number => wire->Number,
         LuaValueKind.String => Marshal.PtrToStringUTF8(wire->Text, checked((int)wire->Length)),
+        LuaValueKind.Vector2 => ReadComponents<Vector2>(wire),
+        LuaValueKind.Color => ReadComponents<RmlColor>(wire),
+        LuaValueKind.ColorF => ReadComponents<RmlColorF>(wire),
         _ => throw new RmlException("Lua returned an unsupported value.")
     };
 

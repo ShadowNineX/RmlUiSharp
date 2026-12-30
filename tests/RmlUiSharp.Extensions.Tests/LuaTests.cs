@@ -1245,7 +1245,7 @@ public sealed class LuaTests
             assert(returned_point.x == 8 and returned_point.y == 1)
             """);
         ui.ExecuteLua("collectgarbage('collect')");
-        Assert.Null(ui.GetLuaGlobalVariant("returned_point"));
+        Assert.Equal(new Vector2(8, 1), Assert.IsType<Vector2>(ui.GetLuaGlobalVariant("returned_point")));
         Assert.Throws<RmlException>(() => ui.GetLuaGlobalScalar("returned_point"));
         Assert.Equal(3, assignments.Count);
         Assert.Equal(new Vector2(8, 1), Assert.IsType<Vector2>(assignments[0]));
@@ -1491,7 +1491,7 @@ public sealed class LuaTests
     }
 
     [Fact]
-    public void ScalarGlobalSnapshotsPreserveChunkTypesAndLeaveVariantReadsUnchanged()
+    public void ScalarGlobalSnapshotsPreserveTypesAndRejectUserdata()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         var state = ui.GetLuaState();
@@ -1522,26 +1522,30 @@ public sealed class LuaTests
         Assert.Equal(wide, Assert.IsType<long>(ui.GetLuaGlobalScalar("whole")));
 #endif
         Assert.IsType<double>(ui.GetLuaGlobalVariant("whole"));
-        foreach (var name in new[] { "items", "fn", "offset" })
+        foreach (var name in new[] { "items", "fn" })
         {
             Assert.Throws<RmlException>(() => ui.GetLuaGlobalScalar(name));
             Assert.Null(ui.GetLuaGlobalVariant(name));
         }
+        Assert.Throws<RmlException>(() => ui.GetLuaGlobalScalar("offset"));
+        Assert.Equal(Vector2.One, Assert.IsType<Vector2>(ui.GetLuaGlobalVariant("offset")));
         Assert.Throws<ArgumentException>(() => ui.GetLuaGlobalScalar("bad\0name"));
         Assert.True(Assert.IsType<bool>(ui.GetLuaGlobalScalar("active")));
         Assert.Equal(depth, state.StackDepth);
     }
 
     [Fact]
-    public void NamedGlobalVectorsAndColorsAreOwnedLuaUserdataWithNoVariantReadback()
+    public void NamedGlobalVectorsAndColorsRoundTripAsIndependentCopies()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         var state = ui.GetLuaState();
         int depth = state.StackDepth;
         var offset = new Vector2(-1.25f, 4.5f);
+        var tint = new RmlColor(255, 0, 192, 17);
+        var linear = new RmlColorF(0.125f, 0.25f, 0.5f, 0.75f);
         ui.SetLuaGlobalVariant("offset", offset)
-            .SetLuaGlobalVariant("tint", new RmlColor(255, 0, 192, 17))
-            .SetLuaGlobalVariant("linear", new RmlColorF(0.125f, 0.25f, 0.5f, 0.75f));
+            .SetLuaGlobalVariant("tint", tint)
+            .SetLuaGlobalVariant("linear", linear);
         ui.ExecuteLua("""
             assert(getmetatable(offset) == Vector2f and offset.x == -1.25 and offset.y == 4.5)
             assert(getmetatable(tint) == Colourb and tint.red == 255 and tint.green == 0 and tint.blue == 192 and tint.alpha == 17)
@@ -1549,16 +1553,22 @@ public sealed class LuaTests
             previous = offset
             previous.x = 8
             """);
-        Assert.Null(ui.GetLuaGlobalVariant("offset"));
-        Assert.Null(ui.GetLuaGlobalVariant("tint"));
-        Assert.Null(ui.GetLuaGlobalVariant("linear"));
+        var savedOffset = ui.GetLuaGlobalVariant("offset");
+        var savedTint = ui.GetLuaGlobalVariant("tint");
+        var savedLinear = ui.GetLuaGlobalVariant("linear");
         ui.SetLuaGlobalVariant("offset", offset);
-        ui.ExecuteLua("collectgarbage('collect'); assert(previous.x == 8 and offset.x == -1.25)");
+        ui.ExecuteLua("""
+            assert(previous.x == 8 and offset.x == -1.25)
+            previous.x, tint.red, linear.alpha = 0, 1, 0.5
+            previous, tint, linear = nil, nil, nil
+            collectgarbage('collect')
+            """);
+        Assert.Equal(new Vector2(8, 4.5f), Assert.IsType<Vector2>(savedOffset));
+        Assert.Equal(tint, Assert.IsType<RmlColor>(savedTint));
+        Assert.Equal(linear, Assert.IsType<RmlColorF>(savedLinear));
+        Assert.Equal(offset, Assert.IsType<Vector2>(ui.GetLuaGlobalVariant("offset")));
 
         Assert.Throws<ArgumentException>(() => ui.SetLuaGlobalVariant("offset", Vector3.One));
-        using var chunk = ui.CompileLua("return offset");
-        Assert.Throws<ArgumentException>(() => chunk.Invoke([Vector3.One], 1));
-        Assert.Throws<RmlException>(() => chunk.Invoke([], 1));
         Assert.Equal(depth, state.StackDepth);
     }
 
@@ -1576,7 +1586,7 @@ public sealed class LuaTests
             first.x, tint.red, linear.alpha = 8, 3, 0.5
             assert(second.x == -1.25)
             saved_offset, saved_tint, saved_linear = first, tint, linear
-            return label
+            return first, label, tint, linear
             """);
         var offset = new Vector2(-1.25f, 4.5f);
         var tint = new RmlColor(255, 0, 192, 17);
@@ -1584,12 +1594,18 @@ public sealed class LuaTests
         Assert.Throws<ArgumentException>(() => chunk.Invoke([offset, "partial", tint, Vector3.One]));
         for (int i = 0; i < 2; i++)
         {
-            var result = chunk.Invoke([offset, "色\0sample", tint, linear, offset], 1);
-            Assert.Equal("色\0sample", Assert.IsType<string>(Assert.Single(result)));
+            var result = chunk.Invoke([offset, "色\0sample", tint, linear, offset], 4);
             ui.ExecuteLua("""
                 collectgarbage('collect')
                 assert(saved_offset.x == 8 and saved_tint.red == 3 and saved_linear.alpha == 0.5)
+                saved_offset.x, saved_tint.red, saved_linear.alpha = 0, 0, 0
+                saved_offset, saved_tint, saved_linear = nil, nil, nil
+                collectgarbage('collect')
                 """);
+            Assert.Equal(new Vector2(8, 4.5f), Assert.IsType<Vector2>(result[0]));
+            Assert.Equal("色\0sample", Assert.IsType<string>(result[1]));
+            Assert.Equal(new RmlColor(3, 0, 192, 17), Assert.IsType<RmlColor>(result[2]));
+            Assert.Equal(new RmlColorF(0.125f, 0.25f, 0.5f, 0.5f), Assert.IsType<RmlColorF>(result[3]));
         }
 
         using var many = ui.CompileLua("local last = select(64, ...); return last.x == 1 and last.y == 1");
@@ -1597,7 +1613,39 @@ public sealed class LuaTests
         arguments[^1] = Vector2.One;
         Assert.True(Assert.IsType<bool>(Assert.Single(many.Invoke(arguments, 1))));
         using var echo = ui.CompileLua("return ...");
-        Assert.Throws<RmlException>(() => echo.Invoke([offset], 1));
+        object?[] maximum = new object?[250];
+        maximum[^1] = offset;
+        var results = echo.Invoke(maximum, maximum.Length);
+        Assert.Equal(offset, Assert.IsType<Vector2>(results[^1]));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void OwnedLuaValueReadsRejectFinalizedRetaggedAndForeignUserdata()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        ui.ExecuteLua("""
+            finalized = Vector2f.new(1, 2)
+            debug.getmetatable(finalized).__gc(finalized)
+            retagged = Colourf.new(1, 0.5, 0.25, 0.75)
+            debug.setmetatable(retagged, {})
+            foreign = Vector2i.new(1, 2)
+            owned = Colourb.new(4, 3, 2, 1)
+            """);
+        foreach (var name in new[] { "finalized", "retagged", "foreign" })
+        {
+            Assert.Null(ui.GetLuaGlobalVariant(name));
+            using var invalid = ui.CompileLua($"return owned, {name}");
+            Assert.Throws<RmlException>(() => invalid.Invoke([], 2));
+            Assert.Equal(depth, state.StackDepth);
+        }
+
+        ui.ExecuteLua("debug.setmetatable(retagged, debug.getregistry().Colourf)");
+        Assert.Equal(new RmlColorF(1, 0.5f, 0.25f, 0.75f), Assert.IsType<RmlColorF>(ui.GetLuaGlobalVariant("retagged")));
+        using var valid = ui.CompileLua("return owned");
+        Assert.Equal(new RmlColor(4, 3, 2, 1), Assert.IsType<RmlColor>(Assert.Single(valid.Invoke([], 1))));
         Assert.Equal(depth, state.StackDepth);
     }
 

@@ -84,7 +84,7 @@ inline bool push_value(lua_State* state, const Value& value) {
     }
 }
 
-inline bool read_value(lua_State* state, int index, Value& value) {
+inline bool read_scalar(lua_State* state, int index, Value& value) {
     switch (lua_type(state, index)) {
     case LUA_TNIL: return true;
     case LUA_TBOOLEAN:
@@ -108,6 +108,45 @@ inline bool read_value(lua_State* state, int index, Value& value) {
         return true;
     default: return false;
     }
+}
+
+// Keep component bytes alive through the synchronous managed callback without
+// exposing the userdata storage or depending on the C++ value layout.
+struct ValueComponents {
+    char bytes[4 * sizeof(float)];
+
+    template <typename T, size_t N>
+    void copy(Value& wire, Kind kind, const T (&channels)[N]) {
+        static_assert(sizeof(channels) <= sizeof(bytes));
+        std::memcpy(bytes, channels, sizeof(channels));
+        wire.kind = kind;
+        wire.text = bytes;
+        wire.length = sizeof(channels);
+    }
+};
+
+inline bool read_owned_components(lua_State* state, int index, Value& wire, ValueComponents& storage) {
+    if (lua_type(state, index) != LUA_TUSERDATA) return false;
+    if (auto* slot = test_owned_value<Rml::Vector2f>(state, index)) {
+        const auto& v = slot->value;
+        const float channels[] = {v.x, v.y};
+        storage.copy(wire, Vector2, channels);
+    } else if (auto* slot = test_owned_value<Rml::Colourb>(state, index)) {
+        const auto& c = slot->value;
+        const Rml::byte channels[] = {c.red, c.green, c.blue, c.alpha};
+        storage.copy(wire, Color, channels);
+    } else if (auto* slot = test_owned_value<Rml::Colourf>(state, index)) {
+        const auto& c = slot->value;
+        const float channels[] = {c.red, c.green, c.blue, c.alpha};
+        storage.copy(wire, ColorF, channels);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+inline bool read_transfer_value(lua_State* state, int index, Value& wire, ValueComponents& storage) {
+    return read_scalar(state, index, wire) || read_owned_components(state, index, wire, storage);
 }
 
 inline bool make_variant(const Value& value, Rml::Variant& variant) {
@@ -203,8 +242,9 @@ inline int access_global(lua_State* state, Request& request) {
         return 0;
     }
     Value snapshot;
+    ValueComponents components;
     if (request.global_read == GlobalRead::Scalar) {
-        if (!read_value(state, -1, snapshot))
+        if (!read_scalar(state, -1, snapshot))
             return luaL_error(state, "Expected a scalar Lua global.");
     } else if (request.global_read == GlobalRead::Index) {
         if (lua_type(state, -1) != LUA_TNUMBER)
@@ -215,7 +255,7 @@ inline int access_global(lua_State* state, Request& request) {
             return luaL_error(state, "The Lua index is outside the supported integer range.");
         snapshot.kind = Index;
         snapshot.integer = Rml::Lua::GetIndex(state, -1);
-    } else {
+    } else if (!read_owned_components(state, -1, snapshot, components)) {
         if (lua_type(state, -1) == LUA_TLIGHTUSERDATA)
             return luaL_error(state, "A native pointer cannot be copied to a managed Lua variant.");
         // The Variant is owned by the native entry point, beyond the protected frame.
@@ -282,6 +322,7 @@ inline int dispatch(lua_State* state) {
         request.complete = true;
         return 0;
     }
+    // Reserve room for the function or for a userdata metatable during result decoding.
     if (!lua_checkstack(state, (std::max)(request.argument_count, request.result_count) + 1))
         return luaL_error(state, "The Lua call exceeds the available stack capacity.");
     lua_rawgeti(state, 2, request.reference);
@@ -292,7 +333,9 @@ inline int dispatch(lua_State* state) {
     lua_call(state, request.argument_count, request.result_count); // Protected by the outer call in run().
     for (int i = 0; i < request.result_count; ++i) {
         Value snapshot;
-        if (!read_value(state, i + 3, snapshot)) return luaL_error(state, "Only nil, Boolean, numeric and string Lua results are supported.");
+        ValueComponents components;
+        if (!read_transfer_value(state, i + 3, snapshot, components))
+            return luaL_error(state, "Expected a scalar or an owned RmlUi vector or color result.");
         if (!request.write(request.destination, i, &snapshot)) return 0;
     }
     request.complete = true;
