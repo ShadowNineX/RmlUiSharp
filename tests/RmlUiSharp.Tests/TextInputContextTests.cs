@@ -257,6 +257,30 @@ public sealed class TextInputContextTests
     }
 
     [Fact]
+    public void TextAreaCompositionRangeControlsTheHostCommitWithoutReplacingSelection()
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(handler).Build();
+        using var context = ui.CreateContext("ime-textarea-composition", 320, 160);
+        using var document = context.LoadDocumentFromMemory("<rml><body><textarea id='area'/></body></rml>").Show();
+        var area = document["area"].SetValue("A🦊éZ\nDeck");
+        context.Update();
+        Assert.True(area.TryFocus());
+        var input = Assert.Single(handler.Activated);
+        area.SetTextSelection(5, 9);
+
+        Assert.Same(area, area.SetCompositionRange(1, 3));
+        Assert.Equal(new RmlTextSelection(5, 9, "Deck"), area.TextSelection);
+        Assert.Equal("A🦊éZ\nDeck", area.Value);
+        Assert.Same(input, input.CommitComposition("界"));
+        Assert.Equal("A界Z\nDeck", area.Value);
+
+        area.SetCompositionRange(0, 1).SetCompositionRange(1, 1);
+        input.CommitComposition("ignored");
+        Assert.Equal("A界Z\nDeck", area.Value);
+    }
+
+    [Fact]
     public void InvalidRangesAndEmbeddedNulAreRejected()
     {
         var handler = new RecordingHandler();
