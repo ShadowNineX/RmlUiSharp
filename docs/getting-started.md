@@ -64,6 +64,8 @@ The file opener transfers ownership of each returned stream. Return a fresh stre
 
 Use `RmlUi.RegisterContextInstancer` before creating contexts to observe native construction. Its factory receives the requested name and whether RmlUi will supply a text-input handler. Return a release action for managed resources tied to that context, or return null to use ordinary construction without a release callback. RmlUi assigns dimensions after the factory returns. Factory and release callbacks run on the session thread and cannot call back into RmlUi.
 
+Use `ReplaceContextInstancer` to change the factory for future contexts. Previously created contexts keep their original release actions.
+
 1. Keep one process-wide session on its creating thread. Configure fonts before showing text.
 2. Forward input in drawable pixel coordinates. Call `Resize` when dimensions change and `SetScale` for the density-independent pixel ratio.
 3. Call `context.Update()`, then `context.Render()` inside the backend's frame boundaries. A headless context can update but cannot render.

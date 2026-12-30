@@ -49,6 +49,40 @@ public sealed class ObjectInstancerTests
     }
 
     [Fact]
+    public void ReplacingTheContextFactoryPreservesExistingReleaseActions()
+    {
+        using var ui = RmlUi.Create();
+        var trace = new List<string>();
+        ui.RegisterContextInstancer(info =>
+        {
+            trace.Add("original create " + info.Name);
+            return () =>
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => ui.ReplaceContextInstancer(_ => null));
+                Assert.Contains("Do not re-enter", error.Message, StringComparison.Ordinal);
+                trace.Add("original release " + info.Name);
+            };
+        });
+        using var existing = ui.CreateContext("existing", 160, 100);
+
+        Assert.Same(ui, ui.ReplaceContextInstancer(info =>
+        {
+            trace.Add("replacement create " + info.Name);
+            return () => trace.Add("replacement release " + info.Name);
+        }));
+        Assert.Equal(["original create existing"], trace);
+
+        using var fresh = ui.CreateContext("fresh", 200, 150);
+        Assert.Equal((160, 100), existing.Dimensions);
+        Assert.Equal((200, 150), fresh.Dimensions);
+        existing.Dispose();
+        ui.Dispose();
+
+        Assert.Equal(["original create existing", "replacement create fresh", "original release existing",
+            "replacement release fresh"], trace);
+    }
+
+    [Fact]
     public void CustomEventFactoryOverridesTypedParametersAndReleasesEvenWhenCanceled()
     {
         using var ui = RmlUi.Create();
@@ -83,6 +117,57 @@ public sealed class ObjectInstancerTests
 
         Assert.False(target.DispatchEvent("launch", new Dictionary<string, object?> { ["count"] = 3, ["clear"] = 42, ["other"] = "keep" }));
         Assert.Equal(["factory", "listener", "release"], trace);
+    }
+
+    [Fact]
+    public void ReplacingTheEventFactoryChangesFuturePlansAndReleaseActions()
+    {
+        const string eventType = "factory-replacement";
+        using var ui = RmlUi.Create();
+        ui.RegisterEventType(eventType, interruptible: true, bubbles: true);
+        var trace = new List<string>();
+        var seen = new List<object?>();
+        ui.RegisterEventInstancer(info =>
+        {
+            if (info.Type != eventType) return null;
+            var error = Assert.Throws<InvalidOperationException>(() => ui.ReplaceEventInstancer(_ => null));
+            Assert.Contains("Do not re-enter", error.Message, StringComparison.Ordinal);
+            trace.Add("original factory");
+            return new(new Dictionary<string, object?> { ["count"] = 7 }, () => trace.Add("original release"));
+        });
+        using var context = ui.CreateContext("app", 240, 160);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var target = document["launch"];
+        using var listener = target.Intercept(eventType, e =>
+        {
+            trace.Add("listener");
+            seen.Add(e.Parameters["count"]);
+            return seen.Count == 1 ? RmlEventPropagation.Continue : RmlEventPropagation.StopImmediate;
+        });
+        using var replaceAfterRelease = target.Subscribe(eventType, _ =>
+        {
+            trace.Add("deferred replacement");
+            Assert.Same(ui, ui.ReplaceEventInstancer(info =>
+            {
+                if (info.Type != eventType) return null;
+                trace.Add("replacement factory");
+                Assert.Equal(3, info.Parameters["count"]);
+                return new(new Dictionary<string, object?> { ["count"] = new Vector2(1, 2) }, () =>
+                {
+                    var error = Assert.Throws<InvalidOperationException>(() => ui.ReplaceEventInstancer(_ => null));
+                    Assert.Contains("Do not re-enter", error.Message, StringComparison.Ordinal);
+                    trace.Add("replacement release");
+                });
+            }));
+        });
+        var parameters = new Dictionary<string, object?> { ["count"] = 3 };
+
+        Assert.True(target.DispatchEvent(eventType, parameters));
+        Assert.False(target.DispatchEvent(eventType, parameters));
+
+        Assert.Equal([7, new Vector2(1, 2)], seen);
+        Assert.Equal(["original factory", "listener", "original release", "deferred replacement",
+            "replacement factory", "listener", "replacement release"], trace);
     }
 
     [Theory]
@@ -252,8 +337,12 @@ public sealed class ObjectInstancerTests
     public void ContextAndEventInstancersRejectDuplicateFactories()
     {
         using var ui = RmlUi.Create();
+        Assert.Throws<InvalidOperationException>(() => ui.ReplaceContextInstancer(_ => null));
+        Assert.Throws<InvalidOperationException>(() => ui.ReplaceEventInstancer(_ => null));
         ui.RegisterContextInstancer(_ => null).RegisterEventInstancer(_ => null);
         Assert.Throws<InvalidOperationException>(() => ui.RegisterContextInstancer(_ => null));
         Assert.Throws<InvalidOperationException>(() => ui.RegisterEventInstancer(_ => null));
+        Assert.Throws<ArgumentNullException>(() => ui.ReplaceContextInstancer(null!));
+        Assert.Throws<ArgumentNullException>(() => ui.ReplaceEventInstancer(null!));
     }
 }

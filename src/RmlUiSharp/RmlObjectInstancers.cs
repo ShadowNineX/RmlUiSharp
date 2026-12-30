@@ -45,6 +45,20 @@ public sealed partial class RmlUi
         return this;
     }
 
+    /// <summary>Changes the managed factory used for future native context construction.</summary>
+    /// <param name="factory">Returns an optional release action for each context.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Existing contexts retain the release action provided at their creation.</remarks>
+    /// <exception cref="InvalidOperationException">No managed context instancer is registered.</exception>
+    public RmlUi ReplaceContextInstancer(Func<RmlContextInstanceInfo, Action?> factory)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(factory);
+        if (_contextInstanceFactory is null) throw new InvalidOperationException("No managed context instancer is registered.");
+        _contextInstanceFactory = factory;
+        return this;
+    }
+
     /// <summary>Registers a factory to observe native event construction and customize parameters of custom events.</summary>
     /// <param name="factory">Describes the event's customization, or returns null for default native construction.</param>
     /// <returns>This session.</returns>
@@ -58,6 +72,20 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(factory);
         if (_eventInstanceFactory is not null) throw new InvalidOperationException("An event instancer is already registered.");
         Check(Native.RegisterEventInstancer(Callbacks.EventInstanceCreateCallback, Callbacks.EventInstanceReleaseCallback));
+        _eventInstanceFactory = factory;
+        return this;
+    }
+
+    /// <summary>Changes the managed factory used for future native event construction.</summary>
+    /// <param name="factory">Describes the event's customization, or returns null for default native construction.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Each event keeps the parameters and release action assigned at construction.</remarks>
+    /// <exception cref="InvalidOperationException">No managed event instancer is registered.</exception>
+    public RmlUi ReplaceEventInstancer(Func<RmlEventInstanceInfo, RmlEventInstancePlan?> factory)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(factory);
+        if (_eventInstanceFactory is null) throw new InvalidOperationException("No managed event instancer is registered.");
         _eventInstanceFactory = factory;
         return this;
     }

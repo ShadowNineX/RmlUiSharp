@@ -10,7 +10,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceContext`, `ReleaseContext` | Partial through `RmlUi.RegisterContextInstancer`. The factory receives the context name and native text-input availability and can return a release action. The bridge constructs the ordinary native context. Custom native subclasses and allocators remain open. |
+| `InstanceContext`, `ReleaseContext` | Partial through `RmlUi.RegisterContextInstancer` and `ReplaceContextInstancer`. The factory receives the context name and native text-input availability and can return a release action. Each context keeps its original release action. The bridge constructs the ordinary native context. Custom native subclasses and allocators remain open. |
 
 ## ElementInstancer.h
 
@@ -31,7 +31,7 @@ The header also declares pooled and templated native instancer implementations. 
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `InstanceEvent`, `ReleaseEvent` | Partial through `RmlUi.RegisterEventInstancer`. The factory receives a typed snapshot and can return a release action and parameter overrides for custom events. The bridge allocates the ordinary event and preserves its dispatch state. Custom native subclasses and allocators remain open. |
+| `InstanceEvent`, `ReleaseEvent` | Partial through `RmlUi.RegisterEventInstancer` and `ReplaceEventInstancer`. The factory receives a typed snapshot and can return a release action and parameter overrides for custom events. The bridge allocates the ordinary event, preserves its dispatch state, and uses the release action associated with that event. Custom native subclasses and allocators remain open. |
 
 ## EventListenerInstancer.h
 

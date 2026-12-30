@@ -61,4 +61,6 @@ Use `ReplaceEventListenerInstancer` to change a registered managed factory. The 
 
 Use `RmlUi.RegisterEventInstancer` to receive a snapshot before RmlUi constructs an event. Return null for ordinary native construction, or return an `RmlEventInstancePlan` with an optional release action. RmlUi calls the factory when dispatch requires an event object, including native events with listeners or default actions.
 
+Use `ReplaceEventInstancer` to change a registered managed factory for future events. Each event keeps the parameter changes and release action that its factory supplied.
+
 For a custom native event, the plan can add typed parameters or replace existing values. RmlUi reserves `mouse_x` and `mouse_y` for its coordinate projection. Event type, target, phase and propagation remain under native dispatch control. If the factory or parameter conversion fails, RmlUi dispatches the original event to synchronous listeners before the managed call reports the failure. If instancing or event release fails, deferred subscriptions queued by that native call are discarded. Notifications from earlier successful calls stay queued in order. Factory and release callbacks run synchronously and cannot call back into RmlUi.
