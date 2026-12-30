@@ -288,11 +288,11 @@ public sealed partial class RmlContext : IDisposable
         return propagate;
     }
 
-    /// <summary>Reports pointer movement. The result is <see langword="true"/> when propagation continues.</summary>
+    /// <summary>Reports pointer movement.</summary>
     /// <param name="x">Pointer x coordinate in pixels.</param>
     /// <param name="y">Pointer y coordinate in pixels.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi reports no mouse interaction after handling the movement.</returns>
     public bool MouseMove(int x, int y, RmlModifiers modifiers = default) =>
         Process(Native.MouseMove(InputTarget, x, y, (int)modifiers));
 
@@ -330,8 +330,13 @@ public sealed partial class RmlContext : IDisposable
     /// <param name="modifiers">Active keyboard modifiers.</param>
     /// <returns>True when RmlUi leaves the wheel input unhandled. False when a listener stops propagation,
     /// the wheel cancels autoscroll, or RmlUi finds a scrollable container.</returns>
-    public bool MouseWheel(float y, float x = 0, RmlModifiers modifiers = default) =>
-        Process(Native.Wheel(InputTarget, x, y, (int)modifiers));
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="y"/> or <paramref name="x"/> is not finite.</exception>
+    public bool MouseWheel(float y, float x = 0, RmlModifiers modifiers = default)
+    {
+        if (!float.IsFinite(y)) throw new ArgumentOutOfRangeException(nameof(y));
+        if (!float.IsFinite(x)) throw new ArgumentOutOfRangeException(nameof(x));
+        return Process(Native.Wheel(InputTarget, x, y, (int)modifiers));
+    }
 
     /// <summary>Reports that the pointer left the context.</summary>
     /// <returns><see langword="true"/> when no document interaction remains after clearing hover.</returns>

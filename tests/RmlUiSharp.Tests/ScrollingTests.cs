@@ -124,6 +124,49 @@ public sealed class ScrollingTests
         Assert.Equal(12f, host.GetScrollbarSize(RmlScrollbarOrientation.Vertical));
     }
 
+    [Theory]
+    [InlineData(float.NaN, 0f, "y")]
+    [InlineData(float.PositiveInfinity, 0f, "y")]
+    [InlineData(float.NegativeInfinity, 0f, "y")]
+    [InlineData(0f, float.NaN, "x")]
+    [InlineData(0f, float.PositiveInfinity, "x")]
+    [InlineData(0f, float.NegativeInfinity, "x")]
+    public void MouseWheelRejectsNonFiniteDeltasBeforeDispatch(float y, float x, string parameter)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("wheel-validation", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              #host { display:block; width:100px; height:80px; overflow:scroll; }
+              #content { display:block; width:400px; height:400px; }
+              scrollbarvertical { width:10px; }
+              scrollbarhorizontal { height:10px; }
+            </style></head><body><div id="host"><div id="content"/></div></body></rml>
+            """).Show();
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        context.Update();
+        var host = document["host"];
+        host.ScrollTo(40, 60);
+        ui.DispatchEvents();
+        context.MouseMove(20, 20);
+        Assert.Equal("content", context.HoverElement?.ElementId);
+        var wheelEvents = 0;
+        var scrollEvents = 0;
+        using var wheel = host.Subscribe("mousescroll", _ => wheelEvents++);
+        using var scroll = host.Subscribe("scroll", _ => scrollEvents++);
+
+        var error = Record.Exception(() => { context.MouseWheel(y, x); });
+        Assert.True(wheelEvents == 0, $"Observed {wheelEvents} wheel events, {scrollEvents} scroll events, and offset {host.ScrollOffset}.");
+        Assert.Equal(parameter, Assert.IsType<ArgumentOutOfRangeException>(error).ParamName);
+        Assert.Equal(0, scrollEvents);
+        Assert.Equal((40f, 60f), host.ScrollOffset);
+
+        Assert.False(context.MouseWheel(y: .5f, x: .25f));
+        Assert.Equal(1, wheelEvents);
+        Assert.Equal((60f, 100f), host.ScrollOffset);
+    }
+
     [Fact]
     public void MouseWheelPreservesBothAxesAndReportsNativeConsumption()
     {
