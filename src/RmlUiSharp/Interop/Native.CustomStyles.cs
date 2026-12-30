@@ -30,6 +30,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_add_style_property_parser", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long AddStylePropertyParser(int id, string parser, string parameters);
 
+    [LibraryImport(Library, EntryPoint = "rml_set_style_property_relative_target")]
+    internal static partial long SetStylePropertyRelativeTarget(int id, RmlRelativeTarget target);
+
     [LibraryImport(Library, EntryPoint = "rml_register_style_shorthand", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterStyleShorthand(string name, string properties, RmlShorthandType type);
 

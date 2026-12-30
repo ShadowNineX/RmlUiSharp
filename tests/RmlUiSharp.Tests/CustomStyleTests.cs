@@ -119,6 +119,59 @@ public sealed class CustomStyleTests
     }
 
     [Fact]
+    public void GlobalRelativeTargetEditsAffectLiveResolutionAndPreserveSnapshots()
+    {
+        using var ui = RmlUi.Create();
+        var id = ui.RegisterStyleProperty("preview-inset", "25%", "length_percent",
+            inherited: true, forcesLayout: true, relativeTarget: RmlRelativeTarget.ContainingBlockWidth);
+        var before = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(id));
+        using var context = ui.CreateContext("edit-relative-target", 240, 160);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div style="display: block; width: 120px;">
+              <div id="child" style="display: block; line-height: 24px; preview-inset: 50%;"></div>
+            </div></body></rml>
+            """).Show();
+        context.Update();
+        var child = document["child"];
+        var style = child.GetStyle();
+        var declaration = Assert.IsType<RmlStyleProperty>(child.GetLocalStyleProperty(id));
+        Assert.Equal(new RmlNumericValue(50, RmlUnit.Percent), declaration.NumericValue);
+        Assert.Equal(60f, style.ResolvePropertyRelativeLength(id, declaration.NumericValue));
+
+        Assert.Same(ui, ui.SetStylePropertyRelativeTarget(id, RmlRelativeTarget.LineHeight));
+
+        Assert.Equal(12f, style.ResolvePropertyRelativeLength(id, declaration.NumericValue));
+        Assert.Equal(before with { RelativeTarget = RmlRelativeTarget.LineHeight }, ui.GetPropertyDefinition(id));
+        Assert.Equal(RmlRelativeTarget.ContainingBlockWidth, before.RelativeTarget);
+        Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), before.DefaultValue.NumericValue);
+        Assert.Equal(declaration, child.GetLocalStyleProperty(id));
+        Assert.False(style.HasDirtyProperties);
+    }
+
+    [Fact]
+    public void GlobalRelativeTargetEditsRequireACurrentCustomLonghandAndValidTarget()
+    {
+        RmlPropertyId id;
+        using (var ui = RmlUi.Create())
+        {
+            id = ui.RegisterStylePropertyWithParsers("preview-inset", "25%", [new("length_percent")]);
+            var before = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(id));
+            var width = Assert.IsType<RmlPropertyDefinition>(ui.GetPropertyDefinition(RmlPropertyId.Width));
+            Assert.Throws<RmlException>(() => ui.SetStylePropertyRelativeTarget(RmlPropertyId.Width, RmlRelativeTarget.FontSize));
+            Assert.Throws<RmlException>(() => ui.SetStylePropertyRelativeTarget(RmlPropertyId.Invalid, RmlRelativeTarget.FontSize));
+            Assert.Throws<RmlException>(() => ui.SetStylePropertyRelativeTarget((RmlPropertyId)255, RmlRelativeTarget.FontSize));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ui.SetStylePropertyRelativeTarget(id, (RmlRelativeTarget)99));
+            Assert.Equal(width, ui.GetPropertyDefinition(RmlPropertyId.Width));
+            Assert.Equal(before, ui.GetPropertyDefinition(id));
+            ui.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => ui.SetStylePropertyRelativeTarget(id, RmlRelativeTarget.FontSize));
+        }
+
+        using var next = RmlUi.Create();
+        Assert.Throws<RmlException>(() => next.SetStylePropertyRelativeTarget(id, RmlRelativeTarget.FontSize));
+    }
+
+    [Fact]
     public void RegistersLonghandsWithNativeParsersAndMetadata()
     {
         using var ui = RmlUi.Create();

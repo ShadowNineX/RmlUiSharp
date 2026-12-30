@@ -1448,14 +1448,22 @@ public:
         registered_global_properties.Insert(Rml::PropertyId(id));
         return id;
     }
-    void add_style_property_parser(int32_t id, rust::Str parser, rust::Str parameters) {
+    Rml::PropertyDefinition& global_property_for_edit(int32_t id) {
         const auto* definition = property_definition(id);
         if (!definition || id < int(Rml::PropertyId::FirstCustomId) ||
             !registered_global_properties.Contains(Rml::PropertyId(id)))
             throw std::invalid_argument("Expected a custom style property registered through this session.");
 
         // Registration returns a mutable definition owned by this session's native registry.
-        append_style_parser(*const_cast<Rml::PropertyDefinition*>(definition), str(parser), str(parameters));
+        return *const_cast<Rml::PropertyDefinition*>(definition);
+    }
+    void add_style_property_parser(int32_t id, rust::Str parser, rust::Str parameters) {
+        append_style_parser(global_property_for_edit(id), str(parser), str(parameters));
+    }
+    void set_style_property_relative_target(int32_t id, int32_t relative) {
+        if (relative < 0 || relative > int(Rml::RelativeTarget::LineHeight))
+            throw std::invalid_argument("Invalid relative target.");
+        global_property_for_edit(id).SetRelativeTarget(Rml::RelativeTarget(relative));
     }
     int64_t register_style_shorthand(rust::Str name, rust::Str properties, int32_t type) {
         const auto key = str(name);

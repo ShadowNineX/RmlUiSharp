@@ -120,11 +120,11 @@ Console.WriteLine(element.GetStyleProperty(radius)?.NumericValue.Number); // 16
 
 To validate an editor input against a registered parser without creating a property, use `TryParseStyleValue("length", "24px", out var result)`. For a parser that needs arguments, pass a string-to-integer dictionary. The values go directly into the native parameter map, with no automatic numbering. The result is a standalone snapshot with no property definition or source. Declaration parsers handle shorthands and deferred variable references.
 
-Use an ordered chain when the same property accepts multiple RCSS syntaxes. For example, try named sizes before lengths.
+Use an ordered chain when the same property accepts multiple RCSS syntaxes. For example, try named sizes before lengths and percentages.
 
 ```csharp
 RmlPropertyId width = ui.RegisterStylePropertyWithParsers("brush-width", "small",
-    [new("brush-size", "small=4,large=16"), new("length")]);
+    [new("brush-size", "small=4,large=16"), new("length_percent")]);
 
 element.SetStyle("brush-width", "24px");
 ```
@@ -132,6 +132,8 @@ element.SetStyle("brush-width", "24px");
 The first parser that accepts a value supplies its result. The same order applies to the default. `RmlStyleProperty.ParserIndex` identifies the selected parser by its zero-based index in the chain. Registration validates all parser names and parameters before allocating a property ID. A parameter value after `=` must be a whole signed decimal integer. Explicit and implicit values must stay below `int.MaxValue` because RmlUi increments the counter after every parameter.
 
 Call `ui.AddStylePropertyParser(width, "keyword", "compact=1")` to append a fallback to a custom longhand registered through the current session. Its parsed default stays the same. Loaded stylesheets retain their parsed declarations, and appending a parser leaves the document's update state unchanged. Future stylesheet loads and inline edits use the extended chain. Existing variable declarations use it when RmlUi next resolves the variable.
+
+Call `ui.SetStylePropertyRelativeTarget(width, RmlRelativeTarget.LineHeight)` to change the reference for a custom longhand registered through the current session. `ResolvePropertyRelativeLength` uses the new target immediately. A fresh `GetPropertyDefinition` snapshot reports the new target, and previously captured snapshots and parsed values keep their original data.
 
 - A parser receives the native parameter map as a read-only snapshot. For strings, keywords and RGBA8 colors use the corresponding `RmlParserValue` factory. Return null for an invalid input; do not throw across the native boundary or re-enter the session from a callback. Exceptions are reported at the managed call boundary.
 - Property IDs and parser registrations are scoped to one RmlUi session, with finite native ID capacity. Duplicate property or shorthand names, unknown parsers, invalid defaults and invalid shorthand references are rejected before reserving an ID. The session owns parser delegates and native adapters until shutdown.

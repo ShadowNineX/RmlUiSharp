@@ -1068,6 +1068,11 @@ mod ffi {
             parser: &str,
             parameters: &str,
         ) -> Result<()>;
+        fn set_style_property_relative_target(
+            self: Pin<&mut Engine>,
+            id: i32,
+            relative: i32,
+        ) -> Result<()>;
         fn register_style_shorthand(
             self: Pin<&mut Engine>,
             name: &str,
@@ -3312,6 +3317,7 @@ export!(
     )
 );
 export!(add_style_property_parser(id: i32, parser: str, parameters: str));
+export!(set_style_property_relative_target(id: i32, relative: i32));
 export!(register_style_shorthand(name: str, properties: str, type_: i32));
 export!(property_id(name: str));
 export!(shorthand_id(name: str));
@@ -3855,6 +3861,7 @@ mod tests {
             -1
         );
         assert_eq!(unsafe { register_style_shorthand(name, name, 1) }, -1);
+        assert_eq!(unsafe { set_style_property_relative_target(100, 1) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
     }
 

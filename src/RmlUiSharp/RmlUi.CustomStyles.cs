@@ -111,6 +111,22 @@ public sealed partial class RmlUi
         return this;
     }
 
+    /// <summary>Changes the reference used to resolve relative values for a custom RCSS longhand.</summary>
+    /// <param name="id">A custom longhand ID returned by this session's registration methods.</param>
+    /// <param name="target">The new reference target.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Live relative length resolution uses the new target immediately. Previously copied definitions
+    /// and parsed values retain their data.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="target"/> is invalid.</exception>
+    /// <exception cref="RmlException">The ID does not identify a custom longhand registered through this session.</exception>
+    public RmlUi SetStylePropertyRelativeTarget(RmlPropertyId id, RmlRelativeTarget target)
+    {
+        Guard();
+        if (!Enum.IsDefined(target)) throw new ArgumentOutOfRangeException(nameof(target));
+        Check(Native.SetStylePropertyRelativeTarget((int)id, target));
+        return this;
+    }
+
     /// <summary>Registers a custom RCSS shorthand over existing property or shorthand names.</summary>
     /// <param name="name">Unique lower-case RCSS identifier.</param>
     /// <param name="properties">Ordered members. Recursive modes accept existing shorthand names; append
