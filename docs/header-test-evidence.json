@@ -14,6 +14,196 @@
   },
   "entries": [
     {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void PrepareRender(Vector2i dimensions)",
+        "void SetViewport(Vector2i dimensions)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs",
+      "testMethod": "RenderPreparesTheSharedManagerViewportBeforeGeneratingTheTexture",
+      "scope": "A lazily generated shared texture observes the currently rendering context's viewport before draw, including after eviction and reversed context order."
+    },
+    {
+      "header": "Core/StyleSheetContainer.h",
+      "signatures": [
+        "SharedPtr<StyleSheetContainer> CombineStyleSheetContainer(const StyleSheetContainer& container) const",
+        "void MergeStyleSheetContainer(const StyleSheetContainer& container)",
+        "bool UpdateCompiledStyleSheet(const Context* context)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ComposedStylesheetsPreserveThemeAndDensityRulesAcrossDocumentContexts",
+      "scope": "Combined and merged native sheets retain source metadata and independently recompile theme and density rules in two documents after all inputs are disposed."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "FontFaceHandle GetFontFaceHandle() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "FontFaceHandleTracksComputedFamilyAndFontResourceGeneration",
+      "scope": "Live element face handles follow computed family and font resource generation, including an absent face."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static int GetStringWidth(Element* element, StringView string, Character prior_character = Character::Null)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "FontFaceHandleTracksComputedFamilyAndFontResourceGeneration",
+      "scope": "Native element text measurement forwards computed direction, language, kerning and spacing and preserves the Unicode predecessor."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void SetFontEngineInterface(FontEngineInterface* font_interface)",
+        "RMLUICORE_API FontEngineInterface* GetFontEngineInterface()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "FontFaceHandleTracksComputedFamilyAndFontResourceGeneration",
+      "scope": "A session uses its registered custom font engine for native font-face resolution and measurement. Managed access is mediated by the session and element."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseMove(int x, int y, int key_modifier_state)",
+        "bool ProcessMouseButtonDown(int button_index, int key_modifier_state)",
+        "bool ProcessMouseButtonUp(int button_index, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementDefaultActionTests.cs",
+      "testMethod": "PointerDownSkipsTheTargetBaseActionAndRunsAncestorObserversInOrder",
+      "scope": "Real native pointer dispatch verifies target and ancestor default-action order, mouse-up cleanup and owned input snapshots."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual void ProcessDefaultAction(Event& event)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementDefaultActionTests.cs",
+      "testMethod": "PointerDownSkipsTheTargetBaseActionAndRunsAncestorObserversInOrder",
+      "scope": "A real target-and-bubble mousedown suppresses only the target's base action and observes the ancestor policy, native pseudo-class change and post-action in order."
+    },
+    {
+      "header": "Core/BaseXMLParser.h",
+      "signatures": [
+        "void RegisterInnerXMLAttribute(const String& attribute_name)",
+        "void Parse(Stream* stream)",
+        "int GetLineNumber() const",
+        "int GetLineNumberOpenTag() const",
+        "virtual void HandleElementStart(const String& name, const XMLAttributes& attributes)",
+        "virtual void HandleElementEnd(const String& name)",
+        "virtual void HandleData(const String& data, XMLDataType type)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlParserTests.cs",
+      "testMethod": "RawInnerXmlKeepsNestedMarkupAndNativeLineLocations",
+      "scope": "Native stream parsing distinguishes case-sensitive raw capture rules, current and last opening line, and preserves nested markup, entity spelling and CRLF in the InnerXML event."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* GetNextSibling() const",
+        "Element* GetPreviousSibling() const",
+        "Element* GetChild(int index) const",
+        "int GetNumChildren(bool include_non_dom_elements = false) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TreeTests.cs",
+      "testMethod": "ChildSnapshotKeepsDomOrderAndLiveReferencesAfterReordering",
+      "scope": "A managed child snapshot follows native DOM order, includes text nodes, and preserves its order after reattachment while sibling queries report the live ordering."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void RequestNextUpdate(double delay)",
+        "double GetNextUpdateDelay() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "UpdateSchedulingKeepsTheEarliestRequestUntilThatContextUpdates",
+      "scope": "Native request scheduling retains the shortest delay, preserves a pending zero, and resets only the context that updates."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "void ActivateTheme(const String& theme_name, bool activate)",
+        "bool IsThemeActive(const String& theme_name) const",
+        "void SetDensityIndependentPixelRatio(float dp_ratio)",
+        "float GetDensityIndependentPixelRatio() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextTests.cs",
+      "testMethod": "ContextExposesDimensionsThemesAndEmptyDocuments",
+      "scope": "The managed context round-trips the native density ratio and the active state of a named theme."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "inline bool IsWhitespace(const char x)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "WhitespaceUsesOnlyTheFourRmlUiAsciiCharacters",
+      "scope": "The managed predicate follows the pinned four-character ASCII set, excluding Unicode whitespace, vertical tab, form feed and NUL."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String StripWhitespace(StringView string)",
+        "RMLUICORE_API String StripWhitespace(const String& string)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "StripWhitespacePreservesUnicodeInteriorWhitespaceAndEmbeddedNul",
+      "scope": "The managed string and span trim match the pinned length-based boundaries and preserve Unicode, interior whitespace and embedded NUL."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API void JoinString(String& string, const StringList& string_list, const char delimiter = ',')"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "JoinUsesASeparateValueForEachItemAndSupportsConcatenation",
+      "scope": "The managed result matches native joining into an empty destination, including empty entries and the NUL delimiter's concatenation behavior."
+    },
+    {
+      "header": "Core/URL.h",
+      "signatures": [
+        "const String& GetLogin() const",
+        "const String& GetPassword() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ResourceUrlBuilderTests.cs",
+      "testMethod": "AuthoritativeComponentsRoundTripIncludingExplicitZeroPort",
+      "scope": "An owned URL snapshot reads populated and cleared credentials from the authoritative native URL."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API Context* GetContext(int index)",
+        "RMLUICORE_API int GetNumContexts()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RuntimeTests.cs",
+      "testMethod": "QueryingAndRemovingContextsMaintainsSessionOwnership",
+      "scope": "Indexed native context lookup and count reflect context removal while the remaining managed instance retains its identity."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void RegisterPlugin(Plugin* plugin)",
+        "RMLUICORE_API void UnregisterPlugin(Plugin* plugin)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginTests.cs",
+      "testMethod": "DuplicateRegistrationAndStaleTokensCannotRemoveReregisteredPlugin",
+      "scope": "Managed registrations reach the native plugin list, report lifetime events and prevent stale tokens from unregistering a replacement."
+    },
+    {
+      "header": "Core/Plugin.h",
+      "signatures": [
+        "virtual void OnInitialise()",
+        "virtual void OnShutdown()",
+        "virtual void OnContextCreate(Context* context)",
+        "virtual void OnContextDestroy(Context* context)",
+        "virtual void OnDocumentOpen(Context* context, const String& document_path)",
+        "virtual void OnDataModelCreate(Context* context, const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginTests.cs",
+      "testMethod": "BuilderPluginReceivesNativeLifecycleSnapshots",
+      "scope": "The native plugin forwards initialization, shutdown, context creation and teardown, document open and data model creation to managed callbacks with owned names and paths."
+    },
+    {
       "header": "Core/Elements/ElementFormControlTextArea.h",
       "signatures": [
         "void SetWordWrap(bool word_wrap)"

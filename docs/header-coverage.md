@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**724 spellings** have at least one linked behavioral test. **553 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**763 spellings** have at least one linked behavioral test. **514 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -37,17 +37,17 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | Header | Inventory status | Linked / detected |
 | --- | --- | ---: |
 | `Core/Animation.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
-| `Core/BaseXMLParser.h` | 9 checked · [extension-inventory.md](extension-inventory.md) | 1 / 9 |
+| `Core/BaseXMLParser.h` | 9 checked · [extension-inventory.md](extension-inventory.md) | 8 / 9 |
 | `Core/Box.h` | 8 checked · [style-inventory.md](style-inventory.md) | 8 / 9 |
 | `Core/CallbackTexture.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 6 / 6 |
 | `Core/Colour.h` | 2 checked · [value-inventory.md](value-inventory.md) | 3 / 3 |
 | `Core/Colour.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/CompiledFilterShader.h` | 2 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 2 |
 | `Core/ComputedValues.h` | 101 checked · [style-types-inventory.md](style-types-inventory.md) | 4 / 183 |
-| `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 37 / 56 |
+| `Core/Context.h` | 51 checked · [api-inventory.md](api-inventory.md) | 43 / 56 |
 | `Core/ContextInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/ConvolutionFilter.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 3 / 3 |
-| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 14 / 30 |
+| `Core/Core.h` | 27 checked · [api-inventory.md](api-inventory.md) | 20 / 30 |
 | `Core/DataModelHandle.h` | 14 checked · [api-inventory.md](api-inventory.md), [data-inventory.md](data-inventory.md) | 10 / 15 |
 | `Core/DataStructHandle.h` | 1 checked · [data-inventory.md](data-inventory.md) | 1 / 3 |
 | `Core/DataTypeRegister.h` | 5 checked · [data-inventory.md](data-inventory.md) | 4 / 5 |
@@ -58,13 +58,13 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Decorator.h` | 7 checked · [effect-inventory.md](effect-inventory.md) | 5 / 7 |
 | `Core/Dictionary.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/EffectSpecification.h` | 1 checked · [effect-inventory.md](effect-inventory.md) | 1 / 1 |
-| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 72 / 133 |
+| `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 75 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 16 / 21 |
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 0 / 7 |
 | `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 6 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
-| `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 11 / 13 |
+| `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 12 / 13 |
 | `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 15 / 15 |
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
@@ -90,7 +90,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/NumericValue.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/ObserverPtr.h` | 3 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/Platform.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
-| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 6 / 12 |
+| `Core/Plugin.h` | 12 checked · [interface-inventory.md](interface-inventory.md) | 12 / 12 |
 | `Core/Profiling.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/PropertiesIteratorView.h` | 1 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 1 |
 | `Core/Property.h` | 3 checked · [style-inventory.md](style-inventory.md) | 1 / 3 |
@@ -103,7 +103,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/RenderBox.h` | 9 checked · [style-inventory.md](style-inventory.md) | 0 / 9 |
 | `Core/RenderInterface.h` | 21 checked · [interface-inventory.md](interface-inventory.md) | 21 / 21 |
 | `Core/RenderInterfaceCompatibility.h` | 14 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 22 |
-| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 22 / 24 |
+| `Core/RenderManager.h` | 23 checked · [graphics-inventory.md](graphics-inventory.md) | 24 / 24 |
 | `Core/ScriptInterface.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 1 / 1 |
 | `Core/ScrollTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Span.h` | 5 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 5 |
@@ -111,9 +111,9 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/StableVector.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 7 |
 | `Core/Stream.h` | 17 checked · [factory-inventory.md](factory-inventory.md) | 16 / 22 |
 | `Core/StreamMemory.h` | 16 checked · [extension-inventory.md](extension-inventory.md) | 14 / 16 |
-| `Core/StringUtilities.h` | 29 checked · [extension-inventory.md](extension-inventory.md) | 12 / 33 |
+| `Core/StringUtilities.h` | 29 checked · [extension-inventory.md](extension-inventory.md) | 16 / 33 |
 | `Core/StyleSheet.h` | 8 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 8 / 8 |
-| `Core/StyleSheetContainer.h` | 5 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 3 / 5 |
+| `Core/StyleSheetContainer.h` | 5 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 5 / 5 |
 | `Core/StyleSheetSpecification.h` | 18 checked · [style-inventory.md](style-inventory.md) | 15 / 20 |
 | `Core/StyleSheetTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/StyleTypes.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 2 |
@@ -129,7 +129,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 10 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
-| `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 21 / 27 |
+| `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 23 / 27 |
 | `Core/UniqueRenderResource.h` | 1 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 1 |
 | `Core/Unit.h` | 1 checked · [value-inventory.md](value-inventory.md) | 1 / 1 |
 | `Core/Utilities.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 1 |
