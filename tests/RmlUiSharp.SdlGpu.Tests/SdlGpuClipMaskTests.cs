@@ -11,7 +11,9 @@ public sealed partial class SdlGpuRendererTests
     private static readonly byte[] Magenta = [255, 0, 255, 255];
 
     [Fact]
-    public void StencilClipsNestedRmlGeometryAndResetsBetweenFrames() => WithGpuWindow((device, window) =>
+    public void StencilClipsNestedRmlGeometryAndResetsBetweenFrames() => WithGpuWindow(CheckStencilPixels);
+
+    private static void CheckStencilPixels(nint device, nint window)
     {
         var renderer = SdlGpuRenderer.CreateWithClipMasks(device, window);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
@@ -37,7 +39,7 @@ public sealed partial class SdlGpuRendererTests
         AssertPixel(unclipped, 13, 5, Green);
         AssertPixel(unclipped, 25, 6, Green);
         AssertPixel(unclipped, 2, 2, Magenta);
-    });
+    }
 
     [Fact]
     public void LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize() => WithGpuWindow((device, window) =>

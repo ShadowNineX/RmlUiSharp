@@ -5,6 +5,8 @@ namespace RmlUiSharp.SdlGpu.Tests;
 
 public sealed partial class SdlGpuRendererTests
 {
+    private const uint MetalSource = 1u << 4;
+
     [Fact]
     public void RequiresDeviceAndWindow()
     {
@@ -28,7 +30,25 @@ public sealed partial class SdlGpuRendererTests
     }
 
     [Fact]
-    public void RendersARealDocumentWithSdlGpu() => WithGpuWindow((device, window) =>
+    public void RendersARealDocumentWithSdlGpu() => WithGpuWindow(CheckSwapchainFrame);
+
+    internal static void QualifyMetal()
+    {
+        if (!OperatingSystem.IsMacOS() || RuntimeInformation.ProcessArchitecture != Architecture.Arm64)
+            throw new PlatformNotSupportedException("The managed SDL GPU Metal probe requires macOS ARM64.");
+
+        WithGpuWindow((device, window) =>
+        {
+            Assert.Equal("cocoa", Marshal.PtrToStringUTF8(Sdl.GetVideoDriver()));
+            Assert.Equal("metal", Marshal.PtrToStringUTF8(Sdl.GetGpuDriver(device)));
+            Assert.True((Sdl.GetGpuShaderFormats(device) & MetalSource) != 0, "The Metal device does not report MSL support.");
+            CheckStencilPixels(device, window);
+            Sdl.PumpEvents();
+            CheckSwapchainFrame(device, window);
+        }, MetalSource);
+    }
+
+    private static void CheckSwapchainFrame(nint device, nint window)
     {
         var renderer = new SdlGpuRenderer(device, window);
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
@@ -41,26 +61,48 @@ public sealed partial class SdlGpuRendererTests
         Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 0, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => renderer.BeginFrame(1, 1, 1, 0));
         Assert.Throws<InvalidOperationException>(renderer.EndFrame);
-        context.Update();
         var command = Sdl.Acquire(device);
-        Assert.NotEqual((nint)0, command);
-        Assert.NotEqual((byte)0, Sdl.AcquireSwapchain(command, window, out var texture, out uint width, out uint height));
+        Assert.True(command != 0, Sdl.Error());
+        if (Sdl.AcquireSwapchain(command, window, out var texture, out uint width, out uint height) == 0)
+        {
+            string? error = Sdl.Error();
+            Sdl.Cancel(command);
+            Assert.Fail($"SDL could not acquire the swapchain texture: {error}");
+        }
         if (texture == 0)
         {
             Sdl.Cancel(command);
             Assert.Skip("SDL did not provide a swapchain texture for the test window.");
             return;
         }
-        renderer.BeginFrame(command, texture, checked((int)width), checked((int)height));
-        Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(command, texture, (int)width, (int)height));
-        context.Render();
-        renderer.EndFrame();
-        Assert.Throws<InvalidOperationException>(renderer.EndFrame);
-        Assert.NotEqual((byte)0, Sdl.Submit(command));
-        Assert.NotEqual((byte)0, Sdl.Wait(device));
-    });
+        byte submitted, idle;
+        string? submitError;
+        try
+        {
+            int frameWidth = checked((int)width);
+            int frameHeight = checked((int)height);
+            context.Resize(frameWidth, frameHeight).Update();
+            renderer.BeginFrame(command, texture, frameWidth, frameHeight);
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() => renderer.BeginFrame(command, texture, frameWidth, frameHeight));
+                context.Render();
+            }
+            finally { renderer.EndFrame(); }
+            Assert.Throws<InvalidOperationException>(renderer.EndFrame);
+        }
+        finally
+        {
+            // SDL presents on submission and forbids canceling once a drawable is acquired.
+            submitted = Sdl.Submit(command);
+            submitError = submitted == 0 ? Sdl.Error() : null;
+            idle = Sdl.Wait(device);
+        }
+        Assert.True(submitted != 0, submitError);
+        Assert.True(idle != 0, Sdl.Error());
+    }
 
-    private static void WithGpuWindow(Action<nint, nint> draw)
+    private static void WithGpuWindow(Action<nint, nint> draw, uint shaderFormats = (1u << 1) | (1u << 3) | MetalSource)
     {
         nint window = 0, device = 0;
         bool claimed = false, initialized = false;
@@ -74,7 +116,7 @@ public sealed partial class SdlGpuRendererTests
             catch (DllNotFoundException) { Assert.Skip("SDL3 runtime is not available."); return; }
             window = Sdl.CreateWindow("RmlUiSharp SDL GPU test", 32, 32, 8);
             if (window == 0) { Assert.Skip($"SDL window unavailable: {Sdl.Error()}"); return; }
-            device = Sdl.CreateDevice(2 | 8 | 16, 0, 0);
+            device = Sdl.CreateDevice(shaderFormats, 0, 0);
             if (device == 0) { Assert.Skip($"SDL GPU device unavailable: {Sdl.Error()}"); return; }
             if (Sdl.Claim(device, window) == 0) { Assert.Skip($"SDL GPU window unavailable: {Sdl.Error()}"); return; }
             claimed = true;
@@ -109,5 +151,17 @@ public sealed partial class SdlGpuRendererTests
         [DllImport(Library, EntryPoint = "SDL_SubmitGPUCommandBuffer", CallingConvention = CallingConvention.Cdecl)] internal static extern byte Submit(nint command);
         [DllImport(Library, EntryPoint = "SDL_CancelGPUCommandBuffer", CallingConvention = CallingConvention.Cdecl)] internal static extern byte Cancel(nint command);
         [DllImport(Library, EntryPoint = "SDL_WaitForGPUIdle", CallingConvention = CallingConvention.Cdecl)] internal static extern byte Wait(nint device);
+
+        [LibraryImport(Library, EntryPoint = "SDL_GetCurrentVideoDriver")]
+        internal static partial nint GetVideoDriver();
+
+        [LibraryImport(Library, EntryPoint = "SDL_GetGPUDeviceDriver")]
+        internal static partial nint GetGpuDriver(nint device);
+
+        [LibraryImport(Library, EntryPoint = "SDL_GetGPUShaderFormats")]
+        internal static partial uint GetGpuShaderFormats(nint device);
+
+        [LibraryImport(Library, EntryPoint = "SDL_PumpEvents")]
+        internal static partial void PumpEvents();
     }
 }

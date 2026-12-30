@@ -148,6 +148,15 @@ jobs:
           if-no-files-found: error
       - name: Build managed projects
         run: dotnet build RmlUiSharp.slnx -c Release
+      - name: Test managed SDL GPU presentation and pixels on Metal
+        if: matrix.rid == 'osx-arm64'
+        timeout-minutes: 2
+        env:
+          SDL_VIDEO_DRIVER: cocoa
+          SDL_GPU_DRIVER: metal
+        run: |
+          dotnet tests/RmlUiSharp.SdlGpu.Tests/bin/Release/net11.0/RmlUiSharp.SdlGpu.Tests.dll --sdlgpu-metal
+          echo "Managed SDL GPU Metal swapchain submission and offscreen stencil pixels passed." >> "$GITHUB_STEP_SUMMARY"
       - name: Test managed projects under Xvfb
         if: runner.os == 'Linux'
         env:
