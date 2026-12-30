@@ -53,6 +53,75 @@ public sealed class HostInterfaceTests
     }
 
     [Fact]
+    public void ClipboardCutAndPasteDistinguishEmptyHostTextFromFallback()
+    {
+        var services = new InputServices();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(services).Build();
+        using var context = ui.CreateContext("clipboard-cut", 320, 160);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><input id='field' type='text' value='L飛🦊éR'/></body></rml>").Show();
+        context.Update();
+        var input = document["field"];
+        input.Focus().SetTextSelection(1, 4);
+
+        context.KeyDown(RmlKey.X, RmlModifiers.Control);
+        context.KeyUp(RmlKey.X, RmlModifiers.Control);
+        Assert.Equal("飛🦊é", services.Copied);
+        Assert.Equal("LR", input.Value);
+
+        input.SetTextSelection(1, 1);
+        services.Paste = "";
+        context.KeyDown(RmlKey.V, RmlModifiers.Control);
+        context.KeyUp(RmlKey.V, RmlModifiers.Control);
+        Assert.Equal(1, services.PasteCalls);
+        Assert.Equal("LR", input.Value);
+
+        services.Paste = null;
+        context.KeyDown(RmlKey.V, RmlModifiers.Control);
+        context.KeyUp(RmlKey.V, RmlModifiers.Control);
+        Assert.Equal(2, services.PasteCalls);
+        Assert.Equal("L飛🦊éR", input.Value);
+    }
+
+    [Fact]
+    public void KeyboardFocusTransferReportsAbsoluteCaretsAndDeactivatesInOrder()
+    {
+        var services = new InputServices();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(services).Build();
+        ui.LoadFont(Path.Combine(AppContext.BaseDirectory, "LatoLatin-Regular.ttf"), "demo");
+        using var context = ui.CreateContext("keyboard-focus", 320, 180);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; font-family: demo; font-size: 16px; }
+                input { position: absolute; width: 100px; height: 28px; line-height: 24px; }
+                #first { left: 30px; top: 20px; }
+                #second { left: 110px; top: 60px; }
+            </style></head>
+            <body><input id="first" type="text"/><input id="second" type="text"/></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Empty(services.KeyboardChanges);
+
+        Assert.True(document["first"].TryFocus());
+        var first = Assert.NotNull(Assert.Single(services.KeyboardChanges));
+        Assert.InRange(first.Caret.X, 30f, 130f);
+        Assert.InRange(first.Caret.Y, 20f, 48f);
+        Assert.Equal(24f, first.LineHeight);
+
+        var secondInput = document["second"];
+        Assert.True(secondInput.TryFocus());
+        Assert.Equal(3, services.KeyboardChanges.Count);
+        Assert.Null(services.KeyboardChanges[1]);
+        var second = Assert.NotNull(services.KeyboardChanges[2]);
+        Assert.Equal(new Vector2(80, 40), second.Caret - first.Caret);
+        Assert.Equal(first.LineHeight, second.LineHeight);
+
+        secondInput.Blur();
+        Assert.Equal(4, services.KeyboardChanges.Count);
+        Assert.Null(services.KeyboardChanges[3]);
+    }
+
+    [Fact]
     public void TranslationExceptionIsPreservedAndLaterDocumentsStillLoad()
     {
         var services = new TranslationServices();
@@ -121,13 +190,14 @@ public sealed class HostInterfaceTests
         public string? Copied { get; private set; }
         public string? Paste { get; set; }
         public int PasteCalls { get; private set; }
-        public int KeyboardActivations { get; private set; }
-        public int KeyboardDeactivations { get; private set; }
+        public int KeyboardActivations => KeyboardChanges.Count(change => change is not null);
+        public int KeyboardDeactivations => KeyboardChanges.Count(change => change is null);
+        public List<(Vector2 Caret, float LineHeight)?> KeyboardChanges { get; } = [];
         public List<string> Cursors { get; } = [];
         public void SetClipboardText(string text) => Copied = text;
         public string? GetClipboardText() { PasteCalls++; return Paste; }
-        public void ActivateKeyboard(Vector2 caret, float lineHeight) => KeyboardActivations++;
-        public void DeactivateKeyboard() => KeyboardDeactivations++;
+        public void ActivateKeyboard(Vector2 caret, float lineHeight) => KeyboardChanges.Add((caret, lineHeight));
+        public void DeactivateKeyboard() => KeyboardChanges.Add(null);
         public void SetMouseCursor(string name) => Cursors.Add(name);
     }
 
