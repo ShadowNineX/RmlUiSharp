@@ -14,6 +14,54 @@
   },
   "entries": [
     {
+      "header": "Core/Elements/ElementFormControlTextArea.h",
+      "signatures": [
+        "void SetWordWrap(bool word_wrap)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "TextAreaWordWrapSwitchesTheNativeOverflowAxisWhileFocused",
+      "scope": "Switch native wrapping on a focused textarea with existing content. Scroll overflow changes axis while focus and selection survive."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool Update()",
+        "bool Render()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TextAreaLayoutTests.cs",
+      "testMethod": "ChangingValueAfterLayoutRefreshesNativeOverflowOnRender",
+      "scope": "One context update retains the existing textarea scroll extent, and a subsequent render lays out the new text and refreshes the extent."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API void ReleaseFontResources()",
+        "RMLUICORE_API void ReleaseTextures(RenderInterface* render_interface = nullptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ManualTextDrawingTests.cs",
+      "testMethod": "LateFallbackRefreshesExistingTextAndKeepsRendererAtlasesIndependent",
+      "scope": "Global font release refreshes existing text after registering a late fallback, and renderer-scoped texture release leaves the sibling atlas intact."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual size_t Length(FileHandle file)",
+        "virtual size_t Tell(FileHandle file) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs",
+      "testMethod": "VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition",
+      "scope": "Native RCSS parsing uses length and cursor coordinates relative to the provider stream's starting position and handles EOF in that range."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual void ProcessDefaultAction(Event& event)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementDefaultActionTests.cs",
+      "testMethod": "FocusPolicyIsPerInstanceAndKeepsListenersAndPostObserver",
+      "scope": "A per-instance policy suppresses native focus actions while keeping dispatch listeners and the post-action observer. Other instances keep their native behavior."
+    },
+    {
       "header": "Core/RenderManager.h",
       "signatures": [
         "void ResetState()"

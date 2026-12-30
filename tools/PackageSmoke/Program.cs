@@ -79,6 +79,15 @@ if (args is [var interpreter])
     }
     Console.WriteLine($"Verified packaged interpreter {pluginVersion}.");
 }
+if (ui.TryCompileLua("local =", out var invalidChunk, "packaged-invalid-chunk") || invalidChunk is not null)
+    throw new InvalidOperationException("The packaged Lua compiler accepted invalid source.");
+if (!ui.TryCompileLua("return 'compiled'", out var compiledChunk, "packaged-try-chunk"))
+    throw new InvalidOperationException("The packaged Lua compiler rejected valid source after a syntax error.");
+using (compiledChunk)
+{
+    if (compiledChunk.Invoke([], 1)[0] is not "compiled")
+        throw new InvalidOperationException("The packaged Lua compiler returned an unusable chunk.");
+}
 using (var chunk = ui.CompileLua("local value = ...; return value .. ' Lua'", "packaged-chunk"))
 {
     if (chunk.Invoke(["RmlUi"], resultCount: 1) is not ["RmlUi Lua"])

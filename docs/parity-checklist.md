@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-719 spellings have exact linked evidence. 558 have no exact link, including 8 classified internal.
+724 spellings have exact linked evidence. 553 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 719 |
-| Needs exact evidence | 550 |
+| Exact evidence linked | 724 |
+| Needs exact evidence | 545 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -320,7 +320,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `void PushDocumentToBack(ElementDocument* document)` · line 135 · [`DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity`](../tests/RmlUiSharp.Tests/DocumentLoadingTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L38)
 - [x] **Exact evidence linked** · `bool RemoveDataModel(const String& name)` · line 275 · [`NativeModelRemovalUsesExactUnicodeAndEmptyNames`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`NativeModelRemovalRetiresMixedAliasesAndPreservesASameNameReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`NativeModelRemovalCompletesBeforeReportingADestroyCallbackFailure`](../tests/RmlUiSharp.Tests/PluginTests.cs), [`RegistryTracksAllModelsAndReturnsIndependentSnapshots`](../tests/RmlUiSharp.Tests/DataModelRegistryTests.cs), [`ClosingAManagedModelFromLuaInvalidatesItsWrapperAndPreservesAReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`DisposingASharedModelInvalidatesLuaAliasesAndRetainedNestedProxies`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaCloseUsesTheOwningContextWhenModelNamesMatch`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaTableMetamethodsCanCloseDirectAccessButNotAnActiveNativeEvaluation`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`ThrowingNotificationUnsubscribeDoesNotSkipOtherScalarBindings`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L45)
 - [ ] **Needs exact evidence** · `void RemoveEventListener(const String& event, EventListener* listener, bool in_capture_phase = false)` · line 149 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L39)
-- [ ] **Needs exact evidence** · `bool Render()` · line 60 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L33)
+- [x] **Exact evidence linked** · `bool Render()` · line 60 · [`ChangingValueAfterLayoutRefreshesNativeOverflowOnRender`](../tests/RmlUiSharp.Tests/TextAreaLayoutTests.cs) · Inventory [Available](api-inventory.md?plain=1#L33)
 - [ ] **Needs exact evidence** · `void RequestNextUpdate(double delay)` · line 288 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L46)
 - [ ] **Needs exact evidence** · `void SetDefaultScrollBehavior(ScrollBehavior scroll_behavior, float speed_factor)` · line 242 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L41)
 - [ ] **Needs exact evidence** · `void SetDensityIndependentPixelRatio(float dp_ratio)` · line 51 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L33)
@@ -330,7 +330,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `void UnfocusDocument(ElementDocument* document)` · line 138 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L39)
 - [x] **Exact evidence linked** · `void UnloadAllDocuments()` · line 86 · [`DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity`](../tests/RmlUiSharp.Tests/DocumentLoadingTests.cs), [`TraversesDocumentsInNativeOrderAndTracksTheirLifetimes`](../tests/RmlUiSharp.Tests/ContextRootElementTests.cs), [`TearsDownContextsWithAnActiveUnloadListener`](../tests/RmlUiSharp.Tests/EventElementTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `void UnloadDocument(ElementDocument* document)` · line 83 · [`DocumentLookupFlagsOrderingAndUnloadPreserveObjectIdentity`](../tests/RmlUiSharp.Tests/DocumentLoadingTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L34)
-- [ ] **Needs exact evidence** · `bool Update()` · line 58 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L33)
+- [x] **Exact evidence linked** · `bool Update()` · line 58 · [`ChangingValueAfterLayoutRefreshesNativeOverflowOnRender`](../tests/RmlUiSharp.Tests/TextAreaLayoutTests.cs) · Inventory [Available](api-inventory.md?plain=1#L33)
 
 ### `Core/ContextInstancer.h`
 
@@ -369,10 +369,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API EventId RegisterEventType(const String& type, bool interruptible, bool bubbles, DefaultActionPhase default_action_phase = DefaultActionPhase::None)` · line 150 · [`RejectsUnknownTypeUnattachedElementsAndCrossDocumentProjection`](../tests/RmlUiSharp.Tests/EventProjectionTests.cs) · Inventory [Available](api-inventory.md?plain=1#L24)
 - [ ] **Needs exact evidence** · `RMLUICORE_API void RegisterPlugin(Plugin* plugin)` · line 139 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L23)
 - [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseCompiledGeometry(RenderInterface* render_interface = nullptr)` · line 165 · [`ReleasingAllCompiledGeometryRebuildsBothManagersWithoutEvictingFileTextures`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
-- [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseFontResources()` · line 168 · [`FreeTypeDistinguishesMissingFacesFromEmptyRunsAndRemeasuresAfterRelease`](../tests/RmlUiSharp.Tests/FontMeasurementTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
+- [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseFontResources()` · line 168 · [`LateFallbackRefreshesExistingTextAndKeepsRendererAtlasesIndependent`](../tests/RmlUiSharp.Tests/ManualTextDrawingTests.cs), [`FreeTypeDistinguishesMissingFacesFromEmptyRunsAndRemeasuresAfterRelease`](../tests/RmlUiSharp.Tests/FontMeasurementTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
 - [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseRenderManagers()` · line 172 · [`RetiredManagerNeverAliasesARecreatedContextOrSession`](../tests/RmlUiSharp.Tests/RenderManagerTests.cs), [`TemporaryShaderGeometryAndManagerRetirementReleaseEachResource`](../tests/RmlUiSharp.Tests/CompiledShaderDrawingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
 - [x] **Exact evidence linked** · `RMLUICORE_API bool ReleaseTexture(const String& source, RenderInterface* render_interface = nullptr)` · line 162 · [`ContextsWithTheSameRendererShareAFileCache`](../tests/RmlUiSharp.Tests/RenderManagerTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
-- [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseTextures(RenderInterface* render_interface = nullptr)` · line 157 · [`RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive`](../tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
+- [x] **Exact evidence linked** · `RMLUICORE_API void ReleaseTextures(RenderInterface* render_interface = nullptr)` · line 157 · [`LateFallbackRefreshesExistingTextAndKeepsRendererAtlasesIndependent`](../tests/RmlUiSharp.Tests/ManualTextDrawingTests.cs), [`RetainedGeometryFollowsUploadsWithoutKeepingTheTextureAlive`](../tests/RmlUiSharp.Tests/CallbackTextureDrawingTests.cs) · Inventory [Available](api-inventory.md?plain=1#L25)
 - [x] **Exact evidence linked** · `RMLUICORE_API bool RemoveContext(const String& name)` · line 87 · [`TearsDownContextsWithAnActiveUnloadListener`](../tests/RmlUiSharp.Tests/EventElementTests.cs), [`LuaContextWrappersAndSavedDocumentIteratorsRejectAClosedContext`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L21)
 - [ ] **Needs exact evidence** · `RMLUICORE_API void SetFileInterface(FileInterface* file_interface)` · line 53 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L18)
 - [ ] **Needs exact evidence** · `RMLUICORE_API void SetFontEngineInterface(FontEngineInterface* font_interface)` · line 61 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L18)
@@ -579,7 +579,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `bool IsVisible(bool include_ancestors = false) const` · line 161 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L78)
 - [ ] **Needs exact evidence** · `PropertiesIteratorView IterateLocalProperties(Element* filter_inherited_by) const` · line 257 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L81)
 - [x] **Exact evidence linked** · `bool Matches(const String& selector)` · line 553 · [`TextInputsStylePlaceholdersWithoutChangingTheControlValue`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`EscapedSelectorsMatchLiteralPunctuationInRulesAndDomQueries`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`ClosestStartsAtTheParentWhileScopedQueriesVisitDescendantsInTreeOrder`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L101)
-- [x] **Exact evidence linked** · `virtual void ProcessDefaultAction(Event& event)` · line 588 · [`OverriddenClickKeepsTheNativeCheckboxDefaultAction`](../tests/RmlUiSharp.Tests/EventDispatchOverrideTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L104)
+- [x] **Exact evidence linked** · `virtual void ProcessDefaultAction(Event& event)` · line 588 · [`FocusPolicyIsPerInstanceAndKeepsListenersAndPostObserver`](../tests/RmlUiSharp.Tests/CustomElementDefaultActionTests.cs), [`OverriddenClickKeepsTheNativeCheckboxDefaultAction`](../tests/RmlUiSharp.Tests/EventDispatchOverrideTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L104)
 - [x] **Exact evidence linked** · `bool Project(Vector2f& point) const noexcept` · line 236 · [`SyntheticProjectionUsesCurrentTransformAndRetainsScreenCoordinates`](../tests/RmlUiSharp.Tests/EventProjectionTests.cs) · Inventory [Available](api-inventory.md?plain=1#L77)
 - [x] **Exact evidence linked** · `Element* QuerySelector(const String& selector)` · line 544 · [`TraversesDocumentsInNativeOrderAndTracksTheirLifetimes`](../tests/RmlUiSharp.Tests/ContextRootElementTests.cs), [`EscapedSelectorsMatchLiteralPunctuationInRulesAndDomQueries`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`ClosestStartsAtTheParentWhileScopedQueriesVisitDescendantsInTreeOrder`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L101)
 - [x] **Exact evidence linked** · `void QuerySelectorAll(ElementList& elements, const String& selector)` · line 549 · [`TraversesDocumentsInNativeOrderAndTracksTheirLifetimes`](../tests/RmlUiSharp.Tests/ContextRootElementTests.cs), [`EscapedSelectorsMatchLiteralPunctuationInRulesAndDomQueries`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`ClosestStartsAtTheParentWhileScopedQueriesVisitDescendantsInTreeOrder`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](api-inventory.md?plain=1#L101)
@@ -760,7 +760,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `void SetNumRows(int num_rows)` · line 42 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `void SetSelectionRange(int selection_start, int selection_end)` · line 67 · [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L59)
 - [x] **Exact evidence linked** · `void SetValue(const String& value) override` · line 30 · [`TextInputsStylePlaceholdersWithoutChangingTheControlValue`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L56)
-- [ ] **Needs exact evidence** · `void SetWordWrap(bool word_wrap)` · line 57 · No exact evidence · Inventory [Available](control-inventory.md?plain=1#L58)
+- [x] **Exact evidence linked** · `void SetWordWrap(bool word_wrap)` · line 57 · [`TextAreaWordWrapSwitchesTheNativeOverflowAxisWhileFocused`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Available](control-inventory.md?plain=1#L58)
 
 ### `Core/Elements/ElementProgress.h`
 
@@ -868,12 +868,12 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FileInterface.h) · [interface-inventory.md](interface-inventory.md)
 
 - [x] **Exact evidence linked** · `virtual void Close(FileHandle file) = 0` · line 28 · [`ForwardOnlyStreamIsDisposedOnceAndItsFirstErrorPreserved`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs), [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `virtual size_t Length(FileHandle file)` · line 52 · No exact evidence · Inventory [Partial](interface-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `virtual size_t Length(FileHandle file)` · line 52 · [`VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual bool LoadFile(const String& path, String& out_data)` · line 58 · [`LottieExternalImagesCanUseTheManagedFileProvider`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`MissingAndEmptyFilesHaveDistinctOutcomesAndNeverFallBackToOpen`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`FailingWholeFileCallbackPreservesOriginalErrorAndAllowsAnotherLoad`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L47)
 - [x] **Exact evidence linked** · `virtual FileHandle Open(const String& path) = 0` · line 25 · [`ForwardOnlyStreamIsDisposedOnceAndItsFirstErrorPreserved`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs), [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual size_t Read(void* buffer, size_t size, FileHandle file) = 0` · line 35 · [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 - [ ] **Needs exact evidence** · `virtual bool Seek(FileHandle file, long offset, int origin) = 0` · line 42 · No exact evidence · Inventory [Partial](interface-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `virtual size_t Tell(FileHandle file) = 0` · line 46 · No exact evidence · Inventory [Partial](interface-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `virtual size_t Tell(FileHandle file) = 0` · line 46 · [`VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 
 ### `Core/Filter.h`
 
