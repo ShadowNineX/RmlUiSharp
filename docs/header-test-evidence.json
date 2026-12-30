@@ -16,6 +16,87 @@
     {
       "header": "Core/Element.h",
       "signatures": [
+        "void AddBox(const Box& box, Vector2f offset)",
+        "const Box& GetBox(int index, Vector2f& offset)",
+        "int GetNumBoxes()",
+        "RenderBox GetRenderBox(BoxArea fill_area = BoxArea::Padding, int index = 0)",
+        "void SetBox(const Box& box)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementGeometryTests.cs",
+      "testMethod": "ReplacingMainBoxClearsIndexedFragmentsAndKeepsEarlierSnapshots",
+      "scope": "Native main and auxiliary box operations preserve indexed raw offsets versus rounded render offsets. Replacing the main box drops auxiliary fragments and the earlier copied snapshots retain their contents."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Vector2f GetAbsoluteOffset(BoxArea area = BoxArea::Content)",
+        "const Box& GetBox()",
+        "float GetClientHeight()",
+        "float GetClientLeft()",
+        "float GetClientTop()",
+        "float GetClientWidth()",
+        "Vector2f GetContainingBlock()",
+        "float GetOffsetHeight()",
+        "float GetOffsetLeft()",
+        "Element* GetOffsetParent()",
+        "float GetOffsetTop()",
+        "float GetOffsetWidth()",
+        "Vector2f GetRelativeOffset(BoxArea area = BoxArea::Content)",
+        "void SetOffset(Vector2f offset, Element* offset_parent, bool offset_fixed = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementGeometryTests.cs",
+      "testMethod": "ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot",
+      "scope": "Native client and offset geometry distinguish asymmetric box edges, containing-block and root coordinates, and a moved ancestor. The no-argument native box accessor is reached by the client and containing geometry calculations."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "bool has_backdrop_filter() const",
+        "void has_backdrop_filter (bool value)",
+        "bool has_box_shadow() const",
+        "void has_box_shadow (bool value)",
+        "bool has_decorator() const",
+        "void has_decorator (bool value)",
+        "bool has_filter() const",
+        "void has_filter (bool value)",
+        "bool has_font_effect() const",
+        "void has_font_effect (bool value)",
+        "bool has_mask_image() const",
+        "void has_mask_image (bool value)",
+        "Colourb image_color() const",
+        "void image_color (Colourb value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedEffectsTests.cs",
+      "testMethod": "EffectsKeepIndependentPresenceAcrossElementsAndUpdates",
+      "scope": "The pinned computed effect setters and snapshot getters keep decorator, mask, filters, box shadow and font effect presence independent between elements and updates. Image tint retains its straight RGBA value."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "bool has_local_perspective() const",
+        "void has_local_perspective (bool value)",
+        "bool has_local_transform() const",
+        "void has_local_transform (bool value)",
+        "float perspective() const",
+        "void perspective (float value)",
+        "PerspectiveOrigin perspective_origin_x() const",
+        "void perspective_origin_x (PerspectiveOrigin value)",
+        "PerspectiveOrigin perspective_origin_y() const",
+        "void perspective_origin_y (PerspectiveOrigin value)",
+        "TransformOrigin transform_origin_x() const",
+        "void transform_origin_x (TransformOrigin value)",
+        "TransformOrigin transform_origin_y() const",
+        "void transform_origin_y (TransformOrigin value)",
+        "float transform_origin_z() const",
+        "void transform_origin_z (float value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedEffectsTests.cs",
+      "testMethod": "TransformAndPerspectiveOriginsRetainUnitsAndIndependentPresence",
+      "scope": "Native transform and perspective state uses independent presence flags and retains origin units, resolved depth and inactive negative perspective through live style updates."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
         "bool Focus(bool focus_visible = false)",
         "void Blur()",
         "bool IsVisible(bool include_ancestors = false) const"
