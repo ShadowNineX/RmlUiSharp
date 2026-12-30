@@ -145,10 +145,23 @@ function(sharp_guard_rmlui_templates source_core output_core)
     string(REPLACE "LoadExternalScript(script.path);"
         "if (!sharp::load_document_script(*this, nullptr, script.path, 0))\n\t\t\t\tbreak;" document "${document}")
 
-    set(document_checksum "23cbe5c77c11bdb2526ca58bdb46bad1cc5dce9fcab6038a1e950318a705e319")
+    # Clearing the container bypasses compilation, but still changes the active stylesheet.
+    string(REPLACE [=[	style_sheet_container = std::move(_style_sheet_container);
+
+	DirtyMediaQueries();]=] [=[	style_sheet_container = std::move(_style_sheet_container);
+
+	if (style_sheet_container)
+		DirtyMediaQueries();
+	else
+	{
+		DirtyDefinition(Element::DirtyNodes::Self);
+		OnStyleSheetChangeRecursive();
+	}]=] document "${document}")
+
+    set(document_checksum "20a764e65e078d9c661c5e4edd71976181031286cf4223456ab9878cc6998933")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element_document(document)
-        set(document_checksum "457aedba935f378062ffd234845cfc8528ebf4940412054123572c4513f575ed")
+        set(document_checksum "e485f84ae1b5ed88fa36f4cfca4903949f7543de76d5e8210795ac12abe97a9e")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/ElementDocument.cpp" "${document}" "${document_checksum}")
 endfunction()

@@ -216,6 +216,14 @@ public sealed partial class RmlDocument
         return this;
     }
 
+    /// <summary>Removes the document's stylesheet container and returns this document.</summary>
+    /// <remarks>The next context update recalculates styles and layout. Inline styles and separately owned containers remain available.</remarks>
+    public RmlDocument ClearStyleSheetContainer()
+    {
+        Context.Ui.Check(Native.SetDocumentStyleSheetContainer(Root.Id, 0));
+        return this;
+    }
+
     /// <summary>Gets a view of the document's compiled stylesheet, or null when none is available.</summary>
     public RmlStyleSheet? GetStyleSheet() => Root.GetStyleSheet();
 }

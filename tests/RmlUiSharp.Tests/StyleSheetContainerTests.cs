@@ -9,6 +9,65 @@ public sealed class StyleSheetContainerTests
     private const string BaseSheet = "#box { display:block; width:20px; height:10px; }";
 
     [Fact]
+    public void ClearingADocumentStylesheetInvalidatesItsDescendantsAndKeepsOwnedCopiesReusable()
+    {
+        const string styledDocument = """
+            <rml>
+              <head><style>
+                @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+                @media (min-width: 100px) {
+                    #parent { color: red; }
+                    #parent #child { width: 42px; opacity: 0.3; }
+                }
+              </style></head>
+              <body style="color: blue;">
+                <div id="parent" style="display: block;"><div id="child" style="display: block; height: 8px;"/></div>
+              </body>
+            </rml>
+            """;
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("clear-stylesheet", 200, 100);
+        using var document = context.LoadDocumentFromMemory(styledDocument).Show();
+        using var other = context.LoadDocumentFromMemory(styledDocument).Show();
+        context.Update();
+
+        var child = document["child"];
+        var otherChild = other["child"];
+        var liveView = Assert.IsType<RmlStyleSheet>(document.GetStyleSheet());
+        Assert.NotNull(liveView.GetKeyframes("fade"));
+        using var previous = Assert.IsType<RmlStyleSheetContainer>(document.GetStyleSheetContainer());
+        Assert.Equal(42f, child.Bounds.Width);
+        Assert.Equal(0.3f, child.GetComputedStyle().Opacity);
+        Assert.Equal(new RmlColor(255, 0, 0), child.GetComputedStyle().Color);
+
+        Assert.Throws<ArgumentNullException>(() => document.SetStyleSheetContainer(null!));
+        Assert.Same(document, document.ClearStyleSheetContainer());
+        Assert.Same(document, document.ClearStyleSheetContainer());
+        Assert.Null(document.GetStyleSheetContainer());
+        Assert.Null(document.GetStyleSheet());
+        Assert.Null(child.GetStyleSheet());
+        Assert.Throws<RmlException>(() => liveView.GetKeyframes("fade"));
+        context.Update();
+
+        Assert.NotEqual(42f, child.Bounds.Width);
+        Assert.Equal(8f, child.Bounds.Height);
+        Assert.Equal(1f, child.GetComputedStyle().Opacity);
+        Assert.Equal(new RmlColor(0, 0, 255), child.GetComputedStyle().Color);
+        Assert.Equal(42f, otherChild.Bounds.Width);
+        Assert.Equal(0.3f, otherChild.GetComputedStyle().Opacity);
+        Assert.Equal(new RmlColor(255, 0, 0), otherChild.GetComputedStyle().Color);
+
+        Assert.True(previous.UpdateCompiledStyleSheet(context));
+        Assert.Same(document, document.SetStyleSheetContainer(previous));
+        previous.Dispose();
+        context.Update();
+        Assert.Equal(42f, child.Bounds.Width);
+        Assert.Equal(0.3f, child.GetComputedStyle().Opacity);
+        Assert.Equal(new RmlColor(255, 0, 0), child.GetComputedStyle().Color);
+        Assert.NotNull(liveView.GetKeyframes("fade"));
+    }
+
+    [Fact]
     public void CombineAndMergePreserveCascadeAndDocumentOwnsAnIndependentCopy()
     {
         using var ui = RmlUi.Create();

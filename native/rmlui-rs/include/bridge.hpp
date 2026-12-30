@@ -1477,7 +1477,7 @@ public:
         return container ? sheets.store(copy_sheet(*container)) : 0;
     }
     void set_document_style_sheet_container(int64_t id, int64_t handle) {
-        document(id).SetStyleSheetContainer(copy_sheet(*sheets.containers.at(handle)));
+        document(id).SetStyleSheetContainer(handle == 0 ? SheetContainer{} : copy_sheet(*sheets.containers.at(handle)));
     }
     // A media change can replace the compiled sheet. Resolve borrowed views on every call.
     const Rml::StyleSheet* find_sheet(int kind, int64_t id) {

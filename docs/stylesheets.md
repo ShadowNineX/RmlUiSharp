@@ -15,6 +15,8 @@ Console.WriteLine(document["box"].Bounds.Width); // 45
 
 `Combine` creates an owned container and leaves its inputs intact, including when an input has already been compiled. `Merge` changes its receiver and requires that receiver to be uncompiled. Later rules take precedence where selectors have equal specificity. `SetStyleSheetContainer` copies the container into the document, so disposing or changing the original does not change the document's copy. `GetStyleSheetContainer` returns a separately owned copy, or null when the document has none. Dispose each owned container when finished.
 
+`ClearStyleSheetContainer` removes the container from the document. The document's container and compiled stylesheet getters return null immediately. After the next context update, the document uses its inline declarations, inherited values and native defaults. Save an owned copy with `GetStyleSheetContainer` before clearing to reinstall its rules later.
+
 ## Reload a container
 
 Use `Reload(stream)` or `ReloadFromMemory` with RCSS text or UTF-8 bytes to replace an owned container's rules. The load uses the same stream ownership, source URL and starting line conventions as the original load. If parsing fails or a load callback throws, the container keeps its previous rules and compilation. A successful reload returns the previous contents as an independently owned container. Dispose it on the session thread. Disposal can invoke release callbacks for those rules.

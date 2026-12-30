@@ -53,7 +53,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | --- | --- |
 | `GetContext` | Available as `Context`. |
 | `ProcessHeader` | Available as [`RmlDocument.ProcessHeader(RmlDocumentHeader)`](dom-and-events.md#document-headers) with ordered native templates, inline and linked RCSS, and scripting resources. `ProcessParsedHeader` also applies an owned parser snapshot with its resolved stylesheet and script links. Scripts use the active document scripting plugin. |
-| `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Available as same-named [document methods](stylesheets.md) using live views and owned container copies. |
+| `GetStyleSheet`, `GetStyleSheetContainer`, `SetStyleSheetContainer` | Available as same-named [document methods](stylesheets.md) using live views and owned container copies. Use `ClearStyleSheetContainer` to remove the container and invalidate the document's style rules. |
 | `SetTitle`, `GetTitle`, `GetSourceURL`, `ReloadStyleSheet`, `PullToFront`, `PushToBack`, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument` | Available as `Title`, `SourceUrl`, `ReloadStyles`, stack methods, `Show`, `Hide`, `Close`, `IsModal`, `UpdateDocument`. |
 | `CreateElement`, `CreateTextNode` | Available through same-named methods. Elements use tracked detached ownership and document checks. |
 | `FindNextTabElement` | Available through the anchored overload with optional wraparound and the root-based directional overload for entering a document's tab sequence. |
