@@ -667,12 +667,14 @@ bool OpenLuaDataModel(lua_State* L, Context* context, int name_index, int table_
     string(REPLACE [=[#include <utility>]=] [=[#include <cmath>]=] bindings "${bindings}")
 
     string(REPLACE [=[class LuaObjectDef : public VariableDefinition]=] [=[struct NamedScalarInspection;
+struct NamedPathWrite;
 
 class LuaObjectDef : public VariableDefinition]=] bindings "${bindings}")
 
     string(REPLACE [=[protected:
 	struct LuaDataModel* model;
 };]=] [=[	bool SetNamed(DataVariable& variable, const Variant& value);
+	bool SetNamedPath(DataVariable& variable, NamedPathWrite& request, const Variant& value);
 	bool InspectNamed(DataVariable& variable, NamedScalarInspection& request, Variant& value);
 
 protected:
@@ -680,6 +682,7 @@ protected:
 
 private:
 	bool named_write = false;
+	NamedPathWrite* named_path_write = nullptr;
 	NamedScalarInspection* named_inspection = nullptr;
 };]=] bindings "${bindings}")
 
@@ -730,6 +733,18 @@ static int InvokeNamedModelOperation(lua_State* L)
 	return operation.run(L, operation.request);
 }
 
+static bool IsWritableLuaScalar(int type)
+{
+	return type == LUA_TBOOLEAN || type == LUA_TNUMBER || type == LUA_TSTRING;
+}
+
+static bool SameLuaScalar(lua_State* L, int first, int second)
+{
+	return lua_rawequal(L, first, second) ||
+		(lua_type(L, first) == LUA_TNUMBER && lua_type(L, second) == LUA_TNUMBER &&
+			std::isnan(lua_tonumber(L, first)) && std::isnan(lua_tonumber(L, second)));
+}
+
 static int WriteNamedScalar(lua_State* L, void* opaque)
 {
 	auto& request = *static_cast<NamedScalarWrite*>(opaque);
@@ -739,8 +754,7 @@ static int WriteNamedScalar(lua_State* L, void* opaque)
 	if (!lua_istable(L, -1))
 		return 0;
 	lua_rawgeti(L, -1, request.ref);
-	const int type = lua_type(L, -1);
-	if (type != LUA_TBOOLEAN && type != LUA_TNUMBER && type != LUA_TSTRING)
+	if (!IsWritableLuaScalar(lua_type(L, -1)))
 		return 0;
 
 	// This can allocate when pushing a string. Protect the Lua call and confirm
@@ -749,10 +763,7 @@ static int WriteNamedScalar(lua_State* L, void* opaque)
 	if (!model->context || lua_gethook(L) || !lua_istable(L, -3))
 		return 0;
 	lua_rawgeti(L, -3, request.ref);
-	const bool unchanged = lua_rawequal(L, -1, -3) ||
-		(type == LUA_TNUMBER && lua_type(L, -1) == LUA_TNUMBER &&
-			std::isnan(lua_tonumber(L, -3)) && std::isnan(lua_tonumber(L, -1)));
-	if (!unchanged)
+	if (!SameLuaScalar(L, -1, -3))
 		return 0;
 	lua_pop(L, 1);
 	lua_rawseti(L, -3, request.ref);
@@ -806,21 +817,23 @@ static bool RunNamedModelOperation(lua_State* L, LuaDataModel* model, int (*run)
 	return false;
 }
 
-static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Variant& value)
+static bool CanWriteNamedScalar(const Variant& value)
 {
 	switch (value.GetType())
 	{
 	case Variant::BOOL:
 	case Variant::INT:
-	case Variant::STRING: break;
+	case Variant::STRING: return true;
 	case Variant::FLOAT:
-	case Variant::DOUBLE:
-		if (!std::isfinite(value.Get<double>()))
-			return false;
-		break;
+	case Variant::DOUBLE: return std::isfinite(value.Get<double>());
 	default: return false;
 	}
+}
 
+static bool SetNamedScalar(lua_State* L, LuaDataModel* model, int ref, const Variant& value)
+{
+	if (!CanWriteNamedScalar(value))
+		return false;
 	NamedScalarWrite request{model, &value, ref};
 	return RunNamedModelOperation(L, model, WriteNamedScalar, &request) && request.written;
 }
@@ -831,6 +844,8 @@ bool LuaObjectDef::SetNamed(DataVariable& variable, const Variant& value)
 	return variable.Set(value);
 }
 
+static bool SetNamedPathScalar(lua_State* L, LuaDataModel* model, int ref, NamedPathWrite& request, const Variant& value);
+
 bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 ]=] bindings "${bindings}")
 
@@ -839,8 +854,12 @@ bool LuaObjectDef::Set(void* ptr, const Variant& variant)
 	PushVariant(L, &variant);]=] [=[	// Consume the request before any Lua operation can trigger a finalizer.
 	const bool checked_write = named_write;
 	named_write = false;
+	auto* path_write = named_path_write;
+	named_path_write = nullptr;
 	if (!L || !model->context || ref == LUA_REFNIL)
 		return false;
+	if (path_write)
+		return SetNamedPathScalar(L, model, ref, *path_write, variant);
 	if (checked_write)
 		return SetNamedScalar(L, model, ref, variant);
 	PushVariant(L, &variant);]=] bindings "${bindings}")
@@ -879,6 +898,7 @@ static sharp::DataVariableWriteResult WriteLuaDataVariable(Context& context, Dat
 } // namespace Rml
 
 #include "lua_data_model_inspection.hpp"
+#include "lua_data_model_path_write.hpp"
 
 sharp::DataVariableWriteResult sharp_lua::write_data_variable(Rml::Context& context, Rml::DataVariable& variable, const Rml::Variant* value) noexcept
 {
@@ -888,5 +908,5 @@ sharp::DataVariableWriteResult sharp_lua::write_data_variable(Rml::Context& cont
 ]=] bindings "${bindings}")
 
     sharp_write_guarded_rmlui_source("${output}" "${bindings}"
-        "2dabffbdbabd39ae3bed07f64dc565b0daced663ce07f68b02afea146a7554e4")
+        "d3a15719ae48a90f1f2a2c2b310d80d6e98764640c5fa223649453110514d461")
 endfunction()

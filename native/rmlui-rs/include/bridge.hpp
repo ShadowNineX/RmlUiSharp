@@ -144,6 +144,7 @@ class Engine {
     std::unordered_map<int64_t, std::unique_ptr<DataModel>> models;
     DataVariableWriter lua_data_variable_writer = nullptr;
     DataVariableInspector lua_data_variable_inspector = nullptr;
+    DataVariablePathWriter lua_data_variable_path_writer = nullptr;
 
     class DataModelLifetime final : public Rml::Plugin {
         Engine& engine;
@@ -946,7 +947,7 @@ public:
         constexpr int32_t set = 3;
         const bool managed_root = operation == set && current.contains(name);
         return access_data_variable(current.constructor, &current.handle, name, operation, transfer, read, write,
-            lua_data_variable_writer, current.native_context, managed_root, lua_data_variable_inspector);
+            lua_data_variable_writer, current.native_context, managed_root, lua_data_variable_inspector, lua_data_variable_path_writer);
     }
     void register_lua_data_variable_writer(size_t writer) {
         if (!writer || lua_data_variable_writer)
@@ -957,6 +958,11 @@ public:
         if (!inspector || lua_data_variable_inspector)
             throw std::invalid_argument("Invalid Lua data variable inspector registration.");
         lua_data_variable_inspector = reinterpret_cast<DataVariableInspector>(inspector);
+    }
+    void register_lua_data_variable_path_writer(size_t writer) {
+        if (!writer || lua_data_variable_path_writer)
+            throw std::invalid_argument("Invalid Lua data variable path writer registration.");
+        lua_data_variable_path_writer = reinterpret_cast<DataVariablePathWriter>(writer);
     }
     bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                   size_t transfer, size_t read, size_t write) {
@@ -982,7 +988,7 @@ public:
         auto handle = found->second.GetModelHandle();
         constexpr int32_t set = 3;
         return access_data_variable(found->second, &handle, str(root), set, transfer, read, 0,
-            lua_data_variable_writer, &current);
+            lua_data_variable_writer, &current, false, nullptr, lua_data_variable_path_writer);
     }
     void model_bind_array(int64_t id, rust::Str name, int32_t kind, int64_t token) {
         model(id).bind_array(str(name), cb, token, Rml::MakeUnique<IndexedValue>(cb, token, kind, true));

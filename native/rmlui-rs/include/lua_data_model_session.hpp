@@ -7,6 +7,8 @@ namespace sharp_lua {
 
 sharp::DataVariableWriteResult write_data_variable(Rml::Context& context, Rml::DataVariable& variable,
                                                    const Rml::Variant* value) noexcept;
+sharp::DataVariableWriteResult write_data_variable_path(Rml::Context& context, Rml::DataVariable& variable,
+    const Rml::Variant* path, size_t size, const Rml::Variant* value) noexcept;
 sharp::DataVariableInspectionResult inspect_data_variable(Rml::Context& context, Rml::DataVariable& variable,
     const Rml::Variant* path, size_t size, sharp::DataVariableInspection operation, Rml::Variant& value) noexcept;
 

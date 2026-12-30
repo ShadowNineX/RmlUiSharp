@@ -80,7 +80,7 @@ public sealed class RmlDataVariable
         WriteSucceeded(_model.AccessVariable(_root, Operation.Set, new([.. _path, value], isDataVariableWrite: true)));
 
     internal static bool WriteSucceeded(long result) => result == 2
-        ? throw new System.Text.EncoderFallbackException("The Lua data variable string contains invalid UTF-16.")
+        ? throw new System.Text.EncoderFallbackException("A Lua data variable address or value contains invalid UTF-16.")
         : result != 0;
 }
 

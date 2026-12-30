@@ -34,7 +34,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             {
                 var argument = transfer.Arguments[i];
                 var wire = VariantData.From(argument);
-                if (transfer.IsDataVariableWrite && i == transfer.Arguments.Length - 1 && argument is string text)
+                if (transfer.IsDataVariableWrite && argument is string text)
                 {
                     // Report loss of UTF-16 data separately without changing the existing managed binding conversion.
                     try { RmlUi.Utf8Text(text); }

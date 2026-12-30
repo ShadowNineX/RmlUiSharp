@@ -18,5 +18,6 @@
     rmlui_lua_bind_object;
     rmlui_lua_data_variable_writer;
     rmlui_lua_data_variable_inspector;
+    rmlui_lua_data_variable_path_writer;
   local: *;
 };

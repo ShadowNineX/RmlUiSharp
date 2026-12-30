@@ -32,8 +32,8 @@ public sealed class RmlNamedDataVariable
     /// <param name="value">A supported managed variant to pass to the definition.</param>
     /// <returns>False if the address is missing, read-only, or the definition rejects this write.</returns>
     /// <remarks>Managed models use their ordinary binding conversions. Lua models accept Boolean, string, int,
-    /// and finite float or double inputs for existing Boolean, string or number root variables. Lua proxy children
-    /// support raw reads through <see cref="Member"/> and <see cref="At"/>.</remarks>
+    /// and finite float or double inputs for existing Boolean, string or number variables. A Lua proxy child
+    /// must already have a slot in the addressed model root. A raw read through this address does not create that slot.</remarks>
     /// <exception cref="NotSupportedException">The CLR type of the input has no RmlUi variant representation.</exception>
     /// <exception cref="System.Text.EncoderFallbackException">The input for a Lua string assignment contains invalid UTF-16.</exception>
     public bool TrySetValue(object? value) => _address.TrySetValue(value);

@@ -180,6 +180,8 @@ public static partial class LuaExtensions
     private static partial nuint DataVariableWriter();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_inspector")]
     private static partial nuint DataVariableInspector();
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_path_writer")]
+    private static partial nuint DataVariablePathWriter();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_create_state")]
     internal static partial nint CreateState();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_close_state")]
@@ -204,6 +206,7 @@ public static partial class LuaExtensions
         var ui = RmlUi.Current;
         ui.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
         ui.Check(Native.RegisterLuaDataVariableInspector(DataVariableInspector()));
+        ui.Check(Native.RegisterLuaDataVariablePathWriter(DataVariablePathWriter()));
     }
 
     extension(RmlUiBuilder builder)

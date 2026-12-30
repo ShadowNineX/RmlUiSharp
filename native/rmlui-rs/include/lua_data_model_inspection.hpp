@@ -15,6 +15,14 @@ struct NamedScalarInspection {
 	bool inspected = false;
 };
 
+struct LuaTablePath {
+	int first_key;
+	int metatable_key;
+	int proxy_metatable;
+	int values;
+	int tables;
+};
+
 static size_t RawLuaLength(lua_State* L, int index)
 {
 #if LUA_VERSION_NUM < 502
@@ -37,31 +45,46 @@ static const TableProxy* InspectTableProxy(lua_State* L, int index, int proxy_me
 	return proxy && proxy->model == &model && proxy->table_ref > 0 && proxy->table_ref < model.next_value_ref ? proxy : nullptr;
 }
 
-static bool InspectTableChild(lua_State* L, int current, int key, int values, int tables,
-	int proxy_metatable, const LuaDataModel& model)
+static bool ReadCachedChildRef(lua_State* L, int tables, int key, const TableProxy& proxy,
+	const LuaDataModel& model, int& result)
 {
-	if (const auto* proxy = InspectTableProxy(L, current, proxy_metatable, model))
+	lua_rawgeti(L, tables, proxy.table_ref);
+	if (!lua_istable(L, -1))
 	{
-		lua_rawgeti(L, tables, proxy->table_ref);
-		if (!lua_istable(L, -1))
+		lua_pop(L, 1);
+		return false;
+	}
+	lua_pushvalue(L, key);
+	lua_rawget(L, -2);
+	const int type = lua_type(L, -1);
+	const auto ref = type == LUA_TNUMBER ? lua_tonumber(L, -1) : 0;
+	lua_pop(L, 2);
+	if (type == LUA_TNIL)
+	{
+		result = LUA_REFNIL;
+		return true;
+	}
+	if (!(ref >= 1 && ref < model.next_value_ref) || ref != static_cast<int>(ref))
+		return false;
+	result = static_cast<int>(ref);
+	return true;
+}
+
+static bool InspectTableChild(lua_State* L, int current, int key, const LuaTablePath& path, const LuaDataModel& model)
+{
+	if (const auto* proxy = InspectTableProxy(L, current, path.proxy_metatable, model))
+	{
+		int ref;
+		if (!ReadCachedChildRef(L, path.tables, key, *proxy, model, ref))
 			return false;
-		lua_pushvalue(L, key);
-		lua_rawget(L, -2);
-		if (!lua_isnil(L, -1))
+		if (ref != LUA_REFNIL)
 		{
 			// A mapped slot shadows its backing key even when its current value is nil.
-			if (lua_type(L, -1) != LUA_TNUMBER)
-				return false;
-			const auto ref = lua_tonumber(L, -1);
-			if (!(ref >= 1 && ref < model.next_value_ref) || ref != static_cast<int>(ref))
-				return false;
-			lua_rawgeti(L, values, static_cast<int>(ref));
+			lua_rawgeti(L, path.values, ref);
 			lua_replace(L, current);
-			lua_settop(L, current);
 			return true;
 		}
-		lua_settop(L, current);
-		lua_rawgeti(L, values, proxy->table_ref);
+		lua_rawgeti(L, path.values, proxy->table_ref);
 	}
 	else
 		lua_pushvalue(L, current);
@@ -75,24 +98,24 @@ static bool InspectTableChild(lua_State* L, int current, int key, int values, in
 	return true;
 }
 
-static int InspectLuaVariable(lua_State* L, void* opaque)
+static bool PrepareLuaTablePath(lua_State* L, const LuaDataModel& model, int root_ref,
+	const Variant* keys, size_t count, size_t retained, LuaTablePath& path)
 {
-	auto& request = *static_cast<NamedScalarInspection*>(opaque);
-	auto& model = *request.model;
-	constexpr int additional_slots = 8;
-	if (request.count > static_cast<size_t>(std::numeric_limits<int>::max() - additional_slots))
-		return 0;
-	luaL_checkstack(L, static_cast<int>(request.count) + additional_slots, "inspecting a named data variable");
-	const int first_key = lua_gettop(L) + 1;
+	constexpr int additional_slots = 12;
+	constexpr auto maximum = static_cast<size_t>(std::numeric_limits<int>::max() - additional_slots);
+	if (count > maximum || retained > maximum - count)
+		return false;
+	luaL_checkstack(L, static_cast<int>(count + retained) + additional_slots, "resolving a Lua data variable path");
+	path.first_key = lua_gettop(L) + 1;
 	// Intern all keys before reading the live root. No allocations or callbacks are needed during traversal.
-	for (size_t i = 0; i < request.count; ++i)
+	for (size_t i = 0; i < count; ++i)
 	{
-		const auto& key = request.path[i];
+		const auto& key = keys[i];
 		if (key.GetType() == Variant::INT)
 		{
 			const int index = key.GetReference<int>();
 			if (index < 0 || static_cast<uint64_t>(index) >= static_cast<uint64_t>(std::numeric_limits<lua_Integer>::max()))
-				return 0;
+				return false;
 			lua_pushinteger(L, static_cast<lua_Integer>(index) + 1);
 		}
 		else if (key.GetType() == Variant::STRING)
@@ -101,34 +124,44 @@ static int InspectLuaVariable(lua_State* L, void* opaque)
 			lua_pushlstring(L, name.data(), name.size());
 		}
 		else
-			return 0;
+			return false;
 	}
 	lua_pushliteral(L, RMLTABLEPROXY);
-	if (!model.context || lua_gethook(L) || request.root_ref <= 0 || request.root_ref >= model.next_value_ref)
-		return 0;
+	if (!model.context || lua_gethook(L) || root_ref <= 0 || root_ref >= model.next_value_ref)
+		return false;
+	path.metatable_key = lua_gettop(L);
+	lua_pushvalue(L, path.metatable_key);
 	lua_rawget(L, LUA_REGISTRYINDEX);
-	const int proxy_metatable = lua_gettop(L);
+	path.proxy_metatable = lua_gettop(L);
 	lua_rawgeti(L, LUA_REGISTRYINDEX, model.valuestore_ref);
-	const int values = lua_gettop(L);
+	path.values = lua_gettop(L);
 	lua_rawgeti(L, LUA_REGISTRYINDEX, model.tablestore_ref);
-	const int tables = lua_gettop(L);
-	if (!lua_istable(L, proxy_metatable) || !lua_istable(L, values) || !lua_istable(L, tables))
+	path.tables = lua_gettop(L);
+	return lua_istable(L, path.proxy_metatable) && lua_istable(L, path.values) && lua_istable(L, path.tables);
+}
+
+static int InspectLuaVariable(lua_State* L, void* opaque)
+{
+	auto& request = *static_cast<NamedScalarInspection*>(opaque);
+	auto& model = *request.model;
+	LuaTablePath path;
+	if (!PrepareLuaTablePath(L, model, request.root_ref, request.path, request.count, 0, path))
 		return 0;
-	lua_rawgeti(L, values, request.root_ref);
+	lua_rawgeti(L, path.values, request.root_ref);
 	const int current = lua_gettop(L);
-	if (!InspectTableProxy(L, current, proxy_metatable, model))
+	if (!InspectTableProxy(L, current, path.proxy_metatable, model))
 		return 0;
 	for (size_t i = 0; i < request.count; ++i)
-		if (!InspectTableChild(L, current, first_key + static_cast<int>(i), values, tables, proxy_metatable, model))
+		if (!InspectTableChild(L, current, path.first_key + static_cast<int>(i), path, model))
 			return 0;
 
 	auto& result = *request.result;
 	if (request.operation == sharp::DataVariableInspection::RawSequenceLength)
 	{
-		const auto* proxy = InspectTableProxy(L, current, proxy_metatable, model);
+		const auto* proxy = InspectTableProxy(L, current, path.proxy_metatable, model);
 		if (!proxy)
 			return 0;
-		lua_rawgeti(L, values, proxy->table_ref);
+		lua_rawgeti(L, path.values, proxy->table_ref);
 		if (!lua_istable(L, -1))
 			return 0;
 		const auto length = RawLuaLength(L, -1);

@@ -137,6 +137,10 @@ extern "C" SHARP_EXPORT uintptr_t rmlui_lua_data_variable_inspector() noexcept {
     return reinterpret_cast<uintptr_t>(&sharp_lua::inspect_data_variable);
 }
 
+extern "C" SHARP_EXPORT uintptr_t rmlui_lua_data_variable_path_writer() noexcept {
+    return reinterpret_cast<uintptr_t>(&sharp_lua::write_data_variable_path);
+}
+
 extern "C" SHARP_EXPORT const char* rmlui_lua_version() noexcept {
 #if defined(SHARP_LUAJIT)
     return LUAJIT_VERSION;

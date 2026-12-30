@@ -7,6 +7,113 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void NamedLuaWritesUpdateOnlyTheMaterializedLeafOfTheAddressedRoot()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-leaf-write", 240, 100);
+        using var managed = context.CreateDataModel("model").Bind("sibling", "Managed");
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-leaf-write']
+            backing = { item = {title = 'Before', unused = 'Uncached', ['�'] = 'Keep'}, sequence = {7} }
+            local linked = {}
+            model = assert(context:OpenDataModel('model', {settings = backing, mirror = backing, linked = linked}))
+            local original = model.settings.item
+            linked.foreign = original
+            assert(original.title == 'Before' and original['�'] == 'Keep' and model.mirror.item.title == 'Before')
+            assert(model.linked.foreign.title == 'Before' and model.settings.sequence[1] == 7)
+            """);
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model='model'>
+                <p id='output'>{{settings.item.title}}</p><p id='mirror'>{{mirror.item.title}}</p>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var root = context.GetWritableDataModelVariable("model", "settings");
+        var title = root.Member("item").Member("title");
+        var unused = root.Member("item").Member("unused");
+        Assert.True(unused.TryGetValue(out var uncached));
+        Assert.Equal("Uncached", uncached);
+        Assert.False(unused.TrySetValue("Do not create a slot"));
+        Assert.False(root.Member("item").TrySetValue("Do not replace a table"));
+        var foreign = context.GetWritableDataModelVariable("model", "linked").Member("foreign").Member("title");
+        Assert.True(foreign.TryGetValue(out var alias));
+        Assert.Equal("Before", alias);
+        Assert.False(foreign.TrySetValue("Wrong root"));
+        Assert.False(title.TrySetValue(new Vector3(1, 2, 3)));
+        Assert.False(title.TrySetValue(null));
+        Assert.Throws<EncoderFallbackException>(() => title.TrySetValue("\uD800"));
+        Assert.Throws<EncoderFallbackException>(() =>
+            managed.Variable("settings").Member("item").Member("\uD800").TrySetValue("Wrong encoded key"));
+        Assert.False(managed.IsDirty("sibling"));
+
+        Assert.True(title.TrySetValue("Updated"));
+        var sequence = managed.Variable("settings").Member("sequence").At(0);
+        Assert.False(sequence.TrySetValue(double.NaN));
+        Assert.True(sequence.TrySetValue(8.5d));
+        Assert.True(sequence.TryGetValue(out var numeric));
+        Assert.Equal(8.5d, Assert.IsType<double>(numeric));
+        Assert.False(managed.IsDirty("sibling"));
+        context.Update();
+        Assert.Equal("Updated", document["output"].TextContent);
+        Assert.Equal("Before", document["mirror"].TextContent);
+        ui.ExecuteLua("""
+            assert(model.settings.item.title == 'Updated' and model.settings.sequence[1] == 8.5)
+            assert(model.mirror.item.title == 'Before' and backing.item.title == 'Before')
+            assert(backing.sequence[1] == 7 and backing.item.unused == 'Uncached' and model.settings.item['�'] == 'Keep')
+            """);
+    }
+
+    [Fact]
+    public void NamedLuaLeafWritesFollowCachedAncestorReplacementAndPreserveDebugHooks()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-leaf-replace", 220, 100);
+        int hookCalls = 0;
+        ui.BindLuaObject("recorder", new object(), new RmlLuaObject<object>()
+            .Method("record", (_, _) =>
+            {
+                hookCalls++;
+                return null;
+            }));
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-leaf-replace']
+            model = assert(context:OpenDataModel('model', {items = {{title = 'Original'}}}))
+            original = model.items[1]
+            assert(original.title == 'Original')
+            leaf_hook = function() recorder:record() end
+            debug.sethook(leaf_hook, 'cr', 73)
+            """);
+
+        var address = context.GetWritableDataModelVariable("model", "items").At(0).Member("title");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        int beforeWrite = hookCalls;
+        Assert.True(address.TrySetValue("First write"));
+        Assert.Equal(beforeWrite, hookCalls);
+
+        ui.ExecuteLua("""
+            local hook, mask, count = debug.gethook()
+            debug.sethook()
+            assert(hook == leaf_hook and mask == 'cr' and count == 73)
+            model.items[1] = {title = 'Replacement'}
+            """);
+        Assert.True(hookCalls > beforeWrite);
+        Assert.True(address.TryGetValue(out var replacement));
+        Assert.Equal("Replacement", replacement);
+        Assert.False(address.TrySetValue("Not materialized"));
+        ui.ExecuteLua("assert(original.title == 'First write' and model.items[1].title == 'Replacement')");
+        Assert.True(address.TrySetValue("Second write"));
+        ui.ExecuteLua("assert(original.title == 'First write' and model.items[1].title == 'Second write'); model.items[1].title = nil");
+        Assert.False(address.TrySetValue("Cannot fill a nil slot"));
+        Assert.False(address.TryGetValue(out _));
+        Assert.Equal(depth, state.StackDepth);
+        ui.ExecuteLua("rmlui.contexts['native-model-leaf-replace']:CloseDataModel('model')");
+        Assert.False(address.TrySetValue("Removed model"));
+    }
+
+    [Fact]
     public void ManagedMapLeavesRemainWritableBesideLuaRootsAndRetireWithTheModel()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

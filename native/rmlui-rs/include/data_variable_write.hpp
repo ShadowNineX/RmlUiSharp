@@ -14,6 +14,8 @@ namespace sharp {
 enum class DataVariableWriteResult : int32_t { Unrecognized, Rejected, Written, InvalidText };
 // A null input identifies a string that did not survive the managed UTF-8 transfer.
 using DataVariableWriter = DataVariableWriteResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*) noexcept;
+using DataVariablePathWriter = DataVariableWriteResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*,
+    size_t, const Rml::Variant*) noexcept;
 
 enum class DataVariableInspection : int32_t { ScalarLeaf, RawSequenceLength };
 enum class DataVariableInspectionResult : int32_t { Unrecognized, Rejected, Inspected };
