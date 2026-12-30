@@ -33,9 +33,15 @@ public sealed class CustomDecoratorTests
             Assert.Equal(5f, parsed[spec.GetPropertyId("amount")!.Value].NumericValue.Number);
             Assert.Throws<RmlException>(() => ui.RegisterDecoratorInstancer("custom-quad", [new("tint", "red", "color")], _ => null));
             Assert.Throws<RmlException>(() => ui.RegisterDecoratorInstancer("ninepatch", [new("tint", "red", "color")], _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceDecoratorInstancer("ninepatch", _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceDecoratorInstancerWithResources("custom-quad", _ => null));
+            Assert.Throws<RmlException>(() => ui.ReplaceDecoratorInstancer("unknown-decorator", _ => null));
+            Assert.Throws<ArgumentNullException>(() => ui.ReplaceDecoratorInstancer("custom-quad", null!));
+            Assert.Same(ui, ui.ReplaceDecoratorInstancer("custom-quad", _ => new Quad(default)));
         }
         using var next = RmlUi.Create();
         Assert.Null(next.GetDecoratorSpecification("custom-quad"));
+        Assert.Throws<RmlException>(() => next.ReplaceDecoratorInstancer("custom-quad", _ => null));
     }
 
     [Fact]

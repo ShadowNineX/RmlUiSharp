@@ -142,6 +142,7 @@ public sealed partial class RmlUi
     internal readonly record struct CustomDecoratorInstance(IRmlCustomDecorator Decorator, object Owner);
 
     private readonly Dictionary<long, RmlDecoratorFactory> _decoratorFactories = [];
+    private readonly Dictionary<string, (long Token, bool WithResources)> _decoratorRegistrations = new(StringComparer.Ordinal);
     private readonly Dictionary<long, CustomDecoratorInstance> _customDecorators = [];
     private long _nextDecoratorFactory, _nextCustomDecorator;
 
@@ -168,6 +169,42 @@ public sealed partial class RmlUi
         RmlDecoratorFactory factory, RmlShorthandType shorthand = RmlShorthandType.FallThrough) =>
         RegisterDecoratorInstancerCore(name, properties, factory, shorthand, true);
 
+    /// <summary>Replaces the factory used for future instances of a registered managed decorator.</summary>
+    /// <param name="name">The registered custom RCSS decorator name.</param>
+    /// <param name="factory">Creates a decorator from properties parsed by the existing registration.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>The registration keeps its property definitions and shorthand. Existing decorator instances and
+    /// stylesheet cache entries remain usable. Use a fresh stylesheet to instantiate an identical cached
+    /// declaration with the replacement.</remarks>
+    /// <exception cref="RmlException">The name has no managed decorator registration.</exception>
+    public RmlUi ReplaceDecoratorInstancer(string name, Func<IReadOnlyDictionary<string, RmlStyleProperty>, IRmlCustomDecorator?> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        return ReplaceDecoratorInstancerCore(name, context => factory(context.Properties), false);
+    }
+
+    /// <summary>Replaces the resource-aware factory used for future instances of a registered managed decorator.</summary>
+    /// <param name="name">The name originally registered with <see cref="RegisterDecoratorInstancerWithResources"/>.</param>
+    /// <param name="factory">Creates a decorator using the existing schema and the active stylesheet's resources.</param>
+    /// <returns>This session.</returns>
+    /// <remarks>Existing decorator instances, their resources and stylesheet cache entries keep their native lifetimes.</remarks>
+    /// <exception cref="RmlException">The name has no resource-aware managed decorator registration.</exception>
+    public RmlUi ReplaceDecoratorInstancerWithResources(string name, RmlDecoratorFactory factory) =>
+        ReplaceDecoratorInstancerCore(name, factory, true);
+
+    private RmlUi ReplaceDecoratorInstancerCore(string name, RmlDecoratorFactory factory, bool requireResources)
+    {
+        Guard();
+        RequireStyleName(name);
+        ArgumentNullException.ThrowIfNull(factory);
+        if (!_decoratorRegistrations.TryGetValue(name, out var registration))
+            throw new RmlException("The decorator has no managed instancer registration.");
+        if (requireResources && !registration.WithResources)
+            throw new RmlException("The decorator must have been registered with resource access.");
+        _decoratorFactories[registration.Token] = factory;
+        return this;
+    }
+
     private RmlUi RegisterDecoratorInstancerCore(string name, IReadOnlyList<RmlDecoratorProperty> properties,
         RmlDecoratorFactory factory, RmlShorthandType shorthand, bool withResources)
     {
@@ -180,18 +217,30 @@ public sealed partial class RmlUi
         Guard();
         var token = checked(++_nextDecoratorFactory);
         _decoratorFactories.Add(token, factory);
+        bool reservedName = false;
+        bool registered = false;
         try
         {
-            RegisterEffectSchema("decorator", schema, shorthand, (ptr, count) => Check(withResources
-                ? Native.RegisterDecoratorInstancerWithResources(name, token, ptr, count, shorthand,
-                    Callbacks.DecoratorCreateWithResourcesCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateWithResourcesCallback,
-                    Callbacks.DecoratorRenderCallback)
-                : Native.RegisterDecoratorInstancer(name, token, ptr, count, shorthand,
-                    Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback,
-                    Callbacks.DecoratorRenderCallback)));
+            RegisterEffectSchema("decorator", schema, shorthand, (ptr, count) =>
+            {
+                reservedName = _decoratorRegistrations.TryAdd(name, (token, withResources));
+                if (!reservedName)
+                    throw new RmlException("Decorator instancer name is already registered or invalid.");
+                var result = withResources
+                    ? Native.RegisterDecoratorInstancerWithResources(name, token, ptr, count, shorthand,
+                        Callbacks.DecoratorCreateWithResourcesCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateWithResourcesCallback,
+                        Callbacks.DecoratorRenderCallback)
+                    : Native.RegisterDecoratorInstancer(name, token, ptr, count, shorthand,
+                        Callbacks.DecoratorCreateCallback, Callbacks.DecoratorReleaseCallback, Callbacks.DecoratorGenerateCallback,
+                        Callbacks.DecoratorRenderCallback);
+                // A managed callback error can be surfaced after the native factory commits.
+                registered = result >= 0;
+                Check(result);
+            });
         }
-        catch
+        catch when (!registered)
         {
+            if (reservedName) _decoratorRegistrations.Remove(name);
             _decoratorFactories.Remove(token);
             throw;
         }
