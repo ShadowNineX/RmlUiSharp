@@ -158,6 +158,12 @@ using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
     if (!row.TryGetValue(out var label) || label is not "new row")
         throw new InvalidOperationException("The packaged native map array did not expose replaced rows at existing addresses.");
 }
+using (var removedModel = context.CreateDataModel("smoke-native-removal").Bind("ready", true))
+{
+    if (!context.RemoveNativeDataModel("smoke-native-removal") || !removedModel.IsDisposed ||
+        context.RemoveNativeDataModel("smoke-native-removal"))
+        throw new InvalidOperationException("The packaged native model registry did not retire the existing model exactly once.");
+}
 #if SMOKE_LUA
 using (var savedContext = ui.CreateContext("smoke-retired-context", 32, 32))
 {
@@ -372,8 +378,19 @@ ui.RegisterFontEffectInstancer("smoke-font-effect", [new("tint", "red", "color")
 if (!ui.TryParseProperty(RmlPropertyId.FontEffect, "smoke-font-effect(blue)", out var fontEffectProperty))
     throw new InvalidOperationException("The packaged native font effect did not parse.");
 using (fontEffectProperty)
+{
     if (fontEffectProperty.Value.Unit != RmlUnit.FontEffect)
         throw new InvalidOperationException("The packaged font effect did not preserve its native unit.");
+    var replacementFontEffect = new SmokeFontEffect();
+    ui.ReplaceFontEffectInstancer("smoke-font-effect", _ => replacementFontEffect);
+    if (!ui.TryParseProperty(RmlPropertyId.FontEffect, "smoke-font-effect(blue)", out var replacementFontEffectProperty))
+        throw new InvalidOperationException("The packaged native font effect did not parse after replacement.");
+    using (replacementFontEffectProperty)
+        if (replacementFontEffectProperty.Value.Unit != RmlUnit.FontEffect)
+            throw new InvalidOperationException("The packaged replacement font effect did not preserve its native unit.");
+    if (fontEffect.Releases != 0 || replacementFontEffect.Releases != 1)
+        throw new InvalidOperationException("The packaged font effect generations did not retire independently.");
+}
 if (fontEffect.Releases != 1) throw new InvalidOperationException("The packaged font effect did not release.");
 using (var view = context.LoadViewFromMemory("""
     <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
