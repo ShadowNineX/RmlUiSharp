@@ -166,7 +166,7 @@ Use `BindScalarLists` for the same shape when the cells use a scalar codec regis
 
 ## Mixed scalar lists
 
-Use `BindVariants("results", results)` for a root list with mixed scalar variants such as strings, exact 64-bit integers and null. Null entries occupy an index and read as empty variants. RML can iterate the list with `data-for`. A writable list accepts item assignments, subject to the actual element type of a typed array. Observable list changes refresh RML on the next update. Call `DirtyVariable("results")` after externally mutating a plain list or array.
+Use `BindVariants("results", results)` for a root list with mixed scalar variants such as strings, exact 64-bit integers and null. Null entries occupy an index and read as empty variants. RML can iterate the list with `data-for`. Item assignments require a writable `IList<object?>` or an array whose element type accepts the value. A covariantly accepted list such as `List<string>` supports reads. Observable list changes refresh RML on the next update. Call `DirtyVariable("results")` after externally mutating a plain list or array.
 
 ## Nested structures and collections
 

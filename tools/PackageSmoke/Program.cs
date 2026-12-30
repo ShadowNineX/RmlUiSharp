@@ -31,8 +31,7 @@ builder.WithSvg().WithLottie(useFileInterfaceForExternalImages: true).WithFileIn
 #if SMOKE_LUA
 builder.WithLua();
 #endif
-using var ui = builder.Build();
-ui.LogMessage(RmlLogType.Info, "Packaged RmlUi diagnostic.");
+using var ui = builder.Build(static session => session.LogMessage(RmlLogType.Info, "Packaged RmlUi diagnostic."));
 if (ui.FormatVariant(new Vector2(1.25f, -2)) != "1.25, -2")
     throw new InvalidOperationException("The packaged variant converter did not format a vector.");
 if (!ui.TryParseVariant("1.25px, -2", out Vector2 parsedVector) || parsedVector != new Vector2(1.25f, -2))

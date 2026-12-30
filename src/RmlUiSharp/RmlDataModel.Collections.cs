@@ -107,7 +107,8 @@ public sealed partial class RmlDataModel
     /// <param name="items">Collection retained for the lifetime of the binding.</param>
     /// <returns>This model.</returns>
     /// <remarks>Uses the same supported values as <see cref="BindVariantFunc"/>, including null for an empty variant.
-    /// A writable list accepts item assignments, subject to the element type of a typed array.
+    /// Item assignments require a writable <see cref="IList{T}"/> of object values or an array
+    /// whose actual element type accepts the assigned value.
     /// Observable collection changes reach RML on the next context update. For other collections, call
     /// <see cref="DirtyVariable"/> after mutation.</remarks>
     public RmlDataModel BindVariants(string name, IReadOnlyList<object?> items)
