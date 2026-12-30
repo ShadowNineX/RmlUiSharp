@@ -299,28 +299,28 @@ public sealed partial class RmlContext : IDisposable
     /// <summary>Reports a pointer button press.</summary>
     /// <param name="button">Pressed button.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi reports no mouse interaction after handling the press.</returns>
     public bool MouseDown(RmlMouseButton button = RmlMouseButton.Left, RmlModifiers modifiers = default) =>
         MouseDown((int)button, modifiers);
 
     /// <summary>Reports a pointer button press using a native RmlUi button index.</summary>
     /// <param name="button">Button index. RmlUi uses 0 for left, 1 for right and 2 for middle.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi reports no mouse interaction after handling the press.</returns>
     public bool MouseDown(int button, RmlModifiers modifiers = default) =>
         Process(Native.MouseButton(InputTarget, button, true, (int)modifiers));
 
     /// <summary>Reports a pointer button release.</summary>
     /// <param name="button">Released button.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi reports no mouse interaction before handling the release.</returns>
     public bool MouseUp(RmlMouseButton button = RmlMouseButton.Left, RmlModifiers modifiers = default) =>
         MouseUp((int)button, modifiers);
 
     /// <summary>Reports a pointer button release using a native RmlUi button index.</summary>
     /// <param name="button">Button index. RmlUi uses 0 for left, 1 for right and 2 for middle.</param>
     /// <param name="modifiers">Active keyboard modifiers.</param>
-    /// <returns>Whether the event propagated.</returns>
+    /// <returns>True when RmlUi reports no mouse interaction before handling the release.</returns>
     public bool MouseUp(int button, RmlModifiers modifiers = default) =>
         Process(Native.MouseButton(InputTarget, button, false, (int)modifiers));
 

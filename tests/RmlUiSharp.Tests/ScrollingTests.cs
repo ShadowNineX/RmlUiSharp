@@ -179,6 +179,72 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void MiddleButtonAutoscrollCanBeBlockedAndCanceledByWheelOrRelease()
+    {
+        var clock = new Clock { Time = 1 };
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("middle-autoscroll", 220, 180);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              #host { display:block; width:120px; height:100px; overflow-y:scroll; }
+              #content { display:block; height:600px; }
+              scrollbarvertical { width:10px; }
+            </style></head><body><div id="host"><div id="content"/></div></body></rml>
+            """).Show();
+        context.Update();
+        var host = document["host"];
+        var autoscrollRequests = new List<bool>();
+        using var subscription = host.Subscribe("mousescroll", e => autoscrollRequests.Add(e.GetParameter("autoscroll")));
+
+        context.MouseMove(20, 20);
+        Assert.Equal("content", context.HoverElement?.ElementId);
+        using (host.Intercept("mousescroll", e => e.GetParameter("autoscroll")
+            ? RmlEventPropagation.Stop : RmlEventPropagation.Continue))
+        {
+            Assert.False(context.MouseDown(RmlMouseButton.Middle));
+            context.MouseMove(20, 80);
+            Advance();
+            Assert.Equal(0f, host.ScrollTop);
+            Assert.False(context.MouseUp(RmlMouseButton.Middle));
+        }
+
+        context.MouseMove(20, 20);
+        Assert.False(context.MouseDown(RmlMouseButton.Middle));
+        Assert.True(autoscrollRequests[^1]);
+        context.MouseMove(20, 80);
+        Advance();
+        var beforeWheel = host.ScrollTop;
+        Assert.True(beforeWheel > 0);
+
+        var requestCount = autoscrollRequests.Count;
+        Assert.False(context.MouseWheel(1f));
+        Advance();
+        Assert.Equal(requestCount, autoscrollRequests.Count);
+        Assert.Equal(beforeWheel, host.ScrollTop);
+        context.MouseUp(RmlMouseButton.Middle);
+
+        context.MouseMove(20, 20);
+        context.MouseDown(RmlMouseButton.Middle);
+        context.MouseMove(20, 80);
+        Advance();
+        var beforeRelease = host.ScrollTop;
+        Assert.True(beforeRelease > beforeWheel);
+        Assert.False(context.MouseLeave());
+        Assert.True(context.IsMouseInteracting);
+        Assert.False(context.MouseUp(RmlMouseButton.Middle));
+        Assert.False(context.IsMouseInteracting);
+        Advance();
+        Assert.Equal(beforeRelease, host.ScrollTop);
+
+        void Advance()
+        {
+            clock.Time += .1;
+            context.Update();
+        }
+    }
+
+    [Fact]
     public void ScrollToClampsAndDefaultBehaviorCanBeInstant()
     {
         using var ui = RmlUi.Create();

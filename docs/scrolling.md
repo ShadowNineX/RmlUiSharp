@@ -31,6 +31,8 @@ Use `context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant)` to prefer imme
 
 `context.MouseWheel(y, x)` sends both axes to the nearest scrollable container under the pointer. It returns `true` when RmlUi leaves the wheel input unhandled. A scrollable target handles it even at its scroll limit. A `mousescroll` listener that stops propagation also handles the input and prevents the default scroll.
 
+A middle-button press over a scrollable container can start autoscroll. To block it, stop propagation of the `mousescroll` event whose `autoscroll` parameter is `true`. Once active, pointer movement sets the scroll direction and speed, and `context.Update()` advances it. The next wheel input cancels autoscroll without applying its delta. Releasing the middle button also exits autoscroll after it has moved the container.
+
 Use `document.FindNextTabElement()` to find the first tab stop from the document root. Pass `forward: false` to search from the other end. This lookup leaves focus where it is. Use the overload that takes an element to continue from a specific tab stop.
 
 `document.Unfocus()` removes the document from the context's focus history and restores focus to the previous document if there is one. `context.UnfocusDocument(document)` offers the same operation and rejects documents from another context. Neither operation closes or hides the document. Use `context.FocusElement` to inspect the resulting focused element.
