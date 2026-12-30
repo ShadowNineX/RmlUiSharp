@@ -60,6 +60,35 @@ public sealed class CustomFontEffectTests
     }
 
     [Fact]
+    public void InlineReplacementRemainsAppliedWhenTheDisplacedEffectReleaseThrows()
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("effect release");
+        var effect = new Effect(false, () => throw error);
+        ui.RegisterFontEffectInstancer("replace-release", [new("amount", "2px", "length")], _ => effect);
+        using var context = ui.CreateContext("replace-release", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#box { display:block; }</style></head><body><div id="box"/></body></rml>
+            """).Show();
+        var element = document["box"];
+        using (var original = ui.CreatePropertyDictionary())
+        {
+            Assert.True(original.TryParseDeclaration("font-effect", "replace-release(2px)"));
+            element.SetStyles(original);
+        }
+        // The inline declaration is the only owner before layout computes the font effect.
+        Assert.Equal(0, effect.Releases);
+        using var replacement = ui.CreatePropertyDictionary();
+        Assert.True(replacement.TryParseDeclaration(RmlPropertyId.Width, "41px"));
+
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => element.ReplaceInlineStyles(replacement)));
+        Assert.Equal(1, effect.Releases);
+        Assert.Null(element.GetLocalStyleProperty(RmlPropertyId.FontEffect));
+        context.Update();
+        Assert.Equal(41f, element.Bounds.Width);
+    }
+
+    [Fact]
     public void ReloadPreservesOldContentsOnParseCallbackFailureAndDefersTheirRelease()
     {
         using var ui = RmlUi.Create();

@@ -407,9 +407,10 @@ public sealed class FontTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ReapplyingSavedTextStylesKeepsThemAfterAttributeRemoval(bool useDictionary)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ReapplyingSavedTextStylesKeepsThemAfterAttributeRemoval(bool useDictionary, bool replace)
     {
         var engine = new DemoFont();
         using var ui = RmlUi.CreateBuilder().WithRenderer(new RecordingRenderer()).WithFontEngine(engine).Build();
@@ -431,7 +432,10 @@ public sealed class FontTests
         if (useDictionary)
         {
             using var saved = target.GetStyle().CopyInlineDeclarations();
-            target.SetStyles(saved);
+            if (replace)
+                target.ReplaceInlineStyles(saved);
+            else
+                target.SetStyles(saved);
         }
         else
         {
@@ -439,6 +443,8 @@ public sealed class FontTests
         }
 
         target.RemoveAttribute("lang").RemoveAttribute("dir");
+        Assert.False(target.HasAttribute("lang"));
+        Assert.False(target.HasAttribute("dir"));
         context.Update().Render();
 
         var authored = new RmlTextRun(11, "Ship", "ar", RmlDirection.RightToLeft, RmlKerning.Auto, 0);

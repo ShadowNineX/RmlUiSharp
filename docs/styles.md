@@ -70,6 +70,8 @@ Use `element.SetStyles(defaults)` to apply longhands, case-sensitive custom prop
 
 Use `element.ReplaceInlineStyles(saved)` to restore all inline declarations from a dictionary captured with `element.GetStyle().CopyInlineDeclarations()`. It removes inline entries absent from the saved copy and leaves matching stylesheet rules in the cascade. An empty dictionary clears all inline declarations. Update the context to apply the layout and inherited variable changes.
 
+Restoring language and direction values copied from `lang` and `dir` attributes makes them explicit inline styles. Removing those attributes afterward preserves the restored values. Validation errors leave all existing inline styles intact. A managed callback that throws while releasing a displaced resource can report its exception after the replacement takes effect.
+
 When a custom property used by `font-size`, `line-height`, or the `font` shorthand changes, the next context update resolves font metrics before dependent relative lengths and vertical alignment. Both single-property and dictionary setters use the same style pass.
 
 `TryGetParsedProperty(id, out var value)` copies a concrete longhand into an independently owned `RmlParsedProperty`, suitable for applying or animating without another parse. Unknown/absent IDs, variable expressions and unresolved shorthand placeholders return false. Dispose the returned property when finished.
