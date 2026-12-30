@@ -1,18 +1,65 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "c7d74d93977c52839e1204bc1474b4889475ca53",
+    "sourceRevision": "4cab839b39a45db69378b7b7e2eddfa5aa2c4685",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi51.log, artifacts/ci-parity/windows-abi51-packages.log and artifacts/ci-parity/windows-abi51-exports.json",
-    "result": "ABI 51 passed 3,642 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 436 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
+    "log": "artifacts/ci-parity/windows-abi52.log, artifacts/ci-parity/windows-abi52-packages.log and artifacts/ci-parity/windows-abi52-exports.json",
+    "result": "ABI 52 passed 3,670 managed tests with zero skips and 16 Rust tests on Windows x64, including FreeType pixel checks for font effect generation replacement and model teardown across all six Lua variants. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 437 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
     "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NativeModelRemovalUsesExactUnicodeAndEmptyNames",
+      "scope": "Native model removal resolves exact case, Unicode, whitespace and empty keys within one context. It ignores unrelated malformed native keys and reports a missing model without affecting the model of the same name in another context."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "NativeModelRemovalRetiresMixedAliasesAndPreservesASameNameReplacement",
+      "scope": "Removing a mixed model retires its managed owner, native views and prior Lua aliases. Old proxies and owning addresses cannot access a replacement model with the same name."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool RemoveDataModel(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PluginTests.cs",
+      "testMethod": "NativeModelRemovalCompletesBeforeReportingADestroyCallbackFailure",
+      "scope": "The synchronous teardown callback runs once. Reentrant managed removal is rejected, the original callback error propagates after retirement, and later recreation of the same name succeeds."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterFontEffectInstancer(const String& name, FontEffectInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFontEffectTests.cs",
+      "testMethod": "ReplacingFactorySeparatesFreeTypeAtlasesAcrossGenerationsAndKeepsParsedEffects",
+      "scope": "Replacement keeps the original schema, has no effect on existing parsed declarations, and lets a fresh declaration with identical RCSS use a distinct FreeType atlas."
+    },
+    {
+      "header": "Core/FontEffect.h",
+      "signatures": [
+        "size_t GetFingerprint() const",
+        "void SetFingerprint(size_t fingerprint)",
+        "virtual void GenerateGlyphTexture(byte* destination_data, Vector2i destination_dimensions, int destination_stride, const FontGlyph& glyph) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomFontEffectTests.cs",
+      "testMethod": "ReplacingFactorySeparatesFreeTypeAtlasesAcrossGenerationsAndKeepsParsedEffects",
+      "scope": "Pixel markers distinguish cached glyph textures across factory generations. Repeated declarations within each generation and the built-in outline reuse their atlases, and every effect instance releases once."
+    },
     {
       "header": "Core/Factory.h",
       "signatures": [
