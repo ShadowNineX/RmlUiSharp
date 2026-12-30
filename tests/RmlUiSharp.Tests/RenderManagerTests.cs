@@ -6,6 +6,40 @@ namespace RmlUiSharp.Tests;
 public sealed class RenderManagerTests
 {
     [Fact]
+    public void ViewportTracksTheLastContextToResizeOrRenderOnTheSharedManager()
+    {
+        var renderer = new TextureRenderer(41, 16);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var first = ui.CreateContext("viewport-first", 80, 60);
+        var firstManager = first.GetRenderManager();
+        Assert.Equal((80, 60), firstManager.GetViewport());
+
+        using var sibling = ui.CreateContext("viewport-sibling", 120, 90, renderer);
+        using var alternate = ui.CreateContext("viewport-alternate", 200, 150, new TextureRenderer(42, 32));
+        var siblingManager = sibling.GetRenderManager();
+        var alternateManager = alternate.GetRenderManager();
+        Assert.Equal((120, 90), firstManager.GetViewport());
+        Assert.Equal((120, 90), siblingManager.GetViewport());
+        Assert.Equal((80, 60), first.Dimensions);
+        Assert.Equal((200, 150), alternateManager.GetViewport());
+
+        first.Resize(80, 60).Update();
+        Assert.Equal((120, 90), firstManager.GetViewport());
+        first.Render();
+        Assert.Equal((80, 60), siblingManager.GetViewport());
+
+        sibling.Resize(140, 110);
+        Assert.Equal((140, 110), firstManager.GetViewport());
+        alternate.Resize(300, 180).Update().Render();
+        Assert.Equal((300, 180), alternateManager.GetViewport());
+        Assert.Equal((140, 110), siblingManager.GetViewport());
+
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => firstManager.GetViewport());
+        Assert.Equal((140, 110), siblingManager.GetViewport());
+    }
+
+    [Fact]
     public void ContextsWithTheSameRendererShareAFileCache()
     {
         var renderer = new TextureRenderer(41, 16);

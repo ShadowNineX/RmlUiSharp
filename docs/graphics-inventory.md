@@ -8,7 +8,8 @@ This inventory compares the pinned public headers with the C# API. **Available**
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `PrepareRender`, `SetViewport`, `GetViewport` | Partial. `RmlElementRenderContext.State.ViewportSize` reads the render-manager viewport during a custom-element draw callback. Frame preparation and viewport mutation remain native. |
+| `GetViewport` | Available through `RmlRenderManager.GetViewport()` and `RmlElementRenderContext.State.ViewportSize`. The viewport is shared by contexts using the same render manager. |
+| `PrepareRender`, `SetViewport` | Native frame preparation and viewport mutation are driven by context rendering and resizing. |
 | `DisableScissorRegion`, `SetScissorRegion`, `GetScissorRegion` | Available inside custom drawing through `State.Scissor`, `SetScissor` and `IntersectScissor`. A null scissor disables clipping. Native rectangles clamp to the viewport. |
 | `DisableClipMask`, `SetClipMask` | Available inside custom drawing through `DisableClipMask` and `ApplyClipMask`. Callers can replace the mask with one mesh, keep its exterior, or append an intersection. `SetClipMask(RmlGeometry)` replaces the mask with retained manager-owned geometry, keeping its compiled cache across draws. `SetClipMasks` applies an ordered list of retained meshes, including transformed intersections, as one native update. The drawing scope restores the inherited mask. |
 | `SetTransform` | Partial through `RmlElementRenderContext.SetTransform`, scoped to one callback, and `IRmlRenderer.SetTransform`, which receives native state changes. |

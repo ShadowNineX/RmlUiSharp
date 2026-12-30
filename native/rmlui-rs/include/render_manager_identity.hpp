@@ -66,6 +66,11 @@ public:
         return managers.try_emplace(&manager, ++next_id).first->second.id;
     }
 
+    Rml::Vector2i viewport(Rml::RenderManager& manager, int64_t id) {
+        require_manager(manager, id);
+        return manager.GetViewport();
+    }
+
     Rml::Texture texture(System& system, Rml::RenderManager& manager, int64_t id,
                          const Rml::String& source, const Rml::String& definition_source) {
         auto& textures = require_manager(manager, id).textures;

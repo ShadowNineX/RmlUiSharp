@@ -44,6 +44,18 @@ public sealed partial class RmlRenderManager
     public bool SharesResourcesWith(RmlRenderManager? other) =>
         other is not null && Identity == other.Identity;
 
+    /// <summary>Reads the native render manager's viewport in pixels.</summary>
+    /// <remarks>Contexts sharing this manager also share its viewport. Creating or resizing a context
+    /// updates the manager when the context's dimensions change. Rendering a context prepares the
+    /// viewport with that context's dimensions. Read <see cref="RmlContext.Dimensions"/> for a specific
+    /// context's own size. Use this method on the session thread while the originating context is open.</remarks>
+    public (int Width, int Height) GetViewport()
+    {
+        _context.Guard();
+        _context.Ui.Check(Native.ManagerViewport(_context.Name, _id, out int width, out int height));
+        return (width, height);
+    }
+
     /// <summary>Resolves a texture source in this manager's file texture cache.</summary>
     /// <param name="source">File name or renderer source identifier and its declaration path.</param>
     /// <returns>A view of the cached resource. The renderer loads the texture when dimensions or pixels are needed.</returns>

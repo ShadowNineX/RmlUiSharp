@@ -251,6 +251,13 @@ mod ffi {
         fn release_render_managers(self: Pin<&mut Engine>) -> Result<()>;
         fn render_manager_identity(self: Pin<&mut Engine>, name: &str, node_id: i64)
         -> Result<i64>;
+        fn manager_viewport(
+            self: Pin<&mut Engine>,
+            name: &str,
+            id: i64,
+            width: &mut i32,
+            height: &mut i32,
+        ) -> Result<()>;
         fn manager_texture(
             self: Pin<&mut Engine>,
             name: &str,
@@ -2764,6 +2771,7 @@ export!(release_texture(source: str, id: i32));
 export!(release_compiled_geometry(id: i32));
 export!(release_render_managers());
 export!(render_manager_identity(name: str, node_id: i64));
+export!(manager_viewport(name: str, id: i64, width: out_int, height: out_int));
 export!(
     manager_texture(
         name: str,

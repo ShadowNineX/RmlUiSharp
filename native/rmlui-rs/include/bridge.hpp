@@ -630,6 +630,11 @@ public:
         auto* manager = element.GetRenderManager();
         return manager ? render_manager_identities.remember(*manager) : 0;
     }
+    void manager_viewport(rust::Str name, int64_t id, int32_t& width, int32_t& height) {
+        const auto size = render_manager_identities.viewport(context(name).GetRenderManager(), id);
+        width = size.x;
+        height = size.y;
+    }
     void manager_texture(rust::Str name, int64_t id, rust::Str source, rust::Str definition_source,
                          bool read_dimensions, int32_t& width, int32_t& height) {
         const auto texture = render_manager_identities.texture(system, context(name).GetRenderManager(), id,
