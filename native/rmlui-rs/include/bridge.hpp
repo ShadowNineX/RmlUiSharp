@@ -77,7 +77,7 @@ public:
     }
     void ProcessEvent(Rml::Event& e) override;
     bool has_endpoint_root() const noexcept { return endpoint_root.has_value(); }
-    void rebind_endpoint_root(const Rml::ObserverPtr<Rml::Element>& root) noexcept { *endpoint_root = root; }
+    void rebind_endpoint_root(Rml::ObserverPtr<Rml::Element>&& root) noexcept { *endpoint_root = std::move(root); }
     void OnDetach(Rml::Element*) override {
         element = nullptr;
         cb.event(id, nullptr);
@@ -2253,16 +2253,18 @@ public:
             return;
         }
 
-        auto root = destination.GetContext()->GetRootElement()->GetObserverPtr();
-        std::vector<Listener*> endpoint_listeners;
+        auto* root = destination.GetContext()->GetRootElement();
+        std::vector<std::pair<Listener*, Rml::ObserverPtr<Rml::Element>>> endpoint_listeners;
         for (const auto& entry : listeners) {
             const auto& listener = entry.second;
             if (listener->has_endpoint_root() && moving.count(listener->element))
-                endpoint_listeners.push_back(listener.get());
+                endpoint_listeners.emplace_back(listener.get(), root->GetObserverPtr());
         }
-        // Both the document and root observers are acquired before any listener changes.
+        // The root observers are acquired before transferring the document observer. Publishing
+        // them uses the exported move assignment and requires no allocations or callbacks.
         tree.adopt(source_id, destination);
-        for (auto* listener : endpoint_listeners) listener->rebind_endpoint_root(root);
+        for (auto& [listener, observer] : endpoint_listeners)
+            listener->rebind_endpoint_root(std::move(observer));
     }
     // Hit testing can reach non-DOM widgets, including a scrollbar's track, arrows and corner.
     // Their owners keep raw pointers even when a widget is temporarily hidden.
