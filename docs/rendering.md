@@ -75,6 +75,20 @@ Implement `IRmlShaderParameterRenderer` if you need additional shader parameters
 
 For decorators and mask images, load an RCSS stylesheet or add a nonempty `<head><style>body { margin: 0; }</style></head>`. Upstream 6.3 checks for a compiled stylesheet before instantiating those effects. A document containing only inline style attributes can return the property text without creating the effect.
 
+### Integrate a straight-alpha rendering host
+
+Implement `IRmlLegacyRenderer` when an existing host expects straight-alpha vertex colors and texture uploads.
+Register the adapter with `RmlUi.CreateBuilder().WithRenderer(new RmlLegacyRendererAdapter(host))`.
+The adapter follows the legacy conversion, including transparent white for zero alpha, and supplies rectangular scissors
+and an identity transform on reset. It exposes the host's supported textures, rectangular scissors, and transforms.
+
+The adapter keeps a converted CPU mesh and compiles a separate host geometry variant for each texture.
+If the host declines compilation, the adapter draws immediately and retries compilation on the next draw.
+Texture factories use the adapter's load or upload methods and return the resulting adapter handle.
+An evicted texture releases its compiled variants before the host texture is released, so the host can recycle that handle.
+Each successful load or upload transfers one host resource acquisition. Keep the host and its device alive until the UI
+session has released those resources.
+
 ### Filter a custom element drawing layer
 
 Compile the filter outside the render callback with `context.GetRenderManager().CompileFilter("opacity", parameters)`.
