@@ -15,7 +15,9 @@ public sealed partial class RmlUi
             throw new ArgumentException("Supply an IRmlRenderer implementation or a native backend.", nameof(renderer));
     }
 
-    internal IRmlRenderer? RendererFor(int id) => _renderers[id] as IRmlRenderer;
+    internal IRmlRenderBackend? BackendFor(int id) => _renderers[id];
+
+    internal IRmlRenderer? RendererFor(int id) => BackendFor(id) as IRmlRenderer;
 
     internal nint AttachRenderer(int id) =>
         _renderers[id] is RmlNativeRenderer native ? native.Attach(this) : 0;

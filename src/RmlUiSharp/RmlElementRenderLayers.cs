@@ -58,18 +58,16 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         TryDrawLayerCore(draw, null, default, RmlBlendMode.Blend, compositeResult: false);
 
     /// <summary>Composites a source onto a destination that can be the same layer.</summary>
-    /// <param name="source">The base layer or an active layer opened by this drawing context.</param>
-    /// <param name="destination">The base layer, an active layer opened by this context or one of the
-    /// two layers exposed by the native render manager at callback entry.</param>
+    /// <param name="source">The base layer or an active native or custom drawing layer.</param>
+    /// <param name="destination">The base layer or an active native or custom drawing layer.</param>
     /// <param name="filters">Ordered compiled filters owned by this render manager.</param>
     /// <param name="blendMode">How the filtered result combines with the destination.</param>
-    /// <returns>False if a layer is unavailable, the scissor is empty or the operation would use an
-    /// uncleared region of a temporary layer.</returns>
+    /// <returns>False if the backend or layer is unavailable, the scissor is empty or the operation would use
+    /// pixels outside an offscreen layer's initialized region.</returns>
     /// <remarks>The current scissor and clip mask apply. Filters on a temporary source require a
     /// viewport-wide clear at layer creation, since filters can sample beyond the scissor. Open the source
-    /// with the scissor disabled or covering the viewport to allow filtered compositing. A native layer
-    /// inherited at callback entry can be a destination. Its initialized region is unavailable for use as
-    /// a source. The draw takes effect immediately and preserves the active stack. If a later drawing action
+    /// with the scissor disabled or covering the viewport to allow filtered compositing. The draw takes
+    /// effect immediately and preserves the active stack. If a later drawing action
     /// throws, a composite already written to the base or an enclosing layer remains there. Requires
     /// renderer support for layer compositing and sampling the selected source.</remarks>
     /// <exception cref="RmlException">A filter belongs to another manager or has an invalid native handle.</exception>

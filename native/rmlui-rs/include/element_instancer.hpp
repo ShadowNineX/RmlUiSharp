@@ -4,6 +4,7 @@
 #include <RmlUi/Core/Factory.h>
 #include "event.hpp"
 #include "render_manager_identity.hpp"
+#include "render_layer_scope.hpp"
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
@@ -60,7 +61,6 @@ struct ElementMeshWriter {
     RenderManagerIdentity& resources;
     Cache& cache;
     Rml::RenderState initial_state;
-    Rml::LayerHandle initial_top_layer = {}, initial_next_layer = {};
     bool state_dirty = false;
     enum class LayerMode { Color, MaskedColor, Alpha, Backdrop };
     struct LayerFrame {
@@ -106,12 +106,7 @@ struct ElementMeshWriter {
         : element(element), manager(manager), resources(resources), cache(cache) {
         // The native clip geometry and transform pointers remain valid while the
         // synchronous callback runs: no DOM mutation or context re-entry is permitted.
-        if (manager) {
-            initial_state = manager->GetState();
-            initial_top_layer = manager->GetTopLayer();
-            // RmlUi asserts if GetNextLayer is called with an empty stack.
-            if (initial_top_layer) initial_next_layer = manager->GetNextLayer();
-        }
+        if (manager) initial_state = manager->GetState();
     }
 
     static bool expands_scissor(Rml::RenderManager& manager, Rml::Rectanglei previous) {
@@ -434,29 +429,9 @@ struct ElementMeshWriter {
         } catch (...) { return -1; }
     }
 
-    struct LayerTarget {
-        Rml::LayerHandle handle = {};
-        const LayerFrame* frame = nullptr;
-    };
-
-    std::optional<LayerTarget> resolve_layer_target(int depth) const {
-        if (depth == -1) return LayerTarget{};
-        const auto index = size_t(depth);
-        if (index < layers.size()) {
-            const auto& layer = layers[layers.size() - index - 1];
-            if (layer.source) return LayerTarget{layer.source, &layer};
-        } else if (index == layers.size()) {
-            return LayerTarget{initial_top_layer};
-        } else if (index - layers.size() == 1 && initial_top_layer) {
-            return LayerTarget{initial_next_layer};
-        }
-        return std::nullopt;
-    }
-
-    static bool layer_region_is_initialized(const LayerFrame* layer, Rml::Rectanglei region) {
-        if (!layer || layer->mode != LayerMode::Color || !layer->state.scissor_region.Valid()) return true;
-        const auto cleared = layer->state.scissor_region;
-        return cleared.Contains(region.TopLeft()) && cleared.Contains(region.BottomRight());
+    static bool layer_region_is_initialized(const RenderLayerScope& layer, Rml::Rectanglei region) {
+        return !layer.handle ||
+            (layer.cleared_region.Contains(region.TopLeft()) && layer.cleared_region.Contains(region.BottomRight()));
     }
 
     static int composite_layers(ElementMeshWriter* writer, int source_depth, int destination_depth,
@@ -467,15 +442,10 @@ struct ElementMeshWriter {
             auto& manager = *writer->manager;
             Rml::FilterHandleList filters;
             if (!writer->resources.append_filter_handles(manager, filter_ids, count, filters)) return -1;
-            // The synchronous callback owns this appended portion of the native stack.
-            // Check its expected top before passing either handle to RmlUi's asserted API.
-            const auto expected_top = writer->layers.empty() ? writer->initial_top_layer : writer->layers.back().source;
-            if (manager.GetTopLayer() != expected_top) return -1;
-            const auto source = writer->resolve_layer_target(source_depth);
-            const auto destination = writer->resolve_layer_target(destination_depth);
-            if (!source || !destination) return 0;
-            // Native ancestor layers may have been cleared only within the scissor in effect at their push.
-            if (source->handle && !source->frame) return 0;
+            RenderLayerScope source, destination;
+            if (!resolve_layer_scope(manager, source_depth, source) || !resolve_layer_scope(manager, destination_depth, destination))
+                return 0;
+            if (!source.handle && !destination.handle && !supports_layer_compositing(manager)) return 0;
 
             const auto view = manager.GetViewport();
             if (view.x <= 0 || view.y <= 0) return 0;
@@ -484,13 +454,13 @@ struct ElementMeshWriter {
             const auto region = viewport.IntersectIfValid(scissor);
             if (region.Width() <= 0 || region.Height() <= 0) return 0;
             // A filter can sample outside the output scissor.
-            if (!layer_region_is_initialized(source->frame, count ? viewport : region) ||
-                !layer_region_is_initialized(destination->frame, region)) return 0;
+            if (!layer_region_is_initialized(source, count ? viewport : region) ||
+                !layer_region_is_initialized(destination, region)) return 0;
 
             // Let the managed caller apply the concrete scissor and check for a renderer callback
             // error before retrying. It also restores a disabled scissor after the call.
             if (!scissor.Valid()) return 2;
-            manager.CompositeLayers(source->handle, destination->handle, Rml::BlendMode(blend), filters);
+            manager.CompositeLayers(source.handle, destination.handle, Rml::BlendMode(blend), filters);
             return 1;
         } catch (...) { return -1; }
     }

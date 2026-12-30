@@ -328,17 +328,18 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int CreateRenderer(int rendererId, nint* result, int* geometryCapabilities)
+    private static int CreateRenderer(int rendererId, nint* result, int* rendererCapabilities)
     {
         using var scope = Host.EnterCallback();
         try
         {
             *result = Host.AttachRenderer(rendererId);
-            var renderer = Host.RendererFor(rendererId);
-            var capabilities = renderer is IRmlCompiledGeometryRenderer ? GeometryCapabilities.Compile : GeometryCapabilities.None;
-            if (renderer is IRmlCompiledClipMaskRenderer) capabilities |= GeometryCapabilities.ClipMask;
-            if (renderer is IRmlCompiledShaderRenderer) capabilities |= GeometryCapabilities.Shader;
-            *geometryCapabilities = (int)capabilities;
+            var renderer = Host.BackendFor(rendererId);
+            var capabilities = renderer is IRmlCompiledGeometryRenderer ? RendererCapabilities.Compile : RendererCapabilities.None;
+            if (renderer is IRmlCompiledClipMaskRenderer) capabilities |= RendererCapabilities.ClipMask;
+            if (renderer is IRmlCompiledShaderRenderer) capabilities |= RendererCapabilities.Shader;
+            if (renderer?.Capabilities.HasFlag(RmlRendererCapabilities.Layers) == true) capabilities |= RendererCapabilities.Layers;
+            *rendererCapabilities = (int)capabilities;
             return 1;
         }
         catch (Exception ex) { Host.Capture(ex); return 0; }

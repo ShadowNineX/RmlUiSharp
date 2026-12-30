@@ -344,7 +344,7 @@ struct Callbacks {
 inline thread_local bool discard_empty_custom_layer = false;
 
 // Capability bits returned by the managed create_renderer callback.
-enum class GeometryCapability : int { Compile = 1, ClipMask = 2, Shader = 4 };
+enum class RendererCapability : int { Compile = 1, ClipMask = 2, Shader = 4, Layers = 8 };
 
 class Renderer final : public Rml::RenderInterface {
     // RmlUi guarantees immutable storage until ReleaseGeometry.
@@ -355,20 +355,20 @@ class Renderer final : public Rml::RenderInterface {
     };
     const Callbacks& cb;
     const int id;
-    const int geometry_capabilities;
+    const int capabilities;
     Rml::Rectanglei clip = Rml::Rectanglei::FromSize({0, 0});
     bool enabled = false;
 
-    bool supports(GeometryCapability capability) const { return (geometry_capabilities & int(capability)) != 0; }
+    bool supports(RendererCapability capability) const { return (capabilities & int(capability)) != 0; }
 
 public:
-    Renderer(const Callbacks& cb, int id, int geometry_capabilities)
-        : cb(cb), id(id), geometry_capabilities(geometry_capabilities) {}
+    Renderer(const Callbacks& cb, int id, int capabilities)
+        : cb(cb), id(id), capabilities(capabilities) {}
 
     uintptr_t CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> i) override {
         auto geometry = std::make_unique<Geometry>(Geometry{v, i});
         // A callback error returns no native handle, so the render manager can retry compilation.
-        if (supports(GeometryCapability::Compile) &&
+        if (supports(RendererCapability::Compile) &&
             !cb.geometry.compile(id, v.data(), v.size(), i.data(), i.size(), &geometry->handle))
             return 0;
         return reinterpret_cast<uintptr_t>(geometry.release());
@@ -408,7 +408,7 @@ public:
     void EnableClipMask(bool enable) override { cb.render_effects.clip_enable(id, enable); }
     void RenderToClipMask(Rml::ClipMaskOperation operation, uintptr_t geometry, Rml::Vector2f translation) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
-        if (g.handle && supports(GeometryCapability::ClipMask))
+        if (g.handle && supports(RendererCapability::ClipMask))
             cb.geometry.render_clip(id, int(operation), g.handle, translation.x, translation.y);
         else
             cb.render_effects.clip_render(id, int(operation), g.vertices.data(), g.vertices.size(),
@@ -437,7 +437,7 @@ public:
     void RenderShader(uintptr_t shader, uintptr_t geometry, Rml::Vector2f translation, uintptr_t texture) override {
         const auto& g = *reinterpret_cast<const Geometry*>(geometry);
         const auto elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
-        if (g.handle && supports(GeometryCapability::Shader))
+        if (g.handle && supports(RendererCapability::Shader))
             cb.geometry.render_shader(id, shader, g.handle, translation.x, translation.y, texture, elapsed_time);
         else
             cb.render_effects.render_shader(id, shader, g.vertices.data(), g.vertices.size(), g.indices.data(), g.indices.size(),

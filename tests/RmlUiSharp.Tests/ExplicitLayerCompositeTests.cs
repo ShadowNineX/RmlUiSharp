@@ -100,7 +100,7 @@ public sealed class ExplicitLayerCompositeTests
     }
 
     [Fact]
-    public void SelectsTheTwoInheritedNativeDestinations()
+    public void SelectsInheritedNativeLayersBeyondTheTopAndNextHandles()
     {
         var renderer = new Recorder();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
@@ -114,9 +114,10 @@ public sealed class ExplicitLayerCompositeTests
             {
                 Assert.True(layer.TryCompositeLayers(current, RmlElementLayerTarget.Parent, blendMode: RmlBlendMode.Replace));
                 Assert.True(layer.TryCompositeLayers(current, RmlElementLayerTarget.AtDepth(2), blendMode: RmlBlendMode.Replace));
-                Assert.False(layer.TryCompositeLayers(current, RmlElementLayerTarget.AtDepth(3)));
-                Assert.False(layer.TryCompositeLayers(RmlElementLayerTarget.Parent, current));
-                Assert.False(layer.TryCompositeLayers(RmlElementLayerTarget.AtDepth(2), current));
+                Assert.True(layer.TryCompositeLayers(current, RmlElementLayerTarget.AtDepth(3), blendMode: RmlBlendMode.Replace));
+                Assert.True(layer.TryCompositeLayers(RmlElementLayerTarget.Parent, current, blendMode: RmlBlendMode.Replace));
+                Assert.True(layer.TryCompositeLayers(RmlElementLayerTarget.AtDepth(3), current, blendMode: RmlBlendMode.Replace));
+                Assert.False(layer.TryCompositeLayers(current, RmlElementLayerTarget.AtDepth(5)));
             }));
         }));
         using var document = context.LoadDocumentFromMemory("""
@@ -131,8 +132,126 @@ public sealed class ExplicitLayerCompositeTests
             </body></rml>
             """).Show();
         context.Update().Render();
-        Assert.Equal([(4u, 3u), (4u, 2u)], renderer.Composites.Where(call => call.Blend == RmlBlendMode.Replace)
+        Assert.Equal([(4u, 3u), (4u, 2u), (4u, 1u), (3u, 4u), (1u, 4u)],
+            renderer.Composites.Where(call => call.Blend == RmlBlendMode.Replace)
             .Select(call => ((uint)call.Source, (uint)call.Destination)));
+        Assert.Empty(renderer.Layers);
+    }
+
+    [Fact]
+    public void NativeLayerUsesItsPushTimeScissorAfterTheCallbackExpandsItsOwnScissor()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("native-clip", 120, 80);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        var current = RmlElementLayerTarget.Current;
+        var parent = RmlElementLayerTarget.Parent;
+        ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
+        {
+            var clearBounds = new RmlClip(0, 0, 20, 20);
+            Assert.Equal(clearBounds, Assert.Single(renderer.PushScissors));
+            draw.SetScissor(null);
+            Assert.True(draw.TryDrawOffscreenLayer(layer =>
+            {
+                Assert.False(layer.TryCompositeLayers(current, parent));
+                Assert.False(layer.TryCompositeLayers(parent, current));
+                layer.SetScissor(new(2, 2, 10, 10));
+                Assert.True(layer.TryCompositeLayers(current, parent, [filter]));
+                Assert.True(layer.TryCompositeLayers(parent, current));
+                Assert.False(layer.TryCompositeLayers(parent, current, [filter]));
+            }));
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+                <div style="position:relative;width:20px;height:20px;clip:always">
+                    <div style="width:60px;height:60px;">
+                        <div style="width:40px;height:40px;filter:opacity(0.7)">
+                            <composite-layer style="display:block;width:20px;height:20px;clip:none"/>
+                        </div>
+                    </div>
+                </div>
+            </body></rml>
+            """).Show();
+        context.Update().Render();
+        Assert.Equal([(2u, 1u), (1u, 2u), (1u, 0u)],
+            renderer.Composites.Select(call => ((uint)call.Source, (uint)call.Destination)));
+        Assert.Empty(renderer.Layers);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BaseSelfCompositeNeedsALayerCapabilityOrAnActiveLayer(bool declaresLayers)
+    {
+        var renderer = new Recorder { DeclaresLayers = declaresLayers };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("base", 120, 80);
+        var root = RmlElementLayerTarget.Base;
+        ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
+        {
+            Assert.Equal(declaresLayers, draw.TryCompositeLayers(root, root));
+            Assert.True(draw.TryDrawOffscreenLayer(layer => Assert.True(layer.TryCompositeLayers(root, root))));
+            Assert.Equal(declaresLayers, draw.TryCompositeLayers(root, root));
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+        Assert.Equal(declaresLayers ? 3 : 1, renderer.Composites.Count);
+    }
+
+    [Fact]
+    public void RejectsOverlappingHandlesAndRecoversAfterTheDeeperLayerPops()
+    {
+        var renderer = new Recorder { OverlapLayers = true };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("duplicate", 120, 80);
+        var current = RmlElementLayerTarget.Current;
+        var parent = RmlElementLayerTarget.Parent;
+        var root = RmlElementLayerTarget.Base;
+        ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
+        {
+            Assert.True(draw.TryDrawOffscreenLayer(outer =>
+            {
+                Assert.True(outer.TryDrawOffscreenLayer(inner =>
+                {
+                    Assert.False(inner.TryCompositeLayers(current, root));
+                    Assert.False(inner.TryCompositeLayers(root, parent));
+                }));
+                Assert.True(outer.TryCompositeLayers(current, root));
+            }));
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+        Assert.Equal((1u, 0u), renderer.Composites.Select(call => ((uint)call.Source, (uint)call.Destination)).Single());
+        Assert.Empty(renderer.Layers);
+    }
+
+    [Fact]
+    public void AZeroNativePushIsUnavailableAndDoesNotAliasTheBaseLayer()
+    {
+        var renderer = new Recorder { FailFirstNativePush = true };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("zero-layer", 120, 80);
+        var current = RmlElementLayerTarget.Current;
+        var parent = RmlElementLayerTarget.Parent;
+        var root = RmlElementLayerTarget.Base;
+        ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
+        {
+            Assert.False(draw.TryCompositeLayers(current, root));
+            Assert.True(draw.TryDrawOffscreenLayer(layer =>
+            {
+                Assert.False(layer.TryCompositeLayers(current, parent, blendMode: RmlBlendMode.Replace));
+                Assert.True(layer.TryCompositeLayers(current, root, blendMode: RmlBlendMode.Replace));
+            }));
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div style="width:60px;height:60px;filter:opacity(0.7)">
+                <composite-layer style="display:block;width:20px;height:20px;clip:none"/>
+            </div></body></rml>
+            """).Show();
+        context.Update().Render();
+        var explicitComposite = Assert.Single(renderer.Composites.Where(call => call.Blend == RmlBlendMode.Replace));
+        Assert.Equal((2u, 0u), ((uint)explicitComposite.Source, (uint)explicitComposite.Destination));
         Assert.Empty(renderer.Layers);
     }
 
@@ -187,6 +306,11 @@ public sealed class ExplicitLayerCompositeTests
     {
         private nuint _nextFilter;
         public List<nuint> Layers { get; } = [];
+        public List<RmlClip?> PushScissors { get; } = [];
+        public bool DeclaresLayers { get; init; }
+        public bool OverlapLayers { get; init; }
+        public bool FailFirstNativePush { get; init; }
+        public RmlRendererCapabilities Capabilities => DeclaresLayers ? RmlRendererCapabilities.Layers : RmlRendererCapabilities.None;
         public RmlClip? Scissor { get; private set; }
         public Exception? ScissorFailure { get; set; }
         public Exception? CompositeFailure { get; set; }
@@ -194,7 +318,10 @@ public sealed class ExplicitLayerCompositeTests
 
         public nuint PushLayer()
         {
-            var handle = (nuint)(Layers.Count + 1);
+            PushScissors.Add(Scissor);
+            nuint handle = (nuint)(Layers.Count + 1);
+            if (OverlapLayers) handle = 1;
+            if (FailFirstNativePush && PushScissors.Count == 1) handle = 0;
             Layers.Add(handle);
             return handle;
         }

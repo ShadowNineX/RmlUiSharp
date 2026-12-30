@@ -93,13 +93,13 @@ class Engine {
         std::unique_ptr<Renderer> managed;
         Rml::RenderInterface* interface_ptr = nullptr;
         Rml::RenderManager* manager = nullptr;
+        int capabilities = 0;
 
         Backend(const Callbacks& cb, int id) {
-            int geometry_capabilities = 0;
-            if (!cb.create_renderer(id, &interface_ptr, &geometry_capabilities))
+            if (!cb.create_renderer(id, &interface_ptr, &capabilities))
                 throw std::runtime_error("Could not initialize the host renderer.");
             if (!interface_ptr) {
-                managed = std::make_unique<Renderer>(cb, id, geometry_capabilities);
+                managed = std::make_unique<Renderer>(cb, id, capabilities);
                 interface_ptr = managed.get();
             }
         }
@@ -766,6 +766,7 @@ public:
         inputs.create(context_name, {width, height}, render_interface, custom_input);
         auto& manager = Rml::GetContext(context_name)->GetRenderManager();
         renderers.at(renderer_id).manager = &manager;
+        declare_layer_compositing(manager, (renderers.at(renderer_id).capabilities & int(RendererCapability::Layers)) != 0);
         if (custom_fonts) fonts.associate_renderer(renderer_id, manager, render_interface);
     }
     void set_text_input_handler(int32_t binding) { inputs.set_default(binding); }

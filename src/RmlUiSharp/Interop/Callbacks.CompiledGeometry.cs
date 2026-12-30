@@ -6,14 +6,15 @@ namespace RmlUiSharp.Interop;
 // Borrowed native mesh spans are valid only while the synchronous callback runs.
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
-    // Matches the native GeometryCapability bits in host.hpp.
+    // Matches the native RendererCapability bits in host.hpp.
     [Flags]
-    private enum GeometryCapabilities
+    private enum RendererCapabilities
     {
         None = 0,
         Compile = 1,
         ClipMask = 2,
-        Shader = 4
+        Shader = 4,
+        Layers = 8
     }
 
     [StructLayout(LayoutKind.Sequential)]
