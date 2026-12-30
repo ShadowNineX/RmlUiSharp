@@ -67,7 +67,13 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## PropertyIdSet.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyIdSet.h). `Insert`, `Clear`, `Erase`, `Empty`, `Contains`, `Size`, `begin` and `end` are gaps as operations on the native bitset and iterator. Managed APIs return lists of `RmlPropertyId` where appropriate. Ordinary managed collections are not native `PropertyIdSet` values, and native union, intersection and iterator erase overloads are not directly exposed.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/PropertyIdSet.h). Construct an owned `RmlPropertyIdSet` from existing property ID snapshots. Use `With` for `Insert`, `Without` for `Erase`, `IsEmpty` for `Empty`, and `Count` for `Size`. The default set is empty, the managed equivalent of `Clear`. `Contains` tests membership. Enumeration follows native ID order through an independent copy. `Union` and `Intersect` return new values. The native bitset, its `begin` and `end` iterators, and iterator-based erasure remain engine-owned.
+
+```csharp
+var inherited = new RmlPropertyIdSet(ui.GetRegisteredInheritedProperties());
+var layout = new RmlPropertyIdSet(ui.GetRegisteredPropertiesForcingLayout());
+RmlPropertyIdSet inheritedLayout = inherited.Intersect(layout);
+```
 
 ## PropertyParser.h
 
