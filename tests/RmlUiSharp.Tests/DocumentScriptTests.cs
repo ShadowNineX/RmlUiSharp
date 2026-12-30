@@ -1,8 +1,75 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
 public sealed class DocumentScriptTests
 {
+    [Fact]
+    public void ClearingTemplateCacheReloadsVirtualBodyAndScriptWithoutChangingOpenDocuments()
+    {
+        const string menu = "views/menu.rml";
+        const string templatePath = "views/shared/layout.rml";
+        const string oldNamePath = "views/old-name.rml";
+        var template = Template("layout", "出発", "old.rmlscript");
+        var menuTemplate = "layout";
+        var opened = new List<string>();
+        var scripts = new List<RmlDocumentScript>();
+        using var ui = RmlUi.CreateBuilder().WithFileInterface(path =>
+        {
+            opened.Add(path);
+            var markup = path switch
+            {
+                menu => $"""
+                    <rml><head><link type="text/template" href="shared/layout.rml"/></head>
+                    <body><template src="{menuTemplate}"><p id="page">Page</p></template></body></rml>
+                    """,
+                templatePath => template,
+                oldNamePath => "<rml><body><template src='layout'/></body></rml>",
+                _ => null
+            };
+            return markup is null ? null : new MemoryStream(Encoding.UTF8.GetBytes(markup));
+        }).WithDocumentScriptLoader(script =>
+        {
+            scripts.Add(script);
+            return true;
+        }).Build();
+        using var context = ui.CreateContext("template-cache", 200, 150);
+        using var original = context.LoadDocument(menu);
+        var banner = original["banner"];
+        Assert.Equal("出発", banner.TextContent);
+        Assert.Equal("slot", original["page"].Parent?.ElementId);
+
+        template = Template("layout-next", "到着", "new.rmlscript");
+        using var cached = context.LoadDocument(menu);
+        Assert.Equal("出発", cached["banner"].TextContent);
+
+        Assert.Same(ui, ui.ClearTemplateCache());
+        Assert.Equal([menu, templatePath, menu], opened);
+        Assert.Equal(2, scripts.Count);
+        using var oldName = context.LoadDocument(oldNamePath);
+        Assert.Null(oldName.Query("#banner"));
+
+        menuTemplate = "layout-next";
+        using var refreshed = context.LoadDocument(menu);
+        Assert.Equal(menu, refreshed.SourceUrl);
+        Assert.Equal("到着", refreshed["banner"].TextContent);
+        Assert.Equal("slot", refreshed["page"].Parent?.ElementId);
+        Assert.Equal("出発", banner.TextContent);
+        Assert.Equal("出発", cached["banner"].TextContent);
+        Assert.Equal([menu, templatePath, menu, oldNamePath, menu, templatePath], opened);
+        Assert.Equal([
+            new("template-cache", menu, "views/shared/scripts/old.rmlscript", 0, null),
+            new("template-cache", menu, "views/shared/scripts/old.rmlscript", 0, null),
+            new("template-cache", menu, "views/shared/scripts/new.rmlscript", 0, null)
+        ], scripts);
+
+        static string Template(string name, string banner, string script) => $"""
+            <template name="{name}" content="slot"><head><script src="scripts/{script}"/></head>
+            <body><p id="banner">{banner}</p><div id="slot"/></body></template>
+            """;
+    }
+
     [Fact]
     public void ReceivesNativeTemplateAndDocumentScriptsInLoadOrder()
     {
