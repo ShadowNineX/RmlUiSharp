@@ -6,6 +6,10 @@ namespace RmlUiSharp.Tests;
 public sealed class CompiledGeometryRendererTests
 {
     private const string Solid = "<rml><body style='margin:0;width:16px;height:12px;background-color:red'/></rml>";
+    private const string Textured = """
+        <rml><body style='margin:0'><img src='sprite.tga'
+            style='position:absolute;left:6px;top:7px;width:8px;height:8px'/></body></rml>
+        """;
 
     [Fact]
     public void ReusesHandlesAndReleasesOnlyTheSelectedRendererCache()
@@ -38,6 +42,40 @@ public sealed class CompiledGeometryRendererTests
 
         Assert.Equal(renderer.Handles, renderer.Released);
         Assert.Equal(other.Handles, other.Released);
+    }
+
+    [Fact]
+    public void ReleasingAllCompiledGeometryRebuildsBothManagersWithoutEvictingFileTextures()
+    {
+        var renderer = new Recorder();
+        var other = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var first = ui.CreateContext("geometry-global-first", 32, 32);
+        using var second = ui.CreateContext("geometry-global-second", 32, 32, other);
+        using var firstDocument = first.LoadDocumentFromMemory(Textured).Show();
+        using var secondDocument = second.LoadDocumentFromMemory(Textured).Show();
+        first.Update().Render();
+        second.Update().Render();
+
+        nuint firstHandle = Assert.Single(renderer.Rendered);
+        nuint secondHandle = Assert.Single(other.Rendered);
+        Assert.Same(ui, ui.ReleaseCompiledGeometry());
+        Assert.Equal(firstHandle, Assert.Single(renderer.Released));
+        Assert.Equal(secondHandle, Assert.Single(other.Released));
+        Assert.Equal(1, renderer.CompileCalls);
+        Assert.Equal(1, other.CompileCalls);
+
+        first.Render();
+        second.Render();
+        foreach (var backend in new[] { renderer, other })
+        {
+            Assert.Equal(2, backend.CompileCalls);
+            Assert.Equal(backend.Handles, backend.Rendered);
+            Assert.NotEqual(backend.Rendered[0], backend.Rendered[1]);
+            Assert.Equal(1, backend.TextureLoads);
+            Assert.Empty(backend.ReleasedTextures);
+            Assert.All(backend.DrawArguments, argument => Assert.Equal((nuint)987, argument.Texture));
+        }
     }
 
     [Fact]
@@ -126,10 +164,7 @@ public sealed class CompiledGeometryRendererTests
         var renderer = new Recorder();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("compiled-texture", 32, 32);
-        using var doc = context.LoadDocumentFromMemory("""
-            <rml><body style='margin:0'><img src='sprite.tga'
-                style='position:absolute;left:6px;top:7px;width:8px;height:8px'/></body></rml>
-            """).Show();
+        using var doc = context.LoadDocumentFromMemory(Textured).Show();
         context.Update().Render();
 
         Assert.Single(renderer.Handles);
@@ -146,12 +181,14 @@ public sealed class CompiledGeometryRendererTests
         public bool FailRender { get; set; }
         public bool FailRelease { get; set; }
         public int CompileCalls { get; private set; }
+        public int TextureLoads { get; private set; }
         public int MaskDraws { get; private set; }
         public int ShaderDraws { get; private set; }
         public List<nuint> Handles { get; } = [];
         public List<nuint> Rendered { get; } = [];
         public List<(Vector2 Translation, nuint Texture)> DrawArguments { get; } = [];
         public List<nuint> Released { get; } = [];
+        public List<nuint> ReleasedTextures { get; } = [];
         public List<int> Draws { get; } = [];
 
         public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
@@ -174,7 +211,13 @@ public sealed class CompiledGeometryRendererTests
             DrawArguments.Add((translation, texture));
         }
 
-        public RmlTexture LoadTexture(string source) => new(987, 8, 8);
+        public RmlTexture LoadTexture(string source)
+        {
+            TextureLoads++;
+            return new(987, 8, 8);
+        }
+
+        public void ReleaseTexture(nuint texture) => ReleasedTextures.Add(texture);
 
         public void ReleaseGeometry(nuint geometry)
         {
