@@ -78,6 +78,52 @@ public sealed class DataInstancerTests
     }
 
     [Fact]
+    public void RegisteredControllersSelectTheirDeclarationsAndReleaseOnDocumentUnload()
+    {
+        using var ui = RmlUi.Create();
+        var creations = new List<(string Type, RmlDataBindingContext Binding)>();
+        var releases = new List<string>();
+        IRmlCustomDataController Create(string type, RmlDataBindingContext binding)
+        {
+            creations.Add((type, binding));
+            return new Controller((_, current) => $"{current}:{type}", () => releases.Add(binding.ElementId));
+        }
+
+        Assert.Same(ui, ui.RegisterDataControllerInstancer("approve", binding => Create("approve", binding)));
+        ui.RegisterDataControllerInstancer("reject", binding => Create("reject", binding));
+        using var context = ui.CreateContext("controller-document-unload", 320, 200);
+        using var model = context.CreateDataModel("model").Bind("status", "initial");
+        using var first = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><button id="first" data-approve-click="status"/></body></rml>
+            """).Show();
+        using var second = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><button id="second" data-reject-click="status"/>
+              <button id="unknown" data-unregistered-click="status"/></body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.Collection(creations,
+            item => Assert.Equal(("approve", new RmlDataBindingContext("status", "click", "button", "first")), item),
+            item => Assert.Equal(("reject", new RmlDataBindingContext("status", "click", "button", "second")), item));
+        second["unknown"].Click();
+        Assert.Equal("initial", model.GetString("status"));
+        first["first"].Click();
+        Assert.Equal("initial:approve", model.GetString("status"));
+        Assert.Empty(releases);
+
+        first.Close();
+        context.Update();
+        Assert.Equal("first", Assert.Single(releases));
+        second["second"].Click();
+        Assert.Equal("initial:approve:reject", model.GetString("status"));
+
+        second.Close();
+        context.Update();
+        Assert.Equal(["first", "second"], releases);
+        Assert.Equal(2, creations.Count);
+    }
+
+    [Fact]
     public void DetachedAndReattachedViewsRetirePendingAndPreviouslyActiveBindings()
     {
         using var ui = RmlUi.Create();
