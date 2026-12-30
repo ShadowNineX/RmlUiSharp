@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterDecoratorInstancer(const String& name, DecoratorInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaDecoratorReplacementTests.cs",
+      "testMethod": "ReplacingFactoryKeepsExistingPaintDataAndChangesNewStylesheetInstances",
+      "scope": "A managed decorator factory can be replaced under its existing registration. The old stylesheet retains its native instances, new instances use the replacement on their actual render managers, and their paint data releases exactly once. Targeted Windows x64 tests passed on .NET 10 and 11 at fa6c21f using the verified ABI 49 native stage."
+    },
+    {
       "header": "Core/PropertyDefinition.h",
       "signatures": [
         "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
