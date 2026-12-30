@@ -59,6 +59,23 @@ public sealed class ResourceUrlTests
     }
 
     [Fact]
+    public void NormalizedDocumentSourceReconstructsTheNativeAsciiQuery()
+    {
+        const string input = "views/section/../menu.rml?search%2Dmode=two+words%2bmore%26end";
+        const string canonicalQuery = "search-mode=two%20words%2Bmore%26end";
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("normalized-source-query", 100, 100);
+
+        Assert.True(ui.TryParseUrl(input, out var url));
+        Assert.Equal(input, url.Original);
+        Assert.Equal("two words+more&end", url.Parameters["search-mode"]);
+        Assert.Equal(canonicalQuery, url.QueryString);
+
+        using var document = context.LoadDocumentFromMemory("<rml><head><title>Menu</title></head><body/></rml>", input);
+        Assert.Equal("views/menu.rml?" + canonicalQuery, document.SourceUrl);
+    }
+
+    [Fact]
     public void InvalidInputReturnsFalseWithoutReachingNativeUrlLogging()
     {
         var logger = new RecordingSystem();
