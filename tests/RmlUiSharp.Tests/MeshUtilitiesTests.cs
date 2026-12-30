@@ -76,6 +76,47 @@ public sealed class MeshUtilitiesTests
     }
 
     [Fact]
+    public void CopiedRenderBoxEditsFeedNativeMeshWithoutChangingTheSource()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("render-box-copy", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="box" style="display:block;width:20px;height:15px;border-width:1px 2px 3px 4px;"/></body></rml>
+            """).Show();
+        context.Update();
+        var element = document["box"];
+        var original = element.GetRenderBox();
+        var edited = original with
+        {
+            FillSize = new(80, 60),
+            BorderOffset = new(7, -5),
+            BorderWidths = new(3, 4, 5, 6),
+            BorderRadius = new(0, 16, 18, 14)
+        };
+
+        var top = new RmlColor(255, 0, 0);
+        var right = new RmlColor(0, 255, 0);
+        var bottom = new RmlColor(0, 0, 255);
+        var left = new RmlColor(255, 255, 0);
+        var mesh = RmlMeshUtilities.GenerateBackgroundBorder(edited, Tint, top, right, bottom, left);
+        var vertices = mesh.Vertices.ToArray();
+        var fill = vertices.Where(vertex => vertex.Color == Tint).ToArray();
+        Assert.Equal(new RmlBounds(13, -2, 80, 60), edited.FillBounds);
+        Assert.Contains(fill, vertex => vertex.Position == new Vector2(13, -2));
+        Assert.DoesNotContain(fill, vertex => vertex.Position == new Vector2(93, -2));
+        Assert.Equal(93f, fill.Max(vertex => vertex.Position.X), 3);
+        Assert.Equal(58f, fill.Max(vertex => vertex.Position.Y), 3);
+        Assert.Contains(vertices, vertex => vertex.Color == top && Math.Abs(vertex.Position.Y + 5) < 0.001f);
+        Assert.Contains(vertices, vertex => vertex.Color == right && Math.Abs(vertex.Position.X - 97) < 0.001f);
+        Assert.Contains(vertices, vertex => vertex.Color == bottom && Math.Abs(vertex.Position.Y - 63) < 0.001f);
+        Assert.Contains(vertices, vertex => vertex.Color == left && Math.Abs(vertex.Position.X - 7) < 0.001f);
+        AssertValidIndices(mesh);
+
+        Assert.Equal(new RmlRenderBox(new(20, 15), Vector2.Zero, new(1, 2, 3, 4), default), original);
+        Assert.Equal(original, element.GetRenderBox());
+    }
+
+    [Fact]
     public void TransparentOrZeroAreaFillReturnsAnEmptyMeshAndDegenerateBordersStayValid()
     {
         var box = new RmlRenderBox(new(80, 60), Vector2.Zero, new(3, 4, 5, 6), new(12, 16, 18, 14));
