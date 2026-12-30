@@ -48,7 +48,11 @@ public sealed class RmlTransformBuilder
         RmlMatrix.CopyToColumnMajor(matrix, components);
         Span<RmlNumericValue> operands = stackalloc RmlNumericValue[components.Length];
         for (int i = 0; i < operands.Length; i++)
+        {
+            if (!float.IsFinite(components[i]))
+                throw new ArgumentOutOfRangeException(nameof(matrix), "Matrix coefficients must be finite.");
             operands[i] = new(components[i], RmlUnit.Number);
+        }
         return Add(RmlTransformPrimitiveKind.Matrix3D, operands);
     }
 

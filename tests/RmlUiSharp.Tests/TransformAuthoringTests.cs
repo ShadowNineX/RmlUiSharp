@@ -44,8 +44,10 @@ public sealed class TransformAuthoringTests
         Assert.Empty(box.GetComputedStyle().Transform);
     }
 
-    [Fact]
-    public void ManagedMatrixKeepsAllNativePrimitiveCoefficientsAndRendererLayout()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ManagedMatrixKeepsAllNativePrimitiveCoefficientsAndRendererLayout(bool applyDirectly)
     {
         var renderer = new TransformRecorder();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
@@ -61,12 +63,20 @@ public sealed class TransformAuthoringTests
             -0.5f, 3, 0, -0.0078125f,
             0.125f, -0.25f, 4, -0.015625f,
             17, 13, 5, 1);
-        var builder = new RmlTransformBuilder();
-        Assert.Same(builder, builder.AddMatrix(matrix));
         var box = document["box"];
-        using (var property = builder.Build(ui))
+        if (applyDirectly)
+        {
+            Assert.Same(box, box.SetTransform(matrix));
+            Assert.Throws<ArgumentOutOfRangeException>("matrix", () => box.SetTransform(matrix with { M42 = float.NaN }));
+        }
+        else
+        {
+            var builder = new RmlTransformBuilder();
+            Assert.Same(builder, builder.AddMatrix(matrix));
+            using var property = builder.Build(ui);
             box.SetStyle(property);
-        builder.Clear();
+            builder.Clear();
+        }
         context.Update().Render();
 
         var primitive = Assert.Single(box.GetComputedStyle().Transform);
@@ -89,7 +99,7 @@ public sealed class TransformAuthoringTests
         var builder = new RmlTransformBuilder().AddMatrix(Matrix4x4.Identity);
         var invalid = Matrix4x4.Identity with { M43 = coefficient };
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => builder.AddMatrix(invalid));
+        Assert.Throws<ArgumentOutOfRangeException>("matrix", () => builder.AddMatrix(invalid));
         Assert.Equal(1, builder.Count);
     }
 

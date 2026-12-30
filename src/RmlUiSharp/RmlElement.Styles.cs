@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using RmlUiSharp.Interop;
 
@@ -56,6 +57,15 @@ public sealed partial class RmlUi
 
 public sealed partial class RmlElement
 {
+    /// <summary>Sets the inline transform to a single <c>matrix3d</c> primitive and returns this element.</summary>
+    /// <param name="matrix">A matrix in the same row-vector layout used by <see cref="RmlMatrix"/> and managed renderers.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The matrix contains a nonfinite coefficient.</exception>
+    public RmlElement SetTransform(Matrix4x4 matrix)
+    {
+        using var property = new RmlTransformBuilder().AddMatrix(matrix).Build(Ui);
+        return SetStyle(property);
+    }
+
     /// <summary>Gets the computed positioning mode after layout.</summary>
     public RmlPosition Position => (RmlPosition)Ui.Check(Native.ElementPosition(Id));
 
