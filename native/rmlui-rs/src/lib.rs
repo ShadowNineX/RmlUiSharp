@@ -477,6 +477,13 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> Result<bool>;
+        fn named_data_variable_dirty(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            model_name: &str,
+            root: &str,
+            mark: bool,
+        ) -> Result<bool>;
         fn read_named_data_variable(
             self: Pin<&mut Engine>,
             context_name: &str,
@@ -3024,6 +3031,7 @@ export!(
         visitor: usize,
     )
 );
+export!(named_data_variable_dirty(context_name: str, model_name: str, root: str, mark: bool));
 export!(
     read_named_data_variable(
         context_name: str,

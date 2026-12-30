@@ -983,6 +983,30 @@ public:
         write_data_variable_kinds(found->second, destination, visitor);
         return true;
     }
+    bool named_data_variable_dirty(rust::Str context_name, rust::Str model_name, rust::Str root, bool mark) {
+        auto& current = context(context_name);
+        const auto key = str(model_name);
+        const auto data_models = current.GetDataModels();
+        const auto found = data_models.find(key);
+        if (found == data_models.end()) return false;
+
+        const auto name = str(root);
+        const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(found->second);
+        if (variables.find(name) == variables.end()) return false;
+
+        auto handle = found->second.GetModelHandle();
+        if (!mark) return handle.IsVariableDirty(name);
+
+        for (const auto& entry : models) {
+            const auto& owned = *entry.second;
+            if (owned.native_context == &current && owned.model_name == key && owned.contains(name)) {
+                model_dirty_variable(entry.first, root);
+                return true;
+            }
+        }
+        handle.DirtyVariable(name);
+        return true;
+    }
     int64_t model_access_variable(int64_t id, rust::Str root, int32_t operation,
                                   size_t transfer, size_t read, size_t write) {
         auto& current = model(id);

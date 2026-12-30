@@ -10,6 +10,10 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_snapshot_named_data_variable_kinds", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long SnapshotNamedDataVariableKinds(string contextName, string modelName, nuint destination, nuint visitor);
 
+    [LibraryImport(Library, EntryPoint = "rml_named_data_variable_dirty", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long NamedDataVariableDirty(string contextName, string modelName, string root,
+        [MarshalAs(UnmanagedType.U1)] bool mark);
+
     [LibraryImport(Library, EntryPoint = "rml_inspect_named_data_variable", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long InspectNamedDataVariable(string contextName, string modelName, string root,
         RmlDataVariable.Operation operation, nuint transfer, nuint read, nuint write);

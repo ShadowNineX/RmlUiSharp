@@ -6,6 +6,28 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed partial class CollectionBindingTests
 {
+    [Fact]
+    public void NamedRootRefreshAlsoRefreshesManagedCollectionStorage()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("named-dirty", 240, 100);
+        var names = new List<string> { "Alpha" };
+        using var model = context.CreateDataModel("menu").Bind("names", names);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model='menu'><p id='count'>{{names.size}}</p></body></rml>
+            """).Show();
+        context.Update();
+        Assert.Equal("1", document["count"].TextContent);
+
+        names.Add("Beta");
+        Assert.True(context.DirtyDataModelVariable("menu", "names"));
+        Assert.True(model.IsDirty("names"));
+        Assert.True(context.IsDataModelVariableDirty("menu", "names"));
+        context.Update();
+        Assert.Equal("2", document["count"].TextContent);
+        Assert.False(context.IsDataModelVariableDirty("menu", "names"));
+    }
+
     [RmlModel("menu")]
     private sealed partial class Menu
     {

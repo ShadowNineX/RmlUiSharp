@@ -94,6 +94,27 @@ public sealed partial class RmlContext
     public RmlNamedDataVariable GetWritableDataModelVariable(string modelName, string name) =>
         new(GetDataModelVariable(modelName, name));
 
+    /// <summary>Checks whether the named root variable is marked dirty in its current native model.</summary>
+    /// <param name="modelName">The exact native model name, which can be empty for an extension model.</param>
+    /// <param name="name">The exact native root variable name.</param>
+    /// <returns>True when the native dirty bit is set. An absent model or root returns false.</returns>
+    public bool IsDataModelVariableDirty(string modelName, string name) =>
+        NamedDataVariableDirty(modelName, name, mark: false);
+
+    /// <summary>Requests a refresh of the named root variable on the next context update.</summary>
+    /// <param name="modelName">The exact native model name, which can be empty for an extension model.</param>
+    /// <param name="name">The exact native root variable name.</param>
+    /// <returns>True when a bound root was marked. An absent model or root returns false.</returns>
+    public bool DirtyDataModelVariable(string modelName, string name) =>
+        NamedDataVariableDirty(modelName, name, mark: true);
+
+    private bool NamedDataVariableDirty(string modelName, string name, bool mark)
+    {
+        Guard();
+        return Ui.Check(Native.NamedDataVariableDirty(Name, RmlUi.Utf8Text(modelName),
+            RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)), mark)) != 0;
+    }
+
     internal long AccessNamedDataVariable(string modelName, string root, RmlDataVariable.Operation operation,
         TransformTransfer transfer)
     {

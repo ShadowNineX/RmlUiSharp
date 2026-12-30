@@ -372,6 +372,8 @@ Lua or RML must already have accessed a proxy child before C# can assign its sca
 
 When Lua adds variables to a model created in C#, both writable address types use the definition of the addressed variable. Managed bindings retain their conversions, and Lua variables use the checked Lua assignment. Lua debug hooks are suspended during the internal storage operation. Subsequent Lua calls use the previously registered hook and its configured mask and count.
 
+After changing storage directly, call `context.DirtyDataModelVariable("Lua", "rows")` to refresh views of a bound root on the next context update. For example, appending to a Lua model's backing sequence this way lets `data-for` pick up the new rows. `IsDataModelVariableDirty` reads the current native dirty flag. Both methods resolve exact model and root names within the context and return false for missing roots.
+
 Call `model.GetVariableKinds()` to discover the root variables bound to a model and whether each is a scalar, array, or structure. The read-only snapshot leaves values unevaluated and stays valid after the model is disposed. Event callbacks belong to a separate native registry.
 
 Use `model.Variable("players").At(0).Member("name")` to navigate a native binding. `GetDefinition()` reports the current shape and copies the member names of structures. `GetArraySize()` reads the current length of an array. A missing address has no definition.

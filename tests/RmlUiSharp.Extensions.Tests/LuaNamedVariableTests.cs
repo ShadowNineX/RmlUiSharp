@@ -7,6 +7,52 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaNamedVariableTests
 {
     [Fact]
+    public void NamedLuaRootRefreshRendersNewBackingRowsAndClearsTheDirtyBit()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("named-dirty", 240, 100);
+        using var other = ui.CreateContext("named-dirty-other", 240, 100);
+        const string modelName = "Räksmörgås";
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['named-dirty']
+            local other = rmlui.contexts['named-dirty-other']
+            backing_rows = {'First'}
+            assert(context:OpenDataModel('Räksmörgås', {rows = backing_rows, title = 'Keep'}))
+            assert(other:OpenDataModel('Räksmörgås', {rows = {'Other'}}))
+            """);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model='Räksmörgås'>
+                <p data-for='row : rows'><span class='entry'>{{row}}</span></p>
+            </body></rml>
+            """).Show();
+        context.Update();
+        other.Update();
+
+        ui.ExecuteLua("backing_rows[2] = 'Second'");
+        Assert.Equal(2, context.GetDataModelVariable(modelName, "rows").GetLuaTableRawLength());
+        context.Update();
+        Assert.Equal("First", Assert.Single(document.QueryAll(".entry")).TextContent);
+
+        Assert.False(context.IsDataModelVariableDirty(modelName, "rows"));
+        Assert.False(context.DirtyDataModelVariable("räksmörgås", "rows"));
+        Assert.False(context.DirtyDataModelVariable(modelName, "Rows"));
+        Assert.False(context.DirtyDataModelVariable(modelName, "rows[0]"));
+        Assert.Throws<EncoderFallbackException>(() => context.DirtyDataModelVariable("\uD800", "rows"));
+        Assert.True(context.DirtyDataModelVariable(modelName, "rows"));
+        Assert.True(context.IsDataModelVariableDirty(modelName, "rows"));
+        Assert.False(context.IsDataModelVariableDirty(modelName, "title"));
+        Assert.False(other.IsDataModelVariableDirty(modelName, "rows"));
+        context.Update();
+        Assert.Equal(new[] { "First", "Second" }, document.QueryAll(".entry").Select(row => row.TextContent));
+        Assert.False(context.IsDataModelVariableDirty(modelName, "rows"));
+
+        Assert.True(context.RemoveNativeDataModel(modelName));
+        Assert.False(context.IsDataModelVariableDirty(modelName, "rows"));
+        Assert.False(context.DirtyDataModelVariable(modelName, "rows"));
+        Assert.True(other.DirtyDataModelVariable(modelName, "rows"));
+    }
+
+    [Fact]
     public void NamedLuaWritesUpdateOnlyTheMaterializedLeafOfTheAddressedRoot()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
