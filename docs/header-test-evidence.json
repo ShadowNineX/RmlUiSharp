@@ -1,18 +1,126 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "4cab839b39a45db69378b7b7e2eddfa5aa2c4685",
+    "sourceRevision": "1f3a4888acc376eab18c56d84ee8936065f5cbb0",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi52.log, artifacts/ci-parity/windows-abi52-packages.log and artifacts/ci-parity/windows-abi52-exports.json",
-    "result": "ABI 52 passed 3,670 managed tests with zero skips and 16 Rust tests on Windows x64, including FreeType pixel checks for font effect generation replacement and model teardown across all six Lua variants. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 437 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
-    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
+    "log": "artifacts/ci-parity/windows-abi53.log, artifacts/ci-parity/windows-abi53-inventory-repair.log, artifacts/ci-parity/windows-abi53-packages.log and artifacts/ci-parity/windows-abi53-exports.json",
+    "result": "ABI 53 passed 3,696 managed tests with zero skips and 16 Rust tests on Windows x64, including native select import, non-applying clipping queries, texture factory state, root event dispatch, stylesheet clearing, owned Variant comparisons, and exact UInt64 command argument delivery. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 438 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
+    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. ABI 50 passed the full hosted matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. ABI 52 source af9c53f passed 3,596 managed and 16 Rust tests locally on Linux x64, with 74 platform or device skips. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52682197230. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "void Register(const String& name, DataTransformFunc transform_func)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "NativeCommandArgumentsUseContextTransformsAndReadTheCurrentGeneratedRow",
+      "scope": "A context-registered transform survives disposal of its registrar model and evaluates current generated nested members inside a retained RML event expression."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindEventCallback(const String& name, DataEventFunc event_func)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataFunctionTests.cs",
+      "testMethod": "NativeCommandArgumentsUseContextTransformsAndReadTheCurrentGeneratedRow",
+      "scope": "Native click callbacks deliver the ordered expression arguments including an exact transformed UInt64 above the double precision boundary. Row replacement updates later clicks without changing earlier argument snapshots."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "Element* GetRootElement()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootDispatchTests.cs",
+      "testMethod": "DispatchesTypedParametersToTheContextRootWithoutDocuments",
+      "scope": "A context without documents dispatches a typed custom event against its synthetic root. Synchronous and deferred target and current element identities use the actual context root."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool DispatchEvent(const String& type, const Dictionary& parameters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootDispatchTests.cs",
+      "testMethod": "DispatchesTypedParametersToTheContextRootWithoutDocuments",
+      "scope": "Named event dispatch at the context root preserves owned typed parameters and the native target phase. The session rejects callback reentry and use after context disposal."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "bool DispatchEvent(const String& type, const Dictionary& parameters, bool interruptible, bool bubbles = true)",
+        "bool DispatchEvent(EventId id, const Dictionary& parameters)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ContextRootDispatchTests.cs",
+      "testMethod": "RootDispatchPreservesNativeCancellationAndSkipsDocumentChildren",
+      "scope": "Synthetic root dispatch follows the registered numeric event or explicit interruptibility and returns native cancellation. Descendant documents never receive the event."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void SetStyleSheetContainer(SharedPtr<StyleSheetContainer> style_sheet)",
+        "const StyleSheetContainer* GetStyleSheetContainer() const",
+        "const StyleSheet* GetStyleSheet() const override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "ClearingADocumentStylesheetInvalidatesItsDescendantsAndKeepsOwnedCopiesReusable",
+      "scope": "Clearing sets the native container to null and invalidates descendant definitions. Media rules disappear on update while inline, inherited and default styles resolve normally. A peer document keeps its sheet and an owned previous container remains reusable."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "String GetValue() const override",
+        "int GetSelection() const",
+        "Element* GetOption(int index)",
+        "int GetNumOptions()",
+        "int Add(ElementPtr element, int before = -1)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportSelectPreservesLiveDuplicateValueSelectionAndRecreatesItsOptions",
+      "scope": "Native keyboard input selects a duplicate-valued option and skips a disabled one. The import preserves the live index, option markup and style, then creates independently owned options that survive source disposal."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlSelect.h",
+      "signatures": [
+        "String GetValue() const override",
+        "int GetSelection() const",
+        "bool IsSelectBoxVisible()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRejectsLiveSelectStateThatCannotBeRecreated",
+      "scope": "A visible or focused native select, an independently requested internal option, inconsistent selection and value, and unsupported native option markup fail validation."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "ContextFactoryReadsTheLiveViewportOnEachAttemptAndGuardsRmlUi",
+      "scope": "A generation callback observes the current native viewport after resize and on retry. It receives the validated backend and cannot reenter the RmlUi session."
+    },
+    {
+      "header": "Core/CallbackTexture.h",
+      "signatures": [
+        "RenderManager& GetRenderManager() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CallbackTextureTests.cs",
+      "testMethod": "SharedContextFactoryUsesEachGeneratingManagerAfterTheOriginCloses",
+      "scope": "Each manager generating a shared texture supplies its own identity and viewport. A surviving context can generate from its manager after the context that first acquired the source closes."
+    },
+    {
+      "header": "Core/ElementUtilities.h",
+      "signatures": [
+        "static bool GetClippingRegion(Element* element, Rectanglei& clip_region, ClipMaskGeometryList* clip_mask_list = nullptr, bool force_clip_self = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs",
+      "testMethod": "QueryingATransformedClipCopiesMaskWithoutChangingDrawingState",
+      "scope": "A clip query distinguishes valid empty, scissor-only and transformed mask-only results. It copies native mesh data without renderer submission or applied state changes, and later applying the target reproduces the queried mask."
+    },
     {
       "header": "Core/Context.h",
       "signatures": [
