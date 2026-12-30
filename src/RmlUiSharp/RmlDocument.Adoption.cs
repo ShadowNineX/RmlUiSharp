@@ -43,10 +43,11 @@ public sealed partial class RmlDocument
     /// <param name="source">A detached root from a live top-level document in this session.</param>
     /// <returns>The supplied element. Insert it with the destination document's ordinary tree operations.</returns>
     /// <remarks>Existing references and listeners follow the subtree. Adoption supports plain elements, text, and
-    /// managed custom elements. Both contexts must be free of data models. When the contexts differ, they
+    /// managed custom elements. The source context must be free of data models. When the contexts differ, they
     /// must share a native render manager and have equal dimensions and density ratios. The subtree must be
-    /// free of non-DOM children, model declarations and structural bindings. After insertion, update the destination
-    /// context before rendering so its stylesheet and effect resources are applied.</remarks>
+    /// free of non-DOM children, model attachments, model declarations and structural bindings. On insertion,
+    /// ordinary bindings resolve against the destination parent. Update the destination context before rendering
+    /// so its stylesheet and effect resources are applied.</remarks>
     public RmlElement AdoptElement(RmlElement source)
     {
         ArgumentNullException.ThrowIfNull(source);

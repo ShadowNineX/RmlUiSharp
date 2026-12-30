@@ -2265,6 +2265,8 @@ public:
             throw std::invalid_argument("Adoption supports plain elements, text, and managed custom elements.");
         if (element.GetNumChildren(true) != element.GetNumChildren(false))
             throw std::invalid_argument("Adoption does not support non-DOM children.");
+        if (element.GetDataModel())
+            throw std::invalid_argument("Adoption requires elements without a data model attachment.");
         if (effects) {
             const auto& computed = element.GetComputedValues();
             if (computed.has_decorator() || computed.has_mask_image() || computed.has_filter() || computed.has_backdrop_filter())
@@ -2293,8 +2295,9 @@ public:
                 from->GetDensityIndependentPixelRatio() != to->GetDensityIndependentPixelRatio())
                 throw std::invalid_argument("Adoption across contexts requires equal dimensions and density ratios.");
         }
-        if (!from->GetDataModels().empty() || (from != to && !to->GetDataModels().empty()))
-            throw std::invalid_argument("Adoption requires contexts without data models.");
+        // A detached element can still be known to a source model, even when its model pointer is null.
+        if (!from->GetDataModels().empty())
+            throw std::invalid_argument("Adoption requires a source context without data models.");
 
         const auto& structural_bindings = Rml::Factory::GetStructuralDataViewAttributeNames();
         std::vector<Rml::Element*> pending{&source};

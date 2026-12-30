@@ -101,7 +101,7 @@ public sealed class CrossContextAdoptionTests
     }
 
     [Fact]
-    public void RejectsDifferentManagersScalesAndDestinationModelsBeforeTransferring()
+    public void RejectsDifferentManagersScalesAndSourceModelsBeforeTransferring()
     {
         using var ui = RmlUi.CreateBuilder().WithRenderer(new Renderer()).Build();
         using var from = ui.CreateContext("original", 100, 100);
@@ -116,10 +116,51 @@ public sealed class CrossContextAdoptionTests
         sameRenderer.SetScale(2);
         Assert.Throws<RmlException>(() => destination.AdoptElement(element));
         sameRenderer.SetScale(1);
-        using (sameRenderer.CreateDataModel("model"))
+        using (from.CreateDataModel("model"))
             Assert.Throws<RmlException>(() => destination.AdoptElement(element));
 
         source.Root.AppendChild(element);
         Assert.Same(from, element.Context);
+    }
+
+    [Fact]
+    public void AdoptionLeavesTheDestinationModelAloneUntilInsertion()
+    {
+        using var ui = RmlUi.Create();
+        using var from = ui.CreateContext("binding-source", 100, 100);
+        using var to = ui.CreateContext("binding-destination", 100, 100);
+        using var model = to.CreateDataModel("deck").Bind("caption", "ready");
+        using var source = from.LoadDocumentFromMemory("""
+            <rml><body><div id="panel"><div id="leaf" data-attr-title="caption"
+                data-event-click="caption = 'selected'"/></div></body></rml>
+            """);
+        using var destination = to.LoadDocumentFromMemory("""
+            <rml><body data-model="deck"><div id="slot" data-attr-title="caption"/></body></rml>
+            """);
+        to.Update();
+        var slot = destination["slot"];
+        var panel = source["panel"];
+        var leaf = source["leaf"];
+        Assert.Equal("ready", slot.GetAttribute("title"));
+        Assert.Null(leaf.GetAttribute("title"));
+
+        Assert.Same(panel, destination.AdoptElement(source.Root.RemoveChild(panel)));
+        Assert.True(panel.IsDetached);
+        Assert.Null(leaf.OwnerDocument);
+        leaf.Click();
+        to.Update();
+        Assert.Equal("ready", model.GetString("caption"));
+        Assert.Equal("ready", slot.GetAttribute("title"));
+        Assert.Null(leaf.GetAttribute("title"));
+
+        slot.AppendChild(panel);
+        to.Update();
+        Assert.Same(destination, leaf.OwnerDocument);
+        Assert.Equal("ready", leaf.GetAttribute("title"));
+        leaf.Click();
+        to.Update();
+        Assert.Equal("selected", model.GetString("caption"));
+        Assert.Equal("selected", leaf.GetAttribute("title"));
+        Assert.Equal("selected", slot.GetAttribute("title"));
     }
 }
