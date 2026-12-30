@@ -14,6 +14,42 @@
   },
   "entries": [
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void RemoveAttribute(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontTests.cs",
+      "testMethod": "RemovingTextAttributesReflowsAndRendersWithInheritedShaping",
+      "scope": "Removing language and direction attributes invalidates native text layout and shapes glyphs with the inherited values. Tests check measured and rendered text after removal."
+    },
+    {
+      "header": "Core/Elements/ElementFormControl.h",
+      "signatures": [
+        "virtual bool IsSubmitted()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FormSubmissionTests.cs",
+      "testMethod": "TypedCheckedStateDrivesNativeChangesAndFormSubmission",
+      "scope": "Native checkbox and radio state changes update submission data and dispatch checked and value parameters. Radio peers in other forms stay selected, and disabled checkboxes keep their checked state without appearing in form submissions."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "PropertyDefinition& AddParser(const String& parser_name, const String& parser_parameters = \"\")"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "ReapplyingPendingShorthandRefreshesNativeLayoutAndPreservesSource",
+      "scope": "Appending a parser leaves existing shorthand expansions cached. Replaying a native inline dictionary or reparsing a stylesheet updates actual layout and preserves the pending expression and source metadata."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual bool LoadFile(const String& path, String& out_data)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs",
+      "testMethod": "LottieExternalImagesCanUseTheManagedFileProvider",
+      "scope": "Opt-in Lottie raster decoding opens document-relative external assets through both managed file provider shapes. The provider receives the normalized UTF-8 path and the decoded PNG contributes red pixels to the renderer."
+    },
+    {
       "header": "Core/DataVariable.h",
       "signatures": [
         "DataVariable Child(const DataAddressEntry& address) const",
