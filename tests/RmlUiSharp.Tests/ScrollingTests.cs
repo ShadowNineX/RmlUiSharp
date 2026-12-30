@@ -52,6 +52,36 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void UpdatingScrollbarPropertiesRefreshesVisibilityBeforeContextUpdate()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scrollbar-properties", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              #host { display:block; width:100px; height:80px; overflow-y:scroll; }
+              #content { display:block; height:240px; }
+              scrollbarvertical { width:12px; }
+            </style></head><body><div id="host"><div id="content"/></div></body></rml>
+            """).Show();
+        context.Update();
+        var host = document["host"];
+        const RmlScrollbarOrientation vertical = RmlScrollbarOrientation.Vertical;
+        var bar = Assert.IsType<RmlElementChildView>(host.GetChildView(host.ChildCount, includeNonDom: true));
+        Assert.Equal("scrollbarvertical", bar.TagName);
+        Assert.Equal("visible", bar.GetComputedStyle()["visibility"].Text);
+
+        host.DisableScrollbar(vertical);
+        Assert.Equal("visible", bar.GetComputedStyle()["visibility"].Text);
+        Assert.Same(host, host.UpdateScrollbarProperties());
+        Assert.Equal("hidden", bar.GetComputedStyle()["visibility"].Text);
+
+        host.EnableScrollbar(vertical, 100);
+        Assert.Equal("hidden", bar.GetComputedStyle()["visibility"].Text);
+        host.UpdateScrollbarProperties();
+        Assert.Equal("visible", bar.GetComputedStyle()["visibility"].Text);
+    }
+
+    [Fact]
     public void HeldScrollbarArrowRepeatsOnTheHostClockUntilRelease()
     {
         var clock = new Clock { Time = 1 };
