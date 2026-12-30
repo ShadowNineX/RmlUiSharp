@@ -14,7 +14,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     private readonly BasicEffect _effect;
     private readonly RasterizerState _clipped = new() { CullMode = CullMode.None, ScissorTestEnable = true };
     private readonly RasterizerState _unclipped = new() { CullMode = CullMode.None };
-    private readonly Dictionary<nuint, Texture2D> _textures = [];
+    private readonly Dictionary<nuint, TextureEntry> _textures = [];
     private readonly Func<string, Stream?> _open;
     private readonly bool _stencilClipMask;
     private readonly BlendState _maskBlend = new() { ColorWriteChannels = ColorWriteChannels.None };
@@ -26,6 +26,8 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     private RmlClip? _clip;
     private nuint _next;
     private bool _disposed;
+
+    private readonly record struct TextureEntry(Texture2D Texture, bool Owned);
 
     /// <summary>Creates a renderer on the supplied graphics device.</summary>
     /// <param name="device">The host-owned graphics device.</param>
@@ -65,8 +67,13 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_enableLayers && _layers.Count == 0) RequireBaseTarget();
-        Texture2D? image = texture == 0 ? null : _textures.GetValueOrDefault(texture)
-            ?? throw new ArgumentException("Unknown texture handle.", nameof(texture));
+        Texture2D? image = null;
+        if (texture != 0)
+        {
+            if (!_textures.TryGetValue(texture, out var entry))
+                throw new ArgumentException("Unknown texture handle.", nameof(texture));
+            image = entry.Texture;
+        }
         DrawCore(vertices, indices, translation, image, GetDrawStencil(), BlendState.AlphaBlend, _transform, _clip);
     }
 
@@ -191,10 +198,27 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
         catch { texture.Dispose(); throw; }
     }
 
-    private nuint Store(Texture2D texture)
+    /// <summary>Registers a host-owned texture for use by this renderer without copying its pixels.</summary>
+    /// <param name="texture">A live texture on the renderer's graphics device with premultiplied color.</param>
+    /// <returns>A fresh renderer handle and the texture's pixel dimensions.</returns>
+    /// <remarks>The host keeps the texture alive while the handle can be used and disposes it when finished.
+    /// Release the handle with <see cref="ReleaseTexture"/> or return it from a callback texture factory to
+    /// let RmlUi release it. Finish any writes to the texture and unbind it as a render target before drawing UI.</remarks>
+    public RmlTexture BorrowTexture(Texture2D texture)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(texture);
+        ObjectDisposedException.ThrowIf(texture.IsDisposed, texture);
+        ObjectDisposedException.ThrowIf(_device.IsDisposed, _device);
+        if (!ReferenceEquals(texture.GraphicsDevice, _device))
+            throw new ArgumentException("The texture belongs to another graphics device.", nameof(texture));
+        return new(Store(texture, owned: false), texture.Width, texture.Height);
+    }
+
+    private nuint Store(Texture2D texture, bool owned = true)
     {
         var handle = checked(++_next);
-        _textures.Add(handle, texture);
+        _textures.Add(handle, new(texture, owned));
         return handle;
     }
 
@@ -202,7 +226,7 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
     public void ReleaseTexture(nuint texture)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_textures.Remove(texture, out var value)) value.Dispose();
+        if (_textures.Remove(texture, out var entry) && entry.Owned) entry.Texture.Dispose();
     }
 
     /// <inheritdoc />
@@ -308,7 +332,8 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
         if (_disposed) return;
         DisposeLayers();
         DisposeShaders();
-        foreach (var texture in _textures.Values) texture.Dispose();
+        foreach (var entry in _textures.Values)
+            if (entry.Owned) entry.Texture.Dispose();
         _textures.Clear();
         _effect.Dispose();
         _clipped.Dispose();

@@ -165,6 +165,7 @@ public partial class GraphicsTests
             Assert.Throws<ObjectDisposedException>(() => disposed.RenderToClipMask(RmlClipMaskOperation.Set, [], [], default));
             Assert.Throws<ObjectDisposedException>(() => disposed.Draw([], [], Vector2.Zero, 0));
             CheckRepeatedImageDecorators(target);
+            CheckBorrowedTexture(target);
             CheckStencil();
             Checked = true;
             GraphicsDevice.SetRenderTarget(null);
@@ -207,6 +208,84 @@ public partial class GraphicsTests
             AssertPixel(target, 12, 4, Color.Red);
             AssertPixel(target, 13, 5, Color.White);
             Assert.Same(SamplerState.PointClamp, GraphicsDevice.SamplerStates[0]);
+        }
+
+        private void CheckBorrowedTexture(RenderTarget2D target)
+        {
+            using var image = new Texture2D(GraphicsDevice, 2, 1);
+            image.SetData(new[] { Color.Red, Color.Red });
+            using var renderer = new MonoGameRenderer(GraphicsDevice);
+            Assert.Throws<ArgumentNullException>(() => renderer.BorrowTexture(null!));
+            using (var expired = new Texture2D(GraphicsDevice, 1, 1))
+            {
+                expired.Dispose();
+                Assert.Throws<ObjectDisposedException>(() => renderer.BorrowTexture(expired));
+            }
+
+            using (var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build())
+            using (var context = ui.CreateContext("monogame-borrow", 32, 32))
+            {
+                List<RmlTexture> registrations = [];
+                using var texture = context.GetRenderManager().MakeCallbackTextureWithContext(draw =>
+                {
+                    var registration = Assert.IsType<MonoGameRenderer>(draw.Renderer).BorrowTexture(image);
+                    registrations.Add(registration);
+                    return registration;
+                });
+                ui.RegisterElementInstancer("game-texture", _ => new BorrowedTextureElement(texture));
+                using var document = context.LoadDocumentFromMemory("""
+                    <rml><body style="margin:0">
+                    <game-texture style="display:block;width:8px;height:8px"/>
+                    </body></rml>
+                    """).Show();
+
+                GraphicsDevice.Clear(Color.Transparent);
+                context.Update().Render();
+                AssertPixel(target, 4, 4, Color.Red);
+                var first = Assert.Single(registrations);
+                Assert.Equal((2, 1), texture.GetDimensions());
+
+                image.SetData(new[] { Color.Blue, Color.Blue });
+                GraphicsDevice.Clear(Color.Transparent);
+                context.Render();
+                AssertPixel(target, 4, 4, Color.Blue);
+                Assert.Single(registrations);
+
+                ui.ReleaseTextures(renderer);
+                Assert.False(image.IsDisposed);
+                Assert.Throws<ArgumentException>(() => renderer.Draw([], [], default, first.Handle));
+                GraphicsDevice.Clear(Color.Transparent);
+                context.Render();
+                AssertPixel(target, 4, 4, Color.Blue);
+                Assert.Equal(2, registrations.Count);
+                Assert.NotEqual(first.Handle, registrations[1].Handle);
+
+                ui.Dispose();
+                Assert.False(image.IsDisposed);
+                Assert.Throws<ArgumentException>(() => renderer.Draw([], [], default, registrations[1].Handle));
+            }
+
+            // Leave a registration live to exercise renderer shutdown as well as native cache eviction.
+            renderer.BorrowTexture(image);
+            renderer.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => renderer.BorrowTexture(image));
+            var pixels = new Color[2];
+            image.GetData(pixels);
+            Assert.Equal(new[] { Color.Blue, Color.Blue }, pixels);
+        }
+
+        private sealed class BorrowedTextureElement(RmlCallbackTexture texture) : IRmlCustomElement
+        {
+            private static readonly RmlVertex[] Quad =
+            [
+                new(new(0, 0), new(255, 255, 255), new(0, 0)),
+                new(new(8, 0), new(255, 255, 255), new(1, 0)),
+                new(new(8, 8), new(255, 255, 255), new(1, 1)),
+                new(new(0, 8), new(255, 255, 255), new(0, 1))
+            ];
+
+            public void OnRender(RmlElementRenderContext context) =>
+                Assert.True(context.DrawWithTexture(texture, Quad, [0, 1, 2, 0, 2, 3]));
         }
 
         private void CheckStencil()

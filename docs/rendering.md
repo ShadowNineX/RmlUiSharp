@@ -101,6 +101,19 @@ The texture and drawing context must use the same native render manager. The spa
 Both overloads return false if the lazy upload produced no texture handle, allowing another attempt next frame.
 Retained meshes cache their geometry separately. Disposing the callback texture releases its renderer handle.
 
+For a MonoGame HUD or preview, draw a host-owned `Texture2D` on the same graphics device without copying pixels.
+
+```csharp
+using var previewTexture = context.GetRenderManager().MakeCallbackTextureWithContext(
+    draw => ((MonoGameRenderer)draw.Renderer).BorrowTexture(gamePreview));
+// In the custom element's render callback
+drawing.DrawWithTexture(previewTexture, previewMesh);
+```
+
+Keep `gamePreview` alive while RmlUi can use it, supply premultiplied color, and finish writing to it before the UI draw.
+If it is a render target, unbind it first. The host disposes the texture. RmlUi eviction releases the handle and the
+factory can borrow the same texture again.
+
 ### Set a custom element's scissor or clip mask
 
 `drawing.SetScissor(bounds)` replaces the viewport-relative scissor and can widen an inherited rectangle.
