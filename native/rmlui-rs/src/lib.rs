@@ -1615,6 +1615,11 @@ mod ffi {
             output: &mut [f32; 2],
         ) -> Result<()>;
         fn font_face_handle(self: Pin<&mut Engine>, id: i64, output: &mut usize) -> Result<()>;
+        unsafe fn element_font_metrics(
+            self: Pin<&mut Engine>,
+            id: i64,
+            output: *mut Metrics,
+        ) -> Result<bool>;
         fn element_measure_text(
             self: Pin<&mut Engine>,
             id: i64,
@@ -2687,6 +2692,18 @@ unsafe extern "C" fn rml_font_face_handle(id: i64, output: &mut usize) -> i64 {
         engine
             .font_face_handle(id, output)
             .map(|_| 0)
+            .map_err(|e| e.to_string())
+    })
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_element_font_metrics(id: i64, output: *mut ffi::Metrics) -> i64 {
+    with_engine(|engine| {
+        if output.is_null() {
+            return Err("The font metrics output is required".into());
+        }
+        unsafe { engine.element_font_metrics(id, output) }
+            .map(i64::from)
             .map_err(|e| e.to_string())
     })
 }

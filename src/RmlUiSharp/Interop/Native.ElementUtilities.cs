@@ -4,6 +4,9 @@ namespace RmlUiSharp.Interop;
 
 internal static partial class Native
 {
+    [LibraryImport(Library, EntryPoint = "rml_element_font_metrics")]
+    internal static partial long ElementFontMetrics(long id, out Callbacks.FontMetrics metrics);
+
     [LibraryImport(Library, EntryPoint = "rml_element_measure_text", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long ElementMeasureText(long id, string text, uint previousCharacter, out int width);
 

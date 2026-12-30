@@ -35,6 +35,43 @@ public sealed class FontMeasurementTests
         Assert.Equal(0, ui.ContextCount);
     }
 
+    [Fact]
+    public void ElementMetricsUseTheInheritedResolvedFaceWithoutMeasuringText()
+    {
+        var engine = new ResolvedFaceProbe();
+        RmlFontMetrics first;
+        RmlFontMetrics second;
+        using (var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build())
+        using (var context = ui.CreateContext("resolved-font-metrics", 120, 80))
+        using (var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent" style="font-family: deck; font-size: 13px">
+                <div id="child"/><div id="missing" style="font-family: missing"/>
+            </div></body></rml>
+            """).Show())
+        {
+            context.Update();
+            var child = document["child"];
+            var measureCalls = engine.MeasureCalls;
+            var metricsCalls = engine.MetricsCalls;
+            Assert.False(document["missing"].TryGetFontMetrics(out var missing));
+            Assert.Equal(default(RmlFontMetrics), missing);
+            Assert.Equal(metricsCalls, engine.MetricsCalls);
+            Assert.True(child.TryGetFontMetrics(out first));
+            Assert.Equal((nuint)71, engine.LastMetricsFace);
+            Assert.Equal(measureCalls, engine.MeasureCalls);
+
+            document["parent"].SetStyle("font-size", "19px");
+            context.Update();
+            measureCalls = engine.MeasureCalls;
+            Assert.True(child.TryGetFontMetrics(out second));
+            Assert.Equal((nuint)72, engine.LastMetricsFace);
+            Assert.Equal(measureCalls, engine.MeasureCalls);
+        }
+
+        Assert.Equal(new RmlFontMetrics(13, 9.5f, 3, 15, 5, 2, 1, false), first);
+        Assert.Equal(new RmlFontMetrics(19, 13, 4, 22, 7, 3, 1.5f, true), second);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -184,6 +221,40 @@ public sealed class FontMeasurementTests
         Assert.Equal(0, engine.ResolveCalls);
         ui.Dispose();
         Assert.Throws<ObjectDisposedException>(() => ui.TryMeasureText("x", "deck", 16, out _));
+    }
+
+    private sealed class ResolvedFaceProbe : IRmlFontEngine
+    {
+        public int MeasureCalls, MetricsCalls;
+        public nuint LastMetricsFace;
+
+        public nuint ResolveFace(string family, RmlFontStyle style, RmlFontWeight weight, int size) =>
+            (family, size) switch
+            {
+                ("deck", 13) => 71,
+                ("deck", 19) => 72,
+                _ => 0
+            };
+
+        public RmlFontMetrics GetMetrics(nuint face)
+        {
+            MetricsCalls++;
+            LastMetricsFace = face;
+            return face switch
+            {
+                71 => new(13, 9.5f, 3, 15, 5, 2, 1, false),
+                72 => new(19, 13, 4, 22, 7, 3, 1.5f, true),
+                _ => throw new InvalidOperationException("Unexpected font face.")
+            };
+        }
+
+        public int MeasureText(in RmlTextRun run, int previousCharacter)
+        {
+            MeasureCalls++;
+            return 0;
+        }
+
+        public int GenerateText(in RmlTextRun run, in RmlTextStyle style, RmlMeshWriter meshes) => 0;
     }
 
     private sealed class Probe : IRmlFontEngine

@@ -84,6 +84,11 @@ public:
     }
 };
 
+inline Metrics copy_font_metrics(const Rml::FontMetrics& value) {
+    return {value.size, value.ascent, value.descent, value.line_spacing, value.x_height,
+            value.underline_position, value.underline_thickness, value.has_ellipsis};
+}
+
 class Engine {
     friend class Listener;
     friend class ManagedPlugin;
@@ -766,9 +771,7 @@ public:
         // TextShapingContext borrows its language. Copy the engine-owned metrics before the next callback.
         const auto tag = str(language);
         const Rml::TextShapingContext shaping{tag, Rml::Style::Direction(direction), Rml::Style::FontKerning(kerning), spacing};
-        const auto value = engine->GetFontMetrics(face);
-        *metrics = {value.size, value.ascent, value.descent, value.line_spacing, value.x_height,
-                    value.underline_position, value.underline_thickness, value.has_ellipsis};
+        *metrics = copy_font_metrics(engine->GetFontMetrics(face));
         *advance = engine->GetStringWidth(face, Rml::StringView(text.data(), text.data() + text.size()), shaping,
                                           Rml::Character(previous));
         return true;
@@ -2070,6 +2073,13 @@ public:
         output = {point.x, point.y};
     }
     void font_face_handle(int64_t id, size_t& output) { output = node(id).GetFontFaceHandle(); }
+    bool element_font_metrics(int64_t id, Metrics* output) {
+        *output = {};
+        const auto face = node(id).GetFontFaceHandle();
+        if (!face) return false;
+        *output = copy_font_metrics(Rml::GetFontEngineInterface()->GetFontMetrics(face));
+        return true;
+    }
     void element_measure_text(int64_t id, rust::Str text, uint32_t previous, int32_t& width) {
         width = Rml::ElementUtilities::GetStringWidth(&node(id), Rml::StringView(text.data(), text.data() + text.size()), Rml::Character(previous));
     }
