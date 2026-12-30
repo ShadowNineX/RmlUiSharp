@@ -78,6 +78,8 @@ The loader cannot call RmlUi APIs during the callback. A loader exception stops 
 
 `CompileLua` compiles trusted text without running it. Invoke the chunk on the session thread and ask Lua to return a specific number of values.
 
+Use `TryCompileLua(code, out var chunk, name)` to branch on the compiler result. When compilation fails, the method returns false with a null chunk. Lua syntax diagnostics go to the system log. Argument, session and managed callback errors still throw.
+
 ```csharp
 using var chunk = ui.CompileLua("local prefix, name = ...; return prefix .. ' ' .. name", "greeting");
 var values = chunk.Invoke(["Hello", "Miles"], resultCount: 1);

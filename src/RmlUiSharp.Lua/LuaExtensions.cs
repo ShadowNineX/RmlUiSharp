@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -283,15 +284,28 @@ public static partial class LuaExtensions
         /// <param name="code">Lua source text.</param>
         /// <param name="name">Chunk name used in Lua diagnostics.</param>
         /// <returns>A reusable chunk tied to this session.</returns>
-        public RmlLuaChunk CompileLua(string code, string name = "managed")
+        public RmlLuaChunk CompileLua(string code, string name = "managed") =>
+            ui.TryCompileLua(code, out var chunk, name)
+                ? chunk
+                : throw new RmlException($"Lua could not compile '{name}'. See the RmlUi log for details.");
+
+        /// <summary>Attempts to compile trusted Lua source for later invocation.</summary>
+        /// <param name="code">Lua source text.</param>
+        /// <param name="chunk">The reusable chunk on success. Dispose it on the session thread after use.</param>
+        /// <param name="name">Chunk name used in Lua diagnostics.</param>
+        /// <returns>True when Lua compiled the source. If Lua rejects it, returns false and sets <paramref name="chunk"/> to null.</returns>
+        /// <remarks>Compilation preserves the caller's Lua stack. Argument, session and managed callback errors propagate.</remarks>
+        public bool TryCompileLua(string code, [NotNullWhen(true)] out RmlLuaChunk? chunk, string name = "managed")
         {
+            chunk = null;
             EnsureLua(ui);
             int reference = LuaChunkInterop.CompileChunk(RmlUi.Text(code), RmlUi.Name(name));
             try
             {
                 if (ui.Check(reference) == 0)
-                    throw new RmlException($"Lua could not compile '{name}'. See the RmlUi log for details.");
-                return new(ui, name, reference);
+                    return false;
+                chunk = new(ui, name, reference);
+                return true;
             }
             catch
             {

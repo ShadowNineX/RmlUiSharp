@@ -2340,6 +2340,55 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void TryCompileLuaReturnsNullForRejectedSourceAndPreservesTheStack()
+    {
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithLua().WithSystemInterface(log).Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        Assert.False(ui.TryCompileLua("compiled_ran = true; if", out var rejected, "@reload-menu.lua"));
+        Assert.Null(rejected);
+        Assert.Contains(log.Messages, line => line.Contains("reload-menu.lua", StringComparison.Ordinal));
+        Assert.Null(ui.GetLuaGlobalScalar("compiled_ran"));
+        Assert.Equal(depth, state.StackDepth);
+
+        Assert.True(ui.TryCompileLua("compiled_ran = true; return 'ready'", out var compiled));
+        Assert.Null(ui.GetLuaGlobalScalar("compiled_ran"));
+        using (compiled)
+            Assert.Equal("ready", Assert.IsType<string>(Assert.Single(compiled.Invoke([], 1))));
+        Assert.Equal(true, ui.GetLuaGlobalScalar("compiled_ran"));
+        Assert.Equal(depth, state.StackDepth);
+        Assert.Throws<ObjectDisposedException>(() => compiled.Invoke([]));
+    }
+
+    [Fact]
+    public void TryCompileLuaPropagatesManagedCallbackExceptionsAndCanRecover()
+    {
+        var failure = new RmlException("Managed Lua compile logger failed.");
+        using var ui = RmlUi.CreateBuilder().WithLua().WithSystemInterface(new FailingCompileLog(failure)).Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        var actual = Assert.Throws<RmlException>(() => ui.TryCompileLua("if", out _, "@callback-compile.lua"));
+        Assert.Same(failure, actual);
+        Assert.Equal(depth, state.StackDepth);
+        Assert.Throws<ArgumentNullException>(() => ui.TryCompileLua(null!, out _));
+        Assert.Throws<ArgumentException>(() => ui.TryCompileLua("return 1", out _, " "));
+
+        Assert.True(ui.TryCompileLua("return 'recovered'", out var compiled));
+        using (compiled)
+            Assert.Equal("recovered", Assert.IsType<string>(Assert.Single(compiled.Invoke([], 1))));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    private sealed class FailingCompileLog(RmlException failure) : IRmlSystemInterface
+    {
+        public bool? LogMessage(RmlLogType type, string message) =>
+            message.Contains("callback-compile.lua", StringComparison.Ordinal) ? throw failure : true;
+    }
+
+    [Fact]
     public void CompiledChunksRunOnlyWhenCalledAndReturnOwnedTypedValues()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
