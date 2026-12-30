@@ -57,7 +57,7 @@ Each method starts with an empty native mesh, then copies the resulting buffers 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetDimensions` | Available through `RmlTextureView.GetDimensions` for cached file textures. The view guards access through its originating context. |
-| `operator==` | Available for live file texture views through `RmlTextureView.SharesTextureWith`. It compares native cache entries without loading pixels. Renderer eviction preserves the entry and its identity. |
+| `operator==` | Available for live file texture views through `RmlTextureView.SharesTextureWith`. It compares native cache entries without loading pixels. Renderer eviction preserves the entry and its identity. See `FileTextureViewsCompareNativeCacheEntriesWithoutUploading` in [RenderManagerTests.cs](../tests/RmlUiSharp.Tests/RenderManagerTests.cs). |
 | `GetTexture` | Available through `RmlTextureSource.GetTexture(manager)` or `RmlRenderManager.GetTexture(source)`. The source and definition path pair resolves once per manager, and a region that needs its dimensions can trigger loading. |
 | `GetSource`, `GetDefinitionSource` | Available as `RmlTextureSource.Source` and `DefinitionSource`. The sprite API also exposes its source paths. |
 

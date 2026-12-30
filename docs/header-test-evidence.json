@@ -1,18 +1,114 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "22982b5f3b706227c114f5a806f0741bd58147ba",
+    "sourceRevision": "c7d74d93977c52839e1204bc1474b4889475ca53",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi50.log, artifacts/ci-parity/windows-abi50-packages.log and artifacts/ci-parity/windows-abi50-exports.json",
-    "result": "ABI 50 passed 3,624 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 432 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
-    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
+    "log": "artifacts/ci-parity/windows-abi51.log, artifacts/ci-parity/windows-abi51-packages.log and artifacts/ci-parity/windows-abi51-exports.json",
+    "result": "ABI 51 passed 3,642 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 436 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
+    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterContextInstancer(ContextInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ReplacingTheContextFactoryPreservesExistingReleaseActions",
+      "scope": "A replacement managed factory receives future context creations. The original context's explicit disposal and the replacement's shutdown run their original release actions."
+    },
+    {
+      "header": "Core/ContextInstancer.h",
+      "signatures": [
+        "virtual ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler) = 0",
+        "virtual void ReleaseContext(Context* context) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ReplacingTheContextFactoryPreservesExistingReleaseActions",
+      "scope": "The native context adapter routes creation through the current managed delegate and disposal through the release action attached to the original context."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void RegisterEventInstancer(EventInstancer* instancer)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ReplacingTheEventFactoryChangesFuturePlansAndReleaseActions",
+      "scope": "Requests after replacement use the new parameter plan. A previously instanced event keeps its original release action, and a canceled event also retires correctly."
+    },
+    {
+      "header": "Core/EventInstancer.h",
+      "signatures": [
+        "virtual EventPtr InstanceEvent(Element* target, EventId id, const String& type, const Dictionary& parameters, bool interruptible) = 0",
+        "virtual void ReleaseEvent(Event* event) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ObjectInstancerTests.cs",
+      "testMethod": "ReplacingTheEventFactoryChangesFuturePlansAndReleaseActions",
+      "scope": "Events dispatched after factory replacement use a new typed parameter plan. Original and canceled events each release once, and synchronous create and release callbacks reject reentry."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataMapRowsTests.cs",
+      "testMethod": "RuntimeMapRowsReplaceShapesAndRefreshExistingDataForViews",
+      "scope": "A model-owned native variable exposes an array of heterogeneous scalar records to actual RML data-for views. Native and managed writes update a leaf, replacement refreshes views and existing indexed addresses, and root dirty state excludes unrelated variables."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "DataVariable Child(const DataAddressEntry& address) const",
+        "int Size() const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataMapRowsTests.cs",
+      "testMethod": "RejectedBatchPreservesRowsAndReadOnlyPolicySurvivesReplacement",
+      "scope": "A failed batch preserves live row contents and size. Indexed addresses follow a later valid replacement, and native rows enforce the original read-only policy after replacement."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* AppendChild(ElementPtr element, bool dom_element = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CrossContextAdoptionTests.cs",
+      "testMethod": "AdoptionLeavesTheDestinationModelAloneUntilInsertion",
+      "scope": "A detached unbound subtree adopted from an eligible source stays outside the destination's model. Appending it under a bound destination element creates native views and event bindings against that destination."
+    },
+    {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "Vector2i GetViewport() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/RenderManagerTests.cs",
+      "testMethod": "ViewportTracksTheLastContextToResizeOrRenderOnTheSharedManager",
+      "scope": "Two contexts sharing a manager see its current native viewport after creation, resize, and render handoff. A no-op resize or update leaves it stable, an independent manager has its own viewport, and disposing an originating context invalidates its alias."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlInput.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetValue(const String& value) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRestoresLiveRangeValueAndCreatesAnIndependentDestinationSlider",
+      "scope": "Native key input and a fixed range create a live slider value that differs from its authored attribute. Import restores that value in an independent native widget and preserves submission behavior after the source document closes."
+    },
+    {
+      "header": "Core/Elements/ElementFormControlInput.h",
+      "signatures": [
+        "String GetValue() const override",
+        "void SetValue(const String& value) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DomImportTests.cs",
+      "testMethod": "ImportRejectsRangeStateThatTheFactoryCannotRestore",
+      "scope": "Import rejects zero step and a stored range value that cannot be reproduced after a step change. Failure preserves the source and destination state."
+    },
     {
       "header": "Core/DataVariable.h",
       "signatures": [
