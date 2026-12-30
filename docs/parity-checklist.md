@@ -5,12 +5,12 @@ Updated 2026-12-30 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1086 spellings have exact linked evidence. 191 have no exact link, including 8 classified internal.
+1097 spellings have exact linked evidence. 180 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1086 |
-| Needs exact evidence | 183 |
+| Exact evidence linked | 1097 |
+| Needs exact evidence | 172 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -817,15 +817,15 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListener.h) · [interface-inventory.md](interface-inventory.md)
 
-- [ ] **Needs exact evidence** · `virtual void OnAttach(Element* )` · line 24 · No exact evidence · Inventory [Available](interface-inventory.md?plain=1#L68)
-- [ ] **Needs exact evidence** · `virtual void OnDetach(Element* )` · line 27 · No exact evidence · Inventory [Available](interface-inventory.md?plain=1#L68)
-- [ ] **Needs exact evidence** · `virtual void ProcessEvent(Event& event) = 0` · line 21 · No exact evidence · Inventory [Partial](interface-inventory.md?plain=1#L67)
+- [x] **Exact evidence linked** · `virtual void OnAttach(Element* )` · line 24 · [`ReplacementRemovalAndDocumentDestructionDetachExactlyOnce`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L68)
+- [x] **Exact evidence linked** · `virtual void OnDetach(Element* )` · line 27 · [`ReplacementRemovalAndDocumentDestructionDetachExactlyOnce`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L68)
+- [x] **Exact evidence linked** · `virtual void ProcessEvent(Event& event) = 0` · line 21 · [`InlineCaptureCanStopNativePropagation`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L67)
 
 ### `Core/EventListenerInstancer.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListenerInstancer.h) · [factory-inventory.md](factory-inventory.md)
 
-- [ ] **Needs exact evidence** · `virtual EventListener* InstanceEventListener(const String& value, Element* element) = 0` · line 28 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L42)
+- [x] **Exact evidence linked** · `virtual EventListener* InstanceEventListener(const String& value, Element* element) = 0` · line 28 · [`InlineCaptureCanStopNativePropagation`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L42)
 
 ### `Core/Factory.h`
 
@@ -838,7 +838,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static FilterInstancer* GetFilterInstancer(const String& name)` · line 108 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
 - [x] **Exact evidence linked** · `static FontEffectInstancer* GetFontEffectInstancer(const String& name)` · line 118 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L39)
 - [x] **Exact evidence linked** · `static const SmallUnorderedSet<String>& GetStructuralDataViewAttributeNames()` · line 184 · [`CapturesOriginalMarkupAndRebindsRenderedChildren`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `static void Initialise()` · line 40 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `static void Initialise()` · line 40 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `static ContextPtr InstanceContext(const String& name, RenderManager* render_manager, TextInputHandler* text_input_handler)` · line 53 · [`ContextFactoryObservesCreationAndReleaseWhileDeclineKeepsNativeContext`](../tests/RmlUiSharp.Tests/ObjectInstancerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L37)
 - [x] **Exact evidence linked** · `static DataControllerPtr InstanceDataController(const String& type_name, Element* element)` · line 178 · [`RegisteredControllersSelectTheirDeclarationsAndReleaseOnDocumentUnload`](../tests/RmlUiSharp.Tests/DataInstancerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L45)
 - [x] **Exact evidence linked** · `static DataViewPtr InstanceDataView(const String& type_name, Element* element)` · line 175 · [`CapturesOriginalMarkupAndRebindsRenderedChildren`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs), [`ReattachedStructuralViewReceivesTheSameOriginalTemplate`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L45)
@@ -861,7 +861,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static void RegisterEventListenerInstancer(EventListenerInstancer* instancer)` · line 152 · [`ReplacingTheFactoryPreservesAttachedListenersAndChangesFutureInstancing`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L44)
 - [x] **Exact evidence linked** · `static void RegisterFilterInstancer(const String& name, FilterInstancer* instancer)` · line 104 · [`ReplacingFactoryPreservesActiveCompiledFiltersAndReusesParsedDeclarations`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `static void RegisterFontEffectInstancer(const String& name, FontEffectInstancer* instancer)` · line 114 · [`ReplacingFactorySeparatesFreeTypeAtlasesAcrossGenerationsAndKeepsParsedEffects`](../tests/RmlUiSharp.Tests/CustomFontEffectTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L40)
-- [ ] **Needs exact evidence** · `static void Shutdown()` · line 42 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L34)
+- [x] **Exact evidence linked** · `static void Shutdown()` · line 42 · [`FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots`](../tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L34)
 
 ### `Core/FileInterface.h`
 
@@ -1446,24 +1446,24 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `static PropertyParser* GetParser(const String& parser_name)` · line 28 · [`ManagedParserReceivesParametersAndReturnsNativeTypedValues`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs), [`StandaloneParsersReturnIndependentValuesWithoutRegisteringAProperty`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L63)
 - [x] **Exact evidence linked** · `static const PropertyDefinition* GetProperty(PropertyId id)` · line 41 · [`RegisteredDefinitionsAndShorthandExposeNativeMetadata`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L64)
-- [ ] **Needs exact evidence** · `static const PropertyDefinition* GetProperty(const String& property_name)` · line 40 · No exact evidence · Inventory [Available](style-inventory.md?plain=1#L64)
+- [x] **Exact evidence linked** · `static const PropertyDefinition* GetProperty(const String& property_name)` · line 40 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Available](style-inventory.md?plain=1#L64)
 - [x] **Exact evidence linked** · `static PropertyId GetPropertyId(const String& property_name)` · line 70 · [`PropertyIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `static const String& GetPropertyName(PropertyId id)` · line 72 · [`PropertyIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
-- [ ] **Needs exact evidence** · `static const PropertySpecification& GetPropertySpecification()` · line 78 · No exact evidence · Inventory [Partial](style-inventory.md?plain=1#L67)
+- [x] **Exact evidence linked** · `static const PropertySpecification& GetPropertySpecification()` · line 78 · [`RegisteredIdsAddressOrdinaryAndUnresolvedShorthandEntries`](../tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L67)
 - [x] **Exact evidence linked** · `static const PropertyIdSet& GetRegisteredInheritedProperties()` · line 46 · [`RegisteredDefinitionsAndShorthandExposeNativeMetadata`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L64)
 - [x] **Exact evidence linked** · `static const PropertyIdSet& GetRegisteredProperties()` · line 44 · [`RegisteredDefinitionsAndShorthandExposeNativeMetadata`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L64)
 - [x] **Exact evidence linked** · `static const PropertyIdSet& GetRegisteredPropertiesForcingLayout()` · line 48 · [`RegisteredDefinitionsAndShorthandExposeNativeMetadata`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L64)
 - [x] **Exact evidence linked** · `static const ShorthandDefinition* GetShorthand(ShorthandId id)` · line 61 · [`ShorthandDefinitionsRetainOrderAndNestedRulesForAllBuiltIns`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L66)
-- [ ] **Needs exact evidence** · `static const ShorthandDefinition* GetShorthand(const String& shorthand_name)` · line 60 · No exact evidence · Inventory [Available](style-inventory.md?plain=1#L66)
+- [x] **Exact evidence linked** · `static const ShorthandDefinition* GetShorthand(const String& shorthand_name)` · line 60 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Available](style-inventory.md?plain=1#L66)
 - [x] **Exact evidence linked** · `static ShorthandId GetShorthandId(const String& shorthand_name)` · line 71 · [`ShorthandIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `static const String& GetShorthandName(ShorthandId id)` · line 73 · [`ShorthandIdsMatchEveryNativeNameAndByteValue`](../tests/RmlUiSharp.Tests/PropertyIdTests.cs) · Inventory [Available](style-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `static PropertyIdSet GetShorthandUnderlyingProperties(ShorthandId id)` · line 76 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs), [`ShorthandDefinitionsRetainOrderAndNestedRulesForAllBuiltIns`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs), [`BatchApplyRejectsAnOrphanedShorthandPlaceholderWithoutChangingLiveStyle`](../tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs) · Inventory [Available](style-inventory.md?plain=1#L65)
-- [ ] **Needs exact evidence** · `static void Initialise()` · line 15 · No exact evidence · Inventory [Partial](style-inventory.md?plain=1#L62)
+- [x] **Exact evidence linked** · `static void Initialise()` · line 15 · [`GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L62)
 - [x] **Exact evidence linked** · `static bool ParsePropertyDeclaration(PropertyDictionary& dictionary, const String& property_name, const String& property_value)` · line 68 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationIterationsPreserveDefinedNativeFloatRounding`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationIterationsRejectNonFiniteAndOutOfRangeValues`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`CustomShorthandExpandsToRegisteredProperties`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs), [`RcssColorsClampBeforeByteConversion`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`RcssPolarAndCartesianColorsUseTheNativeAxisLimits`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`RcssColorsRejectNaNByteChannels`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs), [`ColorStopsAndShadowsShareTheSafeColorParser`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs) · Inventory [Available](style-inventory.md?plain=1#L68)
 - [x] **Exact evidence linked** · `static bool RegisterParser(const String& parser_name, PropertyParser* parser)` · line 24 · [`ManagedParserReceivesParametersAndReturnsNativeTypedValues`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L63)
 - [x] **Exact evidence linked** · `static PropertyDefinition& RegisterProperty(const String& property_name, const String& default_value, bool inherited, bool forces_layout = false)` · line 36 · [`RegistersLonghandsWithNativeParsersAndMetadata`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L63)
 - [x] **Exact evidence linked** · `static ShorthandId RegisterShorthand(const String& shorthand_name, const String& property_names, ShorthandType type)` · line 56 · [`CustomShorthandExpandsToRegisteredProperties`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs), [`CustomFlexMatchesPinnedBuiltInExpansion`](../tests/RmlUiSharp.Tests/FlexShorthandTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L63)
-- [ ] **Needs exact evidence** · `static void Shutdown()` · line 17 · No exact evidence · Inventory [Partial](style-inventory.md?plain=1#L62)
+- [x] **Exact evidence linked** · `static void Shutdown()` · line 17 · [`GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped`](../tests/RmlUiSharp.Tests/CustomStyleTests.cs) · Inventory [Partial](style-inventory.md?plain=1#L62)
 
 ### `Core/StyleTypes.h`
 

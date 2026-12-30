@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1086 spellings** have at least one linked behavioral test. **191 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1097 spellings** have at least one linked behavioral test. **180 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -67,9 +67,9 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 12 / 13 |
 | `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 15 / 15 |
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
-| `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 0 / 3 |
-| `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 0 / 1 |
-| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 27 / 31 |
+| `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 3 / 3 |
+| `Core/EventListenerInstancer.h` | 1 checked · [factory-inventory.md](factory-inventory.md) | 1 / 1 |
+| `Core/Factory.h` | 31 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 29 / 31 |
 | `Core/FileInterface.h` | 7 checked · [interface-inventory.md](interface-inventory.md) | 6 / 7 |
 | `Core/Filter.h` | 3 checked · [effect-inventory.md](effect-inventory.md) | 2 / 3 |
 | `Core/FontEffect.h` | 9 checked · [effect-inventory.md](effect-inventory.md) | 9 / 9 |
@@ -114,7 +114,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/StringUtilities.h` | 29 checked · [extension-inventory.md](extension-inventory.md) | 17 / 33 |
 | `Core/StyleSheet.h` | 8 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 8 / 8 |
 | `Core/StyleSheetContainer.h` | 5 checked · [stylesheet-inventory.md](stylesheet-inventory.md) | 5 / 5 |
-| `Core/StyleSheetSpecification.h` | 18 checked · [style-inventory.md](style-inventory.md) | 15 / 20 |
+| `Core/StyleSheetSpecification.h` | 18 checked · [style-inventory.md](style-inventory.md) | 20 / 20 |
 | `Core/StyleSheetTypes.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/StyleTypes.h` | 2 checked · [style-types-inventory.md](style-types-inventory.md) | 0 / 2 |
 | `Core/SystemInterface.h` | 9 checked · [interface-inventory.md](interface-inventory.md) | 9 / 9 |

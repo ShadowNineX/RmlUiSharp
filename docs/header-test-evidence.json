@@ -14,6 +14,73 @@
   },
   "entries": [
     {
+      "header": "Core/EventListener.h",
+      "signatures": [
+        "virtual void OnAttach(Element* )",
+        "virtual void OnDetach(Element* )"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs",
+      "testMethod": "ReplacementRemovalAndDocumentDestructionDetachExactlyOnce",
+      "scope": "The pinned dispatcher invokes attachment before dispatch and exactly-once detachment on replacement, explicit removal and deferred document destruction."
+    },
+    {
+      "header": "Core/EventListener.h",
+      "signatures": [
+        "virtual void ProcessEvent(Event& event) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs",
+      "testMethod": "InlineCaptureCanStopNativePropagation",
+      "scope": "Native inline listener processing delivers capture event data and honors immediate propagation cancellation before a separate target listener can run."
+    },
+    {
+      "header": "Core/EventListenerInstancer.h",
+      "signatures": [
+        "virtual EventListener* InstanceEventListener(const String& value, Element* element) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs",
+      "testMethod": "InlineCaptureCanStopNativePropagation",
+      "scope": "Native inline factory instancing forwards the exact attribute value, element tag and identity and supports declining an unmatched handler."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static const PropertyDefinition* GetProperty(const String& property_name)",
+        "static const ShorthandDefinition* GetShorthand(const String& shorthand_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedStyleTests.cs",
+      "testMethod": "AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown",
+      "scope": "The native transition parser resolves an ordinary property and a shorthand by name and exposes the exact expanded IDs in the owned transition data."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static const PropertySpecification& GetPropertySpecification()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs",
+      "testMethod": "RegisteredIdsAddressOrdinaryAndUnresolvedShorthandEntries",
+      "scope": "Native dictionary specification lookup recognizes built-in property IDs, an unresolved shorthand entry and a new session-registered property."
+    },
+    {
+      "header": "Core/StyleSheetSpecification.h",
+      "signatures": [
+        "static void Initialise()",
+        "static void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomStyleTests.cs",
+      "testMethod": "GlobalParserAppendRejectsBuiltInsAndKeepsRegistrationSessionScoped",
+      "scope": "Native specification initialization installs built-ins and accepts a session-local parser. Shutting down and reopening a session drops the prior custom registration."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void Initialise()",
+        "static void Shutdown()"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/ExtensionTests.cs",
+      "testMethod": "FactoryLookupsKeepSvgAndSameNameManagedEffectsInSeparateSlots",
+      "scope": "Native factory lifecycle installs extension instancers in the active session and leaves their slots available to managed registrations in a fresh session without the extension."
+    },
+    {
       "header": "Core/DataVariable.h",
       "signatures": [
         "virtual bool Get(void* ptr, Variant& variant)",
