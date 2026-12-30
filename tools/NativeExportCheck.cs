@@ -8,14 +8,14 @@ internal static class NativeExportCheck
 {
     private static readonly Regex PeExport = new(
         @"^[ \t]*[0-9]+[ \t]+[0-9A-Fa-f]+[ \t]+[0-9A-Fa-f]{8}[ \t]+(?<name>[^\s\[\]]+)[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     // Only a default version (@@) satisfies an unversioned ELF import.
     private static readonly Regex ElfExport = new(
         @"^[ \t]*[0-9]+:[ \t]+[0-9A-Fa-f]+[ \t]+[0-9]+[ \t]+(?:FUNC|IFUNC)[ \t]+(?:GLOBAL|WEAK)[ \t]+(?:DEFAULT|PROTECTED)[ \t]+(?:[0-9]+|ABS)[ \t]+(?<name>[^\s@]+)(?:@@[^\s@]+)?[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex MachExport = new(
         @"^[ \t]*0x[0-9A-Fa-f]+[ \t]+_(?<name>\S+)(?:[ \t]+\[weak-def\])?[ \t]*\r?$",
-        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public static void Verify(string root, string rid, IReadOnlyDictionary<string, string[]> packageModules,
         Func<string, IEnumerable<string>, IEnumerable<string>> runtimeFiles)
@@ -116,7 +116,8 @@ internal static class NativeExportCheck
             "osx-x64" or "osx-arm64" => (MachExport, null),
             _ => throw new InvalidOperationException($"No staged export format configured for {rid}.")
         };
-        if (machine is not null && !Regex.IsMatch(output, machine, RegexOptions.Multiline | RegexOptions.CultureInvariant))
+        if (machine is not null && !Regex.IsMatch(output, machine,
+                RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking))
             throw new InvalidOperationException($"Native library machine does not match {rid}: {source}");
 
         var names = new HashSet<string>(StringComparer.Ordinal);
