@@ -199,6 +199,62 @@ public sealed class LuaNamedVariableTests
     }
 
     [Fact]
+    public void NamedLuaWritesConvertScalarTypesAfterExplicitMaterialization()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-materialized-conversions", 240, 100);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-materialized-conversions']
+            local function unexpected()
+                error('expected a raw table lookup')
+            end
+            backing = {child = setmetatable({value = 7}, {__index = unexpected, __newindex = unexpected})}
+            model = assert(context:OpenDataModel('model', {settings = backing, mirror = backing}))
+            assert(model.settings.child)
+            """);
+        var child = context.GetWritableDataModelVariable("model", "settings").Member("child");
+        var leaf = child.Member("value");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        Assert.False(child.Member("absent").TryMaterializeLuaScalar());
+        Assert.False(leaf.TrySetValue(int.MaxValue));
+        Assert.False(leaf.TrySetValue(float.PositiveInfinity));
+        Assert.False(context.IsDataModelVariableDirty("model", "settings"));
+        ui.ExecuteLua("backing.child.value = 17");
+        Assert.True(leaf.TryGetValue(out var raw));
+        Assert.Equal(17d, Assert.IsType<double>(raw));
+
+        Assert.True(leaf.TryMaterializeLuaScalar());
+        Assert.False(leaf.TrySetValue(double.NegativeInfinity));
+        Assert.Throws<ArgumentException>(() => leaf.TrySetValue("a\0b"));
+        Assert.False(context.IsDataModelVariableDirty("model", "settings"));
+        ui.ExecuteLua("backing.child.value = 19");
+        Assert.True(leaf.TryGetValue(out var cached));
+        Assert.Equal(17d, Assert.IsType<double>(cached));
+
+        Assert.True(leaf.TrySetValue(int.MaxValue));
+        Assert.True(context.IsDataModelVariableDirty("model", "settings"));
+        ui.ExecuteLua("""
+            assert(model.settings.child.value == 2147483647)
+            if math.type then assert(math.type(model.settings.child.value) == 'integer') end
+            """);
+
+        const float fraction = 0.1f;
+        Assert.True(leaf.TrySetValue(fraction));
+        Assert.True(leaf.TryGetValue(out var number));
+        Assert.Equal((double)fraction, Assert.IsType<double>(number));
+        ui.ExecuteLua("if math.type then assert(math.type(model.settings.child.value) == 'float') end");
+
+        Assert.True(leaf.TrySetValue(false));
+        Assert.True(leaf.TryGetValue(out var boolean));
+        Assert.False(Assert.IsType<bool>(boolean));
+        Assert.False(context.IsDataModelVariableDirty("model", "mirror"));
+        Assert.Equal(depth, state.StackDepth);
+        ui.ExecuteLua("assert(model.settings.child.value == false and backing.child.value == 19 and model.mirror.child.value == 19)");
+    }
+
+    [Fact]
     public void NamedLuaScalarMaterializationHandlesAPathBeyondTheMinimumLuaStack()
     {
         const int depth = 12;
