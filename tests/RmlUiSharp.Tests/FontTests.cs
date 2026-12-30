@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -531,6 +532,50 @@ public sealed class FontTests
         context.Render();
         Assert.True(engine.Released);
         Assert.Equal([(nuint)11, 11, 12], engine.GeneratedRuns.Select(entry => entry.Run.Face));
+    }
+
+    [Fact]
+    public void FontFaceHandleTracksComputedFamilyAndFontResourceGeneration()
+    {
+        var engine = new DemoFont();
+        using var ui = RmlUi.CreateBuilder().WithFontEngine(engine).Build();
+        Assert.Same(engine, ui.FontEngine);
+        using var context = ui.CreateContext("native-font-handle", 240, 120);
+        using var doc = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { font-family: demo; font-style: italic; font-weight: bold; font-size: 19px;
+                font-kerning: none; letter-spacing: 1.5px; }
+            </style></head>
+            <body lang="he" dir="rtl"><div id="target">Ship</div></body></rml>
+            """).Show();
+        var target = doc["target"];
+        var previous = new Rune(0x1f680);
+        var run = new RmlTextRun(11, "é", "he", RmlDirection.RightToLeft, RmlKerning.None, 1.5f);
+
+        context.Update();
+        Assert.Equal(run.Face, target.FontFaceHandle);
+        Assert.Contains(("demo", RmlFontStyle.Italic, RmlFontWeight.Bold, 19), engine.FaceRequests);
+        engine.Measurements.Clear();
+        Assert.Equal(8, target.MeasureText(run.Text, previous));
+        Assert.Equal((run, previous.Value), Assert.Single(engine.Measurements));
+
+        target.SetStyle(RmlPropertyId.FontFamily, "missing");
+        context.Update();
+        Assert.Equal((nuint)0, target.FontFaceHandle);
+        engine.Measurements.Clear();
+        Assert.Equal(0, target.MeasureText(run.Text, previous));
+        Assert.Empty(engine.Measurements);
+
+        target.RemoveStyle(RmlPropertyId.FontFamily);
+        context.Update();
+        Assert.Equal(run.Face, target.FontFaceHandle);
+        ui.ReleaseFontResources();
+        Assert.True(engine.Released);
+        var refreshed = run with { Face = 12 };
+        Assert.Equal(refreshed.Face, target.FontFaceHandle);
+        engine.Measurements.Clear();
+        Assert.Equal(8, target.MeasureText(run.Text, previous));
+        Assert.Equal((refreshed, previous.Value), Assert.Single(engine.Measurements));
     }
 
     [Fact]
