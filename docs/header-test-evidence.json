@@ -14,6 +14,42 @@
   },
   "entries": [
     {
+      "header": "Core/RenderManager.h",
+      "signatures": [
+        "void ResetState()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementRenderStateTests.cs",
+      "testMethod": "ContextRenderResetsNativeClipAndTransformAfterTheLastDraw",
+      "scope": "A native context frame with CSS scissor, rounded mask and transform clears them at its end after a successful draw or managed renderer failure. A sibling context sharing the manager starts with default state."
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static void ClearTemplateCache()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
+      "testMethod": "ClearingTemplateCacheReloadsVirtualBodyAndScriptWithoutChangingOpenDocuments",
+      "scope": "Clearing the native template caches invalidates both filename and name lookups. Reload reads updated virtual bytes, inserts the new body under its new name and loads its script without modifying open documents."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "ElementDocument* LoadDocument(const String& document_path)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
+      "testMethod": "ClearingTemplateCacheReloadsVirtualBodyAndScriptWithoutChangingOpenDocuments",
+      "scope": "Native path loads resolve virtual documents and their template assets. Reloading after template eviction inserts the updated content and dispatches the template-relative script."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "const String& GetSourceURL() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentScriptTests.cs",
+      "testMethod": "ClearingTemplateCacheReloadsVirtualBodyAndScriptWithoutChangingOpenDocuments",
+      "scope": "Documents loaded through virtual paths report their native source URL across template cache hits and reloads. Previously opened documents retain their source and content."
+    },
+    {
       "header": "Core/DataVariable.h",
       "signatures": [
         "bool Get(Variant& variant) const",
