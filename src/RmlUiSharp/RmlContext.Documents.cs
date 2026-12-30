@@ -50,16 +50,28 @@ public sealed partial class RmlContext
     /// <summary>Reads an RML stream from its current position. The caller retains ownership.</summary>
     /// <param name="stream">Readable UTF-8 data, including non-seekable streams.</param>
     /// <param name="sourceUrl">Base for relative assets. Overrides the source of an <see cref="RmlMemoryStream"/> or <see cref="FileStream"/> when supplied.</param>
-    public RmlDocument LoadDocument(Stream stream, string? sourceUrl = null)
+    public RmlDocument LoadDocument(Stream stream, string? sourceUrl = null) => LoadDocumentCore(stream, sourceUrl, null);
+
+    /// <summary>Reads one length-delimited UTF-8 RML document from the stream's current position.</summary>
+    /// <param name="stream">The caller-owned readable stream, including non-seekable streams.</param>
+    /// <param name="sourceUrl">Base for relative assets. Pass null to use the stream's source metadata or the default label.</param>
+    /// <param name="byteCount">The positive number of bytes in the document segment.</param>
+    /// <remarks>On success, the cursor advances by <paramref name="byteCount"/> and leaves subsequent bytes unread. The stream stays open.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="byteCount"/> is zero or negative.</exception>
+    /// <exception cref="EndOfStreamException">The stream ends before the complete segment is available.</exception>
+    public RmlDocument LoadDocument(Stream stream, string? sourceUrl, int byteCount) => LoadDocumentCore(stream, sourceUrl, byteCount);
+
+    private RmlDocument LoadDocumentCore(Stream stream, string? sourceUrl, int? byteCount)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(stream);
+        if (byteCount is { } count) ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count, nameof(byteCount));
         string source;
         nuint handle;
         using (Ui.EnterCallback())
         {
             source = StreamSourceUrl(stream, sourceUrl, MemorySource);
-            handle = Ui.Streams.Open(stream, owned: false);
+            handle = byteCount is { } length ? Ui.Streams.OpenBorrowedSegment(stream, length) : Ui.Streams.Open(stream, owned: false);
         }
         try { return FinishLoading(Native.LoadDocumentStream(Name, handle, source)); }
         finally { Ui.Streams.Close(handle); }

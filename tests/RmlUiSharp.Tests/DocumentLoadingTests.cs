@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 
 namespace RmlUiSharp.Tests;
@@ -21,6 +22,81 @@ public sealed class DocumentLoadingTests
         Assert.EndsWith("assets/menu.rml", doc.SourceUrl);
         Assert.True(stream.ReadCount > 1);
         Assert.Equal(stream.Length, stream.Position);
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
+    public void BoundedSeekableDocumentsUseEachSegmentAndItsSelectedSource()
+    {
+        const string prefix = "unused bytes\n";
+        const string next = "<rml><head><title>終点</title></head><body/></rml>";
+        const string source = "views/航空/menu.rml";
+        const string overrideSource = "views/地図/next.rml";
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("seekable-segments", 100, 100);
+        using var stream = RmlMemoryStream.FromReadOnly(Encoding.UTF8.GetBytes(prefix + Markup + next), source);
+        stream.Position = prefix.Length;
+        int firstLength = Encoding.UTF8.GetByteCount(Markup);
+
+        using var first = context.LoadDocument(stream, sourceUrl: null, byteCount: firstLength);
+        Assert.Equal(prefix.Length + firstLength, stream.Position);
+        Assert.Equal("飛行機", first.Title);
+        Assert.Equal(source, first.SourceUrl);
+
+        using var second = context.LoadDocument(stream, overrideSource, Encoding.UTF8.GetByteCount(next));
+        Assert.Equal("終点", second.Title);
+        Assert.Equal(overrideSource, second.SourceUrl);
+        Assert.Equal(source, stream.SourceUrl);
+        Assert.Equal(stream.Length, stream.Position);
+        Assert.True(stream.CanRead);
+    }
+
+    [Fact]
+    public void BoundedForwardOnlyDocumentLeavesTheFollowingBytesUnread()
+    {
+        var markup = Encoding.UTF8.GetBytes(Markup);
+        using var compressed = new MemoryStream();
+        using (var writer = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            writer.Write(markup);
+            writer.Write("tail"u8);
+        }
+        compressed.Position = 0;
+        using var stream = new GZipStream(compressed, CompressionMode.Decompress);
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("forward-segments", 100, 100);
+        const string source = "views/航路/entry.rml";
+        Assert.False(stream.CanSeek);
+
+        using var document = context.LoadDocument(stream, source, markup.Length);
+        Assert.Equal("飛行機", document.Title);
+        Assert.Equal(source, document.SourceUrl);
+        Span<byte> tail = stackalloc byte[4];
+        stream.ReadExactly(tail);
+        Assert.True(tail.SequenceEqual("tail"u8));
+
+        Assert.Throws<EndOfStreamException>(() => context.LoadDocument(stream, source, 1));
+        Assert.Equal(1, context.DocumentCount);
+        Assert.True(stream.CanRead);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IncompleteSeekableDocumentSegmentsLeaveTheStreamOpenAndDoNotLoadADocument(bool reportsFullLength)
+    {
+        const string prefix = "unused bytes";
+        byte[] bytes = Encoding.UTF8.GetBytes(prefix + Markup);
+        using MemoryStream stream = reportsFullLength ? new PrematureEndStream(bytes) : new MemoryStream(bytes);
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("truncated-segment", 100, 100);
+        stream.Position = prefix.Length;
+
+        Assert.Throws<ArgumentOutOfRangeException>("byteCount", () => context.LoadDocument(stream, null, 0));
+        Assert.Equal(prefix.Length, stream.Position);
+        Assert.Throws<EndOfStreamException>(() => context.LoadDocument(stream, null, bytes.Length - prefix.Length + 1));
+        Assert.Equal(reportsFullLength ? bytes.Length : prefix.Length, stream.Position);
+        Assert.Equal(0, context.DocumentCount);
         Assert.True(stream.CanRead);
     }
 
@@ -167,6 +243,11 @@ public sealed class DocumentLoadingTests
 
         public override void CopyTo(Stream destination, int bufferSize) =>
             throw new InvalidOperationException("Seekable input should be read directly.");
+    }
+
+    private sealed class PrematureEndStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override long Length => base.Length + 1;
     }
 
     private sealed class FailingStream() : MemoryStream(new byte[64])

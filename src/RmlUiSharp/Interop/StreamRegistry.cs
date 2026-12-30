@@ -5,7 +5,7 @@ namespace RmlUiSharp.Interop;
 // Handles are session-local integers. Managed object addresses never cross the ABI.
 internal sealed class StreamRegistry : IDisposable
 {
-    private sealed record Entry(Stream Source, long Start, bool Owned);
+    private sealed record Entry(Stream Source, long Start, bool Owned, int? ByteCount = null);
 
     private readonly Dictionary<nuint, Entry> _streams = [];
     private nuint _next;
@@ -27,15 +27,37 @@ internal sealed class StreamRegistry : IDisposable
                 owned = true;
             }
 
-            var handle = checked(++_next);
-            _streams.Add(handle, new(stream, stream.Position, owned));
-            return handle;
+            return Register(new(stream, stream.Position, owned));
         }
         catch
         {
             if (owned) DisposeAfterFailure(stream);
             throw;
         }
+    }
+
+    public nuint OpenBorrowedSegment(Stream stream, int byteCount)
+    {
+        if (!stream.CanRead)
+            throw new ArgumentException("Expected a readable stream.", nameof(stream));
+
+        if (stream.CanSeek)
+        {
+            long start = stream.Position;
+            if (stream.Length - start < byteCount) throw DocumentSegmentEnded();
+            return Register(new(stream, start, Owned: false, ByteCount: byteCount));
+        }
+
+        var buffer = new byte[byteCount];
+        stream.ReadExactly(buffer);
+        return Open(new MemoryStream(buffer, writable: false), owned: true);
+    }
+
+    private nuint Register(Entry entry)
+    {
+        var handle = checked(++_next);
+        _streams.Add(handle, entry);
+        return handle;
     }
 
     private static MemoryStream Buffer(Stream source, bool owned)
@@ -70,7 +92,7 @@ internal sealed class StreamRegistry : IDisposable
     public long Length(nuint handle)
     {
         var entry = _streams[handle];
-        return Math.Max(0, entry.Source.Length - entry.Start);
+        return entry.ByteCount ?? Math.Max(0, entry.Source.Length - entry.Start);
     }
 
     public long Position(nuint handle)
@@ -96,7 +118,10 @@ internal sealed class StreamRegistry : IDisposable
 
     public unsafe nuint Read(nuint handle, byte* destination, nuint count)
     {
-        var stream = _streams[handle].Source;
+        var entry = _streams[handle];
+        var stream = entry.Source;
+        if (entry.ByteCount is { } limit)
+            count = Math.Min(count, (nuint)Math.Max(0, limit - Position(handle)));
         nuint total = 0;
         while (total < count)
         {
@@ -104,11 +129,17 @@ internal sealed class StreamRegistry : IDisposable
             int read = stream.Read(new Span<byte>(destination + total, length));
             if ((uint)read > length)
                 throw new IOException("Invalid byte count returned by the stream.");
-            if (read == 0) break;
+            if (read == 0)
+            {
+                if (entry.ByteCount is not null) throw DocumentSegmentEnded();
+                break;
+            }
             total += (nuint)read;
         }
         return total;
     }
+
+    private static EndOfStreamException DocumentSegmentEnded() => new("The stream ended before all document bytes were read.");
 
     public void Close(nuint handle)
     {

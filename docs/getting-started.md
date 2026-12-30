@@ -19,6 +19,8 @@ The path overload opens the file through RmlUi's file interface. `LoadFile(path)
 
 RmlUi 6.3's [XML parser](https://github.com/mikke89/RmlUi/blob/6.3/Source/Core/BaseXMLParser.cpp) asks for the length and reads the whole source into its parser buffer. Seekable .NET streams feed that buffer directly from their current position. Only forward-only streams need an extra buffer to supply length and seeking. Input streams passed to `LoadDocument` remain open and are consumed synchronously. A `FileStream` provides its name by default.
 
+For an RML entry in a shared stream, call `context.LoadDocument(stream, sourceUrl: null, byteCount: entryLength)`. This reads one segment from the current cursor and leaves subsequent bytes unread. Use an explicit `sourceUrl` if the entry has its own resource directory.
+
 Use a source URL containing the document filename for resources referenced by relative path. Include a `<head>` element because RmlUi records the document source while processing the header. Reloading a stylesheet requires access to the original source again.
 
 ```csharp
