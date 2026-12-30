@@ -234,6 +234,25 @@ public sealed partial class RmlDataModel
         return this;
     }
 
+    /// <summary>Binds a root structure whose reference can change while the model remains bound.</summary>
+    /// <typeparam name="T">The type of the current non-null object.</typeparam>
+    /// <param name="name">Root RML variable name.</param>
+    /// <param name="get">Gets the current object on the session thread. The getter must not re-enter RmlUi.</param>
+    /// <param name="configure">Declares the schema using typed member accessors.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Call <see cref="DirtyVariable"/> when the current object changes. After a successful refresh,
+    /// existing RML and native variable addresses use the new object and observe its notifications.
+    /// A failed refresh keeps the previous object bound.</remarks>
+    public RmlDataModel BindStructureFunc<T>(string name, Func<T> get, Action<RmlStructure<T>> configure) where T : class
+    {
+        Guard();
+        RmlUi.Name(name);
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        AttachProperty(RmlProperty.FromStructure(name, "", get, configure, _context));
+        return this;
+    }
+
     /// <summary>Binds a root collection of reference objects with nested members and collections.</summary>
     /// <param name="name">Root RML array name.</param>
     /// <param name="items">Collection retained for the model's lifetime.</param>

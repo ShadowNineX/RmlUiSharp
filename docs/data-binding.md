@@ -168,6 +168,8 @@ Use `BindScalarLists` for the same shape when the cells use a scalar codec regis
 
 For hierarchical models, declare an explicit typed schema instead of flattening your C# objects or using reflection. A root structure uses `BindStructure`; a root collection of structures uses `BindStructures`. Both expose native RML addresses and accept the same schema builder.
 
+Use `BindStructureFunc("selection", () => current, schema => schema.UseRegisteredSchema())` when the root reference can change. Call `DirtyVariable("selection")` after replacing `current` with another non-null object. The refreshed RML expressions and existing variable addresses use the new object. Notifications from the previous object and its detached collections stop dirtying the binding. A failed refresh retains the last valid object. Use the same typed schema as `BindStructure`.
+
 ```csharp
 using var model = context.CreateDataModel("workspace")
     .BindStructure("workspace", workspace, schema => schema
