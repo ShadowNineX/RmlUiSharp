@@ -31,7 +31,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetName`, `SetDimensions`, `GetDimensions`, `SetDensityIndependentPixelRatio`, `GetDensityIndependentPixelRatio`, `Update`, `Render` | Available as `Name`, `Resize`, `Dimensions`, `SetScale`, `Scale`, `Update`, `Render`. Managed methods throw on errors. |
-| `CreateDocument`, `LoadDocument`, `LoadDocumentFromMemory`, `UnloadDocument`, `UnloadAllDocuments`, `GetDocument`, `GetNumDocuments` | Partial through document creation, path, stream and memory overloads, unload and lookup methods. Managed streams and tracked lifetimes differ from native pointers. |
+| `CreateDocument`, `LoadDocument`, `LoadDocumentFromMemory`, `UnloadDocument`, `UnloadAllDocuments`, `GetDocument`, `GetNumDocuments` | Partial through document creation, path, stream and memory overloads, unload and lookup methods. Bounded stream loading consumes one declared segment and leaves the caller's stream open. Managed streams and tracked lifetimes differ from native pointers. |
 | `EnableMouseCursor`, `ActivateTheme`, `IsThemeActive` | Available as `EnableMouseCursor`, `SetTheme`, `IsThemeActive`. |
 | `GetHoverElement`, `GetFocusElement`, `GetElementAtPoint` | Available through `HoverTarget`, `FocusTarget` and `HitTest`, including the read-only synthetic context root when RmlUi returns it. `HoverElement`, `FocusElement` and `GetElementAtPoint` expose document elements. |
 | `GetRootElement` | Available as `RootElement`, a context-owned read-only view of the native tag, ID, bounds and document tree. `RmlContext.DispatchEvent` targets the synthetic root directly. |

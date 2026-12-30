@@ -16,6 +16,104 @@
     {
       "header": "Core/ComputedValues.h",
       "signatures": [
+        "AlignContent align_content() const",
+        "AlignItems align_items() const",
+        "AlignSelf align_self() const",
+        "LengthPercentage column_gap() const",
+        "void column_gap (LengthPercentage value)",
+        "Display display() const",
+        "void display (Display value)",
+        "FlexBasis flex_basis() const",
+        "void flex_basis (FlexBasis value)",
+        "FlexDirection flex_direction() const",
+        "float flex_grow() const",
+        "float flex_shrink() const",
+        "FlexWrap flex_wrap() const",
+        "JustifyContent justify_content() const",
+        "LengthPercentage row_gap() const",
+        "void row_gap (LengthPercentage value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs",
+      "testMethod": "FlexSnapshotsKeepNativeKeywordsAndUnitsAcrossLocalChanges",
+      "scope": "Native computed flex alignment and flow, basis, growth, shrinkage and gap values preserve their keywords and length units, and a previous snapshot survives live changes."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "LengthPercentageAuto bottom() const",
+        "void bottom (LengthPercentageAuto value)",
+        "BoxSizing box_sizing() const",
+        "void box_sizing (BoxSizing value)",
+        "Clear clear() const",
+        "void clear (Clear value)",
+        "Display display() const",
+        "void display (Display value)",
+        "Float float_() const",
+        "void float_ (Float value)",
+        "LengthPercentageAuto left() const",
+        "void left (LengthPercentageAuto value)",
+        "Overflow overflow_x() const",
+        "void overflow_x (Overflow value)",
+        "Overflow overflow_y() const",
+        "void overflow_y (Overflow value)",
+        "OverscrollBehavior overscroll_behavior() const",
+        "void overscroll_behavior (OverscrollBehavior value)",
+        "Position position() const",
+        "void position (Position value)",
+        "LengthPercentageAuto right() const",
+        "void right (LengthPercentageAuto value)",
+        "float scrollbar_margin() const",
+        "void scrollbar_margin (float value)",
+        "LengthPercentageAuto top() const",
+        "void top (LengthPercentageAuto value)",
+        "Visibility visibility() const",
+        "void visibility (Visibility value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedLayoutPolicyTests.cs",
+      "testMethod": "PositionedSnapshotKeepsIndependentInsetsAndOverflowPolicy",
+      "scope": "Native computed snapshots distinguish each inset and overflow axis and preserve positioned layout, float, clear, visibility, overscroll and scrollbar policies."
+    },
+    {
+      "header": "Core/Core.h",
+      "signatures": [
+        "RMLUICORE_API bool LoadFontFace(Span<const byte> data, const String& family, Style::FontStyle style, Style::FontWeight weight = Style::FontWeight::Auto, bool fallback_face = false, int face_index = 0)",
+        "RMLUICORE_API bool LoadFontFace(const String& file_path, bool fallback_face = false, Style::FontWeight weight = Style::FontWeight::Auto, int face_index = 0)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FontRegistrationLifetimeTests.cs",
+      "testMethod": "VirtualPathAndCopiedMemoryFontsSurviveResourceRelease",
+      "scope": "Virtual file loading closes the caller-supplied asset on failure and success, infers the named face, and copies explicit-family memory. Both faces remain measurable after native cache release."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "ElementDocument* LoadDocument(Stream* document_stream)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentLoadingTests.cs",
+      "testMethod": "BoundedSeekableDocumentsUseEachSegmentAndItsSelectedSource",
+      "scope": "The pinned stream overload loads one declared segment at a time with the correct source URL, exact stream boundaries and preserved caller ownership."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "ElementDocument* LoadDocument(Stream* document_stream)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentLoadingTests.cs",
+      "testMethod": "BoundedDocumentsRejectCursorMovementDuringDocumentOpen",
+      "scope": "When native document-open notification moves the caller stream outside its logical segment cursor, the binding aborts and preserves the caller position without a retained document."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "EnumFunctionBindingRendersAndRejectsOutOfRangeAssignmentsWithoutDirtying",
+      "scope": "A live enum-backed native scalar round-trips signed Int64, accepts an unnamed representable enum value and rejects invalid narrowing without invoking the setter or dirtying the model."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
         "float border_bottom_left_radius() const",
         "void border_bottom_left_radius (float value)",
         "float border_bottom_right_radius() const",

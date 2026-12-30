@@ -141,6 +141,26 @@ if (!ui.TryParseStyleValue("length", "18px", out var standaloneLength) ||
     throw new InvalidOperationException("The packaged standalone parser did not preserve the parsed length.");
 using var context = ui.CreateContext("package-smoke", 128, 128);
 context.Update();
+using (var framedStream = new MemoryStream())
+{
+    var markup = "<rml><body><p id='segment'>framed</p></body></rml>"u8;
+    framedStream.Write(markup);
+    framedStream.WriteByte((byte)'!');
+    framedStream.Position = 0;
+    using var segment = context.LoadDocument(framedStream, "smoke/segment.rml", markup.Length);
+    if (segment.Root.GetChildren() is not [{ ElementId: "segment" }] || framedStream.ReadByte() != '!')
+        throw new InvalidOperationException("The packaged bounded loader or child snapshot lost the document boundary.");
+}
+
+var day = DayOfWeek.Monday;
+using (var enumModel = context.CreateDataModel("smoke-enum").BindFunc("day", () => day, value => day = value))
+{
+    var dayVariable = enumModel.Variable("day");
+    if (!dayVariable.TryGetValue(out var dayValue) || dayValue is not 1L ||
+        !dayVariable.TrySetValue(5) || day != DayOfWeek.Friday)
+        throw new InvalidOperationException("The packaged enum binding did not round-trip an exact native scalar.");
+}
+
 int rootEventId = ui.RegisterEventType("smoke-root", interruptible: true, bubbles: true);
 int receivedRootEvent = 0;
 using (context.Subscribe(rootEventId, e => receivedRootEvent = e.Id))
