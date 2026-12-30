@@ -107,6 +107,22 @@ public sealed class StyleSpecificationTests
     }
 
     [Fact]
+    public void DefinitionFormattingCanonicalizesTransformPrimitivesAndTypedNone()
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Transform,
+            "translateX(12.500%) rotate(0.5rad) scaleY(2.000)", out var transform));
+        using var primitives = Assert.IsType<RmlParsedProperty>(transform);
+        Assert.Equal(RmlUnit.Transform, primitives.Value.Unit);
+        Assert.Equal(("translateX(12.5%) rotate(28.648deg) scaleY(2)", true), primitives.GetDefinitionValue());
+
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Transform, "none", out var none));
+        using var empty = Assert.IsType<RmlParsedProperty>(none);
+        Assert.Equal(RmlUnit.Transform, empty.Value.Unit);
+        Assert.Equal(("none", true), empty.GetDefinitionValue());
+    }
+
+    [Fact]
     public void RetainedDefinitionFormattingUsesTheOriginalParserWithoutReparsing()
     {
         using var ui = RmlUi.Create();
