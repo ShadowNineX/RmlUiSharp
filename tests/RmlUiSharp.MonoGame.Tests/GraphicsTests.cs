@@ -164,9 +164,49 @@ public partial class GraphicsTests
             Assert.Throws<ObjectDisposedException>(() => disposed.EnableClipMask(true));
             Assert.Throws<ObjectDisposedException>(() => disposed.RenderToClipMask(RmlClipMaskOperation.Set, [], [], default));
             Assert.Throws<ObjectDisposedException>(() => disposed.Draw([], [], Vector2.Zero, 0));
+            CheckRepeatedImageDecorators(target);
             CheckStencil();
             Checked = true;
             GraphicsDevice.SetRenderTarget(null);
+        }
+
+        private void CheckRepeatedImageDecorators(RenderTarget2D target)
+        {
+            using var png = new MemoryStream();
+            using (var tile = new Texture2D(GraphicsDevice, 2, 2))
+            {
+                tile.SetData(new[] { Color.Red, Color.Blue, Color.Lime, Color.White });
+                tile.SaveAsPng(png, 2, 2);
+            }
+            var bytes = png.ToArray();
+            using var renderer = new MonoGameRenderer(GraphicsDevice, source => source == "tile.png" ? new MemoryStream(bytes) : null);
+            using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+            using var context = ui.CreateContext("monogame-repeat", 32, 32);
+            using var document = context.LoadDocumentFromMemory("""
+                <rml><head><style>
+                    body { margin: 0; }
+                    #both { position: absolute; left: 0; top: 0; width: 8px; height: 8px;
+                            decorator: image(tile.png repeat); }
+                    #horizontal { position: absolute; left: 0; top: 10px; width: 8px; height: 2px;
+                                  decorator: image(tile.png repeat-x); }
+                    #vertical { position: absolute; left: 12px; top: 0; width: 2px; height: 8px;
+                                decorator: image(tile.png repeat-y); }
+                </style></head><body><div id="both"/><div id="horizontal"/><div id="vertical"/></body></rml>
+                """, "monogame-repeat.rml").Show();
+
+            GraphicsDevice.Clear(Color.Transparent);
+            GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+            context.Update().Render();
+
+            AssertPixel(target, 4, 6, Color.Red);
+            AssertPixel(target, 5, 6, Color.Blue);
+            AssertPixel(target, 4, 7, Color.Lime);
+            AssertPixel(target, 5, 7, Color.White);
+            AssertPixel(target, 4, 10, Color.Red);
+            AssertPixel(target, 5, 11, Color.White);
+            AssertPixel(target, 12, 4, Color.Red);
+            AssertPixel(target, 13, 5, Color.White);
+            Assert.Same(SamplerState.PointClamp, GraphicsDevice.SamplerStates[0]);
         }
 
         private void CheckStencil()

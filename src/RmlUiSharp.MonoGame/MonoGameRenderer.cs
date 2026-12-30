@@ -88,7 +88,8 @@ public sealed partial class MonoGameRenderer : IRmlRenderer, IDisposable
         var world = Matrix.CreateTranslation(translation.X, translation.Y, 0) * new Matrix(
             m.M11, m.M12, m.M13, m.M14, m.M21, m.M22, m.M23, m.M24,
             m.M31, m.M32, m.M33, m.M34, m.M41, m.M42, m.M43, m.M44);
-        DrawTriangles(buffer, image, stencil, blendMode, world, clip, SamplerState.LinearClamp, effect);
+        var sampling = image is null ? SamplerState.LinearClamp : SamplerState.LinearWrap;
+        DrawTriangles(buffer, image, stencil, blendMode, world, clip, sampling, effect);
     }
 
     private void DrawTriangles(VertexPositionColorTexture[] buffer, Texture2D? image, DepthStencilState stencil,
