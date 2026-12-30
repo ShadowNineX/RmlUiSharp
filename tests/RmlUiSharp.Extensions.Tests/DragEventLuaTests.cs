@@ -11,7 +11,7 @@ public sealed class DragEventLuaTests
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         using var context = ui.CreateContext("lua-drag-restart", 160, 100);
         using var document = context.LoadDocumentFromMemory("""
-            <rml><body style="margin:0;width:160px;height:100px">
+            <rml><body id="surface" style="margin:0;width:160px;height:100px">
                 <div id="source" style="position:absolute;left:8px;top:8px;width:36px;height:36px;drag:drag-drop"/>
                 <div id="drop" style="position:absolute;left:84px;top:8px;width:36px;height:36px"/>
             </body></rml>
@@ -35,6 +35,8 @@ public sealed class DragEventLuaTests
         using var drop = context.Subscribe("dragdrop", events.Add, capture: true);
         using var end = context.Subscribe("dragend", events.Add, capture: true);
         context.Update();
+        // The native drop hit test ignores the dragged element. Over the source, it finds the document body.
+        Assert.Equal("surface", context.HitTest(new(21, 18), ignoreElement: source).Element?.ElementId);
 
         context.MouseMove(18, 18);
         context.MouseDown();
@@ -44,11 +46,11 @@ public sealed class DragEventLuaTests
         context.MouseUp();
 
         ui.ExecuteLua("assert(restarted_drag)");
-        string[] expected = restartOnDragStart
-            ? ["dragstart", "dragstart", "drag", "dragdrop", "dragend"]
-            : ["dragstart", "drag", "dragend", "dragstart", "drag", "dragdrop", "dragend"];
-        Assert.Equal(expected, events.Select(e => e.Type));
-        Assert.Equal("drop", Assert.Single(events, e => e.Type == "dragdrop").TargetId);
+        (string Type, string TargetId)[] expected = restartOnDragStart
+            ? [("dragstart", "source"), ("dragstart", "source"), ("drag", "source"), ("dragdrop", "drop"), ("dragend", "source")]
+            : [("dragstart", "source"), ("drag", "source"), ("dragdrop", "surface"), ("dragend", "source"),
+                ("dragstart", "source"), ("drag", "source"), ("dragdrop", "drop"), ("dragend", "source")];
+        Assert.Equal(expected, events.Select(e => (e.Type, e.TargetId)));
         Assert.All(events, e => Assert.True(Assert.IsType<RmlEventDragSource>(e.DragSource).Matches(source)));
     }
 
