@@ -466,7 +466,19 @@ model.DirtyVariable("can_respawn"); // A separate expression depends on the same
 context.Update();
 ```
 
-Changing the captured variable directly does not send a notification. Use observable properties for automatic updates. Callbacks support the same scalar types as attributed properties. Avoid calling RmlUi from a getter or setter.
+Changing the captured variable directly does not send a notification. Use observable properties for automatic updates. Avoid calling RmlUi from a getter or setter.
+
+Use `BindVariantFunc` when a computed value can change type. For example, a selection can start as a label, become an exact 64-bit identifier, then clear to an empty variant.
+
+```csharp
+object? selection = "Autopilot";
+model.BindVariantFunc("selection", () => selection, value => selection = value);
+var selected = model.Variable("selection");
+selected.TrySetValue(9_007_199_254_740_993UL);
+selected.TrySetValue(null);
+```
+
+The setter receives the assigned type directly. Supported values include the `BindFunc` types, `byte`, `sbyte`, `RmlColorStopList`, `RmlBoxShadowList` and `null`. Native pointers and nonfinite numbers are rejected before the setter runs. A successful `TryGetValue` with a null result means the variable holds an empty variant. This binding leaves custom scalar registrations unchanged.
 
 ### Custom native data views and controllers
 

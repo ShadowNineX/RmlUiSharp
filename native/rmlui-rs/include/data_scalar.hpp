@@ -1,6 +1,7 @@
 #pragma once
 
 #include "event.hpp"
+#include "rust/cxx.h"
 #include <RmlUi/Core/DataVariable.h>
 #include <RmlUi/Core/Traits.h>
 #include <charconv>
@@ -25,11 +26,17 @@ public:
     using Read = int (*)(int64_t, void*, int (*)(void*, const VariantData*) noexcept);
     using Write = int (*)(int64_t, const VariantData*);
 
-    RegisteredScalarDefinition(int kind, Read read, Write write)
+    enum class Binding { Registered, Function };
+    // Only model-local functions may return a different variant type on every read.
+    static constexpr int any_variant = -1;
+
+    RegisteredScalarDefinition(int kind, Read read, Write write, Binding binding = Binding::Registered)
         : VariableDefinition(Rml::DataVariableType::Scalar), kind(kind), read(read), write(write) {
-        if (!is_supported(kind) || !read || !write)
+        if ((!is_supported(kind) && !(binding == Binding::Function && is_variant_function())) || !read || !write)
             throw std::invalid_argument("Invalid registered scalar representation or callbacks.");
     }
+
+    bool is_variant_function() const { return kind == any_variant; }
 
     static Rml::FamilyId allocate_family() { return static_cast<Rml::FamilyId>(GetNewId()); }
 
@@ -50,7 +57,8 @@ public:
     template <class ReadValue>
     bool read_value(Rml::Variant& result, ReadValue&& read_from) const {
         Rml::Variant value;
-        if (!read_from(value) || int(value.GetType()) != kind || !is_finite(value)) return false;
+        if (!read_from(value) || !is_finite(value)) return false;
+        if (is_variant_function() ? !can_transfer(value) : int(value.GetType()) != kind) return false;
         result = std::move(value);
         return true;
     }
@@ -58,6 +66,11 @@ public:
     template <class WriteValue>
     bool write_value(const Rml::Variant& input, WriteValue&& write_to) const {
         if (!is_finite(input)) return false;
+        if (is_variant_function()) {
+            if (!can_transfer(input)) return false;
+            const auto transfer = VariantData::from(input, nullptr);
+            return write_to(&transfer);
+        }
         Rml::Variant normalized;
         using V = Rml::Variant;
         switch (kind) {
@@ -89,6 +102,32 @@ public:
     }
 
 private:
+    // The managed reader maps opaque objects to null. Only NONE may reach a setter as null.
+    static bool can_transfer(const Rml::Variant& value) {
+        using V = Rml::Variant;
+        switch (value.GetType()) {
+        case V::NONE: case V::BYTE: case V::CHAR:
+            return true;
+        case V::STRING: {
+            const auto& text = value.GetReference<Rml::String>();
+            if (text.find('\0') != Rml::String::npos) return false;
+            try { (void)rust::Str(text.data(), text.size()); }
+            catch (const std::invalid_argument&) { return false; }
+            return true;
+        }
+        case V::COLORSTOPLIST:
+            for (const auto& stop : value.GetReference<Rml::ColorStopList>())
+                if (!std::isfinite(stop.position.number)) return false;
+            return true;
+        case V::BOXSHADOWLIST:
+            for (const auto& shadow : value.GetReference<Rml::BoxShadowList>())
+                if (!std::isfinite(shadow.offset_x.number) || !std::isfinite(shadow.offset_y.number) ||
+                    !std::isfinite(shadow.blur_radius.number) || !std::isfinite(shadow.spread_distance.number)) return false;
+            return true;
+        default: return is_supported(int(value.GetType()));
+        }
+    }
+
     static bool is_supported(int type) {
         using V = Rml::Variant;
         switch (type) {

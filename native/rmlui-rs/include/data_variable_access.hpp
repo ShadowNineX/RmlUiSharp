@@ -134,6 +134,11 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         const auto result = writer ? writer(*context, variable, input.invalid_text ? nullptr : &value) : Result::Unrecognized;
         if (result == Result::InvalidText) return 2; // The managed caller reports an encoding failure.
         if (result == Result::Unrecognized) {
+            // Exact variant functions must not receive replacement characters for malformed UTF-16.
+            if (managed_root && input.invalid_text && path_length == 0) {
+                auto* definition = dynamic_cast<RegisteredScalarDefinition*>(Rml::Detail::DataVariableAccessor::GetDefinition(variable));
+                if (definition && definition->is_variant_function()) return 0;
+            }
             if (!managed_root || !variable.Set(value)) return 0;
         } else if (result != Result::Written) {
             return 0;

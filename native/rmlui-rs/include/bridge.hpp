@@ -1014,7 +1014,8 @@ public:
     void model_bind_typed_func(int64_t id, rust::Str name, int64_t token, int32_t kind, size_t read, size_t write, bool writable) {
         auto& current = model(id);
         auto definition = Rml::MakeUnique<RegisteredScalarDefinition>(kind,
-            reinterpret_cast<RegisteredScalarDefinition::Read>(read), reinterpret_cast<RegisteredScalarDefinition::Write>(write));
+            reinterpret_cast<RegisteredScalarDefinition::Read>(read), reinterpret_cast<RegisteredScalarDefinition::Write>(write),
+            RegisteredScalarDefinition::Binding::Function);
         auto& binding_definition = *definition;
         current.bind_scalar(str(name), binding_definition, token, writable, std::move(definition));
     }
