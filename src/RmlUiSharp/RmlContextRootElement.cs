@@ -33,7 +33,7 @@ public sealed class RmlContextRootElement
 
     internal RmlContextRootElement(RmlContext context, long id) => (_context, _id) = (context, id);
 
-    private long Id
+    internal long Id
     {
         get
         {

@@ -83,6 +83,8 @@ Use [event attributes](event-attributes.md) to register controller methods in on
 
 `On` and `Subscribe` deliver a snapshot after native dispatch ends. You can edit the DOM safely in these callbacks. Input processing, `Click`, `DispatchEvent` and `Update` drain the queue before returning. Call `ui.DispatchEvents()` to explicitly drain events queued by other operations.
 
+Use `context.DispatchEvent` to target the synthetic context root directly, including in a context with no documents. Pass a name or registered ID and typed parameters. The root is both the target and current element at delivery, and the event follows native cancellation rules. Context listeners receive it without routing through document children.
+
 ```csharp
 ui.RegisterEventType("selection", interruptible: true, bubbles: true);
 using var filter = context.Intercept("selection", e =>

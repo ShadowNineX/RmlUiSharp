@@ -126,6 +126,37 @@ public sealed partial class RmlContext
         Guard();
         return Ui.Listen(0, Name, eventType, handler, capture);
     }
+
+    /// <summary>Dispatches a named event with an optional string value at the synthetic context root.</summary>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    /// <remarks>The root is the target, so the event does not traverse its document children.</remarks>
+    public bool DispatchEvent(string type, string? value = null) => Ui.DispatchEventTo(RootElement.Id, type, value);
+
+    /// <summary>Dispatches a named event with typed parameters at the synthetic context root.</summary>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    [OverloadResolutionPriority(-1)]
+    public bool DispatchEvent(string type, Parameters parameters) => DispatchEventCore(type, parameters, null);
+
+    /// <summary>Dispatches a named event at the synthetic context root with per-call interruptibility.</summary>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    public bool DispatchEvent(string type, Parameters parameters, bool interruptible) =>
+        DispatchEventCore(type, parameters, interruptible);
+
+    /// <summary>Dispatches an event by its registered ID at the synthetic context root.</summary>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    /// <exception cref="RmlException">The event ID is invalid or unregistered.</exception>
+    [OverloadResolutionPriority(-2)]
+    public bool DispatchEvent(int eventId, Parameters parameters)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return Ui.DispatchEventTo(RootElement.Id, eventId, parameters);
+    }
+
+    private bool DispatchEventCore(string type, Parameters parameters, bool? interruptible)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        return Ui.DispatchEventTo(RootElement.Id, type, parameters, interruptible, bubbles: false);
+    }
 }
 
 public sealed partial class RmlElement
@@ -134,6 +165,10 @@ public sealed partial class RmlElement
     /// <remarks>Do not call RmlUi from this handler. Use <see cref="Subscribe(string, Action{RmlEvent}, bool)"/> for deferred DOM edits.</remarks>
     public IDisposable Intercept(string eventType, Func<RmlEvent, RmlEventPropagation> handler, bool capture = false) =>
         Ui.Listen(Id, "", eventType, handler, capture);
+
+    /// <summary>Dispatches a named event with an optional string value, then drains managed listeners.</summary>
+    /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
+    public bool DispatchEvent(string type, string? value = null) => Ui.DispatchEventTo(Id, type, value);
 
     /// <summary>Dispatches named variant parameters, including decoration lists, then runs deferred handlers.</summary>
     /// <returns>True when native dispatch completed without cancellation or target destruction.</returns>
@@ -159,23 +194,42 @@ public sealed partial class RmlElement
     public bool DispatchEvent(int eventId, Parameters parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        using var source = new GCHandle<Parameters>(parameters);
-        var result = Ui.Check(Native.DispatchParametersById(Id, eventId, (nuint)GCHandle<Parameters>.ToIntPtr(source)));
-        Ui.DispatchEvents();
-        return result != 0;
+        return Ui.DispatchEventTo(Id, eventId, parameters);
     }
 
     private bool DispatchEventCore(string type, Parameters parameters, bool? interruptible, bool bubbles)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        return Ui.DispatchEventTo(Id, type, parameters, interruptible, bubbles);
+    }
+}
+
+public sealed partial class RmlUi
+{
+    internal bool DispatchEventTo(long id, string type, string? value)
+    {
+        var result = Check(Native.DispatchEvent(id, Name(type), Text(value ?? ""), value is not null));
+        DispatchEvents();
+        return result != 0;
+    }
+
+    internal bool DispatchEventTo(long id, int eventId, Parameters parameters)
+    {
         using var source = new GCHandle<Parameters>(parameters);
-        var id = Id;
-        type = RmlUi.Name(type);
+        var result = Check(Native.DispatchParametersById(id, eventId, (nuint)GCHandle<Parameters>.ToIntPtr(source)));
+        DispatchEvents();
+        return result != 0;
+    }
+
+    internal bool DispatchEventTo(long id, string type, Parameters parameters, bool? interruptible, bool bubbles)
+    {
+        using var source = new GCHandle<Parameters>(parameters);
+        type = Name(type);
         var handle = (nuint)GCHandle<Parameters>.ToIntPtr(source);
-        var result = Ui.Check(interruptible is bool canInterrupt
+        var result = Check(interruptible is bool canInterrupt
             ? Native.DispatchParametersWithFlags(id, type, handle, canInterrupt, bubbles)
             : Native.DispatchParameters(id, type, handle));
-        Ui.DispatchEvents();
+        DispatchEvents();
         return result != 0;
     }
 }
