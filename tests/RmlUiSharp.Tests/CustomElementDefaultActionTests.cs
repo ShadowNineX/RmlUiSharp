@@ -30,6 +30,76 @@ public sealed class CustomElementDefaultActionTests
         }
     }
 
+    private sealed class PointerPolicy(string id, bool runBase, List<string> steps, List<RmlEvent> snapshots)
+        : IRmlDefaultActionPolicy
+    {
+        public bool ShouldRunBaseDefaultAction(RmlEvent value)
+        {
+            if (value.Type != "mousedown") return true;
+            steps.Add($"{id} policy");
+            snapshots.Add(value);
+            return runBase;
+        }
+
+        public void OnPseudoClassChanged(string name, bool enabled)
+        {
+            if (name == "active" && enabled) steps.Add($"{id} base");
+        }
+
+        public void OnDefaultAction(RmlEvent value)
+        {
+            if (value.Type != "mousedown") return;
+            steps.Add($"{id} observer");
+            snapshots.Add(value);
+        }
+    }
+
+    [Fact]
+    public void PointerDownSkipsTheTargetBaseActionAndRunsAncestorObserversInOrder()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("pointer-policy", 160, 100);
+        var steps = new List<string>();
+        var snapshots = new List<RmlEvent>();
+        ui.RegisterElementInstancer("pointer-probe", args =>
+        {
+            var id = Assert.IsType<string>(args.Attributes["id"]);
+            return new PointerPolicy(id, id != "target", steps, snapshots);
+        });
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              pointer-probe { display:block; width:80px; height:40px; }
+            </style></head><body><pointer-probe id="parent"><pointer-probe id="target"/></pointer-probe></body></rml>
+            """).Show();
+        context.Update();
+        var target = document["target"];
+        var parent = document["parent"];
+
+        context.MouseMove(20, 15);
+        Assert.Equal("target", context.HoverElement?.ElementId);
+        context.MouseDown(RmlMouseButton.Left);
+        Assert.Equal(["target policy", "target observer", "parent policy", "parent base", "parent observer"], steps);
+        Assert.False(target.HasPseudoClass("active"));
+        Assert.True(parent.HasPseudoClass("active"));
+
+        context.MouseUp(RmlMouseButton.Left);
+        Assert.False(parent.HasPseudoClass("active"));
+        document.Close();
+        context.Update();
+        Assert.Equal([
+            ("target", RmlEventPhase.Target), ("target", RmlEventPhase.Target),
+            ("parent", RmlEventPhase.Bubble), ("parent", RmlEventPhase.Bubble)
+        ], snapshots.Select(value => (value.CurrentTargetId, value.Phase)).ToArray());
+        Assert.All(snapshots, value =>
+        {
+            Assert.Equal("target", value.TargetId);
+            Assert.Equal(0, value.GetParameter("button", -1));
+            Assert.Equal(20f, value.GetParameter("mouse_x", -1f));
+            Assert.Equal(15f, value.GetParameter("mouse_y", -1f));
+        });
+    }
+
     [Fact]
     public void FocusPolicyIsPerInstanceAndKeepsListenersAndPostObserver()
     {
