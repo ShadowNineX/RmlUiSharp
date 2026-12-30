@@ -1,16 +1,16 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "579806bfb7bdcdd0bf2f8541667e197f8bcd3d25",
+    "sourceRevision": "88ca9723f403afd228d409165e1b3969ad8eab2d",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi47-verified.log, artifacts/ci-parity/windows-abi47-packages.log and artifacts/ci-parity/windows-abi47-exports.json",
-    "result": "ABI 47 passed 3,384 managed tests with zero skips and 16 Rust tests on Windows x64. Package verification passed 16 package layout checks, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. Skia pixel readbacks and native OpenGL 2 and 3 compositing passed. All 422 distinct Core managed import names resolved against the rebuilt Windows bridge.",
-    "platformQualification": "ABI 45 at 9560928 passed all five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52666847041. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks. ABI 46 is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 47 hosted qualification is tracked separately."
+    "log": "artifacts/ci-parity/windows-abi48-final.log, artifacts/ci-parity/windows-abi48-final-packages.log and artifacts/ci-parity/windows-abi48-final-exports.json",
+    "result": "ABI 48 passed 3,498 managed tests with zero skips and 16 Rust tests on Windows x64, including new drag and named model regressions in all six Lua variants. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 426 distinct Core managed import names resolved against the rebuilt Windows bridge. All six Lua packages exported the guarded writer.",
+    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 47 hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52673124872. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
     {
@@ -6089,6 +6089,26 @@
       "scope": "Adopting a supported detached subtree within one context preserves native element and listener identity. Closing the source before attachment leaves the subtree alive. Layout, style, events and release then follow the destination."
     },
     {
+      "header": "Core/Event.h",
+      "signatures": [
+        "Element* GetTargetElement() const",
+        "Element* GetCurrentElement() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CrossContextAdoptionTests.cs",
+      "testMethod": "QueuedEndpointsKeepTheirDispatchRootAndFollowMovedElements",
+      "scope": "Adoption between compatible contexts preserves moved element identity and listener registrations. Deferred delivery resolves the element at its current owner and retains the original dispatch root when that context is still alive."
+    },
+    {
+      "header": "Core/Spritesheet.h",
+      "signatures": [
+        "bool AddSpriteSheet(const String& name, const String& image_source, const String& definition_source, int definition_line_number, float display_scale, const SpriteDefinitionList& sprite_definitions)",
+        "const Sprite* GetSprite(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/SpriteSheetListTests.cs",
+      "testMethod": "ReplacingAndRemovingDeclarationsUpdatesManagedAndCompiledSpritePrecedence",
+      "scope": "Editing or removing a managed-authored sprite sheet preserves declaration order and reveals earlier shadowed definitions. The compiled native lookup retains source, line, resolution and rectangle, and rendering resolves the winning relative atlas."
+    },
+    {
       "header": "Core/RenderManager.h",
       "signatures": [
         "void CompositeLayers(LayerHandle source, LayerHandle destination, BlendMode blend_mode, Span<const CompiledFilterHandle> filters)"
@@ -6105,6 +6125,70 @@
       "testFile": "tests/RmlUiSharp.SkiaSharp.Tests/SkiaLayerCompositeTests.cs",
       "testMethod": "CompositesBaseAndGrandparentPixelsAndKeepsDrawingIntoTheCurrentLayer",
       "scope": "Skia pixel readback verifies source base pixels and an explicit grandparent destination, applies opacity only inside the current scissor, and keeps subsequent drawings on the active layer."
+    },
+    {
+      "header": "Core/Event.h",
+      "signatures": [
+        "T GetParameter(const String& key, const T& default_value) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DragEventTests.cs",
+      "testMethod": "MouseDragReportsTheSameOwnedSourceAcrossNativeDragEvents",
+      "scope": "A real drag projects the native drag_element parameter as an owned source identity distinct from the drop target. A synthetic event's same-named ordinary variant has no native drag provenance."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseMove(int x, int y, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/DragEventLuaTests.cs",
+      "testMethod": "RemovingTheSourceDuringDragStartCancelsTheDragAndPreservesPointerInput",
+      "scope": "Detaching the native drag source in a synchronous Lua listener cancels later drag events and the phantom click. The next ordinary pointer interaction recovers."
+    },
+    {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseButtonDown(int button_index, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/DragEventLuaTests.cs",
+      "testMethod": "NestedPrimaryPressStartsADistinctDragOnTheSameElement",
+      "scope": "Nested primary input from a Lua drag listener starts a distinct gesture on the same live source. Old cleanup preserves the new gesture, and actual native hit testing supplies the correct targets for both drops."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedWritesReachLuaStorageAndDirtyNativeDataViews",
+      "scope": "A named scalar write updates the current Lua model's storage and native data views without disturbing a model of the same name in another context or the Lua stack."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaWritePreservesTheUserDebugHookWithoutInvokingIt",
+      "scope": "A checked scalar write uses protected raw Lua storage and retains the user hook and its mask and count. The hook runs again in subsequent user Lua without observing internal native mutation."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "MixedModelWritesDispatchByTheResolvedVariableDefinition",
+      "scope": "Named and ordinary managed variable writes select the live definition in a mixed model. Managed scalar conversions keep their existing behavior, supported Lua scalar writes update their native storage, and rejected Lua table writes preserve value and dirty state."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void AddEventListener(EventId id, EventListener* listener, bool in_capture_phase = false)",
+        "void RemoveEventListener(EventId id, EventListener* listener, bool in_capture_phase = false)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/EventIdDispatchTests.cs",
+      "testMethod": "ListensByRegisteredIdAndSharesExistingPropagationAndDisposal",
+      "scope": "Native built-in and custom IDs subscribe through their registered types, preserving capture and deferred endpoint delivery, cancellation, validation and unsubscription."
     }
   ]
 }
