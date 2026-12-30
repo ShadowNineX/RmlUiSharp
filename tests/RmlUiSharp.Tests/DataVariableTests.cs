@@ -77,6 +77,29 @@ public sealed class DataVariableTests
     }
 
     [Fact]
+    public void TypedFunctionBindingKeepsItsSlotAfterFailuresAndReleasesItWithTheModel()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("function-lifetime", 200, 80);
+        using var model = context.CreateDataModel("model")
+            .BindFunc("identifier", static () => 11UL, static _ => throw new InvalidOperationException("Write rejected."));
+        var original = model.Variable("identifier");
+
+        Assert.Throws<RmlException>(() => model.BindFunc("identifier", static () => 12UL));
+        var failure = Assert.Throws<InvalidOperationException>(() => original.TrySetValue(13UL));
+        Assert.Equal("Write rejected.", failure.Message);
+        Assert.False(model.IsDirty("identifier"));
+        Assert.True(original.TryGetValue(out var current));
+        Assert.Equal(11UL, Assert.IsType<ulong>(current));
+
+        model.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => original.TryGetValue(out _));
+        using var replacement = context.CreateDataModel("model").BindFunc("identifier", static () => 14UL);
+        Assert.True(replacement.Variable("identifier").TryGetValue(out var next));
+        Assert.Equal(14UL, Assert.IsType<ulong>(next));
+    }
+
+    [Fact]
     public void RootKindSnapshotsReadNativeShapesWithoutEvaluatingBindings()
     {
         using var ui = RmlUi.Create();

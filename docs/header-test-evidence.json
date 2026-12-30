@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindFunc(const String& name, DataGetFunc get_func, DataSetFunc set_func = {})"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "TypedFunctionBindingPreservesIdentifiersAndKeepsModelsIndependent",
+      "scope": "A model-owned native variable backed by C# delegates preserves the entire unsigned integer range in snapshots and RML expressions. Invalid writes preserve value and dirty state, and an independent model's binding and registered codec keep their original behavior."
+    },
+    {
       "header": "Core/Element.h",
       "signatures": [
         "void RemoveAttribute(const String& name)"

@@ -527,6 +527,13 @@ using (var constants = context.CreateDataModel("constants").BindIntConstant("lim
     if (!constants.Variable("limit").TryGetValue(out var limit) || limit is not int.MinValue ||
         context.GetDataModelVariableKinds("constants")?["limit"] != RmlDataVariableKind.Scalar)
         throw new InvalidOperationException("The packaged integer constant did not retain its native type.");
+
+    ulong identifier = ulong.MaxValue;
+    constants.BindFunc("identifier", () => identifier, value => identifier = value);
+    var variable = constants.Variable("identifier");
+    if (!variable.TryGetValue(out var original) || original is not ulong.MaxValue ||
+        variable.TrySetValue(-1L) || !variable.TrySetValue("9007199254740995") || identifier != 9_007_199_254_740_995UL)
+        throw new InvalidOperationException("The packaged function binding did not preserve the unsigned identifier.");
 }
 using (var tree = context.CreateDataModel("workspace").BindStructure("workspace", new Menu(), schema => schema
     .Collection("players", value => value.Players, row => row
