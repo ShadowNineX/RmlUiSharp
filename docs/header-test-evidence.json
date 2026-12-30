@@ -14,6 +14,115 @@
   },
   "entries": [
     {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void Hide()",
+        "void Close()",
+        "Context* GetContext()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentFocusTests.cs",
+      "testMethod": "HidingAndClosingAModalDocumentRestoreFocusWithDistinctNativeEvents",
+      "scope": "A modal document reports its native context, emits distinct hide and unload events, and restores prior focus on each operation. Hiding keeps the document alive. Closing retires the document and its child handles."
+    },
+    {
+      "header": "Core/ElementDocument.h",
+      "signatures": [
+        "void UpdateDocument()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentFocusTests.cs",
+      "testMethod": "UpdatingOneDocumentRefreshesItsLayoutWithoutUpdatingTheOtherDocument",
+      "scope": "Updating one document refreshes its dirty geometry and leaves the sibling document's pending layout work intact until a context update."
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API size_t LengthUTF8(StringView string_view)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StringUtilitiesTests.cs",
+      "testMethod": "Utf8ScalarCountMatchesNativeOffsetsAcrossEveryEncodingWidth",
+      "scope": "The managed valid-UTF-8 equivalent counts scalars directly from a sliced byte span, including embedded NUL, all encoding widths, combining marks and joined emoji sequences. Invalid byte sequences are rejected."
+    },
+    {
+      "header": "Core/RenderBox.h",
+      "signatures": [
+        "Vector2f GetFillSize() const",
+        "Vector2f GetBorderOffset() const",
+        "EdgeSizes GetBorderWidths() const",
+        "CornerSizes GetBorderRadius() const",
+        "Vector2f GetFillOffset() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementBoxTests.cs",
+      "testMethod": "RenderBoxesExposeFillAndBorderGeometry",
+      "scope": "Native render box snapshots preserve auxiliary offsets, edge widths, corner radii and fill sizes. Managed fill inset follows the pinned left and top border arithmetic."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "CornerSizes border_radius() const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementBoxTests.cs",
+      "testMethod": "RenderBoxesExposeFillAndBorderGeometry",
+      "scope": "Native render box construction reads the computed corner set and preserves the values independently in the reported order."
+    },
+    {
+      "header": "Core/Box.h",
+      "signatures": [
+        "void SetContent(Vector2f content)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementBoxTests.cs",
+      "testMethod": "BuildLayoutBoxResolvesContentFromTheSuppliedBorderBoxDimensions",
+      "scope": "Native box construction resolves content dimensions from the supplied containing-block size and subtracts padding and border from border-box sizing without mutating the element."
+    },
+    {
+      "header": "Core/RenderInterface.h",
+      "signatures": [
+        "virtual TextureHandle SaveLayerAsTexture()",
+        "virtual CompiledFilterHandle SaveLayerAsMaskImage()"
+      ],
+      "testFile": "tests/RmlUiSharp.OpenGL.Tests/CapturedLayerMaskTests.cs",
+      "testMethod": "OpenGL3ReusesIndependentCapturedLayersAsAlphaArtworkInALaterFrame",
+      "scope": "Real GL3 readback verifies two independently captured textures reused in reverse order as scoped alpha artwork in a later frame, with opaque, partial and untouched pixels."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "PointerEvents pointer_events() const",
+        "Focus focus() const",
+        "TabIndex tab_index() const",
+        "String cursor() const",
+        "void pointer_events (PointerEvents value)",
+        "void focus (Focus value)",
+        "void tab_index (TabIndex value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs",
+      "testMethod": "InheritedPointerAndFocusPoliciesDriveHitTestingCursorAndTabNavigation",
+      "scope": "Native input policies round-trip inherited and overridden values and influence actual hit testing, cursor requests, focus and tab navigation."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "OverscrollBehavior overscroll_behavior() const",
+        "Drag drag() const",
+        "float scrollbar_margin() const",
+        "void overscroll_behavior (OverscrollBehavior value)",
+        "void drag (Drag value)",
+        "void scrollbar_margin (float value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs",
+      "testMethod": "ResolvedScrollPoliciesContainTheWheelAndSizeTheNativeScrollbar",
+      "scope": "Native computed scroll policies are observable in wheel containment versus forwarding and the physical scrollbar margins."
+    },
+    {
+      "header": "Core/ComputedValues.h",
+      "signatures": [
+        "Clip clip() const",
+        "void clip (Clip value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ComputedInputPolicyTests.cs",
+      "testMethod": "NumericAndKeywordClipPoliciesControlTheNativeScissor",
+      "scope": "Native clip keyword and numeric values are reflected in actual renderer scissor state as the author updates the element."
+    },
+    {
       "header": "Core/PropertyIdSet.h",
       "signatures": [
         "void Insert(PropertyId id)",

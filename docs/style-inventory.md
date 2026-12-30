@@ -21,7 +21,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check all
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `GetFillSize`, `GetFillOffset`, `GetBorderOffset`, `GetBorderWidths`, `GetBorderRadius` | Partial through `FillSize`, computed `FillOffset`, `BorderOffset`, `BorderWidths`, and `BorderRadius` properties. Edge and corner sets use managed value types. |
+| `GetFillSize`, `GetFillOffset`, `GetBorderOffset`, `GetBorderWidths`, `GetBorderRadius` | Partial through `FillSize`, computed `FillOffset`, `BorderOffset`, `BorderWidths`, and `BorderRadius` properties. `FillBounds` combines the border position and fill inset in the same coordinate space as `BorderOffset`. Edge and corner sets use managed value types. |
 | `SetFillSize`, `SetBorderOffset`, `SetBorderWidths`, `SetBorderRadius` | Partial through `with` expressions on the immutable snapshot. These produce a managed value rather than mutating the element's native render box. |
 
 ## Tween.h
