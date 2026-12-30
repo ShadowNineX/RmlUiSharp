@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/Element.h",
+      "signatures": [
+        "Element* AppendChild(ElementPtr element, bool dom_element = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CrossContextAdoptionTests.cs",
+      "testMethod": "FreshDetachedLeavesBindOnlyWhenInsertedIntoTheDestination",
+      "scope": "A never-inserted native plain leaf with binding attributes stays unbound when adopted across contexts. Native insertion resolves its views and event controller from the destination model."
+    },
+    {
       "header": "Core/DataModelHandle.h",
       "signatures": [
         "bool BindFunc(const String& name, DataGetFunc get_func, DataSetFunc set_func = {})"
