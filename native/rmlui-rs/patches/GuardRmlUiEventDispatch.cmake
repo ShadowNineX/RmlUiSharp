@@ -62,9 +62,35 @@ function(sharp_guard_rmlui_drag_source source_core output_core)
 	UpdateHoverChain(old_mouse_position, key_modifier_state, &parameters, &drag_parameters);]=] [=[	Dictionary parameters, drag_parameters;
 	const sharp::DragParameterScope drag_scope(drag_parameters, drag);
 	UpdateHoverChain(old_mouse_position, key_modifier_state, &parameters, &drag_parameters);]=] context "${context}")
+    string(REPLACE [=[			drag_started = false;
+			drag = hover;]=] [=[			sharp::DragParameterScope::replace_gesture(drag);
+			drag = nullptr;
+			drag_started = false;
+			drag_verbose = false;
+			drag_hover = nullptr;
+			drag_hover_chain.clear();
+			ReleaseDragClone();
+			drag = hover;]=] context "${context}")
     string(REPLACE [=[		// The elements in the new hover chain have the 'onmouseup' event called on them.]=] [=[		Dictionary drag_parameters;
 		const sharp::DragParameterScope drag_scope(drag_parameters, drag);
 		// The elements in the new hover chain have the 'onmouseup' event called on them.]=] context "${context}")
+    string(REPLACE [=[			hover->DispatchEvent(EventId::Mouseup, parameters);
+
+		// If the active element]=] [=[			hover->DispatchEvent(EventId::Mouseup, parameters);
+
+		if (drag_scope.was_replaced())
+			return result;
+
+		// If the active element]=]
+        context "${context}")
+    string(REPLACE [=[		ResetActiveChain();
+
+		if (drag)]=] [=[		if (drag_scope.was_replaced())
+			return result;
+
+		ResetActiveChain();
+
+		if (drag)]=] context "${context}")
     string(REPLACE [=[		if (drag)
 		{
 			if (drag_started)
@@ -132,6 +158,10 @@ function(sharp_guard_rmlui_drag_source source_core output_core)
 			}
 
 			// We may have changes under our mouse]=] context "${context}")
+    string(REPLACE [=[			// We may have changes under our mouse, this ensures that the hover chain is properly updated
+			ProcessMouseMove(mouse_position.x, mouse_position.y, key_modifier_state);]=] [=[			// Refresh the hover state unless a nested press already began a new gesture.
+			if (!drag_scope.was_replaced())
+				ProcessMouseMove(mouse_position.x, mouse_position.y, key_modifier_state);]=] context "${context}")
     string(REPLACE [=[			drag = nullptr;
 			drag_hover = nullptr;
 			drag_hover_chain.clear();]=] [=[			drag = nullptr;
@@ -141,5 +171,5 @@ function(sharp_guard_rmlui_drag_source source_core output_core)
 			drag_hover_chain.clear();]=] context "${context}")
 
     sharp_write_guarded_rmlui_source("${output_core}/Context.cpp" "${context}"
-        "c5e6b3761f1dec2c3695210caf3ac1da0468615fecef7dec9222f2c2de732d45")
+        "dfcdd5bfa9d1bfd2142d19b99eed0ad49ecac353189646b62355a985a3ee09b4")
 endfunction()

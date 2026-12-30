@@ -3,6 +3,55 @@ namespace RmlUiSharp.Extensions.Tests;
 [Collection("RmlUi")]
 public sealed class DragEventLuaTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NestedPrimaryPressStartsADistinctDragOnTheSameElement(bool restartOnDragStart)
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-drag-restart", 160, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0;width:160px;height:100px">
+                <div id="source" style="position:absolute;left:8px;top:8px;width:36px;height:36px;drag:drag-drop"/>
+                <div id="drop" style="position:absolute;left:84px;top:8px;width:36px;height:36px"/>
+            </body></rml>
+            """).Show();
+        var source = document["source"];
+        var restartEvent = restartOnDragStart ? "dragstart" : "dragend";
+        var releaseOlderPress = restartOnDragStart ? "ctx:ProcessMouseButtonUp(0, 0)" : "";
+        ui.ExecuteLua($$"""
+            local ctx = rmlui.contexts['lua-drag-restart']
+            local source = ctx.documents[1]:GetElementById('source')
+            source:AddEventListener('{{restartEvent}}', function(event)
+                if restarted_drag then return end
+                restarted_drag = true
+                {{releaseOlderPress}}
+                ctx:ProcessMouseButtonDown(0, 0)
+            end)
+            """);
+        var events = new List<RmlEvent>();
+        using var start = context.Subscribe("dragstart", events.Add, capture: true);
+        using var drag = context.Subscribe("drag", events.Add, capture: true);
+        using var drop = context.Subscribe("dragdrop", events.Add, capture: true);
+        using var end = context.Subscribe("dragend", events.Add, capture: true);
+        context.Update();
+
+        context.MouseMove(18, 18);
+        context.MouseDown();
+        context.MouseMove(21, 18);
+        if (!restartOnDragStart) context.MouseUp();
+        context.MouseMove(94, 18);
+        context.MouseUp();
+
+        ui.ExecuteLua("assert(restarted_drag)");
+        string[] expected = restartOnDragStart
+            ? ["dragstart", "dragstart", "drag", "dragdrop", "dragend"]
+            : ["dragstart", "drag", "dragend", "dragstart", "drag", "dragdrop", "dragend"];
+        Assert.Equal(expected, events.Select(e => e.Type));
+        Assert.Equal("drop", Assert.Single(events, e => e.Type == "dragdrop").TargetId);
+        Assert.All(events, e => Assert.True(Assert.IsType<RmlEventDragSource>(e.DragSource).Matches(source)));
+    }
+
     [Fact]
     public void RemovingTheSourceDuringDragStartCancelsTheDragAndPreservesPointerInput()
     {

@@ -10,11 +10,12 @@ namespace sharp {
 // Check the context's current drag slot as well as liveness after callbacks, because
 // detaching an element can cancel its drag while the element is still alive.
 class DragParameterScope {
-    inline static thread_local const DragParameterScope* active = nullptr;
-    const DragParameterScope* previous;
+    inline static thread_local DragParameterScope* active = nullptr;
+    DragParameterScope* previous;
     const Rml::Dictionary& parameters;
     Rml::Element* const& current_source;
     Rml::ObserverPtr<Rml::Element> source;
+    bool replaced = false;
 
     static const DragParameterScope* find(const Rml::Dictionary& parameters) noexcept {
         for (auto* scope = active; scope; scope = scope->previous)
@@ -30,7 +31,14 @@ public:
     DragParameterScope(const DragParameterScope&) = delete;
     DragParameterScope& operator=(const DragParameterScope&) = delete;
 
-    bool has_current_source() const noexcept { return current_source && source.get() == current_source; }
+    bool was_replaced() const noexcept { return replaced; }
+    bool has_current_source() const noexcept { return !replaced && current_source && source.get() == current_source; }
+
+    static void replace_gesture(Rml::Element*& current_source) noexcept {
+        // A nested primary press can select the same element while an older event is on the stack.
+        for (auto* scope = active; scope; scope = scope->previous)
+            if (&scope->current_source == &current_source) scope->replaced = true;
+    }
 
     static bool permits_dispatch(const Rml::Dictionary& parameters) noexcept {
         const auto* scope = find(parameters);
