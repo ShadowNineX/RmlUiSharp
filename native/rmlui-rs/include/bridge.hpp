@@ -401,12 +401,16 @@ public:
         size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline) {
         register_element_instancer_impl(tag, token, 0, create, release, notify, intrinsic, default_action, render, baseline);
     }
+    void register_element_instancer_with_hit_test(rust::Str tag, int64_t token, size_t create, size_t release,
+        size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline, size_t hit_test) {
+        register_element_instancer_impl(tag, token, 0, create, release, notify, intrinsic, default_action, render, baseline, hit_test);
+    }
     int64_t element_script_object(int64_t id) {
         const auto* managed = dynamic_cast<const ManagedElement*>(&node(id));
         return managed ? managed->script_object_token() : 0;
     }
     void register_element_instancer_impl(rust::Str tag, int64_t token, size_t create, size_t create_with_script,
-        size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline = 0) {
+        size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline = 0, size_t hit_test = 0) {
         const auto name = str(tag);
         if (name.empty() || sharp::has_element_instancer(name))
             throw std::invalid_argument("Element instancer name is already registered or invalid.");
@@ -418,7 +422,8 @@ public:
             reinterpret_cast<decltype(ElementCallbacks::intrinsic)>(intrinsic),
             reinterpret_cast<decltype(ElementCallbacks::default_action)>(default_action),
             reinterpret_cast<decltype(ElementCallbacks::render)>(render),
-            baseline ? reinterpret_cast<decltype(ElementCallbacks::baseline)>(baseline) : nullptr};
+            baseline ? reinterpret_cast<decltype(ElementCallbacks::baseline)>(baseline) : nullptr,
+            hit_test ? reinterpret_cast<decltype(ElementCallbacks::hit_test)>(hit_test) : nullptr};
         auto entry = element_instancers.emplace(name, std::make_unique<ManagedElementInstancer>(name, token, callbacks, render_manager_identities));
         if (!entry.second) throw std::invalid_argument("Element instancer already registered.");
         try { Rml::Factory::RegisterElementInstancer(name, entry.first->second.get()); }
@@ -2425,7 +2430,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 44)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 45)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

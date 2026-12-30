@@ -15,6 +15,11 @@ public sealed record RmlElementInstantiation(string Tag, string? ParentTag, stri
 /// <param name="Depth">Zero for the custom element itself, one for its child, or two for its grandchild.</param>
 public readonly record struct RmlElementChildChange(string Tag, string Id, int Depth);
 
+/// <summary>Geometry supplied to a custom element's hit test.</summary>
+/// <param name="Position">The point in pixels relative to the top-left corner of the main border box.</param>
+/// <param name="BorderSize">The size of the main border box in pixels.</param>
+public readonly record struct RmlElementHitTest(Vector2 Position, Vector2 BorderSize);
+
 /// <summary>Intrinsic dimensions of a replaced custom element in pixels, and its optional width/height aspect ratio.</summary>
 /// <remarks>Use -1 for an unspecified dimension or ratio. A specified ratio must be positive.</remarks>
 public readonly record struct RmlIntrinsicDimensions(Vector2 Size, float Ratio = -1)
@@ -68,6 +73,10 @@ public interface IRmlCustomElement
     /// <remarks>Negative values place the baseline below the edge. RmlUi can query this during inline layout
     /// and when reading <see cref="RmlElement.Layout"/>. Do not re-enter the session from this callback.</remarks>
     float? GetBaseline() => null;
+    /// <summary>Tests a point against the custom element's shape. Return null for native box hit testing.</summary>
+    /// <remarks>Context hit testing projects screen coordinates onto the element's plane before calling this method.
+    /// RmlUi still applies its native visibility, pointer-events and ancestor clipping rules.</remarks>
+    bool? IsPointWithinElement(RmlElementHitTest hit) => null;
     /// <summary>Observes the native default-action event after the base element's behavior.</summary>
     void OnDefaultAction(RmlEvent value) { }
     /// <summary>Releases the behavior when its element is destroyed or setup fails after the factory returns it.</summary>
@@ -316,10 +325,10 @@ public sealed partial class RmlUi
         _elementFactories.Add(token, factory);
         try
         {
-            Check(Native.RegisterElementInstancerWithBaseline(tag, token, Callbacks.ElementCreateCallback,
+            Check(Native.RegisterElementInstancerWithHitTest(tag, token, Callbacks.ElementCreateCallback,
                 Callbacks.ElementReleaseCallback, Callbacks.ElementNotifyCallback,
                 Callbacks.ElementIntrinsicCallback, Callbacks.ElementDefaultActionCallback, Callbacks.ElementRenderCallback,
-                Callbacks.ElementBaselineCallback));
+                Callbacks.ElementBaselineCallback, Callbacks.ElementHitTestCallback));
         }
         catch
         {

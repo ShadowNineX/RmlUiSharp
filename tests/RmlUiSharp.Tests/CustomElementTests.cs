@@ -56,6 +56,84 @@ public sealed class CustomElementTests
         public float? GetBaseline() => Read?.Invoke();
     }
 
+    private sealed class HitTestElement : IRmlCustomElement
+    {
+        public Func<RmlElementHitTest, bool?>? Test { get; set; }
+        public bool? IsPointWithinElement(RmlElementHitTest hit) => Test?.Invoke(hit);
+    }
+
+    [Fact]
+    public void CustomHitTestReceivesProjectedBorderCoordinatesAndUsesNativePointerRules()
+    {
+        using var ui = RmlUi.CreateBuilder().WithRenderer(new TestRenderer()).Build();
+        RmlElementHitTest observed = default;
+        var behavior = new HitTestElement
+        {
+            Test = hit =>
+            {
+                observed = hit;
+                return hit.Position.X >= 0 && hit.Position.X < hit.BorderSize.X / 2 &&
+                    hit.Position.Y >= 0 && hit.Position.Y < hit.BorderSize.Y;
+            }
+        };
+        ui.RegisterElementInstancer("custom-shape", _ => behavior);
+        using var context = ui.CreateContext("custom-hit", 150, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+                body { margin: 0; }
+                #base { position: absolute; left: 0; top: 0; width: 100px; height: 80px; }
+                #shape {
+                    position: absolute; left: 20px; top: 10px; width: 40px; height: 20px;
+                    z-index: 1; transform: translateX(10px);
+                }
+            </style></head><body><div id="base"/><custom-shape id="shape"/></body></rml>
+            """).Show();
+        context.Update().Render();
+
+        Assert.Equal("shape", context.HitTest(new(35, 15)).Element?.ElementId);
+        Assert.Equal(new Vector2(40, 20), observed.BorderSize);
+        Assert.Equal(5, observed.Position.X, 3);
+        Assert.Equal(5, observed.Position.Y, 3);
+        Assert.Equal("base", context.HitTest(new(55, 15)).Element?.ElementId);
+        Assert.Equal(25, observed.Position.X, 3);
+        Assert.Equal(5, observed.Position.Y, 3);
+
+        var shape = document["shape"];
+        Assert.True(shape.IsPointWithin(25, 15));
+        Assert.False(shape.IsPointWithin(45, 15));
+        shape.SetStyle("pointer-events", "none");
+        context.Update();
+        Assert.Equal("base", context.HitTest(new(35, 15)).Element?.ElementId);
+    }
+
+    [Fact]
+    public void CustomHitTestCanDeferToNativeBoundsAndRecoversAfterCallbackErrors()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new HitTestElement();
+        ui.RegisterElementInstancer("custom-shape", _ => behavior);
+        using var context = ui.CreateContext("custom-hit-errors", 150, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body style="margin:0">
+                <custom-shape id="shape" style="display:block;width:40px;height:20px;"/>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var shape = document["shape"];
+        Assert.True(shape.IsPointWithin(5, 5));
+        Assert.False(shape.IsPointWithin(55, 5));
+        var error = new InvalidOperationException("shape hit test failed");
+        behavior.Test = _ => throw error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => shape.IsPointWithin(5, 5)));
+        behavior.Test = _ => shape.IsPointWithin(5, 5);
+        Assert.Throws<InvalidOperationException>(() => shape.IsPointWithin(5, 5));
+        behavior.Test = _ => true;
+        Assert.True(shape.IsPointWithin(55, 5));
+        behavior.Test = null;
+        Assert.False(shape.IsPointWithin(55, 5));
+    }
+
     [Theory]
     [InlineData(6f)]
     [InlineData(-3f)]

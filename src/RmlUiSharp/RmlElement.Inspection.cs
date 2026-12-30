@@ -73,7 +73,8 @@ public sealed partial class RmlElement
     /// <summary>Attempts to focus this element, optionally requesting a visible focus indication.</summary>
     public bool TryFocus(bool focusVisible = false) => Ui.Check(Native.FocusVisible(Id, focusVisible)) != 0;
 
-    /// <summary>Checks whether a point in context coordinates lies within the element.</summary>
+    /// <summary>Checks whether a point on the element's plane lies within its native bounds or custom hit shape.</summary>
+    /// <remarks>Project a screen point with <see cref="TryProject"/> to account for the element's transform.</remarks>
     public bool IsPointWithin(float x, float y)
     {
         var id = Id;

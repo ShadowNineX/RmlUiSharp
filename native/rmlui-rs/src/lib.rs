@@ -912,6 +912,19 @@ mod ffi {
             render: usize,
             baseline: usize,
         ) -> Result<()>;
+        fn register_element_instancer_with_hit_test(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: i64,
+            create: usize,
+            release: usize,
+            notify: usize,
+            intrinsic: usize,
+            default_action: usize,
+            render: usize,
+            baseline: usize,
+            hit_test: usize,
+        ) -> Result<()>;
         fn element_script_object(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
         fn register_decorator_instancer(
             self: Pin<&mut Engine>,
@@ -3171,6 +3184,20 @@ export!(
         baseline: usize,
     )
 );
+export!(
+    register_element_instancer_with_hit_test(
+        tag: str,
+        token: i64,
+        create: usize,
+        release: usize,
+        notify: usize,
+        intrinsic: usize,
+        default_action: usize,
+        render: usize,
+        baseline: usize,
+        hit_test: usize,
+    )
+);
 export!(element_script_object(id: i64));
 export!(
     register_decorator_instancer(
@@ -3806,6 +3833,10 @@ mod tests {
         );
         assert_eq!(
             unsafe { register_element_instancer(name, 1, 0, 0, 0, 0, 0, 0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { register_element_instancer_with_hit_test(name, 1, 0, 0, 0, 0, 0, 0, 0, 0) },
             -1
         );
         assert!(last_output().contains("Initialize RmlUi"));

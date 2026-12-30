@@ -767,6 +767,7 @@ struct ElementCallbacks {
     void (*default_action)(int64_t, const EventData*);
     void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw), const ElementRenderOperations*);
     int (*baseline)(int64_t, float*);
+    int (*hit_test)(int64_t, float, float, float, float);
 };
 
 enum class ElementNotification : int32_t {
@@ -836,6 +837,16 @@ public:
         if (cb.baseline && cb.baseline(token, &value) && std::isfinite(value))
             return value;
         return Rml::Element::GetBaseline();
+    }
+
+    bool IsPointWithinElement(Rml::Vector2f point) override {
+        if (cb.hit_test) {
+            const auto position = point - GetAbsoluteOffset(Rml::BoxArea::Border);
+            const auto size = GetBox().GetSize(Rml::BoxArea::Border);
+            const int result = cb.hit_test(token, position.x, position.y, size.x, size.y);
+            if (result != 0) return result > 0;
+        }
+        return Rml::Element::IsPointWithinElement(point);
     }
 
     bool GetIntrinsicDimensions(Rml::Vector2f& dimensions, float& ratio) override {
