@@ -12,32 +12,6 @@ struct NamedPathWrite {
 	bool written = false;
 };
 
-static bool PushWritableLuaChild(lua_State* L, int parent, int key, const LuaTablePath& path,
-	const NamedPathWrite& request, int& ref)
-{
-	const auto* proxy = InspectTableProxy(L, parent, path.proxy_metatable, *request.model);
-	// A proxy saved into a different root's backing table still belongs to the original root.
-	if (!proxy || proxy->key_ref != request.root_ref ||
-		!ReadCachedChildRef(L, path.tables, key, *proxy, *request.model, ref) || ref == LUA_REFNIL)
-		return false;
-	lua_rawgeti(L, path.values, ref);
-	return true;
-}
-
-static bool IsLiveLuaPathStorage(lua_State* L, const LuaTablePath& path, const LuaDataModel& model)
-{
-	if (!model.context || lua_gethook(L) || Interpreter::GetLuaState() != L)
-		return false;
-	lua_pushvalue(L, path.metatable_key);
-	lua_rawget(L, LUA_REGISTRYINDEX);
-	lua_rawgeti(L, LUA_REGISTRYINDEX, model.valuestore_ref);
-	lua_rawgeti(L, LUA_REGISTRYINDEX, model.tablestore_ref);
-	const bool unchanged = lua_rawequal(L, -3, path.proxy_metatable) &&
-		lua_rawequal(L, -2, path.values) && lua_rawequal(L, -1, path.tables);
-	lua_pop(L, 3);
-	return unchanged;
-}
-
 static int WriteNamedPath(lua_State* L, void* opaque)
 {
 	auto& request = *static_cast<NamedPathWrite*>(opaque);
@@ -52,7 +26,7 @@ static int WriteNamedPath(lua_State* L, void* opaque)
 	const int first = lua_gettop(L);
 	int leaf_ref = LUA_REFNIL;
 	for (int i = 0; i < static_cast<int>(request.count); ++i)
-		if (!PushWritableLuaChild(L, first + i, path.first_key + i, path, request, leaf_ref))
+		if (!PushWritableLuaChild(L, first + i, path.first_key + i, path, model, request.root_ref, leaf_ref))
 			return 0;
 	const int original = lua_gettop(L);
 	if (!IsWritableLuaScalar(lua_type(L, original)))
@@ -70,7 +44,7 @@ static int WriteNamedPath(lua_State* L, void* opaque)
 	for (int i = 0; i < static_cast<int>(request.count); ++i)
 	{
 		if (!lua_rawequal(L, current, first + i) ||
-			!PushWritableLuaChild(L, current, path.first_key + i, path, request, current_ref))
+			!PushWritableLuaChild(L, current, path.first_key + i, path, model, request.root_ref, current_ref))
 			return 0;
 		lua_replace(L, current);
 	}

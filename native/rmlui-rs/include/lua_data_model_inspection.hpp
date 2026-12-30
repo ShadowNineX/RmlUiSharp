@@ -13,6 +13,8 @@ struct NamedScalarInspection {
 	int root_ref = LUA_REFNIL;
 	Variant* result = nullptr;
 	bool inspected = false;
+	const void* original_values = nullptr;
+	int staged_ref = LUA_REFNIL;
 };
 
 struct LuaTablePath {
@@ -140,6 +142,141 @@ static bool PrepareLuaTablePath(lua_State* L, const LuaDataModel& model, int roo
 	return lua_istable(L, path.proxy_metatable) && lua_istable(L, path.values) && lua_istable(L, path.tables);
 }
 
+static bool PushWritableLuaChild(lua_State* L, int parent, int key, const LuaTablePath& path,
+	const LuaDataModel& model, int root_ref, int& ref)
+{
+	const auto* proxy = InspectTableProxy(L, parent, path.proxy_metatable, model);
+	// A proxy saved into a different root's backing table still belongs to the original root.
+	if (!proxy || proxy->key_ref != root_ref ||
+		!ReadCachedChildRef(L, path.tables, key, *proxy, model, ref) || ref == LUA_REFNIL)
+		return false;
+	lua_rawgeti(L, path.values, ref);
+	return true;
+}
+
+static bool IsLiveLuaPathStorage(lua_State* L, const LuaTablePath& path, const LuaDataModel& model)
+{
+	if (!model.context || lua_gethook(L) || Interpreter::GetLuaState() != L)
+		return false;
+	lua_pushvalue(L, path.metatable_key);
+	lua_rawget(L, LUA_REGISTRYINDEX);
+	lua_rawgeti(L, LUA_REGISTRYINDEX, model.valuestore_ref);
+	lua_rawgeti(L, LUA_REGISTRYINDEX, model.tablestore_ref);
+	const bool unchanged = lua_rawequal(L, -3, path.proxy_metatable) &&
+		lua_rawequal(L, -2, path.values) && lua_rawequal(L, -1, path.tables);
+	lua_pop(L, 3);
+	return unchanged;
+}
+
+static int MaterializeLuaVariable(lua_State* L, void* opaque)
+{
+	auto& request = *static_cast<NamedScalarInspection*>(opaque);
+	auto& model = *request.model;
+	LuaTablePath path;
+	if (request.count == 0 || !PrepareLuaTablePath(L, model, request.root_ref, request.path, request.count, request.count, path) ||
+		lua_topointer(L, path.values) != request.original_values || !IsLiveLuaPathStorage(L, path, model))
+		return 0;
+
+	lua_rawgeti(L, path.values, request.root_ref);
+	const int first = lua_gettop(L);
+	const int parent = first + static_cast<int>(request.count) - 1;
+	int ref = LUA_REFNIL;
+	for (int index = first; index < parent; ++index)
+		if (!PushWritableLuaChild(L, index, path.first_key + index - first, path, model, request.root_ref, ref))
+			return 0;
+
+	const int key = path.first_key + static_cast<int>(request.count) - 1;
+	const auto* proxy = InspectTableProxy(L, parent, path.proxy_metatable, model);
+	if (!proxy || proxy->key_ref != request.root_ref ||
+		!ReadCachedChildRef(L, path.tables, key, *proxy, model, ref))
+		return 0;
+
+	if (ref != LUA_REFNIL)
+	{
+		lua_rawgeti(L, path.values, ref);
+		request.inspected = IsWritableLuaScalar(lua_type(L, -1));
+		return 0;
+	}
+
+	lua_rawgeti(L, path.tables, proxy->table_ref);
+	const int child_map = lua_gettop(L);
+	lua_rawgeti(L, path.values, proxy->table_ref);
+	const int backing = lua_gettop(L);
+	if (!lua_istable(L, backing))
+		return 0;
+
+	lua_pushvalue(L, key);
+	lua_rawget(L, backing);
+	const int scalar = lua_gettop(L);
+	if (!IsWritableLuaScalar(lua_type(L, scalar)) || model.next_value_ref == std::numeric_limits<int>::max())
+		return 0;
+
+	// Keep the Lua scalar as-is, including the integer subtype and the entire string.
+	// A raw insert can grow a table, but it does not dispatch hooks or finalizers.
+	lua_pushvalue(L, scalar);
+	request.staged_ref = StoreValueReference(L, &model, path.values);
+
+	// Publish only to the same live ancestry and still-empty cache entry.
+	if (!IsLiveLuaPathStorage(L, path, model))
+		return 0;
+	lua_rawgeti(L, path.values, request.root_ref);
+	const int current = lua_gettop(L);
+	for (int index = first; index < parent; ++index)
+	{
+		if (!lua_rawequal(L, current, index) ||
+			!PushWritableLuaChild(L, current, path.first_key + index - first, path, model, request.root_ref, ref))
+			return 0;
+		lua_replace(L, current);
+	}
+	if (!lua_rawequal(L, current, parent) || proxy->key_ref != request.root_ref ||
+		!ReadCachedChildRef(L, path.tables, key, *proxy, model, ref) || ref != LUA_REFNIL)
+		return 0;
+	lua_rawgeti(L, path.tables, proxy->table_ref);
+	lua_rawgeti(L, path.values, proxy->table_ref);
+	if (!lua_rawequal(L, -2, child_map) || !lua_rawequal(L, -1, backing))
+		return 0;
+	lua_pushvalue(L, key);
+	lua_rawget(L, backing);
+	if (!SameLuaScalar(L, -1, scalar))
+		return 0;
+#if LUA_VERSION_NUM >= 503
+	if (lua_isinteger(L, -1) != lua_isinteger(L, scalar))
+		return 0;
+#endif
+	lua_pushvalue(L, key);
+	lua_pushinteger(L, request.staged_ref);
+	lua_rawset(L, child_map);
+	request.inspected = true;
+	return 0;
+}
+
+static bool MaterializeNamedScalar(lua_State* L, LuaDataModel* model, NamedScalarInspection& request)
+{
+	lua_Debug frame;
+	// An active proxy lookup may still publish its own cache entry after a callback.
+	if (model->native_access_depth != 0 || lua_getstack(L, 0, &frame) ||
+		!lua_checkstack(L, 2))
+		return false;
+
+	// Pin the actual value store in the outer frame. A failed publishing insert
+	// can then clear the already-existing staged slot without allocating.
+	lua_rawgeti(L, LUA_REGISTRYINDEX, model->valuestore_ref);
+	if (!lua_istable(L, -1))
+	{
+		lua_pop(L, 1);
+		return false;
+	}
+	request.original_values = lua_topointer(L, -1);
+	const bool completed = RunNamedModelOperation(L, model, MaterializeLuaVariable, &request) && request.inspected;
+	if (!completed && request.staged_ref != LUA_REFNIL && !request.inspected)
+	{
+		lua_pushnil(L);
+		lua_rawseti(L, -2, request.staged_ref);
+	}
+	lua_pop(L, 1);
+	return completed;
+}
+
 static int InspectLuaVariable(lua_State* L, void* opaque)
 {
 	auto& request = *static_cast<NamedScalarInspection*>(opaque);
@@ -194,6 +331,8 @@ static bool InspectNamedScalar(lua_State* L, LuaDataModel* model, int ref, Named
 {
 	request.model = model;
 	request.root_ref = ref;
+	if (request.operation == sharp::DataVariableInspection::MaterializeScalarLeaf)
+		return MaterializeNamedScalar(L, model, request);
 	request.result = &value;
 	return RunNamedModelOperation(L, model, InspectLuaVariable, &request) && request.inspected;
 }
@@ -219,4 +358,18 @@ sharp::DataVariableInspectionResult sharp_lua::inspect_data_variable(Rml::Contex
 	Rml::Lua::NamedScalarInspection request{path, size, operation};
 	try { return model->objectDef->InspectNamed(variable, request, value) ? Result::Inspected : Result::Rejected; }
 	catch (...) { return Result::Rejected; }
+}
+
+sharp::DataVariableInspectionResult sharp_lua::materialize_data_variable_path(Rml::Context& context, Rml::DataVariable& variable,
+	const Rml::Variant* path, size_t size) noexcept
+{
+	try
+	{
+		Rml::Variant unused;
+		return inspect_data_variable(context, variable, path, size, sharp::DataVariableInspection::MaterializeScalarLeaf, unused);
+	}
+	catch (...)
+	{
+		return sharp::DataVariableInspectionResult::Rejected;
+	}
 }

@@ -112,6 +112,119 @@ public sealed class LuaNamedVariableTests
     }
 
     [Fact]
+    public void NamedLuaScalarMaterializationKeepsRawValuesAndOnlyCreatesTheAddressedSlot()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-materialization", 240, 100);
+        using var managed = context.CreateDataModel("model").Bind("managed_title", "Managed");
+        int hookCalls = 0;
+        ui.BindLuaObject("recorder", new object(), new RmlLuaObject<object>()
+            .Method("record", (_, _) =>
+            {
+                hookCalls++;
+                return null;
+            }));
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-materialization']
+            local function unexpected()
+                error('expected a raw table lookup')
+            end
+            backing = setmetatable({item = setmetatable({
+                'Original', title = 'Before', bytes = 'a' .. string.char(0) .. 'b',
+                live = true, object = {}, overwritten = 'Hidden'
+            }, {__index = unexpected}), fresh = {title = 'Later'}}, {__index = unexpected})
+            local linked = {}
+            model = assert(context:OpenDataModel('model', {settings = backing, mirror = backing, linked = linked}))
+            local parent = model.settings.item
+            linked.foreign = parent
+            assert(model.linked.foreign == parent)
+            assert(parent.overwritten == 'Hidden')
+            parent.overwritten = nil
+            assert(parent.overwritten == nil)
+            """);
+        context.Update();
+        ui.ExecuteLua("""
+            hook = function() recorder:record() end
+            debug.sethook(hook, 'cr', 73)
+            """);
+
+        var root = context.GetWritableDataModelVariable("model", "settings");
+        var parent = root.Member("item");
+        var title = parent.Member("title");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        int beforeMaterialization = hookCalls;
+
+        Assert.False(root.TryMaterializeLuaScalar());
+        Assert.False(root.Member("fresh").Member("title").TryMaterializeLuaScalar());
+        Assert.False(parent.Member("missing").TryMaterializeLuaScalar());
+        Assert.False(parent.Member("object").TryMaterializeLuaScalar());
+        Assert.False(parent.Member("overwritten").TryMaterializeLuaScalar());
+        Assert.False(context.GetWritableDataModelVariable("model", "linked")
+            .Member("foreign").Member("title").TryMaterializeLuaScalar());
+        Assert.False(context.GetWritableDataModelVariable("model", "managed_title").TryMaterializeLuaScalar());
+        Assert.Throws<EncoderFallbackException>(() => parent.Member("\uD800").TryMaterializeLuaScalar());
+
+        Assert.True(title.TryGetValue(out var original));
+        Assert.Equal("Before", original);
+        Assert.False(title.TrySetValue("Uncached"));
+        Assert.True(title.TryMaterializeLuaScalar());
+        Assert.True(title.TryMaterializeLuaScalar());
+        Assert.True(parent.At(0).TryMaterializeLuaScalar());
+        Assert.True(parent.Member("bytes").TryMaterializeLuaScalar());
+        Assert.True(parent.Member("live").TryMaterializeLuaScalar());
+        Assert.False(context.IsDataModelVariableDirty("model", "settings"));
+        Assert.Equal(beforeMaterialization, hookCalls);
+        Assert.Equal(depth, state.StackDepth);
+
+        ui.ExecuteLua("""
+            local current, mask, count = debug.gethook()
+            debug.sethook()
+            assert(current == hook and mask == 'cr' and count == 73)
+            backing.item.title = 'Backing changed'
+            backing.item[1] = 'Backing index changed'
+            backing.item.bytes = 'Backing bytes changed'
+            backing.item.live = false
+            assert(model.settings.item.title == 'Before' and model.settings.item[1] == 'Original')
+            assert(model.settings.item.bytes == 'a' .. string.char(0) .. 'b' and model.settings.item.live)
+            assert(model.mirror.item.title == 'Backing changed' and model.mirror.item[1] == 'Backing index changed')
+            """);
+        Assert.True(title.TrySetValue("Written"));
+        Assert.True(context.IsDataModelVariableDirty("model", "settings"));
+        Assert.False(context.IsDataModelVariableDirty("model", "mirror"));
+        Assert.False(context.IsDataModelVariableDirty("model", "managed_title"));
+        ui.ExecuteLua("assert(model.settings.item.title == 'Written' and backing.item.title == 'Backing changed')");
+        Assert.True(context.RemoveNativeDataModel("model"));
+        Assert.False(title.TryMaterializeLuaScalar());
+    }
+
+    [Fact]
+    public void NamedLuaScalarMaterializationRejectsReentryFromACoroutineCallback()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-materialization-reentry", 240, 100);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-materialization-reentry']
+            assert(context:OpenDataModel('model', {settings = {title = 'Before'}}))
+            """);
+        var title = context.GetWritableDataModelVariable("model", "settings").Member("title");
+        Exception? callbackError = null;
+        ui.BindLuaObject("materializer", new object(), new RmlLuaObject<object>()
+            .Method("run", (_, _) =>
+            {
+                callbackError = Record.Exception(() => title.TryMaterializeLuaScalar());
+                return null;
+            }));
+
+        ui.ExecuteLua("assert(coroutine.resume(coroutine.create(function() materializer:run() end)))");
+
+        Assert.IsType<InvalidOperationException>(callbackError);
+        Assert.False(title.TrySetValue("Uncached"));
+        Assert.True(title.TryMaterializeLuaScalar());
+        Assert.True(title.TrySetValue("Written"));
+    }
+
+    [Fact]
     public void NamedLuaLeafWritesFollowCachedAncestorReplacementAndPreserveDebugHooks()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

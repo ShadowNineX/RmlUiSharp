@@ -145,6 +145,7 @@ class Engine {
     DataVariableWriter lua_data_variable_writer = nullptr;
     DataVariableInspector lua_data_variable_inspector = nullptr;
     DataVariablePathWriter lua_data_variable_path_writer = nullptr;
+    DataVariablePathMaterializer lua_data_variable_path_materializer = nullptr;
 
     class DataModelLifetime final : public Rml::Plugin {
         Engine& engine;
@@ -1067,6 +1068,22 @@ public:
         if (!writer || lua_data_variable_path_writer)
             throw std::invalid_argument("Invalid Lua data variable path writer registration.");
         lua_data_variable_path_writer = reinterpret_cast<DataVariablePathWriter>(writer);
+    }
+    void register_lua_data_variable_path_materializer(size_t materializer) {
+        if (!materializer || lua_data_variable_path_materializer)
+            throw std::invalid_argument("Invalid Lua data variable path materializer registration.");
+        lua_data_variable_path_materializer = reinterpret_cast<DataVariablePathMaterializer>(materializer);
+    }
+    int64_t materialize_named_lua_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
+                                               size_t transfer, size_t read) {
+        if (!lua_data_variable_path_materializer) return 0;
+        auto& current = context(context_name);
+        const auto data_models = current.GetDataModels();
+        const auto found = data_models.find(str(model_name));
+        if (found == data_models.end()) return 0;
+        constexpr int32_t materialize = 5;
+        return access_data_variable(found->second, nullptr, str(root), materialize, transfer, read, 0,
+            nullptr, &current, false, nullptr, nullptr, lua_data_variable_path_materializer);
     }
     bool read_named_data_variable(rust::Str context_name, rust::Str model_name, rust::Str root,
                                   size_t transfer, size_t read, size_t write) {

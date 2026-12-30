@@ -182,6 +182,8 @@ public static partial class LuaExtensions
     private static partial nuint DataVariableInspector();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_path_writer")]
     private static partial nuint DataVariablePathWriter();
+    [LibraryImport(Library, EntryPoint = "rmlui_lua_data_variable_path_materializer")]
+    private static partial nuint DataVariablePathMaterializer();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_create_state")]
     internal static partial nint CreateState();
     [LibraryImport(Library, EntryPoint = "rmlui_lua_close_state")]
@@ -207,6 +209,7 @@ public static partial class LuaExtensions
         ui.Check(Native.RegisterLuaDataVariableWriter(DataVariableWriter()));
         ui.Check(Native.RegisterLuaDataVariableInspector(DataVariableInspector()));
         ui.Check(Native.RegisterLuaDataVariablePathWriter(DataVariablePathWriter()));
+        ui.Check(Native.RegisterLuaDataVariablePathMaterializer(DataVariablePathMaterializer()));
     }
 
     extension(RmlUiBuilder builder)

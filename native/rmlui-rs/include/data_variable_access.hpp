@@ -20,13 +20,16 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
                                     size_t transfer, size_t read, size_t write,
                                     DataVariableWriter writer = nullptr, Rml::Context* context = nullptr,
                                     bool managed_root = false, DataVariableInspector inspector = nullptr,
-                                    DataVariablePathWriter path_writer = nullptr) {
+                                    DataVariablePathWriter path_writer = nullptr,
+                                    DataVariablePathMaterializer path_materializer = nullptr) {
     using Append = int (*)(void*, const VariantData*) noexcept;
     using Read = int (*)(size_t, void*, Append);
     using Write = int (*)(size_t, const VariantData*);
 
-    if (operation < 0 || operation > 4 || (operation == 3 ? !writable : !write) || !read ||
-        ((writer || inspector || path_writer) && !context))
+    constexpr int32_t materialize = 5;
+    if (operation < 0 || operation > materialize || (operation == 3 && !writable) ||
+        (operation != 3 && operation != materialize && !write) || !read ||
+        ((writer || inspector || path_writer || path_materializer) && !context))
         throw std::invalid_argument("Invalid data variable access operation.");
     const auto& variables = Rml::Detail::DataModelConstructorAccessor::GetAllVariables(constructor);
     const auto found = variables.find(root);
@@ -55,6 +58,11 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
     // DataVariables may borrow backing collection addresses. Keep them within this call.
     auto variable = found->second;
     const size_t path_length = arguments.size() - (operation == 3 ? 1 : 0);
+    if (operation == materialize) {
+        if (!path_materializer || path_length == 0) return 0;
+        if (input.invalid_path_text || input.invalid_text) return 2;
+        return path_materializer(*context, variable, arguments.data(), path_length) == DataVariableInspectionResult::Inspected;
+    }
     if (path_writer && operation == 3 && path_length != 0) {
         using Result = DataVariableWriteResult;
         const auto result = path_writer(*context, variable, arguments.data(), path_length,

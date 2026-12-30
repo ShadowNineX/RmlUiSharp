@@ -22,6 +22,13 @@ internal static partial class Native
     internal static partial long WriteNamedDataVariable(string contextName, string modelName, string root,
         nuint transfer, nuint read);
 
+    [LibraryImport(Library, EntryPoint = "rml_materialize_named_lua_data_variable", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long MaterializeNamedLuaDataVariable(string contextName, string modelName, string root,
+        nuint transfer, nuint read);
+
+    [LibraryImport(Library, EntryPoint = "rml_register_lua_data_variable_path_materializer")]
+    internal static partial long RegisterLuaDataVariablePathMaterializer(nuint materializer);
+
     [LibraryImport(Library, EntryPoint = "rml_register_lua_data_variable_writer")]
     internal static partial long RegisterLuaDataVariableWriter(nuint writer);
 

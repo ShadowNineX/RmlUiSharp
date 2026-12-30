@@ -17,9 +17,11 @@ using DataVariableWriter = DataVariableWriteResult (*)(Rml::Context&, Rml::DataV
 using DataVariablePathWriter = DataVariableWriteResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*,
     size_t, const Rml::Variant*) noexcept;
 
-enum class DataVariableInspection : int32_t { ScalarLeaf, RawSequenceLength };
+enum class DataVariableInspection : int32_t { ScalarLeaf, RawSequenceLength, MaterializeScalarLeaf };
 enum class DataVariableInspectionResult : int32_t { Unrecognized, Rejected, Inspected };
 using DataVariableInspector = DataVariableInspectionResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*,
     size_t, DataVariableInspection, Rml::Variant&) noexcept;
+using DataVariablePathMaterializer = DataVariableInspectionResult (*)(Rml::Context&, Rml::DataVariable&, const Rml::Variant*,
+    size_t) noexcept;
 
 } // namespace sharp

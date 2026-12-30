@@ -12,6 +12,9 @@ sharp::DataVariableWriteResult write_data_variable_path(Rml::Context& context, R
 sharp::DataVariableInspectionResult inspect_data_variable(Rml::Context& context, Rml::DataVariable& variable,
     const Rml::Variant* path, size_t size, sharp::DataVariableInspection operation, Rml::Variant& value) noexcept;
 
+sharp::DataVariableInspectionResult materialize_data_variable_path(Rml::Context& context, Rml::DataVariable& variable,
+    const Rml::Variant* path, size_t size) noexcept;
+
 // The owning interpreter is stored in this VM's registry, which its coroutines share.
 inline void* data_model_registry_key() {
     static char key;

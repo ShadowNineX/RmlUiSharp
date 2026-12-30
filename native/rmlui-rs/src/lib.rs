@@ -542,6 +542,18 @@ mod ffi {
             transfer: usize,
             read: usize,
         ) -> Result<i64>;
+        fn materialize_named_lua_data_variable(
+            self: Pin<&mut Engine>,
+            context_name: &str,
+            model_name: &str,
+            root: &str,
+            transfer: usize,
+            read: usize,
+        ) -> Result<i64>;
+        fn register_lua_data_variable_path_materializer(
+            self: Pin<&mut Engine>,
+            materializer: usize,
+        ) -> Result<()>;
         fn register_lua_data_variable_writer(self: Pin<&mut Engine>, writer: usize) -> Result<()>;
         fn register_lua_data_variable_inspector(
             self: Pin<&mut Engine>,
@@ -3130,6 +3142,16 @@ export!(
         read: usize,
     )
 );
+export!(
+    materialize_named_lua_data_variable(
+        context_name: str,
+        model_name: str,
+        root: str,
+        transfer: usize,
+        read: usize,
+    )
+);
+export!(register_lua_data_variable_path_materializer(materializer: usize));
 export!(register_lua_data_variable_writer(writer: usize));
 export!(register_lua_data_variable_inspector(inspector: usize));
 export!(register_lua_data_variable_path_writer(writer: usize));

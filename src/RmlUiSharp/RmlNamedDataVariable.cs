@@ -28,6 +28,14 @@ public sealed class RmlNamedDataVariable
     /// <returns>False for missing addresses, nonscalars, or a rejected native read.</returns>
     public bool TryGetValue(out object? value) => _address.TryGetValue(out value);
 
+    /// <summary>Copies an existing raw Lua scalar into a slot owned by the addressed model root.</summary>
+    /// <returns>True when the leaf is a materialized Boolean, number or string after the operation.</returns>
+    /// <remarks>Each ancestor must already be a materialized table proxy owned by this root. An existing scalar
+    /// slot succeeds immediately. Missing keys and slots containing nil are rejected. This operation preserves
+    /// the backing table and dirty state, and runs without Lua metamethods or debug hooks. Call it outside Lua callbacks.
+    /// Use <see cref="TrySetValue"/> to assign to the resulting slot.</remarks>
+    public bool TryMaterializeLuaScalar() => _address.TryMaterializeLuaScalar();
+
     /// <summary>Writes through the current native definition and dirties the root on success.</summary>
     /// <param name="value">A supported managed variant to pass to the definition.</param>
     /// <returns>False if the address is missing, read-only, or the definition rejects this write.</returns>
