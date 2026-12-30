@@ -257,6 +257,8 @@ public partial class GraphicsTests
             Assert.InRange(Pixel(target, 6, 12).A, 5, 85);
             AssertPixel(target, 1, 12, Color.Transparent);
 
+            CheckFramebufferAlignedBlur(renderer, target);
+
             GraphicsDevice.Clear(Color.Transparent);
             var source = renderer.PushLayer();
             DrawBox(renderer, 4, 3, 10, 10, new(128, 0, 0, 128));
@@ -271,6 +273,48 @@ public partial class GraphicsTests
             var fringe = Pixel(target, 23, 10);
             Assert.InRange(fringe.B, 12, 27);
             Assert.Equal(fringe.B, fringe.A);
+        }
+
+        private void CheckFramebufferAlignedBlur(MonoGameRenderer renderer, RenderTarget2D target)
+        {
+            var viewport = GraphicsDevice.Viewport;
+            var hostScissor = new Rectangle(1, 2, 28, 27);
+            GraphicsDevice.ScissorRectangle = hostScissor;
+            GraphicsDevice.SamplerStates[0] = SamplerState.PointWrap;
+            GraphicsDevice.Clear(Color.Blue);
+            var layer = renderer.PushLayer();
+            DrawBox(renderer, 3, 5, 8, 7, new(255, 0, 0));
+            var blur = renderer.CompileFilter("blur", new(0, 6, default, default));
+            renderer.SetScissor(new(2, 1, 25, 24));
+            renderer.CompositeLayers(layer, 0, RmlBlendMode.Replace, [blur]);
+            renderer.PopLayer();
+            renderer.SetScissor(null);
+
+            // Pinned GL3 readback for the same source, scissor and sigma, in top-down pixel coordinates.
+            foreach (var (x, y, expected) in new[] { (5, 5, 35), (5, 7, 41), (5, 11, 37), (5, 15, 23), (3, 5, 38), (2, 1, 17) })
+            {
+                var pixel = Pixel(target, x, y);
+                Assert.InRange((int)pixel.A, expected - 2, expected + 2);
+                Assert.Equal(pixel.A, pixel.R);
+                Assert.Equal((byte)0, pixel.B);
+            }
+            AssertPixel(target, 1, 7, Color.Blue);
+            AssertPixel(target, 27, 8, Color.Blue);
+            Assert.Equal(viewport, GraphicsDevice.Viewport);
+            Assert.Equal(hostScissor, GraphicsDevice.ScissorRectangle);
+            Assert.Same(SamplerState.PointWrap, GraphicsDevice.SamplerStates[0]);
+            Assert.Same(target, Assert.Single(GraphicsDevice.GetRenderTargets()).RenderTarget);
+
+            GraphicsDevice.Clear(Color.Blue);
+            layer = renderer.PushLayer();
+            DrawBox(renderer, 7, 3, 1, 16, new(255, 0, 0));
+            renderer.SetScissor(new(7, 3, 1, 16));
+            renderer.CompositeLayers(layer, 0, RmlBlendMode.Replace, [blur]);
+            renderer.ReleaseFilter(blur);
+            renderer.PopLayer();
+            renderer.SetScissor(null);
+            Assert.InRange(Pixel(target, 7, 10).A, 1, 254);
+            AssertPixel(target, 6, 10, Color.Blue);
         }
 
         private void CheckContextOpacity(MonoGameRenderer renderer, RenderTarget2D target)
