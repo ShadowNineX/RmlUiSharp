@@ -538,6 +538,14 @@ using (var constants = context.CreateDataModel("constants").BindIntConstant("lim
     if (!variable.TryGetValue(out var original) || original is not ulong.MaxValue ||
         variable.TrySetValue(-1L) || !variable.TrySetValue("9007199254740995") || identifier != 9_007_199_254_740_995UL)
         throw new InvalidOperationException("The packaged function binding did not preserve the unsigned identifier.");
+
+    object? computed = "ready";
+    constants.BindVariantFunc("computed", () => computed, value => computed = value);
+    var variant = constants.Variable("computed");
+    if (!variant.TryGetValue(out var initialVariant) || initialVariant is not "ready" ||
+        !variant.TrySetValue(ulong.MaxValue) || !variant.TryGetValue(out var integerVariant) || integerVariant is not ulong.MaxValue ||
+        !variant.TrySetValue(null) || !variant.TryGetValue(out var emptyVariant) || emptyVariant is not null)
+        throw new InvalidOperationException("The packaged computed variant binding did not preserve changing value types.");
 }
 using (var tree = context.CreateDataModel("workspace").BindStructure("workspace", new Menu(), schema => schema
     .Collection("players", value => value.Players, row => row
