@@ -108,7 +108,7 @@ public sealed partial class RmlElement
     public bool IsSelectBoxVisible => ControlInt(4) != 0;
     /// <summary>Shows or hides the select control's dropdown.</summary>
     public RmlElement SetSelectBoxVisible(bool visible = true) => ControlSet(9, visible ? 1 : 0);
-    /// <summary>Restores the prior selection and closes the dropdown.</summary>
+    /// <summary>Restores the value from when the dropdown was opened and closes it.</summary>
     public RmlElement CancelSelectBox() => ControlSet(10);
 
     /// <summary>Gets the approximate number of visible textarea columns.</summary>

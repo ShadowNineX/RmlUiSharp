@@ -39,7 +39,7 @@ public sealed partial class RmlElement
     public int ChildCount => GetChildCount();
     /// <summary>Gets the child at a zero-based index, or null if out of range.</summary>
     public RmlElement? GetChild(int index) => Relative(3, index);
-    /// <summary>Finds this element or its closest ancestor matching a selector within the document.</summary>
+    /// <summary>Finds the closest ancestor matching a selector within the document, starting at the parent.</summary>
     public RmlElement? Closest(string selector)
     {
         var id = Ui.Check(Native.Closest(Id, RmlUi.Name(selector)));

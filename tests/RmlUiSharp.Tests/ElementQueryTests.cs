@@ -27,6 +27,28 @@ public sealed class ElementQueryTests
     }
 
     [Fact]
+    public void ClosestStartsAtTheParentWhileScopedQueriesVisitDescendantsInTreeOrder()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scoped-query", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="root" class="hit">
+              <div id="branch"><span id="nested" class="hit"/></div><span id="sibling" class="hit"/>
+            </div></body></rml>
+            """);
+
+        var root = document["root"];
+        var nested = document["nested"];
+        Assert.True(root.Matches(".hit"));
+        Assert.Null(root.Closest(".hit"));
+        Assert.Equal("root", nested.Closest(".hit")?.ElementId);
+        Assert.Equal("branch", nested.Closest(".hit, #branch")?.ElementId);
+        Assert.Equal("nested", root.Query(".hit")?.ElementId);
+        Assert.Equal(new[] { "nested", "sibling" }, root.QueryAll(".hit, span").Select(element => element.ElementId));
+        Assert.Equal("sibling", root.Query(":scope > .hit")?.ElementId);
+    }
+
+    [Fact]
     public void LiteralIdsAndDensityUseNativeSubtreeAndContextRules()
     {
         using var ui = RmlUi.Create();

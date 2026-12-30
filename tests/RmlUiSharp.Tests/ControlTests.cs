@@ -52,6 +52,35 @@ public sealed class ControlTests
     }
 
     [Fact]
+    public void TextAreaClampsDimensionsAndSelectsAndTruncatesByUnicodeScalar()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-textarea-unicode", 400, 300);
+        using var document = context.LoadDocumentFromMemory("<rml><body><textarea id='area'/></body></rml>").Show();
+        context.Update();
+
+        var area = document["area"];
+        Assert.Equal(20, area.TextAreaColumns);
+        Assert.Equal(2, area.TextAreaRows);
+        Assert.Equal(-1, area.TextAreaMaxLength);
+        Assert.True(area.TextAreaWordWrap);
+        area.SetTextAreaColumns(0).SetTextAreaRows(-3);
+        Assert.Equal(1, area.TextAreaColumns);
+        Assert.Equal(1, area.TextAreaRows);
+
+        area.SetValue("a🦊éz");
+        area.SetTextSelection(1, 3);
+        Assert.Equal("", area.TextSelection.Text);
+        area.Focus().SetTextSelection(3, 1);
+        Assert.Equal(new RmlTextSelection(1, 3, "🦊é"), area.TextSelection);
+        area.SelectAllText();
+        Assert.Equal(new RmlTextSelection(0, 4, "a🦊éz"), area.TextSelection);
+        area.SetTextAreaMaxLength(2);
+        Assert.Equal(2, area.TextAreaMaxLength);
+        Assert.Equal("a🦊", area.Value);
+    }
+
+    [Fact]
     public void SelectOptionsAreDocumentOwnedAndInvalidatedOnRemoval()
     {
         using var ui = RmlUi.Create();
@@ -86,6 +115,69 @@ public sealed class ControlTests
         select.ClearOptions();
         Assert.Equal(0, select.OptionCount);
         Assert.Throws<RmlException>(() => document.Root.GetOption(0));
+    }
+
+    [Fact]
+    public void CancelingSelectBoxRestoresItsOpeningValueThroughOptionLookup()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-select-cancel", 400, 300);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><select id="select">
+              <option value="same">First</option>
+              <option value="different">Second</option>
+              <option value="same" selected="">Third</option>
+            </select></body></rml>
+            """).Show();
+        context.Update();
+
+        var select = document["select"];
+        Assert.Equal(2, select.SelectedOptionIndex);
+        Assert.Equal("same", select.Value);
+
+        select.SetSelectBoxVisible().SetSelectedOption(1).SetSelectBoxVisible();
+        Assert.True(select.IsSelectBoxVisible);
+        Assert.Equal("different", select.Value);
+        select.CancelSelectBox();
+        Assert.False(select.IsSelectBoxVisible);
+        Assert.Equal(0, select.SelectedOptionIndex);
+        Assert.Equal("same", select.Value);
+        Assert.True(select.GetOption(0)!.HasPseudoClass("checked"));
+        Assert.False(select.GetOption(1)!.HasPseudoClass("checked"));
+        Assert.False(select.GetOption(2)!.HasPseudoClass("checked"));
+
+        select.SetSelectBoxVisible().SetSelectedOption(1).SetSelectBoxVisible(false);
+        select.CancelSelectBox();
+        Assert.Equal("different", select.Value);
+        Assert.Equal(1, select.SelectedOptionIndex);
+    }
+
+    [Fact]
+    public void SelectDataValueSynchronizesTheModelAndSelectedOption()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-select-binding", 400, 300);
+        using var model = context.CreateDataModel("model").Bind("mode", "fast");
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><select id="select" data-value="mode">
+              <option value="normal">Normal</option>
+              <option value="fast">Fast</option>
+            </select><p id="output">{{mode}}</p></body></rml>
+            """).Show();
+        context.Update();
+
+        var select = document["select"];
+        Assert.Equal("fast", select.Value);
+        Assert.Equal(1, select.SelectedOptionIndex);
+        model.Set("mode", "normal");
+        context.Update();
+        Assert.Equal("normal", select.Value);
+        Assert.Equal(0, select.SelectedOptionIndex);
+
+        select.SetSelectedOption(1);
+        Assert.Equal("fast", model.GetString("mode"));
+        context.Update();
+        Assert.Equal("fast", document["output"].TextContent);
     }
 
     [Fact]
