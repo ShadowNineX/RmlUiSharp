@@ -87,10 +87,20 @@ public sealed class RmlLuaChunk : IDisposable
     /// <returns>Owned nil, Boolean, string, number, <see cref="Vector2"/>, <c>(int X, int Y)</c>, <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
     /// Lua 5.3 and later return numbers tagged as integers as <see cref="long"/>.</returns>
     /// <exception cref="RmlException">Lua failed to execute the chunk or could not represent a value.</exception>
-    public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0)
+    public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0) =>
+        TryInvoke(arguments, out var results, resultCount) ? results : throw LuaExtensions.ExecutionFailure(_name);
+
+    /// <summary>Attempts to run this compiled chunk with an isolated Lua stack frame.</summary>
+    /// <param name="arguments">The supported scalar, vector and color values to pass to Lua.</param>
+    /// <param name="results">The owned results on success, or null if execution or value transfer fails.</param>
+    /// <param name="resultCount">The number of results to return, from zero to 250.</param>
+    /// <returns>True when Lua ran the chunk and all requested results were copied.</returns>
+    /// <remarks>Argument, session and managed callback errors propagate. Events raised before a Lua error are delivered
+    /// after execution or by the active event drain.</remarks>
+    public bool TryInvoke(ReadOnlySpan<object?> arguments, [NotNullWhen(true)] out object?[]? results, int resultCount = 0)
     {
         ObjectDisposedException.ThrowIf(_reference == 0 || _ui.IsDisposed, this);
-        return LuaExtensions.InvokeChunk(_ui, _reference, _name, arguments, resultCount);
+        return LuaExtensions.TryInvokeChunk(_ui, _reference, arguments, resultCount, out results);
     }
 
     /// <summary>Releases the compiled Lua chunk.</summary>
@@ -457,12 +467,15 @@ public static partial class LuaExtensions
             throw new RmlException($"Lua could not convert global '{name}'. Check the value type and the interpreter's numeric range.");
     }
 
-    internal static object?[] InvokeChunk(RmlUi ui, int reference, string name, ReadOnlySpan<object?> arguments, int resultCount)
+    internal static bool TryInvokeChunk(RmlUi ui, int reference, ReadOnlySpan<object?> arguments, int resultCount,
+        [NotNullWhen(true)] out object?[]? results)
     {
+        results = null;
         EnsureLua(ui);
         if (!TryComplete(ui, LuaChunkInterop.InvokeChunk(reference, arguments, resultCount, out var values)))
-            throw ExecutionFailure(name);
-        return values;
+            return false;
+        results = values;
+        return true;
     }
 
     internal static void ReleaseChunk(RmlUi ui, int reference)
@@ -471,7 +484,7 @@ public static partial class LuaExtensions
         if (ui.Check(LuaChunkInterop.FreeChunk(reference)) == 0) throw new RmlException("Lua could not release the compiled chunk.");
     }
 
-    private static RmlException ExecutionFailure(string name) =>
+    internal static RmlException ExecutionFailure(string name) =>
         new($"Lua could not execute '{name}'. See the RmlUi log for details.");
 
     private static bool TryComplete(RmlUi ui, int status)

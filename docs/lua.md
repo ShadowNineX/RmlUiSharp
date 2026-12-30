@@ -90,6 +90,8 @@ Arguments support `null` for nil, Boolean values, `int`, `long`, `double`, and s
 
 Results are owned C# values. RmlUiSharp copies live `Vector2f`, `Vector2i`, `Colourb` and `Colourf` userdata into the corresponding managed vector and color types. Tables, functions and other userdata are rejected. Lua 5.3 and later preserve integers as `long`. Older versions and LuaJIT report numbers as `double` and reject integer arguments outside the exact double integer range. All supported interpreters share a limit of 250 requested results per call. Lua pads missing results with nil and discards extra results. The interpreter restores the incoming stack after each compilation and call, including failures. Dispose a chunk to release its compiled function. Session shutdown releases any remaining chunks, including when hosting a supplied state.
 
+`chunk.TryInvoke(arguments, out var results, resultCount)` returns false with null results if Lua execution or value transfer fails. Argument, session and managed callback errors still throw. Events raised before a Lua error are delivered after execution or by the active event drain.
+
 ## Exchange globals
 
 The session can copy scalar, vector and color entries into and out of the selected interpreter's global table. Global names are exact strings and reads and writes bypass table metamethods.

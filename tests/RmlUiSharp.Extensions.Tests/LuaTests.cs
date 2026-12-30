@@ -2450,6 +2450,67 @@ public sealed class LuaTests
         Assert.True(Assert.IsType<bool>(Assert.Single(chunk.Invoke([], 1))));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TryInvokeDiscardsFailedResultsAndDeliversPriorEvents(bool runtimeError)
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-try-invoke", 160, 90);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>").Show();
+        var events = new List<RmlEvent>();
+        using var subscription = document["target"].Subscribe("beforeerror", events.Add);
+        using var chunk = ui.CompileLua("""
+            local mode = ...
+            if mode == 'success' then return 'ready', true end
+            local document = rmlui.contexts['lua-try-invoke'].documents[1]
+            document:GetElementById('target'):DispatchEvent('beforeerror', {})
+            if mode == 'runtime' then error('after dispatch') end
+            return 'copied first', {}
+            """);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        Assert.False(chunk.TryInvoke([runtimeError ? "runtime" : "unsupported"], out var rejected, 2));
+        Assert.Null(rejected);
+        Assert.Single(events);
+        Assert.Equal(depth, state.StackDepth);
+
+        Assert.True(chunk.TryInvoke(["success"], out var results, 2));
+        Assert.Equal(new object?[] { "ready", true }, results);
+        Assert.Single(events);
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void TryInvokePropagatesManagedCallbackExceptionsAndChecksDisposedChunks()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var failure = new RmlException("Managed Lua invocation callback failed.");
+        ui.BindLuaObject("failing_host", new object(), new RmlLuaObject<object>()
+            .Method("fail", (_, _) => throw failure));
+        using var chunk = ui.CompileLua("""
+            if ... then
+                assert(not pcall(function() failing_host:fail() end))
+            end
+            return 'recovered'
+            """);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        Assert.Same(failure, Assert.Throws<RmlException>(() => chunk.TryInvoke([true], out _, 1)));
+        Assert.Equal(depth, state.StackDepth);
+        Assert.Throws<ArgumentException>(() => chunk.TryInvoke([new object()], out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => chunk.TryInvoke([], out _, -1));
+
+        Assert.True(chunk.TryInvoke([false], out var results, 1));
+        Assert.Equal("recovered", Assert.IsType<string>(Assert.Single(results)));
+        Assert.Equal(depth, state.StackDepth);
+
+        chunk.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => chunk.TryInvoke([], out _));
+    }
+
     [Fact]
     public void CompiledChunksEnforcePortableFixedResultLimit()
     {
