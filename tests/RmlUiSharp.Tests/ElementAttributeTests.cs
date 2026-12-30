@@ -89,6 +89,72 @@ public sealed class ElementAttributeTests
     }
 
     [Fact]
+    public void TypedAttributeReadRejectsNumericValuesOutsideTheDestinationRange()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-numeric-range", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        element.SetAttribute("oversized_int", "2147483648suffix")
+            .SetAttribute("oversized_unsigned", "18446744073709551616")
+            .SetAttribute("negative_text", "-1")
+            .SetAttribute("wide_number", ulong.MaxValue)
+            .SetAttribute("huge_number", double.MaxValue)
+            .SetAttribute("negative_number", -2.0);
+
+        Assert.Equal(17, element.GetAttribute("oversized_int", 17));
+        Assert.Equal(17UL, element.GetAttribute("oversized_unsigned", 17UL));
+        Assert.Equal(17u, element.GetAttribute("negative_text", 17u));
+        Assert.Equal(17L, element.GetAttribute("wide_number", 17L));
+        Assert.Equal(17, element.GetAttribute("huge_number", 17));
+        Assert.Equal(17f, element.GetAttribute("huge_number", 17f));
+        Assert.Equal(17UL, element.GetAttribute("negative_number", 17UL));
+        Assert.Equal(ulong.MaxValue, element.GetAttribute("wide_number", 17UL));
+
+        element.SetAttribute("prefix", " \t+0255px")
+            .SetAttribute("wide_prefix", "9007199254740993ms")
+            .SetAttribute("fraction", 2147483647.9d)
+            .SetAttribute("negative_fraction", -2147483648.9d)
+            .SetAttribute("rounds_to_zero", -.9d);
+        Assert.Equal(byte.MaxValue, element.GetAttribute("prefix", (byte)17));
+        Assert.Equal(9_007_199_254_740_993UL, element.GetAttribute("wide_prefix", 17UL));
+        Assert.Equal(int.MaxValue, element.GetAttribute("fraction", 17));
+        Assert.Equal(int.MinValue, element.GetAttribute("negative_fraction", 17));
+        Assert.Equal(0UL, element.GetAttribute("rounds_to_zero", 17UL));
+    }
+
+    [Fact]
+    public void TypedAttributeReadRejectsNonfiniteNumbersAndComponentsWithoutMutatingAttributes()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-numeric-finite", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        element.SetAttribute("stored_nan", double.NaN)
+            .SetAttribute("bad_number", "1e9999")
+            .SetAttribute("bad_vector", "1, 2, NaN")
+            .SetAttribute("stored_color", new RmlColorF(1, 0, float.PositiveInfinity, 1));
+
+        Assert.Equal(18d, element.GetAttribute("stored_nan", 18d));
+        Assert.Equal(18, element.GetAttribute("stored_nan", 18));
+        Assert.Equal(18d, element.GetAttribute("bad_number", 18d));
+        Assert.Equal(Vector3.One, element.GetAttribute("bad_vector", Vector3.One));
+        var tint = new RmlColorF(0, 0, 0, 1);
+        Assert.Equal(tint, element.GetAttribute("stored_color", tint));
+        Assert.True(double.IsNaN(Assert.IsType<double>(element.GetAttributes()["stored_nan"])));
+        Assert.Equal("1e9999", element.GetAttribute("bad_number"));
+
+        element.SetAttribute("quoted_vector", "'1,7', 2, 3 trailing")
+            .SetAttribute("floating_prefix", " -1.25e1px")
+            .SetAttribute("missing_prefix", "garbage")
+            .SetAttribute("trailing_field", "1, -2, Infinity");
+        Assert.Equal(new Vector3(1, 2, 3), element.GetAttribute("quoted_vector", Vector3.Zero));
+        Assert.Equal(-12.5f, element.GetAttribute("floating_prefix", 18f));
+        Assert.Equal(0d, element.GetAttribute("missing_prefix", 18d));
+        Assert.Equal(new Vector2(1, -2), element.GetAttribute("trailing_field", Vector2.Zero));
+    }
+
+    [Fact]
     public void EmptyAndSingleAttributeSnapshotsAreDictionaries()
     {
         using var ui = RmlUi.Create();

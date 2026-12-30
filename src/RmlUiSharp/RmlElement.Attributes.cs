@@ -16,8 +16,10 @@ public sealed partial class RmlElement
     /// <summary>Reads an attribute using RmlUi's native conversion to the requested type.</summary>
     /// <typeparam name="T">A supported scalar, string, vector, color, <see cref="RmlColorStopList"/> or <see cref="RmlBoxShadowList"/>.</typeparam>
     /// <param name="name">Name of the attribute.</param>
-    /// <param name="defaultValue">The initial result, returned for a missing attribute.</param>
-    /// <returns>The value produced by RmlUi's type converter.</returns>
+    /// <param name="defaultValue">The fallback for a missing attribute or a rejected conversion.</param>
+    /// <returns>The converted attribute value or the supplied fallback.</returns>
+    /// <remarks>Numeric conversions keep RmlUi's text prefixes and truncate finite fractions for integer reads.
+    /// Out-of-range numbers and nonfinite numeric or vector components use the fallback.</remarks>
     public T GetAttribute<T>(string name, T defaultValue) where T : notnull
     {
         ArgumentNullException.ThrowIfNull(defaultValue);
