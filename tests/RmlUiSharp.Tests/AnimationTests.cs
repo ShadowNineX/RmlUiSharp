@@ -54,6 +54,37 @@ public sealed class AnimationTests
         Assert.InRange(Opacity(box), 0, 0.05);
     }
 
+    [Theory]
+    [InlineData("all 1s linear-out")]
+    [InlineData("opacity 1s linear-out, width 1s linear-out")]
+    public void RuleChangesTransitionBothPropertiesWithoutSkippingEither(string transition)
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("transition-erase", 160, 100);
+        using var document = context.LoadDocumentFromMemory($$"""
+            <rml><head><style>
+            #box { display: block; width: 40px; height: 20px; opacity: 0.25; transition: {{transition}}; }
+            #box.expanded { width: 80px; opacity: 0.75; }
+            </style></head><body><div id="box"/></body></rml>
+            """).Show();
+        context.Update();
+
+        var box = document["box"];
+        Assert.Equal(40f, box.Bounds.Width);
+        Assert.Equal(0.25, Opacity(box));
+
+        box.SetClass("expanded");
+        context.Update();
+        Advance(clock, context, 10);
+        Assert.Equal(60f, box.Bounds.Width, tolerance: 0.01f);
+        Assert.Equal(0.5, Opacity(box), tolerance: 0.001);
+
+        Advance(clock, context, 11);
+        Assert.Equal(80f, box.Bounds.Width);
+        Assert.Equal(0.75, Opacity(box));
+    }
+
     [Fact]
     public void DelaysAndAlternatesIterationsAndRejectsBadValues()
     {
