@@ -1,18 +1,57 @@
 {
   "pinnedVersion": "6.3",
   "verification": {
-    "sourceRevision": "1f3a4888acc376eab18c56d84ee8936065f5cbb0",
+    "sourceRevision": "f8c3982fd135e645075262cc1228a78cfb981997",
     "runtimeIdentifier": "win-x64",
     "targetFrameworks": [
       "net10.0",
       "net11.0"
     ],
     "command": "cargo test --release --locked, dotnet build/test/pack and tools/verify.cs smoke and aot-smoke",
-    "log": "artifacts/ci-parity/windows-abi53.log, artifacts/ci-parity/windows-abi53-inventory-repair.log, artifacts/ci-parity/windows-abi53-packages.log and artifacts/ci-parity/windows-abi53-exports.json",
-    "result": "ABI 53 passed 3,696 managed tests with zero skips and 16 Rust tests on Windows x64, including native select import, non-applying clipping queries, texture factory state, root event dispatch, stylesheet clearing, owned Variant comparisons, and exact UInt64 command argument delivery. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 438 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
-    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. ABI 50 passed the full hosted matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. ABI 52 source af9c53f passed 3,596 managed and 16 Rust tests locally on Linux x64, with 74 platform or device skips. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52682197230. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
+    "log": "artifacts/ci-parity/windows-abi54.log, artifacts/ci-parity/windows-abi54-packages.log and artifacts/ci-parity/windows-abi54-exports.json",
+    "result": "ABI 54 passed 3,722 managed tests with zero skips and 16 Rust tests on Windows x64, including native XML widget selection, direct local property parsing, per-root dirty state and repeated MonoGame image pixels. Package verification passed 16 package layouts, four clean JIT consumers and four Native AOT consumers across .NET 10 and 11. All 441 distinct Core managed import names resolved against the rebuilt bridge. Each of the six Lua packages exported the guarded root writer, proxy inspector and nested path writer.",
+    "platformQualification": "ABI 46 at 5bbff73 passed five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52669716188. ABI 49 source 36c3d5a passed 3,488 managed and 16 Rust tests locally on Linux x64, with 74 graphics and platform cases skipped. ABI 48 at 43dc172 passed the five hosted RID jobs, Sonda and the combined package gate at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52676684262. Its macOS ARM64 Metal pixel checks passed and Intel macOS skipped Metal on unavailable hardware. ABI 50 source 040f30a passed 3,550 managed and 16 Rust tests locally on Linux x64, with 70 Windows-only Direct3D and four OpenGL device cases skipped. ABI 50 passed the full hosted matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52679825891. ABI 52 source af9c53f passed 3,596 managed and 16 Rust tests locally on Linux x64, with 74 platform or device skips. Its hosted qualification is tracked at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52682197230. The MonoGame repeated-image change separately passed 136 device tests across DesktopGL and WindowsDX HiDef on Windows x64 with .NET 10 and 11, using the ABI 52 native stage. Its predecessor ABI 47 passed the five platform jobs but failed the Sonda gate. ABI 44 completed the equivalent matrix at https://github.com/ShadowNineX/RmlUiSharp/actions/runs/52664326180, including SDL GPU Metal pixel tests on hosted macOS ARM64. Intel macOS skipped Metal on that run because its device did not meet SDL GPU requirements. Local ABI 44 Linux x64 verification passed 3,148 managed tests with 74 platform or device skips, 16 Rust tests, 16 package layout checks and four clean JIT consumers. ABI 43 had separate WindowsDX HiDef qualification with 68 MonoGame tests across both frameworks."
   },
   "entries": [
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool IsVariableDirty(const String& variable_name)",
+        "void DirtyVariable(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs",
+      "testMethod": "NamedLuaRootRefreshRendersNewBackingRowsAndClearsTheDirtyBit",
+      "scope": "A Lua-only backing sequence changes without immediately updating its native data-for view. An exact-name managed dirty mark refreshes the new row on Update and the native bit clears afterward. Absent models, case differences, other contexts and removal stay isolated."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool IsVariableDirty(const String& variable_name)",
+        "void DirtyVariable(const String& variable_name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CollectionBindingTests.cs",
+      "testMethod": "NamedRootRefreshAlsoRefreshesManagedCollectionStorage",
+      "scope": "An exact-name dirty mark on a managed model follows the registered owner's collection snapshot refresh before the native view is updated."
+    },
+    {
+      "header": "Core/PropertyDefinition.h",
+      "signatures": [
+        "bool ParseValue(Property& property, const String& value) const",
+        "bool GetValue(String& value, const Property& property) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LocalPropertySpecificationTests.cs",
+      "testMethod": "DirectDefinitionParsingUsesTheExactLocalParserChainAndNativeConversion",
+      "scope": "A direct local definition delivers literal variable syntax to its actual parser chain outside RCSS tokenization. Local IDs and parser order stay isolated, and native keyword conversion preserves written text and its false return status."
+    },
+    {
+      "header": "Core/XMLNodeHandler.h",
+      "signatures": [
+        "virtual Element* ElementStart(XMLParser* parser, const String& name, const XMLAttributes& attributes) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "OpeningElementSelectorCreatesANativeInputAndKeepsTheMarkupFrame",
+      "scope": "A managed opening callback selects a registered native input while preserving owned original attributes and the original XML frame. The resulting element exposes the native input's live value behavior."
+    },
     {
       "header": "Core/DataTypeRegister.h",
       "signatures": [
