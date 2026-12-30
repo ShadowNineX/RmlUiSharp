@@ -289,6 +289,91 @@ public sealed class PropertyDictionaryTests
     }
 
     [Fact]
+    public void ReplacingInlineStylesRestoresTheSavedCascadeAndDropsTemporaryDeclarations()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("replace-inline", 200, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>#box { display:block; width:75px; margin:6px; --Size:9px; }</style></head>
+            <body><div id="box"><div id="child" style="display:block; width:var(--Size); height:8px;"/></div></body></rml>
+            """).Show();
+        var box = document["box"];
+        var child = document["child"];
+        var style = box.GetStyle();
+        using var original = ui.CreatePropertyDictionary();
+        Assert.True(original.TryParseDeclaration("--Size", "21px"));
+        Assert.True(original.TryParseDeclaration("--Pad", "2px"));
+        Assert.True(original.TryParseShorthand(RmlShorthandId.Padding, "var(--Pad)"));
+        Assert.True(original.TryParseDeclaration(RmlPropertyId.MarginLeft, "11px"));
+        var source = new RmlPropertySource("styles/saved.rcss", 27, "#box");
+        box.SetStyles(original.SetSource(source));
+        context.Update();
+        using var saved = style.CopyInlineDeclarations();
+        Assert.Equal(21f, child.Bounds.Width);
+
+        box.SetStyle("--Gap", "12px 8px").SetStyle("--Size", "36px")
+            .SetStyle(RmlShorthandId.Margin, "var(--Gap)").SetStyle(RmlPropertyId.Width, "50px");
+        context.Update();
+        Assert.Equal(50f, box.GetBox().Content.X);
+        Assert.Equal(36f, child.Bounds.Width);
+
+        box.SetStyles(saved);
+        context.Update();
+        Assert.Equal(50f, box.GetBox().Content.X);
+        Assert.Equal(new RmlNumericValue(12, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.MarginTop)?.NumericValue);
+        Assert.NotNull(style.GetSpecifiedShorthand(RmlShorthandId.Margin));
+
+        Assert.Same(box, box.ReplaceInlineStyles(saved));
+        Assert.True(style.HasDirtyProperties);
+        saved.Clear();
+        context.Update();
+        Assert.Equal(75f, box.GetBox().Content.X);
+        Assert.Equal(21f, child.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.MarginTop)?.NumericValue);
+        Assert.Equal(new RmlNumericValue(2, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.PaddingLeft)?.NumericValue);
+        Assert.Null(style.GetSpecifiedShorthand(RmlShorthandId.Margin));
+        Assert.Null(style.GetSpecifiedCustomProperty("--Gap"));
+        using var restored = style.CopyInlineDeclarations();
+        Assert.Equal(original.Get(RmlPropertyId.MarginLeft), restored.Get(RmlPropertyId.MarginLeft));
+        Assert.Equal(original.Get(RmlShorthandId.Padding), restored.Get(RmlShorthandId.Padding));
+        Assert.Equal(original.Get("--Size"), restored.Get("--Size"));
+
+        box.ReplaceInlineStyles(saved);
+        context.Update();
+        using var empty = style.CopyInlineDeclarations();
+        Assert.True(empty.IsEmpty);
+        Assert.Equal(75f, box.GetBox().Content.X);
+        Assert.Equal(9f, child.Bounds.Width);
+        Assert.Equal(new RmlNumericValue(6, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.MarginLeft)?.NumericValue);
+    }
+
+    [Fact]
+    public void InvalidInlineReplacementLeavesOriginalDeclarationsAndDirtyStateIntact()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("replace-inline-invalid", 200, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="box" style="display:block; width:31px; --Gap:4px; padding:var(--Gap);"/></body></rml>
+            """).Show();
+        var box = document["box"];
+        var style = box.GetStyle();
+        context.Update();
+        using var original = style.CopyInlineDeclarations();
+        using var invalid = ui.CreatePropertyDictionary();
+        Assert.True(invalid.TryParseShorthand(RmlShorthandId.Margin, "var(--Gap)"));
+        Assert.True(invalid.Remove(RmlShorthandId.Margin));
+        Assert.Throws<ArgumentNullException>(() => box.ReplaceInlineStyles(null!));
+        Assert.Throws<RmlException>(() => box.ReplaceInlineStyles(invalid));
+        Assert.False(style.HasDirtyProperties);
+        using var afterward = style.CopyInlineDeclarations();
+        Assert.Equal(original.Get(RmlPropertyId.Width), afterward.Get(RmlPropertyId.Width));
+        Assert.Equal(original.Get("--Gap"), afterward.Get("--Gap"));
+        Assert.Equal(original.Get(RmlShorthandId.Padding), afterward.Get(RmlShorthandId.Padding));
+        Assert.Equal(31f, box.GetBox().Content.X);
+        Assert.Equal(new RmlNumericValue(4, RmlUnit.Px), style.GetResolvedLocalProperty(RmlPropertyId.PaddingLeft)?.NumericValue);
+    }
+
+    [Fact]
     public void FormatsOrdinaryPropertiesInNativeIdOrder()
     {
         using var ui = RmlUi.Create();

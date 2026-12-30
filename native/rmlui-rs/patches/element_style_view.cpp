@@ -47,8 +47,8 @@ const Rml::PropertyDictionary& inline_style_dictionary(Rml::Element& element) {
     return element.GetStyle()->GetLocalStyleProperties();
 }
 
-void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDictionary& properties) {
-    if (properties.Empty()) return;
+static void update_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDictionary& properties, bool replace) {
+    if (!replace && properties.Empty()) return;
 
     Rml::PropertyIdSet supported_placeholders;
     for (const auto& [id, value] : properties.GetVarShorthands()) {
@@ -62,6 +62,16 @@ void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDic
     // The pinned setters only mutate the inline dictionary and its corresponding dirty sets.
     // Stage both together so a failed copy or validation cannot change the live element.
     auto staged = style;
+    if (replace) {
+        const auto& original = style.GetLocalStyleProperties();
+        for (const auto& [id, _] : original.GetProperties())
+            if (!properties.GetProperty(id)) staged.RemoveProperty(id);
+        for (const auto& [name, _] : original.GetCustomProperties())
+            if (!properties.GetCustomProperty(name)) staged.RemoveCustomProperty(name);
+        for (const auto& [id, _] : original.GetVarShorthands())
+            if (!properties.GetVarShorthand(id)) staged.RemoveVarShorthand(id);
+    }
+
     for (const auto& [id, value] : properties.GetProperties()) {
         if (value.unit == Rml::Unit::SHORTHAND_PLACEHOLDER && !supported_placeholders.Contains(id))
             throw std::invalid_argument("Style dictionary contains an orphaned shorthand placeholder.");
@@ -79,6 +89,14 @@ void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDic
 
     static_assert(std::is_nothrow_move_assignable_v<Rml::ElementStyle>);
     style = std::move(staged);
+}
+
+void apply_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDictionary& properties) {
+    update_inline_style_dictionary(element, properties, false);
+}
+
+void replace_inline_style_dictionary(Rml::Element& element, const Rml::PropertyDictionary& properties) {
+    update_inline_style_dictionary(element, properties, true);
 }
 
 void restore_imported_inline_style(Rml::Element& element, const Rml::PropertyDictionary& properties,

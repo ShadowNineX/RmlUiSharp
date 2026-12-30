@@ -39,6 +39,8 @@ internal static partial class Native
     internal static partial long PropertyDictionaryRetainProperty(long id, int property, nuint destination);
     [LibraryImport(Library, EntryPoint = "rml_element_apply_property_dictionary")]
     internal static partial long ElementApplyPropertyDictionary(long id, long dictionary);
+    [LibraryImport(Library, EntryPoint = "rml_element_replace_inline_style_dictionary")]
+    internal static partial long ElementReplaceInlineStyleDictionary(long id, long dictionary);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_read", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long PropertyDictionaryRead(long id, string name, nuint destination);
     [LibraryImport(Library, EntryPoint = "rml_property_dictionary_remove", StringMarshalling = StringMarshalling.Utf8)]

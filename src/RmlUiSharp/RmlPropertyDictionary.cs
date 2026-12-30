@@ -250,4 +250,15 @@ public sealed partial class RmlElement
         ArgumentNullException.ThrowIfNull(dictionary);
         return Changed(Native.ElementApplyPropertyDictionary(Id, dictionary.GetHandle(Ui)));
     }
+
+    /// <summary>Replaces all inline declarations with independent copies from the supplied dictionary.</summary>
+    /// <param name="dictionary">A dictionary from this RmlUi session. An empty dictionary clears inline declarations.</param>
+    /// <returns>This element.</returns>
+    /// <remarks>Longhands, custom properties and pending shorthands retain their source and specificity.
+    /// Invalid declarations leave the current styles intact. Matching stylesheet rules remain in the cascade.</remarks>
+    public RmlElement ReplaceInlineStyles(RmlPropertyDictionary dictionary)
+    {
+        ArgumentNullException.ThrowIfNull(dictionary);
+        return Changed(Native.ElementReplaceInlineStyleDictionary(Id, dictionary.GetHandle(Ui)));
+    }
 }

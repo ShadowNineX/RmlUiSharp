@@ -1949,6 +1949,9 @@ public:
     void element_apply_property_dictionary(int64_t id, int64_t dictionary) {
         apply_inline_style_dictionary(node(id), property_dictionaries.global_at(dictionary));
     }
+    void element_replace_inline_style_dictionary(int64_t id, int64_t dictionary) {
+        replace_inline_style_dictionary(node(id), property_dictionaries.global_at(dictionary));
+    }
 
     void property_dictionary_read(int64_t id, rust::Str name, size_t destination) {
         property_dictionaries.read(id, str(name), cb.write_style_property, destination);
