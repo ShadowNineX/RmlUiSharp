@@ -26,8 +26,8 @@ public sealed class DataCommandRefreshTests
         using var document = context.LoadDocumentFromMemory("""
             <rml><body data-model="model">
               <div id="trigger" data-event-animationend="append(); inspect(names.size, rows.size)"/>
-              <p class="name" data-for="name : names">{{name}}</p>
-              <p class="row" data-for="row : rows">{{row.name}}</p>
+              <div data-for="name : names"><p class="name">{{name}}</p></div>
+              <div data-for="row : rows"><p class="row">{{row.name}}</p></div>
             </body></rml>
             """).Show();
         context.Update();
@@ -69,7 +69,7 @@ public sealed class DataCommandRefreshTests
         using var document = context.LoadDocumentFromMemory("""
             <rml><body data-model="model">
               <button id="replace" data-event-click="replace(); inspect(panel.items.size)"/>
-              <p class="item" data-for="item : panel.items">{{item}}</p>
+              <div data-for="item : panel.items"><p class="item">{{item}}</p></div>
             </body></rml>
             """).Show();
         context.Update();
