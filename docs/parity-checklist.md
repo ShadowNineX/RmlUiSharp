@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1200 spellings have exact linked evidence. 77 have no exact link, including 8 classified internal.
+1206 spellings have exact linked evidence. 71 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1200 |
-| Needs exact evidence | 69 |
+| Exact evidence linked | 1206 |
+| Needs exact evidence | 63 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1241,7 +1241,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h) · [style-types-inventory.md](style-types-inventory.md)
 
 - [x] **Exact evidence linked** · `CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) override` · line 59 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
-- [ ] **Needs exact evidence** · `virtual CompiledGeometryHandle CompileGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture)` · line 34 · No exact evidence
+- [x] **Exact evidence linked** · `virtual CompiledGeometryHandle CompileGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture)` · line 34 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `void EnableClipMask(bool enable) override` · line 70 · [`LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `virtual void EnableScissorRegion(bool enable) = 0` · line 38 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `void EnableScissorRegion(bool enable) override` · line 63 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
@@ -1599,12 +1599,12 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static bool Convert(const byte& src, String& dest)` · line 336 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const char& src, String& dest)` · line 374 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const int& src, String& dest)` · line 300 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
-- [ ] **Needs exact evidence** · `static bool Convert(const long long& src, String& dest)` · line 324 · No exact evidence
-- [ ] **Needs exact evidence** · `static bool Convert(const long& src, String& dest)` · line 312 · No exact evidence
+- [x] **Exact evidence linked** · `static bool Convert(const long long& src, String& dest)` · line 324 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
+- [x] **Exact evidence linked** · `static bool Convert(const long& src, String& dest)` · line 312 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const type& src, String& dest) \` · lines 286, 401 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const unsigned int& src, String& dest)` · line 306 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
-- [ ] **Needs exact evidence** · `static bool Convert(const unsigned long long& src, String& dest)` · line 330 · No exact evidence
-- [ ] **Needs exact evidence** · `static bool Convert(const unsigned long& src, String& dest)` · line 318 · No exact evidence
+- [x] **Exact evidence linked** · `static bool Convert(const unsigned long long& src, String& dest)` · line 330 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
+- [x] **Exact evidence linked** · `static bool Convert(const unsigned long& src, String& dest)` · line 318 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [ ] **Needs exact evidence** · `static bool Convert(void* const& src, String& dest)` · line 362 · No exact evidence
 
 ### `Core/URL.h`
@@ -1745,7 +1745,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `RMLUILUA_API void BeginCall(int funRef)` · line 37 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool DoString(const String& code, const String& name = "")` · line 27 · [`TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaRuntimeErrorDeliversEventsAlreadyRaisedByTheScript`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L132)
 - [ ] **Needs exact evidence** · `RMLUILUA_API void EndCall(int res = 0)` · line 49 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
-- [ ] **Needs exact evidence** · `RMLUILUA_API bool ExecuteCall(int params = 0, int res = 0)` · line 46 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
+- [x] **Exact evidence linked** · `RMLUILUA_API bool ExecuteCall(int params = 0, int res = 0)` · line 46 · [`InlineListenerRegistrationCannotReplaceLua`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API lua_State* GetLuaState()` · line 17 · [`BuiltInLuaStateViewTracksTheSessionAndProtectedStack`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`HostLuaStateViewVerifiesIdentityAndRejectsDisposedHandles`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaStateQueriesRequireLuaAndTheCreatingThread`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L133)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool LoadFile(const String& file)` · line 23 · [`TryExecuteLuaFileClosesEmptyAndIncompleteStreamsBeforeReturning`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L132)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool LoadString(const String& code, const String& name = "")` · line 32 · [`TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L134)
