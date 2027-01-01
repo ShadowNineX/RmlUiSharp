@@ -13,7 +13,7 @@ public readonly record struct VulkanImageData(int Width, int Height, ReadOnlyMem
 
 /// <summary>Renders into a host-owned Vulkan graphics render pass. Never submits work or waits on the queue.</summary>
 /// <remarks>Use on the RmlUi thread. Retire all frames before disposing this renderer and its device.</remarks>
-public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IRmlRendererRetirementState, IDisposable
+public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IDisposable
 {
     internal readonly VkDeviceApi Api;
     private readonly VkPhysicalDeviceMemoryProperties _memory;
@@ -34,7 +34,6 @@ public sealed unsafe partial class VulkanRenderer : IRmlRenderer, IRmlRendererRe
     private readonly bool _stencilClipMask;
     private bool _clipMaskEnabled;
     internal VulkanFrame? Active;
-    bool IRmlRendererRetirementState.IsReadyToRetire => Active is null;
     private RmlClip? _clip;
     private Matrix4x4 _transform = Matrix4x4.Identity;
 

@@ -3,7 +3,7 @@ using LayerImage = RmlUiSharp.Vulkan.VulkanFrame.LayerImage;
 
 namespace RmlUiSharp.Vulkan;
 
-public sealed partial class VulkanRenderer
+public sealed partial class VulkanRenderer : IRmlRendererRetirementState
 {
     internal readonly record struct LayerFilter(FilterOp Op, RmlFilterParameters Parameters, LayerImage? Mask = null);
 
@@ -48,6 +48,8 @@ public sealed partial class VulkanRenderer
         SavedTextures.Clear();
         Filters.Clear();
     }
+
+    bool IRmlRendererRetirementState.IsReadyToRetire => Active is null;
 
     private VulkanFrame GetActiveFrame()
     {
