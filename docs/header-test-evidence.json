@@ -14,6 +14,15 @@
   },
   "entries": [
     {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureScalarCollectionCannotWriteThroughAnOldReferenceRowAlias",
+      "scope": "Dispatches an RML click assignment to a scalar collection inside a reference row. A replaced or removed row rejects the stale write, while an assignment after a model update changes the current list."
+    },
+    {
       "header": "Core/DataModelHandle.h",
       "signatures": [
         "bool RegisterArray()"

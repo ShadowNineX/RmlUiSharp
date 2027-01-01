@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -7,6 +9,12 @@ public sealed class ValueStructureTests
     private readonly record struct FlightPlan(int Altitude, string CallSign, Quantity Sequence);
     private readonly record struct Flight(FlightPlan Plan, string Departure);
     private readonly record struct AltitudePlan(IReadOnlyList<int>? Altitudes);
+    private sealed record AltitudeRow(AltitudePlan Plan);
+    private sealed class AltitudeBoard(AltitudeRow row)
+    {
+        public AltitudeRow Row { get; set; } = row;
+        public List<AltitudeRow> Rows { get; } = [row];
+    }
 
     private sealed class FlightBoard
     {
@@ -299,6 +307,77 @@ public sealed class ValueStructureTests
         Assert.False(first.TrySetValue(90));
         Assert.Equal([80], altitudes);
         Assert.False(model.IsDirty("plans"));
+    }
+
+    [Fact]
+    public void ValueStructureScalarCollectionCannotWriteThroughAnOldReferenceRowAlias()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("stale-reference-row", 240, 100);
+        var original = new List<int> { 80 };
+        var replacement = new List<int> { 120 };
+        var rows = new ObservableCollection<AltitudeRow> { new(new(original)) };
+        using var model = context.CreateDataModel("flight").BindStructures("rows", rows,
+            row => row.ValueStructure("plan", value => value.Plan, plan => plan.Collection("altitudes", value => value.Altitudes)));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <div data-alias-first="rows[0].plan.altitudes[0]">
+                <button id="write" data-event-click="first = 105"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        rows[0] = new(new(replacement));
+        document["write"].Click();
+        Assert.Equal([80], original);
+        Assert.Equal([120], replacement);
+
+        context.Update();
+        document["write"].Click();
+        Assert.Equal([105], replacement);
+
+        replacement[0] = 112;
+        rows.Clear();
+        document["write"].Click();
+        Assert.Equal([112], replacement);
+    }
+
+    [Theory]
+    [InlineData("board.row")]
+    [InlineData("board.rows[0]")]
+    public void ValueStructureScalarCollectionChecksNestedReferenceOwners(string rowPath)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("stale-nested-reference", 240, 100);
+        var original = new List<int> { 80 };
+        var replacement = new List<int> { 120 };
+        var board = new AltitudeBoard(new(new(original)));
+        using var model = context.CreateDataModel("flight").BindStructure("board", board, schema => schema
+            .Structure("row", value => value.Row, Configure)
+            .Collection("rows", value => value.Rows, Configure));
+        using var document = context.LoadDocumentFromMemory($"""
+            <rml><body data-model="flight">
+              <div data-alias-first="{rowPath}.plan.altitudes[0]">
+                <button id="write" data-event-click="first = 105"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        board.Row = new(new(replacement));
+        board.Rows[0] = board.Row;
+        document["write"].Click();
+        Assert.Equal([80], original);
+        Assert.Equal([120], replacement);
+
+        model.DirtyVariable("board");
+        context.Update();
+        document["write"].Click();
+        Assert.Equal([105], replacement);
+
+        static void Configure(RmlStructure<AltitudeRow> row) =>
+            row.ValueStructure("plan", value => value.Plan, plan => plan.Collection("altitudes", value => value.Altitudes));
     }
 
     [Fact]

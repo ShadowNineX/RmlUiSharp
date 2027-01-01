@@ -13,7 +13,7 @@ namespace RmlUiSharp;
 public sealed class RmlStructure<T> where T : class
 {
     private readonly RmlDataTree _tree;
-    private readonly List<Action<IReadOnlyList<T>, TreeRefresh>> _refresh = [];
+    private readonly List<Action<IReadOnlyList<T>, TreeRefresh, Func<int, bool>?>> _refresh = [];
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private IReadOnlyList<T> _items = Array.Empty<T>();
     internal TreeDefinition Definition { get; } = TreeDefinition.Structure();
@@ -158,17 +158,28 @@ public sealed class RmlStructure<T> where T : class
         where TChild : class
     {
         ArgumentNullException.ThrowIfNull(get);
+        return AddStructure(name, (item, _) => get(item), configure, (item, child) => ReferenceEquals(get(item), child));
+    }
+
+    internal RmlStructure<T> AddStructure<TChild>(string name, Func<T, Func<bool>?, TChild> get,
+        Action<RmlStructure<TChild>> configure, Func<T, TChild, bool>? ownsChild = null) where TChild : class
+    {
         ArgumentNullException.ThrowIfNull(configure);
         Name(name);
         var child = new RmlStructure<TChild>(_tree);
         configure(child);
         child.Validate();
         Definition.Children.Add((name, child.Definition));
-        _refresh.Add((items, refresh) =>
+        _refresh.Add((items, refresh, parentIsCurrent) =>
         {
             var next = new TChild[items.Count];
-            for (int i = 0; i < next.Length; i++) next[i] = get(items[i]);
-            child.Stage(next, refresh);
+            for (int i = 0; i < next.Length; i++)
+            {
+                int parentIndex = i;
+                next[i] = get(items[i], parentIsCurrent is null ? null : () => parentIsCurrent(parentIndex));
+            }
+            child.Stage(next, refresh, ownsChild is null ? parentIsCurrent : index =>
+                parentIsCurrent?.Invoke(index) != false && ownsChild(items[index], next[index]));
         });
         return this;
     }
@@ -183,8 +194,8 @@ public sealed class RmlStructure<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(get);
         ArgumentNullException.ThrowIfNull(configure);
-        return Structure(name, item => RmlValueStructure<TChild>.Source.FromAccessors(
-            () => get(item), replace is null ? null : value => replace(item, value)),
+        return AddStructure(name, (item, isCurrent) => RmlValueStructure<TChild>.Source.FromAccessors(
+            () => get(item), replace is null ? null : value => replace(item, value), isCurrent),
             child => RmlValueStructure<TChild>.Configure(child, configure, replace is not null));
     }
 
@@ -207,7 +218,7 @@ public sealed class RmlStructure<T> where T : class
         var node = layout.CreateDefinition();
         node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write)));
         Definition.Children.Add((name, node));
-        _refresh.Add((items, refresh) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
         return this;
     }
 
@@ -225,7 +236,7 @@ public sealed class RmlStructure<T> where T : class
         var layout = new TreeArrayLayout<T, TValue>(get);
         _tree.OnDispose(layout.Clear);
         Definition.Children.Add((name, layout.CreateDefinition(definition, _tree)));
-        _refresh.Add((items, refresh) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
         return this;
     }
 
@@ -244,7 +255,7 @@ public sealed class RmlStructure<T> where T : class
         var layout = new TreeArrayLayout<T, object?>(get);
         _tree.OnDispose(layout.Clear);
         Definition.Children.Add((name, TreeDefinition.VariantArray(layout)));
-        _refresh.Add((items, refresh) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
         return this;
     }
 
@@ -263,12 +274,18 @@ public sealed class RmlStructure<T> where T : class
         var node = layout.CreateDefinition();
         node.Children.Add(("", child.Definition));
         Definition.Children.Add((name, node));
-        _refresh.Add((items, refresh) =>
+        _refresh.Add((items, refresh, parentIsCurrent) =>
         {
             var entries = layout.Stage(items, refresh);
             var next = new TChild[entries.Count];
             for (int i = 0; i < next.Length; i++) next[i] = entries[i].Value;
-            child.Stage(next, refresh);
+            child.Stage(next, refresh, index =>
+            {
+                var entry = entries[index];
+                return parentIsCurrent?.Invoke(entry.ParentIndex) != false &&
+                    ReferenceEquals(get(items[entry.ParentIndex]), entry.Items) && entry.IsInBounds &&
+                    ReferenceEquals(entry.Value, next[index]);
+            });
         });
         return this;
     }
@@ -316,7 +333,7 @@ public sealed class RmlStructure<T> where T : class
         var node = layout.CreateDefinition();
         node.Children.Add(("", child.Definition));
         Definition.Children.Add((name, node));
-        _refresh.Add((items, refresh) =>
+        _refresh.Add((items, refresh, ancestorIsCurrent) =>
         {
             var entries = layout.Stage(items, refresh);
             var next = new RmlValueStructure<TChild>.Source[entries.Count];
@@ -324,7 +341,8 @@ public sealed class RmlStructure<T> where T : class
             {
                 var entry = entries[i];
                 var parent = items[entry.ParentIndex];
-                bool OwnsList() => parentIsCurrent?.Invoke(parent) != false && ReferenceEquals(get(parent), entry.Items);
+                bool OwnsList() => ancestorIsCurrent?.Invoke(entry.ParentIndex) != false &&
+                    parentIsCurrent?.Invoke(parent) != false && ReferenceEquals(get(parent), entry.Items);
                 next[i] = new(() => entry.Value, () => entry.BeginUpdate(_tree, OwnsList),
                     () => OwnsList() && entry.IsInBounds);
             }
@@ -349,14 +367,14 @@ public sealed class RmlStructure<T> where T : class
         if (Definition.Children.Count == 0) throw new ArgumentException("A structure must declare at least one member.");
     }
 
-    internal void Stage(IReadOnlyList<T> items, TreeRefresh refresh)
+    internal void Stage(IReadOnlyList<T> items, TreeRefresh refresh, Func<int, bool>? isCurrent = null)
     {
         foreach (var item in items)
         {
             if (item is null) throw new ArgumentException("A bound structure cannot be null.");
             refresh.Observe(item);
         }
-        foreach (var child in _refresh) child(items, refresh);
+        foreach (var child in _refresh) child(items, refresh, isCurrent);
         refresh.Publish.Add(() => _items = items);
     }
 }
@@ -469,7 +487,11 @@ internal sealed partial class RmlProperty
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
-        tree.Configure(schema.Definition, refresh => schema.Stage([get()], refresh));
+        tree.Configure(schema.Definition, refresh =>
+        {
+            var item = get();
+            schema.Stage([item], refresh, _ => ReferenceEquals(get(), item));
+        });
         return FromTree(name, tree, member);
     }
 
@@ -489,7 +511,11 @@ internal sealed partial class RmlProperty
             var entries = layout.Stage([get], refresh);
             var next = new T[entries.Count];
             for (int i = 0; i < next.Length; i++) next[i] = entries[i].Value;
-            schema.Stage(next, refresh);
+            schema.Stage(next, refresh, index =>
+            {
+                var entry = entries[index];
+                return ReferenceEquals(get(), entry.Items) && entry.IsInBounds && ReferenceEquals(entry.Value, next[index]);
+            });
         });
         return FromTree(name, tree, member);
     }
