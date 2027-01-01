@@ -188,7 +188,7 @@ public sealed class RmlLuaObject<T> where T : class
     public RmlLuaObject<T> Property(string name, Func<T, object?> get, Action<T, object?>? set = null)
     {
         ArgumentNullException.ThrowIfNull(get);
-        _members.Add(RmlUi.Name(name), new(get, set, null));
+        _members.Add(RmlUi.Utf8Name(name), new(get, set, null));
         return this;
     }
 
@@ -199,7 +199,7 @@ public sealed class RmlLuaObject<T> where T : class
     public RmlLuaObject<T> Method(string name, RmlLuaObjectMethod<T> call)
     {
         ArgumentNullException.ThrowIfNull(call);
-        _members.Add(RmlUi.Name(name), new(null, null, call));
+        _members.Add(RmlUi.Utf8Name(name), new(null, null, call));
         return this;
     }
 
@@ -315,7 +315,7 @@ public static partial class LuaExtensions
             EnsureLua(ui);
             ArgumentNullException.ThrowIfNull(instance);
             ArgumentNullException.ThrowIfNull(schema);
-            LuaChunkInterop.BindHostObject(ui, RmlUi.Name(name), instance, schema);
+            LuaChunkInterop.BindHostObject(ui, RmlUi.Utf8Name(name), instance, schema);
             return ui;
         }
 
@@ -426,7 +426,7 @@ public static partial class LuaExtensions
         public RmlUi SetLuaGlobalVariant(string name, object? value)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.WriteGlobalVariant(RmlUi.Name(name), value), name);
+            CheckGlobal(ui, LuaChunkInterop.WriteGlobalVariant(RmlUi.Utf8Name(name), value), name);
             return ui;
         }
 
@@ -439,7 +439,7 @@ public static partial class LuaExtensions
         public object? GetLuaGlobalVariant(string name)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Variant, out var value), name);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Utf8Name(name), LuaChunkInterop.GlobalRead.Variant, out var value), name);
             return value;
         }
 
@@ -451,7 +451,7 @@ public static partial class LuaExtensions
         public object? GetLuaGlobalScalar(string name)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Scalar, out var value), name);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Utf8Name(name), LuaChunkInterop.GlobalRead.Scalar, out var value), name);
             return value;
         }
 
@@ -465,7 +465,7 @@ public static partial class LuaExtensions
             EnsureLua(ui);
             ArgumentOutOfRangeException.ThrowIfLessThan(index, -1);
             ArgumentOutOfRangeException.ThrowIfEqual(index, int.MaxValue);
-            CheckGlobal(ui, LuaChunkInterop.WriteGlobalIndex(RmlUi.Name(name), index), name);
+            CheckGlobal(ui, LuaChunkInterop.WriteGlobalIndex(RmlUi.Utf8Name(name), index), name);
             return ui;
         }
 
@@ -476,7 +476,7 @@ public static partial class LuaExtensions
         public int GetLuaGlobalIndex(string name)
         {
             EnsureLua(ui);
-            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Name(name), LuaChunkInterop.GlobalRead.Index, out var value), name);
+            CheckGlobal(ui, LuaChunkInterop.ReadGlobal(RmlUi.Utf8Name(name), LuaChunkInterop.GlobalRead.Index, out var value), name);
             return (int)value!;
         }
 
@@ -489,7 +489,7 @@ public static partial class LuaExtensions
         public long GetLuaGlobalLength(string name)
         {
             EnsureLua(ui);
-            if (ui.Check(ReadGlobalLength(RmlUi.Name(name), out long length)) == 0)
+            if (ui.Check(ReadGlobalLength(RmlUi.Utf8Name(name), out long length)) == 0)
                 throw new RmlException($"Lua could not determine the length of global '{name}'.");
             return length;
         }
@@ -688,6 +688,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     [ThreadStatic] private static Dictionary<long, IHostBinding>? s_hostObjects;
     private static long s_nextHostObject;
+    private static readonly UTF8Encoding StrictMemberEncoding = new(false, true);
 
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_bind_object", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int BindObject(string name, long id,
@@ -749,6 +750,10 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                     return 0;
                 return ReferenceEquals(target, peer.ReferenceTarget) ? 1 : 0;
             }
+            // Lua string keys can contain arbitrary bytes. Invalid names cannot match a schema member.
+            string memberName;
+            try { memberName = StrictMemberEncoding.GetString(new ReadOnlySpan<byte>(name, checked((int)length))); }
+            catch (DecoderFallbackException) { return 0; }
             var values = new object?[count];
             for (int i = 0; i < count; i++)
             {
@@ -758,7 +763,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                     return -2; // Preserve the scalar-only Lua error without invoking the user's callback.
                 values[i] = ReadWire(argument);
             }
-            int status = binding.Invoke(operation, Marshal.PtrToStringUTF8((nint)name, checked((int)length))!, values, out var value);
+            int status = binding.Invoke(operation, memberName, values, out var value);
             if (status == 1) *result = MakeValueForLua(value);
             return status;
         }

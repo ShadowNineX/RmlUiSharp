@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 namespace RmlUiSharp.Extensions.Tests;
 
@@ -65,6 +66,60 @@ public sealed partial class LuaAttributeTests
         ui.ExecuteLua("menu.label = nil; assert(menu:clear_selection() == nil and menu.selection == nil)");
         Assert.Null(menu.Caption);
         Assert.Null(menu.Selection);
+    }
+
+    [Fact]
+    public void InvalidUtf16NamesCannotResolveAReplacementCharacterGlobal()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        const string invalid = "\uD800";
+        const string exact = "\uFFFD";
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        var schema = new RmlLuaObject<Menu>();
+
+        ui.SetLuaGlobalVariant(exact, "a\0b");
+        Assert.Throws<EncoderFallbackException>(() => schema.Property(invalid, menu => menu.PageTitle));
+        Assert.Throws<EncoderFallbackException>(() => schema.Method(invalid, (menu, _) => menu.PageTitle));
+        Assert.Throws<EncoderFallbackException>(() => ui.BindLuaObject(invalid, new Menu(), schema));
+        Assert.Throws<EncoderFallbackException>(() => ui.SetLuaGlobalVariant(invalid, "changed"));
+        Assert.Throws<EncoderFallbackException>(() => ui.GetLuaGlobalVariant(invalid));
+        Assert.Throws<EncoderFallbackException>(() => ui.GetLuaGlobalScalar(invalid));
+        Assert.Throws<EncoderFallbackException>(() => ui.GetLuaGlobalLength(invalid));
+        Assert.Equal("a\0b", ui.GetLuaGlobalScalar(exact));
+        Assert.Equal(3, ui.GetLuaGlobalLength(exact));
+
+        ui.SetLuaGlobalIndex(exact, 41);
+        Assert.Throws<EncoderFallbackException>(() => ui.SetLuaGlobalIndex(invalid, 17));
+        Assert.Throws<EncoderFallbackException>(() => ui.GetLuaGlobalIndex(invalid));
+        Assert.Equal(41, ui.GetLuaGlobalIndex(exact));
+        ui.BindLuaObject(exact, new Menu(), schema.Property("title", menu => menu.PageTitle));
+        ui.ExecuteLua("assert(_G[string.char(239, 191, 189)].title == 'Start')");
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void MalformedLuaMemberKeysUseMemberMissBehaviorWithoutResolvingReplacementCharacter()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var menu = new Menu { Caption = "start" };
+        var schema = new RmlLuaObject<Menu>()
+            .Property("\uFFFD", value => value.Caption, (value, input) => value.Caption = Assert.IsType<string>(input));
+        ui.BindLuaObject("menu", menu, schema);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        ui.ExecuteLua("""
+            local invalid = string.char(255)
+            local exact = string.char(239, 191, 189)
+            assert(menu[invalid] == nil)
+            assert(menu[exact] == 'start')
+            assert(not pcall(function() menu[invalid] = 'changed' end))
+            assert(menu[exact] == 'start')
+            menu[exact] = 'exact'
+            """);
+        Assert.Equal("exact", menu.Caption);
+        Assert.Equal(depth, state.StackDepth);
     }
 
     [Fact]
