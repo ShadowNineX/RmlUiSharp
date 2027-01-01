@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1206 spellings have exact linked evidence. 71 have no exact link, including 8 classified internal.
+1216 spellings have exact linked evidence. 61 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1206 |
-| Needs exact evidence | 63 |
+| Exact evidence linked | 1216 |
+| Needs exact evidence | 53 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -464,9 +464,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Dictionary.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Needs exact evidence** · `inline T Get(const Dictionary& dictionary, const String& key, const T& default_value)` · line 23 · No exact evidence
-- [ ] **Needs exact evidence** · `inline Variant* GetIf(Dictionary& dictionary, const String& key)` · line 8 · No exact evidence
-- [ ] **Needs exact evidence** · `inline const Variant* GetIf(const Dictionary& dictionary, const String& key)` · line 15 · No exact evidence
+- [x] **Exact evidence linked** · `inline T Get(const Dictionary& dictionary, const String& key, const T& default_value)` · line 23 · [`ReceivesNativeTemplateAndDocumentScriptsInLoadOrder`](../tests/RmlUiSharp.Tests/DocumentScriptTests.cs)
+- [x] **Exact evidence linked** · `inline Variant* GetIf(Dictionary& dictionary, const String& key)` · line 8 · [`SyntheticProjectionUsesCurrentTransformAndRetainsScreenCoordinates`](../tests/RmlUiSharp.Tests/EventProjectionTests.cs)
+- [x] **Exact evidence linked** · `inline const Variant* GetIf(const Dictionary& dictionary, const String& key)` · line 15 · [`RcssEffectsReachManagedRendererWithResolvedParametersAndReleaseResources`](../tests/RmlUiSharp.Tests/RenderEffectTests.cs)
 
 ### `Core/EffectSpecification.h`
 
@@ -1250,11 +1250,11 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RenderInterface* GetAdaptedInterface()` · line 47 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) override` · line 66 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `virtual bool LoadTexture(TextureHandle& texture_handle, Vector2i& texture_dimensions, const String& source)` · line 41 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
-- [ ] **Needs exact evidence** · `virtual void ReleaseCompiledGeometry(CompiledGeometryHandle geometry)` · line 36 · No exact evidence
-- [ ] **Needs exact evidence** · `void ReleaseGeometry(CompiledGeometryHandle handle) override` · line 61 · No exact evidence
+- [x] **Exact evidence linked** · `virtual void ReleaseCompiledGeometry(CompiledGeometryHandle geometry)` · line 36 · [`NativeCompiledBackendReleasesEachAcquisitionEvenWithIdenticalHostHandles`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void ReleaseGeometry(CompiledGeometryHandle handle) override` · line 61 · [`NativeCompiledBackendReleasesEachAcquisitionEvenWithIdenticalHostHandles`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `virtual void ReleaseTexture(TextureHandle texture)` · line 43 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `void ReleaseTexture(TextureHandle texture_handle) override` · line 68 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
-- [ ] **Needs exact evidence** · `virtual void RenderCompiledGeometry(CompiledGeometryHandle geometry, const Vector2f& translation)` · line 35 · No exact evidence
+- [x] **Exact evidence linked** · `virtual void RenderCompiledGeometry(CompiledGeometryHandle geometry, const Vector2f& translation)` · line 35 · [`NativeCompiledBackendReleasesEachAcquisitionEvenWithIdenticalHostHandles`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `virtual void RenderGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture, const Vector2f& translation) = 0` · line 31 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `void RenderGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture) override` · line 60 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation) override` · line 71 · [`LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
@@ -1302,11 +1302,11 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Span.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Needs exact evidence** · `T* begin() const` · line 33 · No exact evidence
-- [ ] **Needs exact evidence** · `T* data() const` · line 29 · No exact evidence
+- [x] **Exact evidence linked** · `T* begin() const` · line 33 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `T* data() const` · line 29 · [`CompiledDrawReceivesTheTextureAndTranslation`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs)
 - [ ] **Needs exact evidence** · `bool empty() const` · line 31 · No exact evidence
-- [ ] **Needs exact evidence** · `T* end() const` · line 34 · No exact evidence
-- [ ] **Needs exact evidence** · `size_t size() const` · line 30 · No exact evidence
+- [x] **Exact evidence linked** · `T* end() const` · line 34 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `size_t size() const` · line 30 · [`CompiledDrawReceivesTheTextureAndTranslation`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs)
 
 ### `Core/Spritesheet.h`
 

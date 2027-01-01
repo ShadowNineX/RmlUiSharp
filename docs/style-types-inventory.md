@@ -83,11 +83,14 @@ RmlPropertyIdSet inheritedLayout = inherited.Intersect(layout);
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h). The managed `RmlLegacyRendererAdapter` takes an `IRmlLegacyRenderer` through the usual renderer registration path. It exposes straight-alpha draw and upload callbacks, per-texture compiled geometry with retry after a decline, and scissor and transform state.
 
-The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry`, `EnableScissorRegion`, `SetScissorRegion`, `LoadTexture`, `GenerateTexture`, `ReleaseTexture`, `EnableClipMask`, `RenderToClipMask` and `SetTransform` have partial managed counterparts. The managed adapter evicts compiled variants before releasing their texture so hosts can reuse handles. It uses translated rectangular bounds for legacy masks. Raw callback overloads remain open.
+Both adapter routes evict compiled variants before releasing their texture so hosts can reuse handles. Legacy masks use translated rectangular bounds. The native registration option exercises the upstream adapter's virtual draw and release dispatch with managed callbacks. [Legacy renderer tests](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 
 | Upstream function | Status and managed mapping |
 | --- | --- |
-| `GetAdaptedInterface` | `RmlLegacyRendererAdapter.GetAdaptedInterface()` provides a stable registration token for the actual native compatibility interface. It keeps the borrowed interface under its owner's lifetime and selects immediate host draws. |
+| `GetAdaptedInterface` | `RmlLegacyRendererAdapter.GetAdaptedInterface()` provides a stable registration token for the native compatibility interface and selects immediate host draws. Use `GetAdaptedInterface(compileGeometry: true)` to opt into host compilation. Both tokens borrow the interface for the adapter owner's lifetime. |
+| `CompileGeometry`, `RenderGeometry`, `RenderCompiledGeometry`, `ReleaseCompiledGeometry`, `ReleaseGeometry` | The managed callbacks accept owned host handles and borrowed mesh data. Opt-in native compilation uses the upstream per-texture cache before dispatching compiled draws and releases to the host. |
+| `LoadTexture`, `GenerateTexture`, `ReleaseTexture` | Host callbacks supply source textures and straight-alpha uploads and release the corresponding handles. |
+| `EnableScissorRegion`, `SetScissorRegion`, `EnableClipMask`, `RenderToClipMask`, `SetTransform` | The adapter maps scissor and transforms to host callbacks and approximates clip masks with rectangles. |
 
 ## ScrollTypes.h
 
