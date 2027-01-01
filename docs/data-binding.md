@@ -398,6 +398,8 @@ Use `BindDataTree("snapshot", data)` for a read-only snapshot with nested dictio
 
 Use `BindWritableDataTree("snapshot", data)` to allow C# and RML to replace the values of existing scalar leaves. Writes can change a leaf's variant type, including to or from null, and mark the root dirty. The model updates its own copy. Invalid values, missing addresses and writes to containers or their `.size` property leave the snapshot and dirty state intact.
 
+Use `BindLiveDataTree("snapshot", data)` when a recursive tree contains values owned by the application. Put a `RmlDataTreeLeaf` wherever a scalar should read through a getter. Supply a setter that returns `true` to accept a write, or return `false` without changing the source. Callback-backed leaves can hold any supported variant, including null. Ordinary leaves remain read-only copies. Call `DirtyVariable` after an external value changes to refresh its RML views. Use `ReplaceDataTree` to change the shape or replace the callbacks. The model retains the active callbacks until the tree is replaced or the model is disposed.
+
 `ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind and preserves the bound tree's write policy. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
 
 Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition remains available for the lifetime of the model's registry. Register each exact name once per registry.
