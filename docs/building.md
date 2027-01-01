@@ -10,6 +10,8 @@ From the repository root, `dotnet run tools/verify.cs` runs the Rust and managed
 
 Run `cmake --build <native-cmake-build-dir> --config Release --target sharp_texture_source_lifetime` to verify that a retained spritesheet reloads its texture when a render manager's address is reused. The fixture links to the staged Core engine and runs without a window or graphics device.
 
+On Linux x64, run `bash tools/verify-upstream-native-tests.sh <native-cmake-build-dir> artifacts/runtimes/linux-x64/native artifacts/upstream-native-tests` after staging. The runner checks the staged Core, Debugger and SDL3 libraries against the Cargo build before running the upstream unit suite. It records separate JUnit reports for the cases linked to the staged engine and the two internal data cases. The internal data-model case compiles the producing build's guarded source in the test executable.
+
 The default Cargo output directory is `native/rmlui-rs/target`. To override it, set `CARGO_TARGET_DIR` to an absolute path or a path relative to the repository root. Run the standalone Cargo and verification commands below from the repository root so they use the same path as MSBuild.
 
 Use these commands to run individual steps.
