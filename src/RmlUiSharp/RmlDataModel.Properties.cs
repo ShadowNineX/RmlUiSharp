@@ -31,13 +31,7 @@ public sealed partial class RmlContext
     /// <summary>Creates a model named by <see cref="RmlModelAttribute"/> using the marked properties and commands.</summary>
     /// <remarks>Public properties are discovered on the declared type. Bind before loading the corresponding documents.</remarks>
     public RmlDataModel CreateDataModel<[DynamicallyAccessedMembers(ViewMembers)] T>(T source)
-        where T : class
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        var name = typeof(T).GetCustomAttribute<RmlModelAttribute>()?.Name
-            ?? throw new ArgumentException($"Specify [RmlModel] on {typeof(T).Name} or pass an explicit model name.", nameof(source));
-        return CreateDataModel(name, source);
-    }
+        where T : class => CreateDataModel(GetAttributedModelName(source), source);
 
     /// <summary>Creates a model with an explicit name and binds the marked properties and commands of <paramref name="source"/>.</summary>
     /// <remarks>Changes reported through <see cref="INotifyPropertyChanged"/> are delivered on the next update. Otherwise use <see cref="RmlDataModel.DirtyVariable"/> or <see cref="RmlDataModel.DirtyAll"/>.</remarks>
@@ -45,6 +39,40 @@ public sealed partial class RmlContext
         where T : class
     {
         Guard();
+        return CreateAttributedDataModel(name, source, DefaultDataRegistry, allowMissingVariables: false);
+    }
+
+    /// <summary>Binds the marked properties and commands under the name specified by <see cref="RmlModelAttribute"/>.</summary>
+    /// <param name="source">The attributed source object.</param>
+    /// <param name="registry">The shared registry owned by this session.</param>
+    /// <param name="allowMissingVariables">Whether views may reference variables that will be bound later.</param>
+    public RmlDataModel CreateDataModelWithRegistry<[DynamicallyAccessedMembers(ViewMembers)] T>(T source,
+        RmlDataModelRegistry registry, bool allowMissingVariables = false) where T : class =>
+        CreateDataModelWithRegistry(GetAttributedModelName(source), source, registry, allowMissingVariables);
+
+    /// <summary>Binds the marked properties and commands under an explicit name using a shared registry.</summary>
+    /// <param name="name">The name documents use in their data-model attribute.</param>
+    /// <param name="source">The attributed source object.</param>
+    /// <param name="registry">The shared registry owned by this session.</param>
+    /// <param name="allowMissingVariables">Whether views may reference variables that will be bound later.</param>
+    public RmlDataModel CreateDataModelWithRegistry<[DynamicallyAccessedMembers(ViewMembers)] T>(string name, T source,
+        RmlDataModelRegistry registry, bool allowMissingVariables = false) where T : class
+    {
+        Guard();
+        ValidateDataModelRegistry(registry);
+        return CreateAttributedDataModel(name, source, registry, allowMissingVariables);
+    }
+
+    private static string GetAttributedModelName<T>(T source) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return typeof(T).GetCustomAttribute<RmlModelAttribute>()?.Name
+            ?? throw new ArgumentException($"Specify [RmlModel] on {typeof(T).Name} or pass an explicit model name.", nameof(source));
+    }
+
+    private RmlDataModel CreateAttributedDataModel<[DynamicallyAccessedMembers(ViewMembers)] T>(string name,
+        T source, RmlDataModelRegistry registry, bool allowMissingVariables) where T : class
+    {
         ArgumentNullException.ThrowIfNull(source);
         var properties = new List<RmlProperty>();
         foreach (var (property, variable) in RmlProperty.FindBindings<T>())
@@ -53,7 +81,7 @@ public sealed partial class RmlContext
         if (properties.Count == 0 && commands.Count == 0)
             throw new ArgumentException($"No public [RmlBind] properties or [RmlCommand] methods found on {typeof(T).Name}.", nameof(source));
 
-        var model = CreateDataModel(name);
+        var model = CreateDataModelCore(name, registry, allowMissingVariables);
         try
         {
             model.AttachProperties(properties, source as INotifyPropertyChanged);

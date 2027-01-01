@@ -6,6 +6,69 @@ namespace RmlUiSharp.Tests;
 public sealed class SharedDataModelRegistryTests
 {
     [Fact]
+    public void AttributedModelsShareTransformsAndKeepGeneratedBindingsAcrossContexts()
+    {
+        using var ui = RmlUi.Create();
+        var registry = ui.CreateDataModelRegistry();
+        using var first = ui.CreateContext("attributed-registrar", 200, 80);
+        using var second = ui.CreateContext("attributed-peer", 200, 80);
+        var firstSource = new SharedRegistryGeneratedModel();
+        var secondSource = new SharedRegistryGeneratedModel();
+        using var registrar = first.CreateDataModelWithRegistry(firstSource, registry)
+            .RegisterTransform("shared_label", static arguments => $"Shared {arguments[0]}");
+        using var peer = second.CreateDataModelWithRegistry("peer", secondSource, registry, allowMissingVariables: true);
+        using var ordinary = second.CreateDataModel("ordinary", new SharedRegistryGeneratedModel());
+
+        Assert.Equal("attributed_shared", registrar.Name);
+        Assert.Same(peer, second.GetDataModel("peer"));
+        Assert.False(ordinary.TryInvokeTransform("shared_label", ["Miles"], out _));
+        using var document = second.LoadDocumentFromMemory("""
+            <rml><body data-model="peer">
+              <p id="output">{{party.captain.display_name | shared_label}}</p>
+              <p id="late">{{late_value}}</p>
+              <button id="rename" data-event-click="rename()"/>
+            </body></rml>
+            """).Show();
+        second.Update();
+        Assert.Equal("Shared Miles", document["output"].TextContent);
+        Assert.Equal("", document["late"].TextContent);
+
+        first.Dispose();
+        peer.Bind("late_value", "ready").DirtyVariable("late_value");
+        document["rename"].Click();
+        second.Update();
+        Assert.Equal("Shared Tails", document["output"].TextContent);
+        Assert.Equal("ready", document["late"].TextContent);
+        Assert.Equal("Tails", secondSource.Party.Captain.Name);
+        Assert.Equal("Miles", firstSource.Party.Captain.Name);
+    }
+
+    [Fact]
+    public void FailedAttributedModelRegistrationReleasesTheNativeName()
+    {
+        using var ui = RmlUi.Create();
+        var registry = ui.CreateDataModelRegistry();
+        using var context = ui.CreateContext("attributed-rollback", 200, 80);
+
+        Assert.Throws<RmlException>(() => context.CreateDataModelWithRegistry("same", new InvalidCommandModel(), registry));
+        Assert.Null(context.GetDataModel("same"));
+        Assert.Empty(context.GetDataModelNames());
+        using var recovered = context.CreateDataModelWithRegistry("same", new SharedRegistryGeneratedModel(), registry);
+        Assert.Same(recovered, context.GetDataModel("same"));
+        Assert.Equal("same", Assert.Single(context.GetDataModelNames()));
+        Assert.True(recovered.Variable("party").Member("captain").Member("display_name").TryGetValue(out var value));
+        Assert.Equal("Miles", value);
+    }
+
+    private sealed class InvalidCommandModel
+    {
+        [RmlBind] public int Count => 1;
+
+        [RmlCommand("invalid command")]
+        public void Invalid() { }
+    }
+
+    [Fact]
     public void SharedRegistryKeepsTypesAndTransformsAliveAfterRegistrarContextCloses()
     {
         using var ui = RmlUi.Create();
@@ -134,4 +197,13 @@ public sealed class SharedDataModelRegistryTests
     {
         public Quantity Quantity { get; set; }
     }
+}
+
+[RmlModel("attributed_shared")]
+internal sealed partial class SharedRegistryGeneratedModel
+{
+    [RmlBind] public partial GeneratedNestedParty Party { get; set; } = new();
+
+    [RmlCommand]
+    public void Rename() => Party.Captain.Name = "Tails";
 }

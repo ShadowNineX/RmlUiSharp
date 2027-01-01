@@ -47,10 +47,15 @@ public sealed partial class RmlContext : IDisposable
     public RmlDataModel CreateDataModelWithRegistry(string name, RmlDataModelRegistry registry, bool allowMissingVariables = false)
     {
         Guard();
+        ValidateDataModelRegistry(registry);
+        return CreateDataModelCore(name, registry, allowMissingVariables);
+    }
+
+    private void ValidateDataModelRegistry(RmlDataModelRegistry registry)
+    {
         ArgumentNullException.ThrowIfNull(registry);
         if (!ReferenceEquals(registry.Ui, Ui))
             throw new ArgumentException("The data model registry belongs to another RmlUi session.", nameof(registry));
-        return CreateDataModelCore(name, registry, allowMissingVariables);
     }
 
     private RmlDataModel CreateDataModelCore(string name, RmlDataModelRegistry registry, bool allowMissingVariables)
