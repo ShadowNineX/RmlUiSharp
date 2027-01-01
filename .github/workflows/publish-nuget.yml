@@ -94,6 +94,7 @@ jobs:
               'RmlUiSharp.Vulkan',
           }
           files = sorted(Path('artifacts/packages').glob('*.nupkg'))
+          icon = Path('docs/packaging/icon.png').read_bytes()
           found = {}
           versions = set()
           for file in files:
@@ -105,6 +106,8 @@ jobs:
                   for required in ('LICENSE', 'README.md', 'licenses/RmlUi.txt'):
                       if names.count(required) != 1 or package.getinfo(required).file_size == 0:
                           raise SystemExit(f'Missing {required} in {file.name}.')
+                  if names.count('icon.png') != 1 or package.read('icon.png') != icon:
+                      raise SystemExit(f'Package icon did not match the repository icon: {file.name}.')
                   root = ET.fromstring(package.read(specs[0]))
               ns = {'n': root.tag.split('}')[0][1:]}
               metadata = root.find('n:metadata', ns)
@@ -115,6 +118,7 @@ jobs:
               if (package_id not in expected_ids or package_id in found
                   or version not in allowed_versions
                   or file.name != f'{package_id}.{version}.nupkg'
+                  or metadata.findtext('n:icon', namespaces=ns) != 'icon.png'
                   or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
                   or not (repo is not None and repo.get('commit') == source)):
                   raise SystemExit(f'Package metadata did not match the verified packages: {file.name}.')

@@ -1,5 +1,7 @@
 # RmlUiSharp
 
+![RmlUiSharp package icon](docs/packaging/icon.png)
+
 [![Verify and package](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml)
 
 RmlUiSharp brings [RmlUi 6.3](https://github.com/mikke89/RmlUi/tree/6.3) to C# applications and games targeting .NET 10 or .NET 11. Write views in RML, style them with RCSS, and connect them to C# through DOM events or data binding. Your application owns the window, graphics device, input and frame loop.
@@ -26,7 +28,7 @@ cd RmlUiDemo
 [Configure your local feed](docs/building.md#install-preview-packages), then add the core package. Replace the example preview version with the one in your artifact's `.nupkg` filenames.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.1-preview
+dotnet package add RmlUiSharp --version 0.1.2-preview
 ```
 
 Replace `Program.cs` with this example. It loads a document and dispatches a click in a headless session.

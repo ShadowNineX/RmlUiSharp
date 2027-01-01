@@ -7,7 +7,7 @@ RmlUiSharp brings RmlUi 6.3 to C# applications and games targeting .NET 10 or .N
 The public preview includes the core `RmlUiSharp` bindings, renderers and extensions at one matching version. Implement `IRmlRenderBackend` and register it with `RmlUi.CreateBuilder().WithRenderer(renderer).Build()` to use your own renderer, or install one of the optional packages.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.1-preview
+dotnet package add RmlUiSharp --version 0.1.2-preview
 ```
 
 Install optional packages from NuGet.org with the same version, for example `RmlUiSharp.Vulkan`, `RmlUiSharp.Svg` or `RmlUiSharp.SkiaSharp`.
@@ -22,7 +22,7 @@ Run this in your application project directory. Replace `VERSION` with the versi
 dotnet package add RmlUiSharp --version VERSION --source "path/to/packages"
 ```
 
-For a feed containing several builds, pin the same exact version for core and each optional package. For example, use `Version="[0.1.1-preview]"` in the package reference and replace the example with the version you downloaded.
+For a feed containing several builds, pin the same exact version for core and each optional package. For example, use `Version="[0.1.2-preview]"` in the package reference and replace the example with the version you downloaded.
 
 ## Start a session
 
