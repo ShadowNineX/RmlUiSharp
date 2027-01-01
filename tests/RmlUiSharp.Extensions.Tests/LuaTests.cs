@@ -398,6 +398,37 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaContextScalarMouseWheelScrollsVerticallyAndReportsConsumption()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-wheel", 160, 120);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              #box { display:block; width:60px; height:40px; overflow:scroll; }
+              #content { display:block; width:160px; height:200px; }
+            </style></head><body>
+              <div id="box" onmousescroll="wheel_x = event.parameters.wheel_delta_x; wheel_y = event.parameters.wheel_delta_y">
+                <div id="content"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.SetDefaultScrollBehavior(RmlScrollBehavior.Instant);
+        context.Update();
+
+        ui.ExecuteLua("""
+            local context = assert(rmlui.contexts['lua-wheel'])
+            context:ProcessMouseLeave()
+            assert(context:ProcessMouseWheel(0.5, 0) == true)
+            assert(wheel_x == nil and wheel_y == nil)
+            context:ProcessMouseMove(8, 8, 0)
+            assert(context:ProcessMouseWheel(0.5, 0) == false)
+            assert(wheel_x == 0 and wheel_y == 0.5)
+            """);
+        Assert.Equal((0f, 40f), document["box"].ScrollOffset);
+    }
+
+    [Fact]
     public void LiveLuaEventReportsAnEndpointDestroyedByTheCurrentListenerAsNil()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
