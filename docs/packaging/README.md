@@ -35,4 +35,4 @@ The console prints `Ready`. Call `Update` on the session's creating thread. For 
 - [Repository and samples](https://github.com/ShadowNineX/RmlUiSharp)
 - [Issue tracker](https://github.com/ShadowNineX/RmlUiSharp/issues)
 
-The repository and packages include the applicable [third-party notices](https://github.com/ShadowNineX/RmlUiSharp/tree/main/licenses). A first-party license for RmlUiSharp has yet to be declared.
+RmlUiSharp is available under the [MIT License](https://github.com/ShadowNineX/RmlUiSharp/blob/main/LICENSE). Bundled dependencies retain their own licenses. The repository and packages include the applicable [third-party notices](https://github.com/ShadowNineX/RmlUiSharp/tree/main/licenses).

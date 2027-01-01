@@ -16,9 +16,12 @@
           CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="runtimes/$(RmlRid)/native/" />
     <None Include="$(MSBuildThisFileDirectory)../docs/packaging/README.md" Pack="true" PackagePath="/"
           Condition="'$(IsPackable)' != 'false'" />
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/"
+          Condition="'$(IsPackable)' != 'false'" />
   </ItemGroup>
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/ShadowNineX/RmlUiSharp</PackageProjectUrl>
     <RepositoryUrl>$(PackageProjectUrl)</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

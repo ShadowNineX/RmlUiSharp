@@ -118,8 +118,8 @@ Install only the renderers and extensions you use. A single session can [use dif
 - [C# plugins](docs/plugins.md) covers native notifications for contexts, documents, elements and data models.
 - [Building, tests and packaging](docs/building.md) explains the native build and clean-consumer checks.
 
-## Third-party software
+## License
+
+RmlUiSharp is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses.
 
 See the [license notices](licenses/) for RmlUi, cxx and FreeType and [additional notices](licenses/optional/) for optional components. Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
-
-A first-party license for RmlUiSharp has yet to be declared.

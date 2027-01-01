@@ -95,6 +95,7 @@ void Smoke(string packages, string? stageRoot = null)
                 throw new InvalidOperationException($"{package} needs exactly one nonempty {path}.");
         }
         Require("README.md");
+        Require("LICENSE");
         Require($"{package}.nuspec");
         using (var specification = zip.GetEntry($"{package}.nuspec")!.Open())
         {
@@ -103,6 +104,9 @@ void Smoke(string packages, string? stageRoot = null)
             var declaredVersion = metadata?.Elements().SingleOrDefault(element => element.Name.LocalName == "version")?.Value;
             if (id != package || declaredVersion != version)
                 throw new InvalidOperationException($"Expected package identity {package} {version}, found {id} {declaredVersion}.");
+            var license = metadata?.Elements().SingleOrDefault(element => element.Name.LocalName == "license");
+            if (license?.Value != "MIT" || license.Attribute("type")?.Value != "expression")
+                throw new InvalidOperationException($"{package} must declare the MIT SPDX license expression.");
         }
         foreach (var tfm in new[] { "net10.0", "net11.0" })
         {
