@@ -304,6 +304,50 @@ public sealed class TextInputContextTests
         Assert.Equal(expected, area.Value);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(3)]
+    public void PasswordCompositionReplacesTheUnderlyingUnicodeScalar(int maxLength)
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(handler).Build();
+        using var context = ui.CreateContext("ime-password-composition", 320, 160);
+        using var document = context.LoadDocumentFromMemory(
+            $"<rml><body><input id='password' type='password' maxlength='{maxLength}'/></body></rml>").Show();
+        context.Update();
+        var password = document["password"];
+        Assert.True(password.TryFocus());
+        var input = Assert.Single(handler.Activated);
+        input.SetText("AéB", 0, 0).SetCursorPosition(2);
+
+        input.SetCompositionRange(1, 2).CommitComposition("界");
+
+        Assert.True(string.Equals(password.Value, "A界B", StringComparison.Ordinal));
+        Assert.Equal((2, 2), input.SelectionRange);
+        input.SetSelectionRange(0, 3);
+        Assert.True(string.Equals(password.TextSelection.Text, "***", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SingleLineCompositionFiltersBeforeApplyingMaxLength()
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(handler).Build();
+        using var context = ui.CreateContext("ime-single-line-filter", 320, 160);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><input id='field' type='text' maxlength='2'/></body></rml>").Show();
+        context.Update();
+        var field = document["field"];
+        Assert.True(field.TryFocus());
+        var input = Assert.Single(handler.Activated);
+        input.SetText("AB", 0, 0);
+
+        input.SetCompositionRange(0, 1).CommitComposition("\t\r\n界");
+        input.CommitComposition("ignored");
+
+        Assert.Equal("界B", field.Value);
+    }
+
     [Fact]
     public void InvalidRangesAndEmbeddedNulAreRejected()
     {
