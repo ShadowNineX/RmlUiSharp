@@ -7,12 +7,12 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // RmlUi sends borrowed UTF-8 strings and operands only during these synchronous transfers.
-    private class TransformTransfer
+    private class TransformPrimitiveTransfer
     {
         internal List<RmlComputedTransformPrimitive> Transform { get; } = [];
     }
 
-    private sealed class ComputedMotionTransfer : TransformTransfer
+    private sealed class ComputedMotionTransfer : TransformPrimitiveTransfer
     {
         internal List<RmlComputedAnimation> Animations { get; } = [];
         internal List<RmlComputedTransition> Transitions { get; } = [];
@@ -38,8 +38,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         SnapshotComputedMotion(RmlUi ui, long element)
     {
         var transfer = new ComputedMotionTransfer();
-        using var handle = new GCHandle<TransformTransfer>(transfer);
-        var mode = (RmlComputedTransitionMode)ui.Check(Native.ComputedStyleMotion(element, (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle),
+        using var handle = new GCHandle<TransformPrimitiveTransfer>(transfer);
+        var mode = (RmlComputedTransitionMode)ui.Check(Native.ComputedStyleMotion(element, (nuint)GCHandle<TransformPrimitiveTransfer>.ToIntPtr(handle),
             (nuint)(delegate* unmanaged[Cdecl]<nint, ComputedAnimationData*, int>)&WriteComputedAnimation,
             (nuint)(delegate* unmanaged[Cdecl]<nint, ComputedTransitionData*, int>)&WriteComputedTransition,
             WriteTransformCallback));
@@ -52,9 +52,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     internal static bool TrySnapshotParsedTransform(RmlUi ui, long property,
         [NotNullWhen(true)] out IReadOnlyList<RmlComputedTransformPrimitive>? transform)
     {
-        var transfer = new TransformTransfer();
-        using var handle = new GCHandle<TransformTransfer>(transfer);
-        var result = ui.Check(Native.ParsedPropertyTransform(property, (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle),
+        var transfer = new TransformPrimitiveTransfer();
+        using var handle = new GCHandle<TransformPrimitiveTransfer>(transfer);
+        var result = ui.Check(Native.ParsedPropertyTransform(property, (nuint)GCHandle<TransformPrimitiveTransfer>.ToIntPtr(handle),
             WriteTransformCallback));
         transform = result == 0 ? null : transfer.Transform.AsReadOnly();
         return transform is not null;
@@ -66,7 +66,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = (ComputedMotionTransfer)GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
+            var transfer = (ComputedMotionTransfer)GCHandle<TransformPrimitiveTransfer>.FromIntPtr(destination).Target!;
             transfer.Animations.Add(new(Utf8(data->Name), data->Duration, data->Delay, ReadComputedTween(Utf8(data->Tween)),
                 data->Iterations, data->Alternate != 0, data->Paused != 0));
             return 1;
@@ -80,7 +80,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = (ComputedMotionTransfer)GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
+            var transfer = (ComputedMotionTransfer)GCHandle<TransformPrimitiveTransfer>.FromIntPtr(destination).Target!;
             transfer.Transitions.Add(new((RmlPropertyId)data->Id, data->Duration, data->Delay, ReadComputedTween(Utf8(data->Tween)),
                 data->ReverseAdjustmentFactor));
             return 1;
@@ -94,7 +94,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
+            var transfer = GCHandle<TransformPrimitiveTransfer>.FromIntPtr(destination).Target!;
             var operands = new ReadOnlySpan<RmlNumericValue>(values, count);
             transfer.Transform.Add(kind == RmlTransformPrimitiveKind.DecomposedMatrix4
                 ? new(kind, [], Decompose(operands))
