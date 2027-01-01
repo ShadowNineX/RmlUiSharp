@@ -1,16 +1,16 @@
 # RmlUiSharp public parity checklist
 
-Updated 2026-12-30 (UTC).
+Updated 2027-01-01 (UTC).
 
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1152 spellings have exact linked evidence. 125 have no exact link, including 8 classified internal.
+1157 spellings have exact linked evidence. 120 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1152 |
-| Needs exact evidence | 116 |
+| Exact evidence linked | 1157 |
+| Needs exact evidence | 111 |
 | Gap | 1 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -683,7 +683,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static bool ApplyTransform(Element& element)` · line 104 · [`NativeTransformCanApplyCurrentAndAncestorCssMatrices`](../tests/RmlUiSharp.Tests/ElementRenderStateTests.cs), [`UsesAnEarlierSiblingsRoundedClipAndTransformWithinAnOffscreenClear`](../tests/RmlUiSharp.SkiaSharp.Tests/SkiaElementRenderTargetTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L81)
 - [x] **Exact evidence linked** · `static void BuildBox(Box& box, Vector2f containing_block, Element* element, bool inline_element = false)` · line 92 · [`ManualLayoutUsesTheSuppliedBlockAndPositionsInsideTheParentContent`](../tests/RmlUiSharp.Tests/ElementUtilitiesTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L80)
 - [x] **Exact evidence linked** · `static void FormatElement(Element* element, Vector2f containing_block)` · line 85 · [`ManualLayoutUsesTheSuppliedBlockAndPositionsInsideTheParentContent`](../tests/RmlUiSharp.Tests/ElementUtilitiesTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L80)
-- [ ] **Needs exact evidence** · `static bool GetBoundingBox(Rectanglef& out_rectangle, Element* element, BoxArea area)` · line 79 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L77)
+- [x] **Exact evidence linked** · `static bool GetBoundingBox(Rectanglef& out_rectangle, Element* element, BoxArea area)` · line 79 · [`ProjectedBoundsMatchTheSelectedLayoutAreaAndAutomaticShadowOverflow`](../tests/RmlUiSharp.Tests/ElementUtilitiesTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L77)
 - [x] **Exact evidence linked** · `static bool GetClippingRegion(Element* element, Rectanglei& clip_region, ClipMaskGeometryList* clip_mask_list = nullptr, bool force_clip_self = false)` · line 66 · [`QueryingATransformedClipCopiesMaskWithoutChangingDrawingState`](../tests/RmlUiSharp.Tests/ElementMaskDrawingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L78)
 - [x] **Exact evidence linked** · `static float GetDensityIndependentPixelRatio(Element* element)` · line 52 · [`LiteralIdsAndDensityUseNativeSubtreeAndContextRules`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L75)
 - [x] **Exact evidence linked** · `static Element* GetElementById(Element* root_element, const String& id)` · line 36 · [`LiteralIdsAndDensityUseNativeSubtreeAndContextRules`](../tests/RmlUiSharp.Tests/ElementQueryTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L73)
@@ -1041,11 +1041,11 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/MeshUtilities.h) · [graphics-inventory.md](graphics-inventory.md)
 
-- [ ] **Needs exact evidence** · `static void GenerateBackground(Mesh& mesh, const RenderBox& render_box, ColourbPremultiplied color)` · line 54 · No exact evidence · Inventory [Available](graphics-inventory.md?plain=1#L49)
+- [x] **Exact evidence linked** · `static void GenerateBackground(Mesh& mesh, const RenderBox& render_box, ColourbPremultiplied color)` · line 54 · [`RoundedFillUsesOffsetInsetAndDefaultUvs`](../tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `static void GenerateBackgroundBorder(Mesh& mesh, const RenderBox& render_box, ColourbPremultiplied background_color, const ColourbPremultiplied border_colors[4])` · line 46 · [`CopiedRenderBoxEditsFeedNativeMeshWithoutChangingTheSource`](../tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L49)
-- [ ] **Needs exact evidence** · `static void GenerateLine(Mesh& mesh, Vector2f position, Vector2f size, ColourbPremultiplied color)` · line 38 · No exact evidence · Inventory [Available](graphics-inventory.md?plain=1#L48)
-- [ ] **Needs exact evidence** · `static void GenerateQuad(Mesh& mesh, Vector2f origin, Vector2f dimensions, ColourbPremultiplied color)` · line 22 · No exact evidence · Inventory [Available](graphics-inventory.md?plain=1#L47)
-- [ ] **Needs exact evidence** · `static void GenerateQuad(Mesh& mesh, Vector2f origin, Vector2f dimensions, ColourbPremultiplied color, Vector2f top_left_texcoord, Vector2f bottom_right_texcoord)` · line 30 · No exact evidence · Inventory [Available](graphics-inventory.md?plain=1#L47)
+- [x] **Exact evidence linked** · `static void GenerateLine(Mesh& mesh, Vector2f position, Vector2f size, ColourbPremultiplied color)` · line 38 · [`LineSnapsBothEndpointsUsingRmlRounding`](../tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L48)
+- [x] **Exact evidence linked** · `static void GenerateQuad(Mesh& mesh, Vector2f origin, Vector2f dimensions, ColourbPremultiplied color)` · line 22 · [`QuadOverloadsCopyNativePositionsIndicesAndUvs`](../tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L47)
+- [x] **Exact evidence linked** · `static void GenerateQuad(Mesh& mesh, Vector2f origin, Vector2f dimensions, ColourbPremultiplied color, Vector2f top_left_texcoord, Vector2f bottom_right_texcoord)` · line 30 · [`QuadOverloadsCopyNativePositionsIndicesAndUvs`](../tests/RmlUiSharp.Tests/MeshUtilitiesTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L47)
 
 ### `Core/ObserverPtr.h`
 

@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1152 spellings** have at least one linked behavioral test. **125 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1157 spellings** have at least one linked behavioral test. **120 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -64,7 +64,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 2 / 7 |
 | `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 7 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
-| `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 12 / 13 |
+| `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 13 / 13 |
 | `Core/Event.h` | 15 checked · [interface-inventory.md](interface-inventory.md) | 15 / 15 |
 | `Core/EventInstancer.h` | 2 checked · [factory-inventory.md](factory-inventory.md) | 2 / 2 |
 | `Core/EventListener.h` | 3 checked · [interface-inventory.md](interface-inventory.md) | 3 / 3 |
@@ -86,7 +86,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Matrix4.h` | 42 checked · [value-inventory.md](value-inventory.md) | 36 / 46 |
 | `Core/Matrix4.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Mesh.h` | Manual · [graphics-inventory.md](graphics-inventory.md) | — |
-| `Core/MeshUtilities.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 1 / 5 |
+| `Core/MeshUtilities.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 5 / 5 |
 | `Core/NumericValue.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/ObserverPtr.h` | 3 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 3 |
 | `Core/Platform.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
