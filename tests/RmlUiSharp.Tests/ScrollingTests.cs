@@ -82,6 +82,60 @@ public sealed class ScrollingTests
     }
 
     [Fact]
+    public void UpdatingOneScrollbarRepositionsOnlyItsThumbAfterTheScrollExtentChanges()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("scrollbar-position", 200, 150);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+              body { margin:0; }
+              #host { display:block; width:100px; height:80px; overflow:scroll; }
+              #content { display:block; width:300px; height:300px; }
+              scrollbarvertical { width:12px; }
+              scrollbarhorizontal { height:12px; }
+              sliderbar { width:12px; height:12px; }
+            </style></head><body><div id="host"><div id="content"/></div></body></rml>
+            """).Show();
+        context.Update();
+
+        var host = document["host"];
+        var verticalThumb = FindThumb("scrollbarvertical");
+        var horizontalThumb = FindThumb("scrollbarhorizontal");
+        var verticalStart = verticalThumb.Bounds.Y;
+        var horizontalStart = horizontalThumb.Bounds.X;
+
+        host.SetScrollTop(120).SetScrollLeft(120);
+        var verticalBefore = verticalThumb.Bounds.Y;
+        var horizontalBefore = horizontalThumb.Bounds.X;
+        Assert.True(verticalBefore > verticalStart);
+        Assert.True(horizontalBefore > horizontalStart);
+
+        host.SetScrollableOverflowRectangle(host.Layout.ScrollSize * 2, clampScrollOffset: false);
+        Assert.Equal(120f, host.ScrollTop);
+        Assert.Equal(120f, host.ScrollLeft);
+        Assert.Equal(verticalBefore, verticalThumb.Bounds.Y);
+        Assert.Equal(horizontalBefore, horizontalThumb.Bounds.X);
+
+        Assert.Same(host, host.UpdateScrollbar(RmlScrollbarOrientation.Vertical));
+        var verticalAfter = verticalThumb.Bounds.Y;
+        Assert.True(verticalAfter > verticalStart && verticalAfter < verticalBefore);
+        Assert.Equal(horizontalBefore, horizontalThumb.Bounds.X);
+
+        host.UpdateScrollbar(RmlScrollbarOrientation.Horizontal);
+        Assert.Equal(verticalAfter, verticalThumb.Bounds.Y);
+        var horizontalAfter = horizontalThumb.Bounds.X;
+        Assert.True(horizontalAfter > horizontalStart && horizontalAfter < horizontalBefore);
+
+        RmlElementChildView FindThumb(string scrollbarTag)
+        {
+            var scrollbar = Assert.Single(Enumerable.Range(0, host.GetChildCount(includeNonDom: true))
+                .Select(index => host.GetChildView(index, includeNonDom: true)!), child => child.TagName == scrollbarTag);
+            return Assert.Single(Enumerable.Range(0, scrollbar.GetChildCount(includeNonDom: true))
+                .Select(index => scrollbar.GetChildView(index, includeNonDom: true)!), child => child.TagName == "sliderbar");
+        }
+    }
+
+    [Fact]
     public void HeldScrollbarArrowRepeatsOnTheHostClockUntilRelease()
     {
         var clock = new Clock { Time = 1 };

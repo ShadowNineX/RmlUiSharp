@@ -291,6 +291,30 @@ public sealed class ControlTests
     }
 
     [Fact]
+    public void ProgressIntrinsicDimensionsFollowContextScaleAndComputedLineHeight()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("progress-intrinsic-size", 400, 300);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><progress id="progress" style="line-height: 20px;"/></body></rml>
+            """).Show();
+        context.Update();
+        var progress = document["progress"];
+
+        Assert.True(progress.TryGetIntrinsicDimensions(out var dimensions, out var ratio));
+        Assert.Equal(new System.Numerics.Vector2(256, 20), dimensions);
+        Assert.Equal(0f, ratio);
+
+        context.SetScale(2);
+        progress.SetStyle("line-height", "32px");
+        context.Update();
+
+        Assert.True(progress.TryGetIntrinsicDimensions(out dimensions, out ratio));
+        Assert.Equal(new System.Numerics.Vector2(512, 32), dimensions);
+        Assert.Equal(0f, ratio);
+    }
+
+    [Fact]
     public void ProgressAndTabsExposeTheirNativeValues()
     {
         using var ui = RmlUi.Create();
