@@ -100,6 +100,17 @@ public sealed class MathTests
     }
 
     [Fact]
+    public void FloatingAbsolutePreservesMagnitudeAndClearsNegativeZero()
+    {
+        Assert.Equal(2.75f, RmlMath.Absolute(-2.75f));
+        Assert.Equal(2.75f, RmlMath.Absolute(2.75f));
+        var negativeZero = BitConverter.Int32BitsToSingle(int.MinValue);
+        Assert.Equal(0, BitConverter.SingleToInt32Bits(RmlMath.Absolute(negativeZero)));
+        Assert.Equal(float.PositiveInfinity, RmlMath.Absolute(float.NegativeInfinity));
+        Assert.True(float.IsNaN(RmlMath.Absolute(float.NaN)));
+    }
+
+    [Fact]
     public void TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles()
     {
         Assert.Equal(1f, RmlMath.Cos(0));
@@ -122,9 +133,19 @@ public sealed class MathTests
         Assert.Equal(0, RmlMath.RandomInteger(1));
         Assert.InRange(RmlMath.RandomReal(2.5f), 0f, 2.5f);
         Assert.InRange(RmlMath.RandomInteger(9), 0, 8);
-        _ = RmlMath.RandomBool();
         Assert.Throws<ArgumentOutOfRangeException>(() => RmlMath.RandomReal(float.PositiveInfinity));
         Assert.Throws<ArgumentOutOfRangeException>(() => RmlMath.RandomReal(-1f));
         Assert.Throws<ArgumentOutOfRangeException>(() => RmlMath.RandomInteger(0));
+    }
+
+    [Fact]
+    public void NativeRandomBoolProducesBothValuesWithoutASession()
+    {
+        var samples = new bool[256];
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] = RmlMath.RandomBool();
+
+        Assert.Contains(false, samples);
+        Assert.Contains(true, samples);
     }
 }
