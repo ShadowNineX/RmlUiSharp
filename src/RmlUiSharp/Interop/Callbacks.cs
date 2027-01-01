@@ -524,16 +524,24 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private static int ReadDictionary(nint source, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> insert)
     {
         using var scope = Host.EnterCallback();
-        try { return SendDictionaryEntries(GCHandle<Parameters>.FromIntPtr(source).Target!, destination, insert); }
+        try
+        {
+            var input = GCHandle<object>.FromIntPtr(source).Target;
+            return input is AttributeTransfer attributes
+                ? SendDictionaryEntries(attributes.Values!, destination, insert, strictNames: true)
+                : SendDictionaryEntries((Parameters)input!, destination, insert);
+        }
         catch (Exception ex) { Host.Capture(ex); return 0; }
     }
 
-    private static int SendDictionaryEntries(Parameters values, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> insert)
+    private static int SendDictionaryEntries(Parameters values, nint destination,
+        delegate* unmanaged[Cdecl]<nint, VariantData*, int> insert, bool strictNames = false)
     {
         foreach (var (name, value) in values)
         {
             var item = VariantData.From(value);
-            fixed (byte* key = Encoding.UTF8.GetBytes(RmlUi.Name(name) + '\0'))
+            var keyName = strictNames ? RmlUi.Utf8Name(name) : RmlUi.Name(name);
+            fixed (byte* key = Encoding.UTF8.GetBytes(keyName + '\0'))
             {
                 item.Name = key;
                 if (SendVariant(value, item, destination, insert) == 0) return 0;

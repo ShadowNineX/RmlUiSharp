@@ -165,13 +165,13 @@ public sealed partial class RmlContext : IDisposable
     /// <summary>Activates or deactivates a named RCSS media theme.</summary>
     public RmlContext SetTheme(string theme, bool active = true)
     {
-        Guard(); Ui.Check(Native.Theme(Name, RmlUi.Name(theme), active)); return this;
+        Guard(); Ui.Check(Native.Theme(Name, RmlUi.Utf8Name(theme), active)); return this;
     }
 
     /// <summary>Checks whether a named RCSS media theme is active.</summary>
     public bool IsThemeActive(string theme)
     {
-        Guard(); return Ui.Check(Native.ThemeActive(Name, RmlUi.Name(theme))) != 0;
+        Guard(); return Ui.Check(Native.ThemeActive(Name, RmlUi.Utf8Name(theme))) != 0;
     }
 
     /// <summary>Enables or disables context-driven mouse cursor changes.</summary>
