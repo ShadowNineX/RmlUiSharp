@@ -332,8 +332,13 @@ public sealed class DomImportTests
         source["changed"].SetAttribute("type", "checkbox");
         Assert.NotEqual(0, source["changed"].ChildCount);
         source["overridden"].SetPseudoClass("checked", false);
-        foreach (var id in new[] { "radio", "button", "password", "changed", "overridden" })
-            Assert.Contains("checkbox", Assert.Throws<RmlException>(() => destination.ImportElement(source[id])).Message);
+        foreach (var id in new[] { "radio", "button", "password" })
+        {
+            var input = source[id];
+            Assert.Contains("supports only native", Assert.Throws<RmlException>(() => destination.ImportElement(input)).Message);
+        }
+        Assert.Contains("authored DOM children", Assert.Throws<RmlException>(() => destination.ImportElement(source["changed"])).Message);
+        Assert.Contains("checked pseudo-class overrides", Assert.Throws<RmlException>(() => destination.ImportElement(source["overridden"])).Message);
 
         Assert.True(source["radio"].IsSubmitted);
         Assert.True(destination["peer"].IsSubmitted);
