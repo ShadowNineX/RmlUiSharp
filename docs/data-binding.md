@@ -254,6 +254,8 @@ Generated value rows support the ordinary attributed scalar types. Use the fluen
 
 Use `CollectionOfValueStructures` inside a reference or value schema for a nested address such as `flight.plans[0].altitude`. Pass an item recipe or reuse a registered schema. Each getter should return the same list until the model refreshes. An absent list exposes an empty collection. A writable array or list can replace an item even when a value-type parent is getter-only. Keep callbacks free of topology changes, and use collection notifications or `DirtyVariable` after changing the backing graph.
 
+Use `Collection("altitudes", plan => plan.Altitudes)` in a value-type schema to expose a list of strings, Booleans or standard numeric values. RML can read `plan.altitudes.size` and `plan.altitudes[0]` and loop over the list. A mutable list accepts item writes even when the containing value has no replacement callback. A null list is empty. Call `DirtyVariable` after replacing the list or editing a collection that does not send change notifications.
+
 Use `RegisterDataValueStructure<T>` to share a value-type schema across models in one context. A registered recipe runs each time a model binds it. `HasDataValueStructure<T>()` checks the registration and `UnregisterDataValueStructure<T>()` removes it from future bindings. Existing bindings keep their members. Duplicate registrations and recursive registered schemas are rejected.
 
 ```csharp

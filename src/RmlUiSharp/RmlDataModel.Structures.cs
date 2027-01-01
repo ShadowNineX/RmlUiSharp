@@ -194,12 +194,15 @@ public sealed class RmlStructure<T> where T : class
 
     /// <summary>Adds a nested scalar array. Null lists appear empty. Mutable lists accept item assignments.</summary>
     /// <typeparam name="TValue">String, Boolean, integer, single or double.</typeparam>
-    public RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)
+    public RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get) =>
+        Collection(name, get, parentIsCurrent: null);
+
+    internal RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get, Func<T, bool>? parentIsCurrent)
     {
         ArgumentNullException.ThrowIfNull(get);
         int kind = RmlProperty.ScalarKind<TValue>();
         Name(name);
-        var layout = new TreeArrayLayout<T, TValue>(get);
+        var layout = new TreeArrayLayout<T, TValue>(get, parentIsCurrent);
         _tree.OnDispose(layout.Clear);
         var node = layout.CreateDefinition();
         node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write)));
@@ -723,10 +726,11 @@ internal sealed class RmlDataTree(RmlContext? context = null, RmlDataModelRegist
 internal delegate bool TryUpdateTreeValue<T>(T current, out T replacement);
 internal delegate bool ReplaceTreeValue<T>(TryUpdateTreeValue<T> update);
 
-internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> get)
+internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> get, Func<T, bool>? parentIsCurrent = null)
 {
     private (int Start, int Count)[] _ranges = [];
     private List<Entry> _entries = [];
+    private IReadOnlyList<T>? _parents;
     internal TreeDefinition CreateDefinition() => TreeDefinition.Array(index => _ranges[index].Count, index => _ranges[index].Start);
 
     internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition, RmlDataTree tree)
@@ -803,7 +807,11 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             ranges[i] = (entries.Count, count);
             for (int j = 0; j < count; j++) entries.Add(new(items, j, i));
         }
-        refresh.Publish.Add(() => (_ranges, _entries) = (ranges, entries));
+        refresh.Publish.Add(() =>
+        {
+            (_ranges, _entries) = (ranges, entries);
+            _parents = parentIsCurrent is null ? null : parents;
+        });
         return entries;
     }
 
@@ -811,9 +819,21 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     {
         _ranges = [];
         _entries.Clear();
+        _parents = null;
     }
 
     internal TItem Read(int index) => _entries[index].Value;
-    internal bool Write(int index, TItem value) => _entries[index].Write(value);
+    internal bool Write(int index, TItem value)
+    {
+        var entry = _entries[index];
+        if (parentIsCurrent is not null)
+        {
+            var parent = _parents![entry.ParentIndex];
+            if (!parentIsCurrent(parent) || !ReferenceEquals(get(parent), entry.Items) || !entry.IsInBounds)
+                return false;
+        }
+
+        return entry.Write(value);
+    }
     internal Entry GetEntry(int index) => _entries[index];
 }

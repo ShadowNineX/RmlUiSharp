@@ -6,6 +6,7 @@ public sealed class ValueStructureTests
     private readonly record struct Quantity(ulong Value);
     private readonly record struct FlightPlan(int Altitude, string CallSign, Quantity Sequence);
     private readonly record struct Flight(FlightPlan Plan, string Departure);
+    private readonly record struct AltitudePlan(IReadOnlyList<int>? Altitudes);
 
     private sealed class FlightBoard
     {
@@ -216,6 +217,88 @@ public sealed class ValueStructureTests
         Assert.Throws<ObjectDisposedException>(() => altitude.TryGetValue(out _));
         Assert.Throws<ObjectDisposedException>(() => altitude.TrySetValue(105));
         Assert.Equal(before, reads);
+    }
+
+    [Fact]
+    public void ValueStructureScalarCollectionUsesTheCurrentMutableList()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("value-structure-scalar-array", 240, 100);
+        var original = new List<int> { 80, 90 };
+        var plan = new AltitudePlan(original);
+        using var model = context.CreateDataModel("flight")
+            .BindValueStructure("plan", () => plan, schema => schema.Collection("altitudes", item => item.Altitudes));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <p id="count">{{plan.altitudes.size}}</p>
+              <div data-for="altitude : plan.altitudes"><p class="altitude">{{altitude}}</p></div>
+              <div data-alias-first="plan.altitudes[0]">
+                <button id="write" data-event-click="first = 100"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var altitudes = model.Variable("plan").Member("altitudes");
+        var first = altitudes.At(0);
+        Assert.Equal(RmlDataVariableKind.Array, altitudes.GetDefinition()?.Kind);
+        Assert.Equal(2, altitudes.GetArraySize());
+        Assert.Equal("2", document["count"].TextContent);
+        Assert.Equal(["80", "90"], document.QueryAll(".altitude").Select(element => element.TextContent));
+
+        document["write"].Click();
+        Assert.Equal([100, 90], original);
+        Assert.True(model.IsDirty("plan"));
+        context.Update();
+        Assert.Equal(["100", "90"], document.QueryAll(".altitude").Select(element => element.TextContent));
+
+        var replacement = new List<int> { 110 };
+        plan = new(replacement);
+        Assert.False(first.TrySetValue(120));
+        Assert.Equal([100, 90], original);
+        Assert.Equal([110], replacement);
+        Assert.False(model.IsDirty("plan"));
+
+        model.DirtyVariable("plan");
+        context.Update();
+        Assert.Equal(1, altitudes.GetArraySize());
+        Assert.True(first.TrySetValue(120));
+        Assert.Equal([120], replacement);
+
+        plan = new(replacement.AsReadOnly());
+        model.DirtyVariable("plan");
+        context.Update();
+        Assert.False(first.TrySetValue(130));
+        Assert.Equal([120], replacement);
+        Assert.False(model.IsDirty("plan"));
+
+        plan = new(null);
+        model.DirtyVariable("plan");
+        context.Update();
+        Assert.Equal(0, altitudes.GetArraySize());
+        Assert.Equal("0", document["count"].TextContent);
+        Assert.Empty(document.QueryAll(".altitude"));
+    }
+
+    [Fact]
+    public void ValueStructureScalarCollectionRejectsWritesAfterItsParentIsRemoved()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("removed-value-structure", 240, 100);
+        var altitudes = new List<int> { 80 };
+        var plans = new List<AltitudePlan> { new(altitudes) };
+        using var model = context.CreateDataModel("flight")
+            .BindValueStructures("plans", plans, schema => schema.Collection("altitudes", item => item.Altitudes));
+        context.Update();
+
+        var first = model.Variable("plans").At(0).Member("altitudes").At(0);
+        Assert.True(first.TryGetValue(out var altitude));
+        Assert.Equal(80d, Assert.IsType<double>(altitude));
+        plans.Clear();
+
+        Assert.False(first.TrySetValue(90));
+        Assert.Equal([80], altitudes);
+        Assert.False(model.IsDirty("plans"));
     }
 
     [Fact]

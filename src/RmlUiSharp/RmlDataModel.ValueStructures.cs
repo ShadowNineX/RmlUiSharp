@@ -2,7 +2,8 @@ namespace RmlUiSharp;
 
 /// <summary>Defines scalar, nested value and array members of a structure bound to an RML model.</summary>
 /// <typeparam name="T">The value type stored by the application.</typeparam>
-/// <remarks>Each write computes a replacement from the current structure value.
+/// <remarks>Writing a scalar member computes a replacement from the current structure value.
+/// Assigning an item in a mutable collection changes the list directly.
 /// Configure the schema when binding the model or register it with
 /// <see cref="RmlContext.RegisterDataValueStructure{T}"/> for reuse.</remarks>
 public sealed class RmlValueStructure<T> where T : struct
@@ -124,6 +125,22 @@ public sealed class RmlValueStructure<T> where T : struct
     /// <summary>Adds a read-only child value using its registered context-wide structure schema.</summary>
     public RmlValueStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get) where TChild : struct =>
         ValueStructure(name, get, static schema => schema.UseRegisteredSchema());
+
+    /// <summary>Adds a nested scalar array. Null lists appear empty.</summary>
+    /// <typeparam name="TValue">String, Boolean, integer, single or double.</typeparam>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the list from the current value.</param>
+    /// <returns>This structure schema.</returns>
+    /// <remarks>Mutable lists accept item assignments without replacing the containing value.
+    /// The getter should return the same list until the model refreshes.
+    /// Report list replacements and other external changes through observable notifications or
+    /// <see cref="RmlDataModel.DirtyVariable"/>.</remarks>
+    public RmlValueStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        Schema.Collection(name, source => get(source.Get()), static source => source.IsCurrent?.Invoke() != false);
+        return this;
+    }
 
     /// <summary>Adds a nested array of value-type structures held by the current parent value.</summary>
     /// <param name="name">RML member name.</param>
