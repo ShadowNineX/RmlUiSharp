@@ -198,7 +198,7 @@ public sealed partial class RmlDocument : IDisposable
     /// <summary>Passes a trusted script path as supplied to the session's script loader and, if declined, to the native document.</summary>
     public RmlDocument LoadExternalScript(string sourcePath)
     {
-        Context.Ui.Check(Native.LoadExternalScript(Root.Id, RmlUi.Name(sourcePath)));
+        Context.Ui.Check(Native.LoadExternalScript(Root.Id, RmlUi.Utf8Name(sourcePath)));
         return this;
     }
 

@@ -34,7 +34,7 @@ public sealed partial class RmlContext
     public RmlDocument LoadDocument(string path)
     {
         Guard();
-        return FinishLoading(Native.Load(Name, "", RmlUi.Name(path), true));
+        return FinishLoading(Native.Load(Name, "", RmlUi.Utf8Name(path), true));
     }
 
     /// <summary>Loads an RML file by absolute path.</summary>
@@ -109,7 +109,7 @@ public sealed partial class RmlContext
 
     internal static string SourceUrl(string sourceUrl)
     {
-        RmlUi.Name(sourceUrl);
+        RmlUi.Utf8Name(sourceUrl);
         // Match StreamFile::Open's drive-letter escaping for documents loaded into StreamMemory.
         return sourceUrl.Length >= 3 && char.IsAsciiLetter(sourceUrl[0]) && sourceUrl[1] == ':' &&
             sourceUrl[2] is '/' or '\\' ? sourceUrl.Replace(':', '|').Replace('\\', '/') : sourceUrl;
