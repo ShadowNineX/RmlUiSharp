@@ -45,6 +45,7 @@ public sealed class LuaBindingGeneratorTests
                 {
                     [RmlLuaMethod("set")] public void @class(bool? flag, int i, long id, double? d, string? value) { }
                     [RmlLuaMethod] public RmlColor Tint(System.Numerics.Vector2 v, RmlColorF color) => default;
+                    [RmlLuaMethod] public RmlLuaResults TryRead(string key) => RmlLuaResults.Empty;
                     public void Secret() { }
                 }
             }
@@ -53,6 +54,7 @@ public sealed class LuaBindingGeneratorTests
         var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
         Assert.Contains("schema.Property(\"ui_name\", static target => target.@UIName);", source);
         Assert.Contains("schema.Method(\"set\"", source);
+        Assert.Contains("schema.MethodWithResults(\"try_read\"", source);
         Assert.Contains("AllowVectorAndColorArguments()", source);
         Assert.DoesNotContain("Hidden", source);
         Assert.DoesNotContain("Secret", source);
@@ -69,6 +71,8 @@ public sealed class LuaBindingGeneratorTests
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod] public void Reset<T>() { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod] public void Reset(ref int n) { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod] public decimal Reset() => 0; }", "RML008")]
+    [InlineData("[RmlLuaObject] partial class A { [RmlLuaProperty] public RmlLuaResults Values => default; }", "RML008")]
+    [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod] public void Reset(RmlLuaResults values) { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod(\" \")] public void Reset() { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaProperty] public int MaxHP => 0; [RmlLuaMethod(\"max_hp\")] public void Heal() { } }", "RML009")]
     public void ReportsUnsupportedSchemaAtSource(string source, string id)

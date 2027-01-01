@@ -478,6 +478,11 @@ extern "C" SHARP_EXPORT int rmlui_lua_bind_object_with_reference_equality(const 
     return sharp_lua::register_host_object(name, id, invoke, free_result, true);
 }
 
+extern "C" SHARP_EXPORT int rmlui_lua_bind_object_with_results(const char* name, int64_t id, int reference_equality,
+    sharp_lua::HostInvoke invoke, sharp_lua::HostFree free_result) noexcept {
+    return sharp_lua::register_host_object(name, id, invoke, free_result, reference_equality != 0);
+}
+
 extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char* name) noexcept {
     try {
         if (!code || !name || static_cast<unsigned char>(*code) == 0x1b) return 0; // Text chunks only.

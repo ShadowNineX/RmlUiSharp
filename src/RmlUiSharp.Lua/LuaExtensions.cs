@@ -150,6 +150,36 @@ public sealed class RmlLuaFunction : IDisposable
 /// <returns>A scalar, <see cref="Vector2"/>, <c>(int X, int Y)</c>, <see cref="RmlColor"/>, <see cref="RmlColorF"/> or null for nil.</returns>
 public delegate object? RmlLuaObjectMethod<T>(T instance, ReadOnlySpan<object?> arguments) where T : class;
 
+/// <summary>Contains the ordered results of an opt-in managed Lua method.</summary>
+public readonly struct RmlLuaResults
+{
+    internal const int Limit = 32;
+    private readonly object?[]? _values;
+
+    private RmlLuaResults(object?[] values) => _values = values;
+
+    /// <summary>Returns no values to Lua.</summary>
+    public static RmlLuaResults Empty => default;
+
+    /// <summary>Copies up to 32 Lua results. A null element represents nil at that position.</summary>
+    /// <param name="values">Scalars, vectors or colors accepted by ordinary managed Lua methods.</param>
+    /// <returns>The results to emit in order.</returns>
+    public static RmlLuaResults From(ReadOnlySpan<object?> values)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(values.Length, Limit, nameof(values));
+        return values.IsEmpty ? Empty : new(values.ToArray());
+    }
+
+    internal ReadOnlySpan<object?> Values => _values;
+}
+
+/// <summary>Invokes a managed Lua method that can return zero or more values.</summary>
+/// <typeparam name="T">The type of the object bound to Lua.</typeparam>
+/// <param name="instance">The object associated with the Lua userdata.</param>
+/// <param name="arguments">A borrowed span of scalar values and, when enabled, owned vector and color copies.</param>
+/// <returns>The ordered results to return to Lua.</returns>
+public delegate RmlLuaResults RmlLuaObjectResultsMethod<T>(T instance, ReadOnlySpan<object?> arguments) where T : class;
+
 /// <summary>Defines the named members that Lua can access on a managed object.</summary>
 /// <typeparam name="T">The type of the object bound to Lua.</typeparam>
 public sealed class RmlLuaObject<T> where T : class
@@ -178,7 +208,8 @@ public sealed class RmlLuaObject<T> where T : class
         return this;
     }
 
-    internal sealed record Member(Func<T, object?>? Get, Action<T, object?>? Set, RmlLuaObjectMethod<T>? Call);
+    internal sealed record Member(Func<T, object?>? Get, Action<T, object?>? Set, RmlLuaObjectMethod<T>? Call,
+        RmlLuaObjectResultsMethod<T>? CallWithResults = null);
 
     /// <summary>Adds a readable property with an optional setter.</summary>
     /// <param name="name">The property name used in Lua.</param>
@@ -200,6 +231,17 @@ public sealed class RmlLuaObject<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(call);
         _members.Add(RmlUi.Utf8Name(name), new(null, null, call));
+        return this;
+    }
+
+    /// <summary>Adds a method called with Lua colon syntax that returns zero or more results.</summary>
+    /// <param name="name">The method name used in Lua.</param>
+    /// <param name="call">Invokes the method on its receiver and supplies the results.</param>
+    /// <returns>This schema.</returns>
+    public RmlLuaObject<T> MethodWithResults(string name, RmlLuaObjectResultsMethod<T> call)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        _members.Add(RmlUi.Utf8Name(name), new(null, null, null, call));
         return this;
     }
 
@@ -637,7 +679,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     // Matches sharp_lua::Kind. Only Invoke accepts FunctionReference in the integer field.
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2, FunctionReference = 10 }
 
-    private enum HostOperation { Read, Write, Call, Collect, Shutdown, Compare }
+    private enum HostOperation { Read, Write, Call, Collect, Shutdown, Compare, CallMany }
 
     private interface IHostBinding
     {
@@ -666,7 +708,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
             switch (operation)
             {
                 case HostOperation.Read:
-                    if (member.Get is not { } get) return 2;
+                    if (member.Get is not { } get) return member.CallWithResults is null ? 2 : 3;
                     result = get(instance);
                     break;
                 case HostOperation.Write:
@@ -678,6 +720,11 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                     if (member.Call is not { } call)
                         throw new InvalidOperationException($"Lua object member '{name}' is not a method.");
                     result = call(instance, arguments);
+                    break;
+                case HostOperation.CallMany:
+                    if (member.CallWithResults is not { } callWithResults)
+                        throw new InvalidOperationException($"Lua object member '{name}' does not return multiple values.");
+                    result = callWithResults(instance, arguments);
                     break;
                 default:
                     throw new InvalidOperationException("Unsupported Lua object operation.");
@@ -700,19 +747,28 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
         delegate* unmanaged[Cdecl]<nint, void> freeResult);
 
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_bind_object_with_results", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int BindObjectWithResults(string name, long id, int referenceEquality,
+        delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
+        delegate* unmanaged[Cdecl]<nint, void> freeResult);
+
     internal static void BindHostObject<T>(RmlUi ui, string name, T instance, RmlLuaObject<T> schema) where T : class
     {
         var id = Interlocked.Increment(ref s_nextHostObject);
         if (id <= 0) throw new OverflowException("No Lua object identities remain.");
         var objects = s_hostObjects ??= [];
         bool referenceEquality = schema.UsesReferenceEquality;
-        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot(), schema.AcceptsVectorAndColorArguments, referenceEquality));
+        var members = schema.Snapshot();
+        objects.Add(id, new HostBinding<T>(ui, instance, members, schema.AcceptsVectorAndColorArguments, referenceEquality));
         int status = 0;
         try
         {
-            status = referenceEquality
-                ? BindObjectWithReferenceEquality(name, id, &InvokeHostObject, &FreeHostResult)
-                : BindObject(name, id, &InvokeHostObject, &FreeHostResult);
+            if (members.Values.Any(member => member.CallWithResults is not null))
+                status = BindObjectWithResults(name, id, referenceEquality ? 1 : 0, &InvokeHostObject, &FreeHostResult);
+            else
+                status = referenceEquality
+                    ? BindObjectWithReferenceEquality(name, id, &InvokeHostObject, &FreeHostResult)
+                    : BindObject(name, id, &InvokeHostObject, &FreeHostResult);
             if (ui.Check(status) == 0) throw new RmlException($"Lua could not bind managed object '{name}'.");
         }
         finally
@@ -764,8 +820,18 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                 values[i] = ReadWire(argument);
             }
             int status = binding.Invoke(operation, memberName, values, out var value);
-            if (status == 1) *result = MakeValueForLua(value);
-            return status;
+            if (status != 1) return status;
+            if (operation != HostOperation.CallMany)
+            {
+                *result = MakeValueForLua(value);
+                return 1;
+            }
+
+            var results = ((RmlLuaResults)value!).Values;
+            // Native releases each written slot, including when a later conversion fails.
+            for (int i = 0; i < results.Length; i++)
+                result[i] = MakeValueForLua(results[i]);
+            return results.Length + 1;
         }
         catch (Exception ex) { ui?.Capture(ex); return -1; }
     }

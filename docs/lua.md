@@ -205,6 +205,19 @@ Call `schema.AllowVectorAndColorArguments()` before `BindLuaObject` to also rece
 
 Methods and getters can return a scalar, `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor` or `RmlColorF`. Each vector or color becomes a fresh Lua-owned `Vector2f`, `Vector2i`, `Colourb` or `Colourf`. A script can edit or retain that copy after releasing the managed object. A later property read or method call gets a new copy.
 
+Use `MethodWithResults` to return up to 32 supported values from one method. A `[RmlLuaMethod]` whose C# return type is `RmlLuaResults` selects the same behavior in the generated schema. `RmlLuaResults.Empty` returns zero values. A null element in `RmlLuaResults.From([value, null])` returns nil at that position. Ordinary methods still return one value, including nil for a generated void method.
+
+```csharp
+var schema = new RmlLuaObject<Dictionary<string, string>>()
+    .MethodWithResults("try_read", (settings, args) =>
+        settings.TryGetValue((string)args[0]!, out var value)
+            ? RmlLuaResults.From([true, value])
+            : RmlLuaResults.From([false, null]));
+var values = new Dictionary<string, string> { ["theme"] = "dark" };
+ui.BindLuaObject("settings", values, schema);
+ui.ExecuteLua("local found, theme = settings:try_read('theme')");
+```
+
 `SetLuaGlobalIndex` and `GetLuaGlobalIndex` use the upstream zero-based to one-based conversion. They support minus one in C# as the no-selection value, represented by zero in Lua. The getter accepts whole numeric values in the range from zero through `int.MaxValue`. Use these methods on the session thread. Each call restores the interpreter stack on return, including conversion failures.
 
 Call `ui.GetLuaGlobalLength("inventory")` to read a global's Lua length. The global lookup is raw. Lua can invoke the value's `__len` metamethod while computing the length. Strings report their UTF-8 byte length, including any embedded NUL bytes. Table lengths follow the selected interpreter's rules. The operation uses RmlUi's compatibility helpers on Lua 5.1 and LuaJIT and restores the incoming stack even if a metamethod fails.

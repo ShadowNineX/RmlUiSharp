@@ -135,7 +135,12 @@ ui.ExecuteLua("counter.value = 41; assert(counter:next() == 42); assert(counter:
 if (counter.Value != 42 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged managed Lua object lost its callbacks or changed the stack depth.");
 var luaMenu = new LuaSmokeMenu();
-ui.BindLuaObject("lua_menu", luaMenu).ExecuteLua("lua_menu.selection = 4; assert(lua_menu:next_item(2) == 6 and lua_menu.hidden == nil)");
+ui.BindLuaObject("lua_menu", luaMenu).ExecuteLua("""
+    lua_menu.selection = 4
+    assert(lua_menu:next_item(2) == 6 and lua_menu.hidden == nil)
+    local found, selection = lua_menu:read_selection()
+    assert(found == true and selection == 6 and select('#', lua_menu:read_selection()) == 2)
+    """);
 if (luaMenu.Selection != 6 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua generator did not bind the annotated menu.");
 #endif
@@ -1160,6 +1165,7 @@ sealed partial class LuaSmokeMenu
 {
     [RmlLuaProperty(Writable = true)] public int Selection { get; set; }
     [RmlLuaMethod] public int NextItem(int step) => Selection += step;
+    [RmlLuaMethod] public RmlLuaResults ReadSelection() => RmlLuaResults.From([Selection > 0, Selection]);
     public string Hidden => "private";
 }
 #endif

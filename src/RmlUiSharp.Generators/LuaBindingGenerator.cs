@@ -75,7 +75,8 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
             else if (member is IMethodSymbol method)
             {
                 int count = method.Parameters.Length;
-                bindings.Append("        schema.Method(").Append(Literal(name)).AppendLine(", static (target, args) =>")
+                bindings.Append(ReturnsLuaResults(method) ? "        schema.MethodWithResults(" : "        schema.Method(")
+                    .Append(Literal(name)).AppendLine(", static (target, args) =>")
                     .AppendLine("        {")
                     .Append("            if (args.Length != ").Append(count).Append(") throw new global::System.ArgumentException(")
                     .Append(Literal($"Lua method '{name}' expects {count} arguments.")).AppendLine(");")
@@ -168,11 +169,15 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
                 method.RefKind != RefKind.None || method.Parameters.Length > 32 ||
                 method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsParams || p.IsOptional))
                 return "use a synchronous non-generic method with up to 32 required by-value parameters";
-            if ((!method.ReturnsVoid && Kind(method.ReturnType) is null) || method.Parameters.Any(p => Kind(p.Type) is null))
+            if ((!method.ReturnsVoid && !ReturnsLuaResults(method) && Kind(method.ReturnType) is null) ||
+                method.Parameters.Any(p => Kind(p.Type) is null))
                 return "unsupported Lua parameter or return type";
         }
         return null;
     }
+
+    private static bool ReturnsLuaResults(IMethodSymbol method) =>
+        method.ReturnType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) == "global::RmlUiSharp.RmlLuaResults";
 
     private static string? Kind(ITypeSymbol type)
     {

@@ -43,7 +43,8 @@ public static partial class LuaExtensions
         /// <param name="instance">The object retained while the Lua binding remains reachable.</param>
         /// <returns>This session.</returns>
         /// <remarks>Only annotated public instance members are exposed. Methods require exactly the declared
-        /// arguments and return nil for void. Lua nil is accepted only for nullable inputs. The same lifetime,
+        /// arguments and return nil for void. Methods returning <see cref="RmlLuaResults"/> return the supplied sequence.
+        /// Lua nil is accepted only for nullable inputs. The same lifetime,
         /// session thread and callback restrictions apply as for an explicit <see cref="RmlLuaObject{T}"/>.</remarks>
         public RmlUi BindLuaObject<T>(string name, T instance) where T : class, IRmlLuaObject<T>
         {
