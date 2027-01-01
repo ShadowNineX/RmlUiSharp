@@ -343,6 +343,39 @@ public sealed class DataVariableTests
     }
 
     [Fact]
+    public void TypedMemberWritesRejectMalformedNamesAndPreserveScalarTextConversion()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-variable-names", 100, 50);
+        var source = new Player { Name = "Original" };
+        int writes = 0;
+        using var model = context.CreateDataModel("model").BindStructure("player", source, schema => schema
+            .Member("name\ufffd", value => value.Name, (value, name) =>
+            {
+                writes++;
+                value.Name = name;
+            }));
+        context.Update();
+
+        var player = model.Variable("player");
+        var legacyAlias = player.Member("name\ud800");
+        Assert.True(legacyAlias.TryGetValue(out var original));
+        Assert.Equal("Original", original);
+        Assert.False(legacyAlias.TrySetValue("Wrong member"));
+        Assert.Equal("Original", source.Name);
+        Assert.Equal(0, writes);
+        Assert.False(model.IsDirty("player"));
+
+        var name = player.Member("name\ufffd");
+        Assert.True(name.TrySetValue("Updated\ud800"));
+        Assert.Equal("Updated\ufffd", source.Name);
+        Assert.True(name.TryGetValue(out var updated));
+        Assert.Equal("Updated\ufffd", updated);
+        Assert.Equal(1, writes);
+        Assert.True(model.IsDirty("player"));
+    }
+
+    [Fact]
     public void ResolvesArrayPositionsAgainAfterCollectionChanges()
     {
         using var ui = RmlUi.Create();

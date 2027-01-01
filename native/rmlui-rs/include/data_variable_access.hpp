@@ -73,6 +73,9 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         }
         if (result != Result::Unrecognized) return result == Result::InvalidText ? 2 : 0;
     }
+    // Managed writes must resolve the exact member names before calling a setter.
+    if (operation == 3 && managed_root && input.invalid_path_text) return 0;
+
     auto send = [=](const Rml::Variant& value) {
         const auto wire = VariantData::from(value, nullptr);
         if (!reinterpret_cast<Write>(write)(transfer, &wire))
@@ -140,7 +143,7 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
         if (result == Result::Unrecognized) {
             if (!managed_root) return 0;
             // Exact variant bindings reject malformed UTF-16 before calling the setter.
-            if (input.invalid_text || input.invalid_path_text) {
+            if (input.invalid_text) {
                 const auto* definition = Rml::Detail::DataVariableAccessor::GetDefinition(variable);
                 if (dynamic_cast<const TreeVariantScalar*>(definition) || dynamic_cast<const DataSnapshotNode*>(definition)) return 0;
                 const auto* registered = dynamic_cast<const RegisteredScalarDefinition*>(definition);

@@ -75,7 +75,8 @@ public sealed class RmlDataVariable
     /// <summary>Writes through the native scalar definition and marks the root dirty on success.</summary>
     /// <param name="value">A supported variant to pass to the definition for conversion.</param>
     /// <returns>False for a missing address, read-only or nonscalar variable, or a rejected native conversion.</returns>
-    /// <remarks>Exceptions from managed conversions and setters propagate to the caller.</remarks>
+    /// <remarks>Managed writes with malformed member names return false.
+    /// Exceptions from managed conversions and setters propagate to the caller.</remarks>
     public bool TrySetValue(object? value) =>
         WriteSucceeded(_model.AccessVariable(_root, Operation.Set, new([.. _path, value], trackDataVariableTextLoss: true)));
 
