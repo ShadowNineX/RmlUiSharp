@@ -17,7 +17,7 @@ This inventory compares the pinned public headers and inline definitions with th
 
 ## Colour.inl
 
-The inline `Colour` constructors and arithmetic/operator implementations back the declarations above. `RmlColor` and `RmlColorF` have record equality and named components. They do not expose the native templated arithmetic or pointer conversions. No separate inline API is bound.
+The inline `Colour` constructors accept either individual channels or one grayscale value for all three RGB channels, with optional alpha. `RmlColor` and `RmlColorF` support both forms. The managed records have named components and record equality. Native templated arithmetic and pointer conversions remain outside the managed API.
 
 ## Math.h
 

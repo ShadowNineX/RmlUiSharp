@@ -3,6 +3,15 @@ namespace RmlUiSharp.Tests;
 public sealed class ColorConversionTests
 {
     [Fact]
+    public void GrayscaleConstructorsCopyTheChannelsAndDefaultToFullOpacity()
+    {
+        Assert.Equal(new RmlColor(42, 42, 42, 255), new RmlColor(42));
+        Assert.Equal(new RmlColor(42, 42, 42, 32), new RmlColor(42, 32));
+        Assert.Equal(new RmlColorF(0.25f, 0.25f, 0.25f, 1), new RmlColorF(0.25f));
+        Assert.Equal(new RmlColorF(0.25f, 0.25f, 0.25f, 0.5f), new RmlColorF(0.25f, 0.5f));
+    }
+
+    [Fact]
     public void ByteConversionsTruncateLikeRmlUi()
     {
         var color = new RmlColor(255, 128, 1, 128);

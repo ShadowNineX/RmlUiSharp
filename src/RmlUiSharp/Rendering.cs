@@ -11,6 +11,11 @@ namespace RmlUiSharp;
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alpha = 255)
 {
+    /// <summary>Creates a grayscale RGBA8 color.</summary>
+    /// <param name="value">The value of each RGB channel.</param>
+    /// <param name="alpha">The alpha channel, defaulting to full opacity.</param>
+    public RmlColor(byte value, byte alpha = 255) : this(value, value, value, alpha) { }
+
     /// <summary>Multiplies straight RGB channels by alpha for use in rendering vertices.</summary>
     /// <returns>A premultiplied color with each product truncated to a byte.</returns>
     public RmlColor ToPremultiplied() => new(
@@ -41,7 +46,13 @@ public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alp
 /// <param name="Green">Green channel.</param>
 /// <param name="Blue">Blue channel.</param>
 /// <param name="Alpha">Alpha channel, with one representing full opacity.</param>
-public readonly record struct RmlColorF(float Red, float Green, float Blue, float Alpha = 1);
+public readonly record struct RmlColorF(float Red, float Green, float Blue, float Alpha = 1)
+{
+    /// <summary>Creates a grayscale floating-point RGBA color.</summary>
+    /// <param name="value">The value of each RGB channel.</param>
+    /// <param name="alpha">The alpha channel, defaulting to full opacity.</param>
+    public RmlColorF(float value, float alpha = 1) : this(value, value, value, alpha) { }
+}
 
 /// <summary>Vertex position, premultiplied color, and texture coordinates.</summary>
 /// <param name="Position">Position in pixels.</param>
