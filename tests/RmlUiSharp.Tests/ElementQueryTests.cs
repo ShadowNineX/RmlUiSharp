@@ -78,6 +78,9 @@ public sealed class ElementQueryTests
         var root = document.Root;
         var element = Assert.IsType<RmlElement>(root.GetByExactId("item-\uFFFD"));
 
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.LoadDocumentFromMemory("<rml><body id='doc-\uD800'/></rml>"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => root.SetInnerRml("<div id='item-\uD800'/>"));
+        Assert.Equal(1, context.DocumentCount);
         Assert.Throws<System.Text.EncoderFallbackException>(() => root.GetByExactId("item-\uD800"));
         Assert.Throws<System.Text.EncoderFallbackException>(() => root.GetById("item-\uD800"));
         Assert.Throws<System.Text.EncoderFallbackException>(() => root.Query("#item-\uD800"));

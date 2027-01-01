@@ -40,6 +40,7 @@ public sealed class InputParityTests
         using var listener = field.Subscribe("textinput", e => delivered.Add(Assert.IsType<string>(e.Parameters["text"])));
 
         Assert.Throws<EncoderFallbackException>(() => context.TextInput("\uD800"));
+        Assert.Throws<EncoderFallbackException>(() => field.SetValue("x\uD800"));
         Assert.Equal("OK", field.Value);
         Assert.Equal(selection, field.TextSelection);
         Assert.Empty(delivered);

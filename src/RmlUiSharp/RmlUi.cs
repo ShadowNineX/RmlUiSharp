@@ -444,6 +444,9 @@ public sealed partial class RmlUi : IDisposable
     internal static string EventTypeName(string value, [CallerArgumentExpression(nameof(value))] string? param = null) =>
         Utf8Text(Name(value, param), param);
 
+    internal static string AttributeText(string name, string value) =>
+        name is "id" or "class" ? Utf8Text(value) : Text(value);
+
     internal static string Text(string value, [CallerArgumentExpression(nameof(value))] string? param = null)
     {
         ArgumentNullException.ThrowIfNull(value, param);

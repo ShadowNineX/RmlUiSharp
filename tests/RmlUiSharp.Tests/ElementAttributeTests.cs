@@ -49,6 +49,35 @@ public sealed class ElementAttributeTests
     }
 
     [Fact]
+    public void MalformedIdentityAttributesCannotShadowAnExistingElementOrClass()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-identity-encoding", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target' data-owner='first'/><div id='ready-\ufffd' data-owner='second'/></body></rml>");
+        var target = document["target"];
+
+        Assert.Throws<EncoderFallbackException>(() => target.SetAttribute("id", "ready-\ud800"));
+        Assert.Throws<EncoderFallbackException>(() => target.SetAttribute("class", "ready-\ud800"));
+        Assert.Throws<EncoderFallbackException>(() => target.SetAttributes(new Dictionary<string, object?>
+        {
+            ["title"] = "Unpublished",
+            ["id"] = "ready-\ud800"
+        }));
+        Assert.Throws<EncoderFallbackException>(() => target.SetAttributes(new Dictionary<string, object?>
+        {
+            ["class"] = "ready-\ud800"
+        }));
+
+        Assert.Equal("first", document["target"].GetAttribute("data-owner"));
+        Assert.Equal("second", document["ready-\ufffd"].GetAttribute("data-owner"));
+        Assert.False(target.HasClass("ready-\ufffd"));
+        Assert.False(target.HasAttribute("title"));
+        target.SetAttributes(new Dictionary<string, object?> { ["id"] = "moved-\U0001F680", ["class"] = "ready-\ufffd" });
+        Assert.Equal("first", document["moved-\U0001F680"].GetAttribute("data-owner"));
+        Assert.True(target.HasClass("ready-\ufffd"));
+    }
+
+    [Fact]
     public void TypedEnumsUseSignedNativeStorageAndKeepTheOriginalFallback()
     {
         using var ui = RmlUi.Create();

@@ -545,10 +545,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         {
             var item = VariantData.From(value);
             var keyName = strictNames ? RmlUi.Utf8Name(name) : RmlUi.Name(name);
+            var attributeValue = strictNames && value is string text ? RmlUi.AttributeText(keyName, text) : value;
             fixed (byte* key = Encoding.UTF8.GetBytes(keyName + '\0'))
             {
                 item.Name = key;
-                if (SendVariant(value, item, destination, insert) == 0) return 0;
+                if (SendVariant(attributeValue, item, destination, insert) == 0) return 0;
             }
         }
         return 1;

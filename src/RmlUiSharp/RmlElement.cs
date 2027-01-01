@@ -229,12 +229,12 @@ public sealed partial class RmlElement
     /// <param name="markup">RML markup.</param>
     /// <returns>This element.</returns>
     public RmlElement SetInnerRml([StringSyntax(StringSyntaxAttribute.Xml)] string markup) =>
-        Changed(Native.SetMarkup(Id, RmlUi.Text(markup)));
+        Changed(Native.SetMarkup(Id, RmlUi.Utf8Text(markup)));
 
     /// <summary>Sets the element value.</summary>
     /// <param name="value">New value.</param>
     /// <returns>This element.</returns>
-    public RmlElement SetValue(string value) => Changed(Native.SetValue(Id, RmlUi.Text(value)));
+    public RmlElement SetValue(string value) => Changed(Native.SetValue(Id, RmlUi.Utf8Text(value)));
     /// <summary>Adds or removes a class.</summary>
     /// <param name="name">Class name.</param>
     /// <param name="enabled">When <see langword="true"/>, add the class. When <see langword="false"/>, remove it.</param>
@@ -245,7 +245,7 @@ public sealed partial class RmlElement
     /// <param name="value">Attribute value.</param>
     /// <returns>This element.</returns>
     public RmlElement SetAttribute(string name, string value) =>
-        Changed(Native.SetAttribute(Id, RmlUi.Utf8Name(name), RmlUi.Text(value)));
+        Changed(Native.SetAttribute(Id, RmlUi.Utf8Name(name), RmlUi.AttributeText(name, value)));
 
     /// <summary>Removes an attribute.</summary>
     /// <param name="name">Attribute name.</param>

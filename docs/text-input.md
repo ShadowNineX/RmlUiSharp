@@ -50,6 +50,7 @@ The callbacks run synchronously inside RmlUi. Record the reference or notify you
 - `BoundingBox` gives the projected text area in screen pixels and can be null when projection fails. It covers the editor’s full box.
 - `SetText` replaces a character range directly. Upstream allows this operation to bypass input restrictions. Use it for preedit text, then mark the replacement range with `SetCompositionRange`.
 - `CommitComposition` runs RmlUi's composition commit logic, including its length handling. An empty composition range does nothing. Clear the range with `SetCompositionRange(0, 0)` when the platform ends the composition.
+- `TextInput`, `SetValue`, `SetText` on the input context, and `CommitComposition` reject strings with unpaired surrogates before changing the text or selection.
 - Send a committed edit through one path only. Forwarding it again through `TextInput` can insert it twice.
 
 The host owns the operating system integration, candidate window and event routing. See the upstream [TextInputHandler](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextInputHandler.h) and [TextInputContext](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextInputContext.h) contracts.

@@ -92,7 +92,7 @@ public sealed class RmlTextInputContext
     public RmlTextInputContext SetText(string text, int start, int end)
     {
         ValidateRange(start, end);
-        return Changed(Native.InputSetText(_id, RmlUi.Text(text), start, end));
+        return Changed(Native.InputSetText(_id, RmlUi.Utf8Text(text), start, end));
     }
 
     /// <summary>Marks an existing range for composition. An empty range clears the composition.</summary>
@@ -106,7 +106,7 @@ public sealed class RmlTextInputContext
     public RmlTextInputContext CommitComposition(string composition)
     {
         Guard();
-        return Changed(Native.InputCommitComposition(_id, RmlUi.Text(composition)));
+        return Changed(Native.InputCommitComposition(_id, RmlUi.Utf8Text(composition)));
     }
 }
 

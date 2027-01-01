@@ -82,7 +82,7 @@ public sealed partial class RmlContext
     public RmlDocument LoadDocumentFromMemory([StringSyntax(StringSyntaxAttribute.Xml)] string markup, string sourceUrl = MemorySource)
     {
         Guard();
-        return FinishLoading(Native.Load(Name, RmlUi.Name(markup), SourceUrl(sourceUrl), false));
+        return FinishLoading(Native.Load(Name, RmlUi.Utf8Name(markup), SourceUrl(sourceUrl), false));
     }
 
     /// <summary>Parses UTF-8 RML bytes with a native memory stream. No reference to the buffer is retained.</summary>

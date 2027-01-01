@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
@@ -216,12 +218,17 @@ public sealed class TextInputContextTests
         Assert.Equal((1, 3), input.SelectionRange);
         Assert.Same(input, input.SetCursorPosition(2));
         Assert.Equal((2, 2), input.SelectionRange);
+        Assert.Throws<EncoderFallbackException>(() => input.SetText("\uD800", 1, 3));
+        Assert.Equal("A🦊éZ", element.Value);
+        Assert.Equal((2, 2), input.SelectionRange);
         Assert.Same(input, input.SetText("新🦊", 1, 3));
         Assert.Equal("A新🦊Z", element.Value);
         Assert.Same(input, input.SetCompositionRange(0, 0));
         Assert.Same(input, input.CommitComposition("ignored"));
         Assert.Equal("A新🦊Z", element.Value);
         Assert.Same(input, input.SetCompositionRange(1, 3));
+        Assert.Throws<EncoderFallbackException>(() => input.CommitComposition("\uD800"));
+        Assert.Equal("A新🦊Z", element.Value);
         Assert.Same(input, input.CommitComposition("界"));
         Assert.Equal("A界Z", element.Value);
     }
