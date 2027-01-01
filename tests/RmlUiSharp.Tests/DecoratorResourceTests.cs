@@ -223,7 +223,7 @@ public sealed class DecoratorResourceTests
         var secondRenderer = new ResourceRenderer(90, 32);
         using var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build();
         using var sheet = ui.LoadStyleSheetFromMemory(
-            "#box { width: 16px; height: 8px; decorator: image(cover.tga); }", DecoratorSource);
+            "#box { display: block; width: 16px; height: 8px; decorator: image(cover.tga); }", DecoratorSource);
         using var first = ui.CreateContext("first-image", 64, 64);
         using var second = ui.CreateContext("second-image", 64, 64, secondRenderer);
         using var firstDocument = first.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(sheet).Show();
