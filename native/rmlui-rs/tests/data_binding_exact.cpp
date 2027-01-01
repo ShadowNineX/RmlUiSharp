@@ -5,19 +5,32 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 
 namespace {
 
+// The fixture updates the DOM without rendering. A render call would invalidate that assumption.
+[[noreturn]] void reject_render_call(const char* operation) {
+    std::cerr << "The data binding fixture unexpectedly requested " << operation << ".\n";
+    std::exit(EXIT_FAILURE);
+}
+
 class FixtureRenderer final : public Rml::RenderInterface {
 public:
-    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return {}; }
-    void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
-    void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
-    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String&) override { return {}; }
-    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return {}; }
-    void ReleaseTexture(Rml::TextureHandle) override {}
-    void EnableScissorRegion(bool) override {}
-    void SetScissorRegion(Rml::Rectanglei) override {}
+    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override {
+        reject_render_call("geometry compilation");
+    }
+
+    void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {
+        reject_render_call("a geometry draw");
+    }
+
+    void ReleaseGeometry(Rml::CompiledGeometryHandle) override { reject_render_call("geometry release"); }
+    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String&) override { reject_render_call("texture loading"); }
+    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { reject_render_call("texture generation"); }
+    void ReleaseTexture(Rml::TextureHandle) override { reject_render_call("texture release"); }
+    void EnableScissorRegion(bool) override { reject_render_call("a scissor state change"); }
+    void SetScissorRegion(Rml::Rectanglei) override { reject_render_call("a scissor rectangle change"); }
 };
 
 void require(bool condition, const char* message) {
@@ -44,14 +57,19 @@ class CustomScalarDefinition final : public Rml::VariableDefinition {
 public:
     CustomScalarDefinition() : VariableDefinition(Rml::DataVariableType::Scalar) {}
 
-    bool Get(void* ptr, Rml::Variant& result) override {
-        result = static_cast<CustomScalar*>(ptr)->value + 10;
+    // Rml::VariableDefinition passes the backing value through an untyped pointer.
+    bool Get(void* ptr, Rml::Variant& result) override { // sonda-ignore: cpp/void-pointer
+        const auto* value = static_cast<const CustomScalar*>(ptr);
+        if (!value || value->value > (std::numeric_limits<int>::max)() - 10) return false;
+        result = value->value + 10;
         return true;
     }
 
-    bool Set(void* ptr, const Rml::Variant& input) override {
-        if (input.GetType() != Rml::Variant::INT) return false;
-        static_cast<CustomScalar*>(ptr)->value = input.Get<int>() - 10;
+    bool Set(void* ptr, const Rml::Variant& input) override { // sonda-ignore: cpp/void-pointer
+        if (!ptr || input.GetType() != Rml::Variant::INT) return false;
+        const auto value = input.Get<int>();
+        if (value < (std::numeric_limits<int>::min)() + 10) return false;
+        static_cast<CustomScalar*>(ptr)->value = value - 10;
         return true;
     }
 };
@@ -140,7 +158,12 @@ void VerifiesCustomAndScalarDefinitions(Rml::Context& context) {
     require(custom_definition == expected_definition, "Registered type lookup did not preserve the original definition.");
     Rml::DataVariable custom_variable(custom_definition, &custom);
     require(reads_int(custom_variable, 14) && custom_variable.Set(Rml::Variant(24)) && custom.value == 14 &&
-            !custom_variable.Set(Rml::Variant(Rml::String("x"))), "Custom definition did not map and validate values.");
+            !custom_variable.Set(Rml::Variant(Rml::String("x"))) &&
+            !custom_variable.Set(Rml::Variant((std::numeric_limits<int>::min)())) && custom.value == 14,
+        "Custom definition did not map and validate values.");
+    custom.value = (std::numeric_limits<int>::max)();
+    Rml::Variant overflow;
+    require(!custom_variable.Get(overflow), "Custom definition accepted a value whose projection overflows.");
 
     Rml::DataVariable encoded_variable(types->GetDefinition<EncodedScalar>(), &encoded);
     require(reads_int(encoded_variable, 6) && encoded_variable.Set(Rml::Variant(20)) && encoded.value == 10,
@@ -171,8 +194,8 @@ void VerifiesFunctionAndMemberCallback(Rml::Context& context) {
     int computed = 4;
     auto constructor = context.CreateDataModel("functions");
     require(bool(constructor), "Could not create function data model.");
-    require(constructor.BindFunc("computed", [&](Rml::Variant& result) { result = computed; },
-                [&](const Rml::Variant& input) { computed = input.Get<int>(); }), "Could not bind the get/set function pair.");
+    require(constructor.BindFunc("computed", [&computed](Rml::Variant& result) { result = computed; },
+                [&computed](const Rml::Variant& input) { computed = input.Get<int>(); }), "Could not bind the get/set function pair.");
     require(constructor.BindEventCallback("capture", &Commands::Capture, &commands), "Could not bind the member callback.");
 
     auto* document = context.LoadDocumentFromMemory(R"rml(<rml><body><div data-model="functions">
