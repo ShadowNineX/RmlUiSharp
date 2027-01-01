@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1216 spellings have exact linked evidence. 61 have no exact link, including 8 classified internal.
+1219 spellings have exact linked evidence. 58 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1216 |
-| Needs exact evidence | 53 |
+| Exact evidence linked | 1219 |
+| Needs exact evidence | 50 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -308,7 +308,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `bool ProcessMouseLeave()` · line 207 · [`PointerLeaveClearsHoverButReportsAnActivePressUntilMouseUp`](../tests/RmlUiSharp.Tests/KeyAndPointerReleaseTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `bool ProcessMouseMove(int x, int y, int key_modifier_state)` · line 181 · [`PointerDownSkipsTheTargetBaseActionAndRunsAncestorObserversInOrder`](../tests/RmlUiSharp.Tests/CustomElementDefaultActionTests.cs), [`KeyboardPointerAndTouchReachFocusedElementsAndEventsCanBeUnsubscribed`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs), [`LuaMouseoutCanDestroyHoveredNestedDescendantDuringDetach`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`RemovingTheSourceDuringDragStartCancelsTheDragAndPreservesPointerInput`](../tests/RmlUiSharp.Extensions.Tests/DragEventLuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `bool ProcessMouseWheel(Vector2f wheel_delta, int key_modifier_state)` · line 202 · [`MouseWheelPreservesBothAxesAndReportsNativeConsumption`](../tests/RmlUiSharp.Tests/ScrollingTests.cs), [`MiddleButtonAutoscrollCanBeBlockedAndCanceledByWheelOrRelease`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
-- [ ] **Needs exact evidence** · `bool ProcessMouseWheel(float wheel_delta, int key_modifier_state)` · line 196 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L40)
+- [x] **Exact evidence linked** · `bool ProcessMouseWheel(float wheel_delta, int key_modifier_state)` · line 196 · [`LuaContextScalarMouseWheelScrollsVerticallyAndReportsConsumption`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `bool ProcessTextInput(Character character)` · line 167 · [`TextInputDispatchesAsciiScalarsAndStringsWithoutSplittingSurrogatePairs`](../tests/RmlUiSharp.Tests/InputParityTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `bool ProcessTextInput(char character)` · line 169 · [`TextInputDispatchesAsciiScalarsAndStringsWithoutSplittingSurrogatePairs`](../tests/RmlUiSharp.Tests/InputParityTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
 - [x] **Exact evidence linked** · `bool ProcessTextInput(const String& string)` · line 173 · [`TextInputDispatchesAsciiScalarsAndStringsWithoutSplittingSurrogatePairs`](../tests/RmlUiSharp.Tests/InputParityTests.cs), [`KeyboardPointerAndTouchReachFocusedElementsAndEventsCanBeUnsubscribed`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L40)
@@ -554,7 +554,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Element* GetParentNode() const` · line 410 · [`ImportChecksAncestorEdgesAboveNestedDocuments`](../tests/RmlUiSharp.Tests/DomImportTests.cs), [`ReadsLiveAncestryThroughUntrackedElementsToTheContextRoot`](../tests/RmlUiSharp.Tests/EventEndpointTests.cs), [`DetachedSubtreeAncestorsStopAtTheirOwnTopmostElement`](../tests/RmlUiSharp.Tests/EventEndpointTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L95)
 - [x] **Exact evidence linked** · `Style::Position GetPosition()` · line 225 · [`LiveInspectionReadsDefaultAndUpdatedElementModesAndMetrics`](../tests/RmlUiSharp.Tests/ElementLayoutTests.cs) · Inventory [Available](api-inventory.md?plain=1#L82)
 - [x] **Exact evidence linked** · `Element* GetPreviousSibling() const` · line 422 · [`ChildSnapshotKeepsDomOrderAndLiveReferencesAfterReordering`](../tests/RmlUiSharp.Tests/TreeTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L95)
-- [ ] **Needs exact evidence** · `T GetProperty(const String& name)` · line 199 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L79)
+- [x] **Exact evidence linked** · `T GetProperty(const String& name)` · line 199 · [`MissingFontDiagnosticUsesTheInheritedNamedProperty`](../tests/RmlUiSharp.Tests/LogTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L79)
 - [x] **Exact evidence linked** · `const Property* GetProperty(PropertyId id)` · line 194 · [`RetainedStylePropertiesPreserveTheNativeValueAndSourceAfterDocumentDisposal`](../tests/RmlUiSharp.Tests/ElementStyleViewTests.cs), [`AppliesNativeDeclarationsAndRetainsConcreteValuesWithoutReparsing`](../tests/RmlUiSharp.Tests/PropertyDictionaryTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L79)
 - [x] **Exact evidence linked** · `const Property* GetProperty(const String& name)` · line 193 · [`ElementsSupportUnicodeMutationQueriesNavigationAndStyleRemoval`](../tests/RmlUiSharp.Tests/InputAndDomTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L79)
 - [x] **Exact evidence linked** · `Vector2f GetRelativeOffset(BoxArea area = BoxArea::Content)` · line 97 · [`ClientAndOffsetGeometryDistinguishesTheContainingBlockFromTheRoot`](../tests/RmlUiSharp.Tests/ElementGeometryTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L72)
@@ -593,7 +593,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `float ResolveLength(NumericValue value)` · line 214 · [`ResolutionUsesTheCurrentFontsAndDensity`](../tests/RmlUiSharp.Tests/ElementStyleTests.cs) · Inventory [Available](api-inventory.md?plain=1#L82)
 - [x] **Exact evidence linked** · `float ResolveNumericValue(NumericValue value, float base_value)` · line 220 · [`FilterCallbacksResolveTypedRelativeValuesAgainstElementDimensions`](../tests/RmlUiSharp.Tests/CustomFilterTests.cs) · Inventory [Available](api-inventory.md?plain=1#L82)
 - [x] **Exact evidence linked** · `void ScrollIntoView(ScrollIntoViewOptions options)` · line 495 · [`ScrollIntoViewAlignsBothAxesAndRespectsScrollableAncestors`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L100)
-- [ ] **Needs exact evidence** · `void ScrollIntoView(bool align_with_top = true)` · line 499 · No exact evidence · Inventory [Available](api-inventory.md?plain=1#L100)
+- [x] **Exact evidence linked** · `void ScrollIntoView(bool align_with_top = true)` · line 499 · [`ShowingAnAutofocusedDocumentAlignsTheFieldWithTheScrollportBottom`](../tests/RmlUiSharp.Tests/DocumentFocusTests.cs) · Inventory [Available](api-inventory.md?plain=1#L100)
 - [x] **Exact evidence linked** · `void ScrollTo(Vector2f offset, ScrollBehavior behavior = ScrollBehavior::Instant)` · line 504 · [`ClipAreaAndOverflowExtentsRespectNativeInsetsAndClampPolicy`](../tests/RmlUiSharp.Tests/ElementScrollStateTests.cs) · Inventory [Available](api-inventory.md?plain=1#L100)
 - [x] **Exact evidence linked** · `void SetAttribute(const String& name, const T& value)` · line 287 · [`TypedAndBulkValuesRoundTripAsIndependentSnapshots`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs), [`LuaAndManagedDomAttributesRoundTripThroughTheSameNativeElement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L86)
 - [x] **Exact evidence linked** · `void SetAttributes(const ElementAttributes& attributes)` · line 308 · [`TypedAndBulkValuesRoundTripAsIndependentSnapshots`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L88)

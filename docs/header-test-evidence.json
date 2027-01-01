@@ -14,6 +14,33 @@
   },
   "entries": [
     {
+      "header": "Core/Context.h",
+      "signatures": [
+        "bool ProcessMouseWheel(float wheel_delta, int key_modifier_state)"
+      ],
+      "testFile": "tests/RmlUiSharp.Extensions.Tests/LuaTests.cs",
+      "testMethod": "LuaContextScalarMouseWheelScrollsVerticallyAndReportsConsumption",
+      "scope": "The upstream Lua context binding calls the native scalar wheel overload. The test verifies unhandled and consumed results, the native mouse scroll event deltas, and vertical movement without horizontal movement."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "void ScrollIntoView(bool align_with_top = true)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentFocusTests.cs",
+      "testMethod": "ShowingAnAutofocusedDocumentAlignsTheFieldWithTheScrollportBottom",
+      "scope": "Native document Show selects the autofocus field and calls its Boolean ScrollIntoView overload with false when scrolling is enabled. The test checks exact trailing alignment and that the control case with scrolling disabled stays at zero."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "T GetProperty(const String& name)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LogTests.cs",
+      "testMethod": "MissingFontDiagnosticUsesTheInheritedNamedProperty",
+      "scope": "Native text layout calls the typed name-based getter while diagnosing a missing font. The warning distinguishes an inherited font-family value from the unset property."
+    },
+    {
       "header": "Core/Dictionary.h",
       "signatures": [
         "inline T Get(const Dictionary& dictionary, const String& key, const T& default_value)"
