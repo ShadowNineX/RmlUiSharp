@@ -7,8 +7,10 @@
 #include <RmlUi/Core/StyleSheet.h>
 #include <RmlUi/Core/StyleSheetContainer.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 namespace {
 
@@ -204,6 +206,60 @@ void VariantClear()
     Require(value.Get<int>() == 42, "a cleared Variant can hold a new value");
 }
 
+template <typename Source, typename Destination>
+void CheckFloatingIntegerBounds()
+{
+    using Converter = Rml::TypeConverter<Source, Destination>;
+    using SourceLimits = std::numeric_limits<Source>;
+    using DestinationLimits = std::numeric_limits<Destination>;
+    const Source upper = std::ldexp(Source(1), DestinationLimits::digits);
+    const Source last_representable = std::nextafter(upper, Source(0));
+    Destination value = 17;
+    for (Source invalid : {upper, SourceLimits::quiet_NaN(), SourceLimits::infinity(), -SourceLimits::infinity()})
+        Require(!Converter::Convert(invalid, value) && value == 17, "undefined conversion does not change the destination");
+
+    Require(Converter::Convert(last_representable, value) && value == static_cast<Destination>(last_representable),
+        "the largest source value below the upper bound converts");
+    Require(Converter::Convert(Source(7.75), value) && value == 7, "the converter truncates finite fractions");
+    if constexpr (DestinationLimits::is_signed)
+    {
+        Require(!Converter::Convert(Source(-2) * upper, value) && value == 7, "signed conversion rejects an out-of-range negative number");
+        Require(Converter::Convert(-upper, value) && value == DestinationLimits::min(), "signed conversion accepts the exact lower bound");
+        Require(Converter::Convert(Source(-7.75), value) && value == -7, "signed conversion truncates negative fractions toward zero");
+    }
+    else
+    {
+        Require(!Converter::Convert(Source(-1), value) && value == 7, "unsigned conversion rejects negative integral values");
+        Require(Converter::Convert(Source(-0.75), value) && value == 0, "unsigned conversion accepts negative fractions that truncate to zero");
+    }
+}
+
+template <typename Source>
+void CheckFloatingIntegerDestinations()
+{
+    CheckFloatingIntegerBounds<Source, int>();
+    CheckFloatingIntegerBounds<Source, unsigned int>();
+    CheckFloatingIntegerBounds<Source, long>();
+    CheckFloatingIntegerBounds<Source, unsigned long>();
+    CheckFloatingIntegerBounds<Source, long long>();
+    CheckFloatingIntegerBounds<Source, unsigned long long>();
+}
+
+void FloatingIntegerConversions()
+{
+    CheckFloatingIntegerDestinations<float>();
+    CheckFloatingIntegerDestinations<double>();
+    const double lower = static_cast<double>(std::numeric_limits<int>::min());
+    int value = 0;
+    Require(Rml::TypeConverter<double, int>::Convert(lower - 0.75, value) && value == std::numeric_limits<int>::min(),
+        "a fraction past the signed minimum can truncate into range");
+    bool flag = false;
+    Require(Rml::TypeConverter<double, bool>::Convert(std::numeric_limits<double>::quiet_NaN(), flag) && flag,
+        "floating boolean conversion keeps its existing nonzero rule");
+    const Rml::Variant invalid(std::numeric_limits<double>::quiet_NaN());
+    Require(invalid.Get<int>(-1) == -1, "an invalid floating-point variant uses the integer fallback");
+}
+
 void TransitionListConversion()
 {
     const Rml::Transition transition{Rml::PropertyId::Opacity, Rml::Tween(Rml::Tween::Quadratic, Rml::Tween::In), 1.0f, 0.25f, 0.5f};
@@ -311,6 +367,7 @@ int main()
     StringViewEmpty();
     TweenReverse();
     VariantClear();
+    FloatingIntegerConversions();
     TransitionListConversion();
     AnimationListConversion();
     MutableCStringConversion();

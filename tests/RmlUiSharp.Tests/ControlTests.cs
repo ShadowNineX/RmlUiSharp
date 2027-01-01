@@ -4,6 +4,25 @@ namespace RmlUiSharp.Tests;
 public sealed class ControlTests
 {
     [Fact]
+    public void TextAreaUsesItsNativeLengthFallbackForInvalidFloatingAttributes()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("controls-floating-length", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><textarea id='area' maxlength='4'/></body></rml>");
+        var area = document["area"];
+        Assert.Equal(4, area.TextAreaMaxLength);
+
+        area.SetAttribute("maxlength", 2.75f);
+        Assert.Equal(2, area.TextAreaMaxLength);
+        area.SetAttribute("maxlength", (double)int.MaxValue + 1);
+        Assert.Equal(-1, area.TextAreaMaxLength);
+        area.SetAttribute("maxlength", float.NaN);
+        Assert.Equal(-1, area.TextAreaMaxLength);
+        area.SetAttribute("maxlength", double.NegativeInfinity);
+        Assert.Equal(-1, area.TextAreaMaxLength);
+    }
+
+    [Fact]
     public void InputAndTextareaSelectionAndFormProperties()
     {
         using var ui = RmlUi.Create();
