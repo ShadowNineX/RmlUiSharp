@@ -1,6 +1,7 @@
 #pragma once
 
 #include "rml_xml_parser.hpp"
+#include "xml_handler_registry.hpp"
 #include <Core/DocumentHeader.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
@@ -294,6 +295,12 @@ inline bool get_registered_xml_node_handler(rust::Str tag, size_t& managed_token
     const auto* managed = dynamic_cast<const ManagedXmlNodeHandler*>(handler);
     managed_token = managed ? managed->Token() : 0;
     return handler != nullptr;
+}
+
+inline bool unregister_managed_xml_node_handler(rust::Str name, size_t token) {
+    const auto tag = Rml::StringUtilities::ToLower(Rml::String(name.data(), name.size()));
+    const auto* handler = dynamic_cast<const ManagedXmlNodeHandler*>(Rml::XMLParser::GetNodeHandler(tag));
+    return handler && handler->Token() == token && erase_xml_node_handler(tag, *handler);
 }
 
 inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false,

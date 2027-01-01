@@ -154,7 +154,7 @@ public sealed partial class RmlUi
     /// <remarks>The custom tag selects its handler wherever the native parser encounters it. Its children use
     /// <see cref="RmlXmlNodeHandler.SelectChildHandler"/>, the configured <see cref="RmlXmlNodeHandler.ChildHandler"/>,
     /// or the native default. Existing native handler names and
-    /// reserved markup tags cannot be registered. RmlUi releases the handler at shutdown.</remarks>
+    /// reserved markup tags cannot be registered. RmlUi releases the handler on removal or at shutdown.</remarks>
     public RmlUi RegisterXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
         Guard();
@@ -197,6 +197,29 @@ public sealed partial class RmlUi
         // Native parser frames borrow the adapter. Keep its registry entry and replace only the callbacks under its token.
         _xmlNodeHandlers[token] = handler;
         return this;
+    }
+
+    /// <summary>Removes the managed XML node handler for a tag from subsequent parses.</summary>
+    /// <param name="tag">The registered custom tag name, compared without ASCII case distinctions.</param>
+    /// <returns>True when a managed registration was removed. False when the tag has no managed registration.</returns>
+    /// <remarks>Call on the session thread between parses. Later parses use native fallback handling for the tag.
+    /// The tag can be registered again. Handlers selected dynamically must resolve to a registered tag when parsing.</remarks>
+    /// <exception cref="RmlException">Another registered managed handler uses this tag as its configured child handler.</exception>
+    public bool TryUnregisterXmlNodeHandler(string tag)
+    {
+        Guard();
+        Check(Native.GetXmlNodeHandler(Name(tag), out nuint token));
+        if (token == 0 || !_xmlNodeHandlers.ContainsKey(token))
+            return false;
+
+        foreach (var (registeredToken, handler) in _xmlNodeHandlers)
+        {
+            if (registeredToken != token && SameXmlChildHandler(handler.ChildHandler, tag))
+                throw new RmlException("Another XML node handler uses this tag as its configured child handler.");
+        }
+
+        // The native adapter releases its managed token when the registry erases it.
+        return Check(Native.UnregisterXmlNodeHandler(tag, token)) != 0;
     }
 
     private static bool SameXmlChildHandler(string? current, string? replacement)

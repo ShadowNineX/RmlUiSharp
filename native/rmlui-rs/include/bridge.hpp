@@ -2319,6 +2319,9 @@ public:
     bool get_xml_node_handler(rust::Str tag, size_t& managed_token) {
         return get_registered_xml_node_handler(tag, managed_token);
     }
+    bool unregister_xml_node_handler(rust::Str tag, size_t token) {
+        return unregister_managed_xml_node_handler(tag, token);
+    }
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
     }

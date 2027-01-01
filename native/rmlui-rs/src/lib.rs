@@ -203,6 +203,11 @@ mod ffi {
             tag: &str,
             managed_token: &mut usize,
         ) -> Result<bool>;
+        fn unregister_xml_node_handler(
+            self: Pin<&mut Engine>,
+            tag: &str,
+            token: usize,
+        ) -> Result<bool>;
         fn register_xml_node_handler(
             self: Pin<&mut Engine>,
             tag: &str,
@@ -2929,6 +2934,7 @@ export!(
 export!(parse_rml_document_header(handle: usize, source: str, destination: usize, visitor: usize));
 export!(register_xml_cdata_tag(tag: str));
 export!(get_xml_node_handler(tag: str, managed_token: out_usize));
+export!(unregister_xml_node_handler(tag: str, token: usize));
 export!(register_xml_node_handler(tag: str, token: usize, visitor: usize));
 export!(register_xml_node_handler_with_context(tag: str, token: usize, visitor: usize));
 export!(

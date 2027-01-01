@@ -7,6 +7,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_get_xml_node_handler", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long GetXmlNodeHandler(string tag, out nuint managedToken);
 
+    [LibraryImport(Library, EntryPoint = "rml_unregister_xml_node_handler", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long UnregisterXmlNodeHandler(string tag, nuint token);
+
     [LibraryImport(Library, EntryPoint = "rml_register_xml_node_handler", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long RegisterXmlNodeHandler(string tag, nuint token, nuint visitor);
 

@@ -565,6 +565,102 @@ public sealed class XmlNodeHandlerTests
     }
 
     [Fact]
+    public void RemovingAManagedHandlerRestoresInheritanceAndAllowsRegistrationAgain()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("xml-handler-removal", 100, 100);
+        const string markup = """
+            <rml><head><title>Built-in head</title></head><body>
+                <parent-handler id="parent"><flight-group id="group">Ready</flight-group></parent-handler>
+                <flight-group id="outside">Outside</flight-group>
+                <textarea id="notes">Built-in text</textarea>
+                <flight-code>a < b</flight-code>
+            </body></rml>
+            """;
+        var inheritedTags = new List<string>();
+        var literals = new List<RmlXmlNodeData>();
+        var original = new RmlXmlNodeHandler(OnStart: _ =>
+        {
+            Assert.Throws<InvalidOperationException>(() => ui.TryUnregisterXmlNodeHandler("flight-group"));
+            return RmlXmlNodeCreation.UseParent;
+        }) { ChildHandler = "FLIGHT-GROUP" };
+        ui.RegisterXmlNodeHandler("parent-handler", new(OnStart: start =>
+        {
+            inheritedTags.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        }) { ChildHandler = "parent-handler" }).RegisterXmlNodeHandler("flight-group", original);
+        ui.RegisterPersistentXmlCDataTag("flight-code").RegisterXmlNodeHandler("flight-code", new(OnData: data =>
+        {
+            literals.Add(data);
+            return RmlXmlNodeDataAction.Suppress;
+        }));
+
+        using var first = context.LoadDocumentFromMemory(markup);
+        Assert.Null(first.GetById("group"));
+        Assert.Equal(["parent-handler"], inheritedTags);
+        inheritedTags.Clear();
+        literals.Clear();
+
+        Assert.False(ui.TryUnregisterXmlNodeHandler("HEAD"));
+        Assert.True(ui.TryUnregisterXmlNodeHandler("FLIGHT-GROUP"));
+        Assert.False(ui.TryUnregisterXmlNodeHandler("flight-group"));
+        Assert.False(ui.TryGetXmlNodeHandler("flight-group", out var removed));
+        Assert.Null(removed);
+
+        using var fallback = context.LoadDocumentFromMemory(markup);
+        Assert.Equal(["parent-handler", "flight-group"], inheritedTags);
+        Assert.Equal("Ready", fallback["group"].TextContent);
+        Assert.Equal("Outside", fallback["outside"].TextContent);
+        Assert.Equal("Built-in head", fallback.Title);
+        Assert.Equal("Built-in text", fallback["notes"].Value);
+        var literal = Assert.Single(literals);
+        Assert.Equal("a < b", literal.Text);
+        Assert.Equal(RmlXmlDataKind.CData, literal.Kind);
+        Assert.Null(first.GetById("group"));
+        Assert.Equal("Ready", first["parent"].TextContent);
+
+        int replacements = 0;
+        ui.RegisterXmlNodeHandler("flight-group", new(OnStart: _ =>
+        {
+            replacements++;
+            return RmlXmlNodeCreation.UseParent;
+        }));
+        using var latest = context.LoadDocumentFromMemory(markup);
+        Assert.Null(latest.GetById("group"));
+        Assert.Equal(2, replacements);
+        Assert.Equal("Ready", fallback["group"].TextContent);
+    }
+
+    [Fact]
+    public void RejectsRemovalWhileAnotherHandlerDependsOnTheRegistration()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("xml-handler-dependency", 100, 100);
+        var handled = new List<string>();
+        var child = new RmlXmlNodeHandler(OnStart: start =>
+        {
+            handled.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        });
+        var parent = new RmlXmlNodeHandler { ChildHandler = "CHILD-HANDLER" };
+        ui.RegisterXmlNodeHandler("child-handler", child).RegisterXmlNodeHandler("parent-handler", parent);
+
+        Assert.Throws<RmlException>(() => ui.TryUnregisterXmlNodeHandler("Child-Handler"));
+        Assert.True(ui.TryGetXmlNodeHandler("child-handler", out var retainedChild));
+        Assert.Same(child, retainedChild);
+        Assert.True(ui.TryGetXmlNodeHandler("parent-handler", out var retainedParent));
+        Assert.Same(parent, retainedParent);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><parent-handler><ordinary id='item'/></parent-handler></body></rml>");
+        Assert.Equal("ordinary", Assert.Single(handled));
+        Assert.Equal("ordinary", document["item"].TagName);
+
+        Assert.True(ui.TryUnregisterXmlNodeHandler("parent-handler"));
+        Assert.True(ui.TryUnregisterXmlNodeHandler("child-handler"));
+        Assert.False(ui.TryGetXmlNodeHandler("child-handler", out _));
+    }
+
+    [Fact]
     public void VisitorFailurePreservesExceptionAndDiscardsIncompleteDocument()
     {
         var failure = new InvalidOperationException("XML handler failure.");
