@@ -17,6 +17,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         internal byte* OpeningName;
         internal nuint OpeningNameLength;
         internal XmlParserContextView* Context;
+        internal delegate* unmanaged[Cdecl]<nint, nint,
+            delegate* unmanaged[Cdecl]<nint, nint, delegate* unmanaged[Cdecl]<nint, VariantData*, int>, int>, int> WriteAttributes;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -51,7 +53,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler, nuint expectedToken)
     {
         var visitor = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, int>)&VisitXmlNode;
-        nuint elementStart = handler.SelectElementTag is null ? 0 :
+        nuint elementStart = handler.SelectElementTag is null && handler.TransformElementAttributes is null ? 0 :
             (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, WriteXmlSelection, int>)&VisitXmlElementStart;
         nuint childStart = elementStart != 0 || handler.SelectChildHandler is null ? 0 :
             (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, int>)&VisitXmlNodeStart;
@@ -144,9 +146,28 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                     }
                 }
             }
+            if (creation == (int)RmlXmlNodeCreation.CreateElement &&
+                handler.TransformElementAttributes?.Invoke(opening) is { } attributes)
+                WriteXmlElementAttributes(view, destination, attributes);
             return creation;
         }
         catch (Exception ex) { Host.Capture(ex); return writeElement == null ? creation : -1; }
+    }
+
+    private static void WriteXmlElementAttributes(XmlNodeView* view, nint destination, IReadOnlyDictionary<string, object?> attributes)
+    {
+        var copy = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (key, value) in attributes)
+        {
+            var name = RmlUi.XmlName(key);
+            if (name.AsSpan().IndexOfAny(" \t\r\n/<>=\"'".AsSpan()) >= 0)
+                throw new ArgumentException("Expected a single XML attribute name.", nameof(attributes));
+            copy.Add(name, value is string text ? RmlUi.Utf8Text(text) : value);
+        }
+
+        using var source = new GCHandle<AttributeTransfer>(new() { Values = copy });
+        if (view->WriteAttributes(destination, GCHandle<AttributeTransfer>.ToIntPtr(source), &ReadDictionary) == 0)
+            throw new RmlException("Could not copy the selected XML element attributes.");
     }
 
     private static RmlXmlElementStart CopyXmlOpening(XmlNodeView* view, bool includeContext)

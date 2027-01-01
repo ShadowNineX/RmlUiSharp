@@ -1,5 +1,6 @@
 #pragma once
 
+#include "event.hpp"
 #include "rml_xml_parser.hpp"
 #include "xml_handler_registry.hpp"
 #include <Core/DocumentHeader.h>
@@ -135,12 +136,16 @@ inline bool visit_rml_document_header(Files& files, size_t handle, rust::Str sou
 }
 
 struct ManagedXmlNodeView {
+    using ReadAttributes = int (*)(uintptr_t, void*, decltype(&VariantData::insert));
+    using WriteAttributes = int (*)(void*, uintptr_t, ReadAttributes);
+
     XmlEventView event;
     const char* source;
     size_t source_length;
     const char* opening_name;
     size_t opening_name_length;
     const ManagedXmlParserContextView* context;
+    WriteAttributes write_attributes;
 };
 
 class ManagedXmlNodeHandler final : public Rml::XMLNodeHandler {
@@ -183,7 +188,8 @@ public:
         if (action == 1) return nullptr;
 
         const auto& element_tag = selection.element_tag ? *selection.element_tag : name;
-        auto element = Rml::Factory::InstanceElement(parent, element_tag, element_tag, attributes);
+        auto element = Rml::Factory::InstanceElement(parent, element_tag, element_tag,
+            selection.element_attributes ? *selection.element_attributes : attributes);
         if (!element) {
             if (selection.element_tag)
                 throw std::runtime_error("The selected XML element instancer could not create tag: " + element_tag);
@@ -222,9 +228,19 @@ private:
 
     struct StartSelection {
         std::optional<Rml::String> child_tag, element_tag;
+        std::optional<Rml::XMLAttributes> element_attributes;
         std::string_view allowed_native_tag;
         const Rml::XMLParser::ParseFrame* frame = nullptr;
     };
+
+    static int CopyElementAttributes(void* destination, uintptr_t source, ManagedXmlNodeView::ReadAttributes read) noexcept {
+        try {
+            Rml::XMLAttributes attributes;
+            if (!read(source, &attributes, VariantData::insert)) return 0;
+            static_cast<StartSelection*>(destination)->element_attributes.emplace(std::move(attributes));
+            return 1;
+        } catch (...) { return 0; }
+    }
 
     static int SelectChildHandler(void* destination, const char* data, size_t size) noexcept {
         try {
@@ -280,7 +296,8 @@ private:
         const auto& source = parser.GetSourceURL().GetURL();
         const XmlEventView event{text.data(), text.size(), attributes.data(), attributes.size(), kind, data_type,
             parser.GetLineNumber(), parser.GetLineNumberOpenTag()};
-        ManagedXmlNodeView node{event, source.data(), source.size(), tag.data(), tag.size(), nullptr};
+        ManagedXmlNodeView node{event, source.data(), source.size(), tag.data(), tag.size(), nullptr,
+            selection && visit_element_start ? CopyElementAttributes : nullptr};
         if (include_context) {
             const auto context = ManagedXmlParserContextView::Snapshot(parser);
             node.context = &context;

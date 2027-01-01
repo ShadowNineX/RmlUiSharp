@@ -79,6 +79,170 @@ public sealed class XmlNodeHandlerTests
         Assert.Equal("div", closing?.ParserContext?.Frame.TagName);
     }
 
+    [Fact]
+    public void OpeningAttributeTransformInitializesANativeCheckboxAndKeepsTheMarkupSnapshot()
+    {
+        using var ui = RmlUi.Create();
+        RmlXmlElementStart? original = null;
+        RmlXmlNodeEnd? closing = null;
+        ui.RegisterXmlNodeHandler("flight-check", new(start =>
+        {
+            original = start;
+            return RmlXmlNodeCreation.CreateElement;
+        }, end => closing = end)
+        {
+            SelectElementTag = _ => "input",
+            TransformElementAttributes = start =>
+            {
+                Assert.Same(original, start);
+                return new Dictionary<string, object?>
+                {
+                    ["id"] = start.Attributes["id"],
+                    ["type"] = "checkbox",
+                    ["checked"] = "",
+                    ["value"] = "ready"
+                };
+            }
+        });
+        using var context = ui.CreateContext("xml-checkbox-attributes", 100, 100);
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><flight-check id='flight' legacy='keep &amp; verify'/></body></rml>");
+
+        var checkbox = document["flight"];
+        Assert.Equal("input", checkbox.TagName);
+        Assert.Equal("ready", checkbox.Value);
+        Assert.True(checkbox.IsChecked);
+        Assert.False(checkbox.HasAttribute("legacy"));
+        checkbox.SetChecked(false);
+        Assert.False(checkbox.IsChecked);
+        Assert.Equal("keep & verify", original!.Attributes["legacy"]);
+        Assert.False(original.Attributes.ContainsKey("type"));
+        Assert.Equal("flight-check", closing?.ClosingName);
+    }
+
+    [Fact]
+    public void OpeningAttributeTransformCanBeReplacedAndPreservesTypedValues()
+    {
+        using var ui = RmlUi.Create();
+        var instantiations = new List<RmlElementInstantiation>();
+        ui.RegisterElementInstancer("typed-probe", instance =>
+        {
+            instantiations.Add(instance);
+            return new XmlFactoryProbe();
+        });
+        ui.RegisterXmlNodeHandler("typed-probe", new());
+        ui.ReplaceXmlNodeHandler("typed-probe", new()
+        {
+            TransformElementAttributes = start => start.Attributes["id"] switch
+            {
+                "changed" => new Dictionary<string, object?> { ["id"] = "changed", ["count"] = 42, ["enabled"] = true },
+                "empty" => new Dictionary<string, object?>(),
+                _ => null
+            }
+        });
+        using var context = ui.CreateContext("xml-typed-attributes", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body>
+                <typed-probe id="changed" count="before"/>
+                <typed-probe id="empty" count="discard"/>
+                <typed-probe id="original" count="text"/>
+            </body></rml>
+            """);
+
+        Assert.Equal(42, Assert.IsType<int>(instantiations[0].Attributes["count"]));
+        Assert.True(Assert.IsType<bool>(instantiations[0].Attributes["enabled"]));
+        Assert.Equal(42, Assert.IsType<int>(document["changed"].GetAttributes()["count"]));
+        Assert.Empty(instantiations[1].Attributes);
+        Assert.Equal("text", Assert.IsType<string>(instantiations[2].Attributes["count"]));
+        Assert.Equal("text", document["original"].GetAttribute("count"));
+    }
+
+    [Theory]
+    [InlineData("callback", typeof(InvalidOperationException))]
+    [InlineData("variant", typeof(NotSupportedException))]
+    [InlineData("name", typeof(ArgumentException))]
+    [InlineData("text", typeof(EncoderFallbackException))]
+    public void RejectedOpeningAttributeTransformsDoNotInstantiateOrAppendChildren(string failure, Type exceptionType)
+    {
+        using var ui = RmlUi.Create();
+        var parentBehavior = new XmlFactoryProbe();
+        var factories = 0;
+        ui.RegisterElementInstancer("parent-probe", _ => parentBehavior);
+        ui.RegisterElementInstancer("child-probe", _ =>
+        {
+            factories++;
+            return new XmlFactoryProbe();
+        });
+        ui.RegisterXmlNodeHandler("child-probe", new()
+        {
+            TransformElementAttributes = _ => failure switch
+            {
+                "callback" => throw new InvalidOperationException("Rejected XML attributes."),
+                "name" => new Dictionary<string, object?> { ["not an attribute"] = "value" },
+                "text" => new Dictionary<string, object?> { ["value"] = "\uD800" },
+                _ => new Dictionary<string, object?> { ["id"] = "not-created", ["unsupported"] = new object() }
+            }
+        });
+        using var context = ui.CreateContext("xml-attribute-rejection", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><parent-probe id='parent'/></body></rml>");
+        var parent = document["parent"];
+
+        const string child = "<child-probe id='child'/>";
+        Assert.Throws(exceptionType, () => parent.SetInnerRml(child));
+        Assert.Equal(0, factories);
+        Assert.Equal(0, parentBehavior.ChildrenAdded);
+        Assert.Empty(parent.InnerRml);
+
+        ui.ReplaceXmlNodeHandler("child-probe", new());
+        parent.SetInnerRml(child);
+        Assert.Equal(1, factories);
+        Assert.Equal(1, parentBehavior.ChildrenAdded);
+        Assert.Equal("child-probe", document["child"].TagName);
+    }
+
+    [Fact]
+    public void OpeningAttributeTransformLeavesStructuralCaptureAndTransparentGroupsWithTheParser()
+    {
+        using var ui = RmlUi.Create();
+        RmlXmlNodeData? raw = null;
+        ui.RegisterXmlNodeHandler("capture-probe", new(OnData: data =>
+        {
+            raw = data;
+            return RmlXmlNodeDataAction.Forward;
+        })
+        {
+            TransformElementAttributes = start => new Dictionary<string, object?> { ["id"] = start.Attributes["id"] }
+        });
+        ui.RegisterXmlNodeHandler("transparent-probe", new(OnStart: _ => RmlXmlNodeCreation.UseParent)
+        {
+            TransformElementAttributes = _ => throw new InvalidOperationException("A transparent node does not create an element.")
+        });
+        using var context = ui.CreateContext("xml-attribute-structure", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent">
+              <capture-probe id="captured" data-for="entry : items"><span id="raw-child"/></capture-probe>
+              <transparent-probe><span id="visible"/></transparent-probe>
+            </div></body></rml>
+            """);
+
+        var captured = document["captured"];
+        Assert.False(captured.HasAttribute("data-for"));
+        Assert.Equal(RmlXmlDataKind.InnerXml, raw?.Kind);
+        Assert.Equal("<span id=\"raw-child\"/>", raw?.Text);
+        Assert.Equal(raw?.Text, captured.GetAttribute("rmlui-inner-rml"));
+        Assert.Empty(captured.InnerRml);
+        Assert.Equal("parent", document["visible"].Parent?.GetAttribute("id"));
+    }
+
+    private sealed class XmlFactoryProbe : IRmlCustomElement
+    {
+        public int ChildrenAdded { get; private set; }
+        public void OnChildAdded(RmlElementChildChange child)
+        {
+            if (child.Depth == 1) ChildrenAdded++;
+        }
+    }
+
     [Theory]
     [InlineData("unknown", "div", false)]
     [InlineData("select", "div", false)]

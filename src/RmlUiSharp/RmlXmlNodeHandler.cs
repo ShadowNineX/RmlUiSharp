@@ -125,9 +125,16 @@ public sealed record RmlXmlNodeHandler(Func<RmlXmlElementStart, RmlXmlNodeCreati
     /// <summary>Returns the registered factory tag to create for an opening node, or null to use its markup tag.</summary>
     /// <remarks>Receives the same start snapshot as <see cref="OnStart"/>. A tag override requires
     /// <see cref="RmlXmlNodeCreation.CreateElement"/> and an explicit element instancer without its own XML node handler.
-    /// Native head, textarea, select and tabset handler frames reject overrides. The created element receives the original
-    /// attributes, and the original markup tag remains in the XML parser frame and callbacks. An invalid override fails the parse.</remarks>
+    /// Native head, textarea, select and tabset handler frames reject overrides. The original markup tag remains in
+    /// the XML parser frame and callbacks. An invalid override fails the parse.</remarks>
     public Func<RmlXmlElementStart, string?>? SelectElementTag { get; init; }
+
+    /// <summary>Replaces the attributes supplied to the element factory for this opening node.</summary>
+    /// <remarks>Receives the original markup snapshot after creation and handler selection. Return null to preserve the
+    /// original attributes or an empty dictionary to remove them all. Runs only for <see cref="RmlXmlNodeCreation.CreateElement"/>.
+    /// Supported values include scalars, strings, vectors, colors, decoration lists and null for a native empty variant.
+    /// The parser still uses the original markup attributes for tokenization, including structural inner XML capture.</remarks>
+    public Func<RmlXmlElementStart, IReadOnlyDictionary<string, object?>?>? TransformElementAttributes { get; init; }
 
     /// <summary>Gets the managed handler tag that the parser selects for children without an explicit handler.</summary>
     /// <remarks>Use the registration tag to inherit this handler or an already registered managed tag to select another.
