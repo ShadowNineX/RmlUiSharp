@@ -5,7 +5,7 @@ public sealed class RegisteredScalarTests
 {
     private readonly record struct Quantity(int Value);
     private readonly record struct MeasuredQuantity(int Value, string Unit);
-    private readonly record struct ValueStock(MeasuredQuantity Amount);
+    private readonly record struct ValueStock(MeasuredQuantity Amount, string Label);
 
     private sealed class Stock(MeasuredQuantity amount)
     {
@@ -90,28 +90,93 @@ public sealed class RegisteredScalarTests
     }
 
     [Fact]
-    public void ValueStructureCanReadAScalarUpdateRegistration()
+    public void CurrentAwareValueMemberUsesOneParentSnapshotAndRejectsStaleRows()
     {
         using var ui = RmlUi.Create();
         using var context = ui.CreateContext("scalar-value-structure", 160, 80);
-        var stock = new ValueStock(new(3, "m"));
+        var stock = new ValueStock(new(3, "m"), "root");
+        var first = new ValueStock(new(5, "kg"), "first");
+        var second = new ValueStock(new(6, "L"), "second");
+        var rows = new List<ValueStock> { first, second };
+        int reads = 0;
+        int writes = 0;
         using var model = context.CreateDataModel("stock")
             .RegisterScalarUpdate<MeasuredQuantity, int>(static quantity => quantity.Value,
-                static (MeasuredQuantity current, int input, out MeasuredQuantity replacement) =>
+                (MeasuredQuantity current, int input, out MeasuredQuantity replacement) =>
                 {
+                    if (input == 99) rows.Reverse();
                     replacement = current with { Value = input };
-                    return true;
-                });
+                    return input >= 0;
+                })
+            .BindValueStructure("stock_data", () => { reads++; return stock; }, Configure,
+                value => { writes++; stock = value; })
+            .BindValueStructures("rows", rows, Configure)
+            .BindValueStructures("readonly_rows", rows.AsReadOnly(), Configure)
+            .BindValueStructure("readonly_stock", () => stock, schema => schema.MemberScalar("amount", value => value.Amount));
+        context.Update();
 
-        Assert.Throws<NotSupportedException>(() => model.BindValueStructure("stock_data", () => stock,
-            schema => schema.MemberScalar("amount", value => value.Amount, (value, amount) => value with { Amount = amount }),
-            value => stock = value));
-        model.BindValueStructure("stock_data", () => stock, schema => schema.MemberScalar("amount", value => value.Amount));
         var amount = model.Variable("stock_data").Member("amount");
-        Assert.True(amount.TryGetValue(out var current));
-        Assert.Equal(3, Assert.IsType<int>(current));
-        Assert.False(amount.TrySetValue(5));
+        Assert.False(amount.TrySetValue(-3));
+        Assert.Equal(1, reads);
+        Assert.Equal(0, writes);
+        Assert.Equal(new(new(3, "m"), "root"), stock);
+        Assert.False(model.IsDirty("stock_data"));
+
+        Assert.True(amount.TrySetValue(10));
+        Assert.Equal(2, reads);
+        Assert.Equal(1, writes);
+        Assert.Equal(new(new(10, "m"), "root"), stock);
+        Assert.True(model.IsDirty("stock_data"));
+
+        var indexed = model.Variable("rows").At(0).Member("amount");
+        Assert.False(indexed.TrySetValue(-5));
+        Assert.False(model.IsDirty("rows"));
+        Assert.Equal([first, second], rows);
+        Assert.False(indexed.TrySetValue(99));
+        Assert.Equal([second, first], rows);
+        Assert.False(model.IsDirty("rows"));
+        Assert.True(indexed.TrySetValue(16));
+        Assert.Equal([new ValueStock(new(16, "L"), "second"), first], rows);
+        Assert.True(model.IsDirty("rows"));
+
+        Assert.False(model.Variable("readonly_rows").At(0).Member("amount").TrySetValue(7));
+        var readOnly = model.Variable("readonly_stock").Member("amount");
+        Assert.False(readOnly.TrySetValue(7));
+        Assert.True(readOnly.TryGetValue(out var current));
+        Assert.Equal(10, Assert.IsType<int>(current));
     }
+
+    [Fact]
+    public void PlainValueMemberDecoderReadsParentOnlyWhenCommitting()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("plain-scalar-value-structure", 160, 80);
+        var stock = new ValueStock(new(3, "m"), "plain");
+        int parentReads = 0;
+        int memberReads = 0;
+        using var model = context.CreateDataModel("stock")
+            .RegisterScalar<MeasuredQuantity, int>(static quantity => quantity.Value, Decode)
+            .BindValueStructure("stock_data", () => { parentReads++; return stock; },
+                schema => schema.MemberScalar("amount", item => { memberReads++; return item.Amount; },
+                    (item, value) => item with { Amount = value }), value => stock = value);
+        var amount = model.Variable("stock_data").Member("amount");
+        Assert.False(amount.TrySetValue(-1));
+        Assert.Equal(0, parentReads);
+        Assert.Equal(0, memberReads);
+        Assert.True(amount.TrySetValue(7));
+        Assert.Equal(1, parentReads);
+        Assert.Equal(0, memberReads);
+        Assert.Equal(new(new(7, "default"), "plain"), stock);
+
+        static bool Decode(int input, out MeasuredQuantity replacement)
+        {
+            replacement = new(input, "default");
+            return input >= 0;
+        }
+    }
+
+    private static void Configure(RmlValueStructure<ValueStock> schema) =>
+        schema.MemberScalar("amount", value => value.Amount, (value, amount) => value with { Amount = amount });
 
     [Fact]
     public void RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions()

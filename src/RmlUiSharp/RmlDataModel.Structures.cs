@@ -49,30 +49,30 @@ public sealed class RmlStructure<T> where T : class
     /// <param name="get">Reads the member from its containing object.</param>
     /// <param name="set">Writes the member, or null for a read-only member.</param>
     /// <remarks>A writable member requires a decoder. Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
-    public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null) =>
-        MemberScalarWithWriteResult(name, get, set is null ? null : item => value =>
+    public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null)
+    {
+        bool Write(T item, RegisteredScalar<TValue> definition, object? value)
         {
-            set(item, value);
-            return true;
-        }, allowCurrentRead: true);
+            return definition.Decode!(value, () => get(item), next =>
+            {
+                set!(item, next);
+                return true;
+            });
+        }
 
-    internal RmlStructure<T> MemberScalarWithWriteResult<TValue>(string name, Func<T, TValue> get,
-        Func<T, Func<TValue, bool>?>? beginWrite, bool allowCurrentRead = false)
+        return MemberScalarCore<TValue>(name, get, set is null ? null : Write);
+    }
+
+    internal RmlStructure<T> MemberScalarCore<TValue>(string name, Func<T, TValue> get,
+        Func<T, RegisteredScalar<TValue>, object?, bool>? write)
     {
         ArgumentNullException.ThrowIfNull(get);
         var definition = _tree.GetRegisteredScalar<TValue>();
-        if (beginWrite is not null && definition.Decode is null)
+        if (write is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", "set");
-        if (beginWrite is not null && definition.ReadsCurrentOnWrite && !allowCurrentRead)
-            throw new NotSupportedException("A writable value structure member requires a scalar decoder that reads only the assigned value.");
         Name(name);
-        bool Write(int index, object? value)
-        {
-            var item = _items[index];
-            return beginWrite!(item) is { } write && definition.Decode!(value, () => get(item), write);
-        }
-
-        var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])), beginWrite is null ? null : Write);
+        var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])),
+            write is null ? null : (index, value) => write(_items[index], definition, value));
         Definition.Children.Add((name, TreeDefinition.Scalar(definition.Token, slot)));
         return this;
     }
@@ -670,7 +670,8 @@ internal sealed class RmlDataTree(RmlContext? context = null, RmlDataModelRegist
     }
 }
 
-internal delegate bool ReplaceTreeValue<T>(Func<T, T> update);
+internal delegate bool TryUpdateTreeValue<T>(T current, out T replacement);
+internal delegate bool ReplaceTreeValue<T>(TryUpdateTreeValue<T> update);
 
 internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> get)
 {
@@ -687,8 +688,9 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             var entry = _entries[index];
             if (definition.ReadsCurrentOnWrite)
             {
-                var write = entry.BeginUpdate(tree, out var current);
-                return write is not null && decode!(value, () => current, result => write(_ => result));
+                var write = entry.BeginUpdate(tree);
+                return write is not null && write((TItem current, out TItem replacement) =>
+                    definition.TryDecode(value, () => current, out replacement));
             }
             if (entry.WritableList is not { } list) return false;
             bool Apply(TItem result)
@@ -716,18 +718,14 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             return true;
         }
 
-        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree) => BeginUpdate(tree, out _);
-
-        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree, out TItem current)
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree)
         {
-            current = default!;
             if (WritableList is not { } list) return null;
             int index = Index;
             int count = list.Count;
             if ((uint)index >= (uint)count) return null;
             long version = tree.CollectionVersion;
             TItem original = list[index];
-            current = original;
 
             bool IsCurrent() => tree.CollectionVersion == version && list.Count == count &&
                 EqualityComparer<TItem>.Default.Equals(original, list[index]) &&
@@ -735,9 +733,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
 
             return update =>
             {
-                if (!IsCurrent()) return false;
-                TItem replacement = update(original);
-                if (!IsCurrent()) return false;
+                if (!IsCurrent() || !update(original, out TItem replacement) || !IsCurrent()) return false;
                 list[index] = replacement;
                 return true;
             };

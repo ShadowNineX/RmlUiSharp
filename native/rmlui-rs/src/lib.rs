@@ -1157,6 +1157,7 @@ mod ffi {
             hit_test: usize,
         ) -> Result<()>;
         fn element_script_object(self: Pin<&mut Engine>, id: i64) -> Result<i64>;
+        fn invalidate_custom_layout(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn register_decorator_instancer(
             self: Pin<&mut Engine>,
             name: &str,
@@ -3680,6 +3681,7 @@ export!(
     )
 );
 export!(element_script_object(id: i64));
+export!(invalidate_custom_layout(id: i64));
 export!(
     replace_element_instancer(
         tag: str,

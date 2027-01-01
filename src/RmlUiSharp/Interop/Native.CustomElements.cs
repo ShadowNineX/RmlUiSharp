@@ -17,4 +17,7 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_element_script_object")]
     internal static partial long ElementScriptObject(long id);
+
+    [LibraryImport(Library, EntryPoint = "rml_invalidate_custom_layout")]
+    internal static partial long InvalidateCustomLayout(long id);
 }

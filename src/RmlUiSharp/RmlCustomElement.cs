@@ -444,6 +444,13 @@ public sealed partial class RmlUi
 
 public sealed partial class RmlElement
 {
+    /// <summary>Marks this managed custom element's owning document for layout.</summary>
+    /// <remarks>Call after changing managed state that affects intrinsic dimensions or baseline, then update the
+    /// context to reflow the document. Call on the session thread outside native callbacks.</remarks>
+    /// <returns>This element.</returns>
+    /// <exception cref="RmlException">The element is not a managed custom element or no longer exists.</exception>
+    public RmlElement InvalidateCustomLayout() => Changed(Native.InvalidateCustomLayout(Id));
+
     /// <summary>Gets the CLR object associated with this custom element at creation, or null.</summary>
     /// <returns>The associated object by reference. Unassociated custom elements and built-in elements return null.</returns>
     /// <remarks>This operation follows the element's lifetime and session thread. The object can be retained

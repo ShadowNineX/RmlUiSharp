@@ -297,6 +297,197 @@ public sealed class DecoratorFrameTests
         Assert.Equal(3, renderer.ShaderDraws.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FilteredMeshBlendsOntoTheEnclosingTargetAndRestoresTheDecoratorState(bool nested)
+    {
+        var renderer = new LayerRecorder { DeclaresLayers = !nested };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var owner = ui.CreateContext("owner", 40, 30, renderer);
+        using var first = Assert.IsType<RmlCompiledFilter>(owner.GetRenderManager().CompileFilter("custom"));
+        using var second = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        owner.Dispose();
+        var quad = new Quad(Red, "?original");
+        var transform = Matrix4x4.CreateTranslation(1, 2, 0);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            draw.SetTransform(transform);
+            if (nested) draw.IntersectScissor(Clip);
+            Assert.True(draw.TryDrawRetainedMeshWithFilters(0, [second, first], new(1.4f, 2.4f)));
+            Assert.Equal(transform, draw.Transform);
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory(FilterMarkup(nested)).Show();
+        context.Update().Render();
+
+        var viewport = new RmlClip(0, 0, 40, 30);
+        Assert.Equal(viewport, renderer.PushScissors[^1]);
+        var composite = renderer.Composites[0];
+        Assert.Equal(nested ? (nuint)2 : 1, composite.Source);
+        Assert.Equal(nested ? (nuint)1 : 0, composite.Destination);
+        Assert.Equal(RmlBlendMode.Blend, composite.Blend);
+        Assert.Equal([(nuint)62, 61], composite.Filters);
+        Assert.Equal(nested ? Clip : viewport, composite.Scissor);
+        Assert.Equal(nested ? 2 : 1, renderer.Composites.Count);
+        Assert.Equal(nested ? new[] { 2, 1 } : [1, 0], renderer.DrawDepths);
+        Assert.Equal(2, renderer.Draws.Count);
+        var original = renderer.Draws[1];
+        Assert.Equal((nuint)81, original.Texture);
+        Assert.Equal(new Vector2(4, 5), original.Translation);
+        Assert.Equal(transform, original.Transform);
+        Assert.Equal(nested ? Clip : (RmlClip?)null, original.Scissor);
+        Assert.Equal(original with { Translation = new(5, 7) }, renderer.Draws[0]);
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(0, renderer.Depth);
+        Assert.Null(renderer.Scissor);
+        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+    }
+
+    [Fact]
+    public void FilteredMeshRejectsInvalidFiltersAndSkipsEmptyClipsOrFailedPushes()
+    {
+        var renderer = new LayerRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var other = ui.CreateContext("other", 40, 30, new LayerRecorder());
+        using var local = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        using var foreign = Assert.IsType<RmlCompiledFilter>(other.GetRenderManager().CompileFilter("custom"));
+        RmlCompiledFilter[] filters = [local, foreign];
+        bool empty = false;
+        var quad = new Quad(Red);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            if (empty) draw.IntersectScissor(new(0, 0, 0, 0));
+            Assert.False(draw.TryDrawRetainedMeshWithFilters(0, filters));
+        }));
+        using var document = context.LoadDocumentFromMemory(FilterMarkup(false)).Show();
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        filters = [];
+        Assert.Throws<ArgumentException>(() => context.Render());
+        filters = [local];
+        empty = true;
+        context.Render();
+        Assert.Empty(renderer.PushScissors);
+        empty = false;
+        renderer.RefusePush = true;
+        context.Render();
+        Assert.Single(renderer.PushScissors);
+        Assert.Equal(0, renderer.Pops);
+        local.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => context.Render());
+        Assert.Single(renderer.PushScissors);
+        Assert.Empty(renderer.Draws);
+        Assert.Empty(renderer.Composites);
+        Assert.Null(renderer.Scissor);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FilteredMeshDeclinesUndeclaredLayerSupportOrOverlappingHandlesWithoutTouchingTheParent(bool nested)
+    {
+        var renderer = new LayerRecorder { DeclaresLayers = false, OverlapHandles = true };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        var quad = new Quad(Red);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            Assert.False(draw.TryDrawRetainedMeshWithFilters(0, [filter]));
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory(FilterMarkup(nested)).Show();
+        context.Update().Render();
+        Assert.Equal(nested ? 1 : 0, Assert.Single(renderer.DrawDepths));
+        Assert.Equal(nested ? 2 : 0, renderer.PushScissors.Count);
+        Assert.Equal(nested ? 2 : 0, renderer.Pops);
+        Assert.Equal(nested ? 1 : 0, renderer.Composites.Count);
+        Assert.Equal(0, renderer.Depth);
+    }
+
+    [Theory]
+    [InlineData("draw")]
+    [InlineData("restore")]
+    [InlineData("composite")]
+    public void FilteredMeshAlwaysPopsAfterRendererFailureAndCanRetry(string stage)
+    {
+        var renderer = new LayerRecorder { FailedStage = stage };
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        var quad = new Quad(Red);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+            Assert.True(draw.TryDrawRetainedMeshWithFilters(0, [filter]))));
+        using var document = context.LoadDocumentFromMemory(FilterMarkup(false)).Show();
+        context.Update();
+        Assert.Same(renderer.Failure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Equal(stage == "draw" ? 0 : 1, renderer.Draws.Count);
+        Assert.Empty(renderer.Composites);
+        Assert.Equal(0, renderer.Depth);
+        Assert.Equal(1, renderer.Pops);
+        Assert.Null(renderer.Scissor);
+        renderer.FailedStage = null;
+        context.Render();
+        Assert.Single(renderer.Composites);
+        Assert.Equal(2, renderer.Pops);
+        Assert.Equal(0, renderer.Depth);
+        Assert.Null(renderer.Scissor);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    public void FilteredMeshReassertsThePreLayerScissorAfterARejectedRestore(bool clipped, bool refusePush, bool afterPop)
+    {
+        var renderer = new LayerRecorder { RefusePush = refusePush };
+        RmlClip? expected = clipped ? Clip : null;
+        renderer.FailNextScissor = region => renderer.PushScissors.Count > 0 && region == expected &&
+            (!afterPop || renderer.Pops > 0);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var filter = Assert.IsType<RmlCompiledFilter>(context.GetRenderManager().CompileFilter("custom"));
+        var quad = new Quad(Red);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            if (clipped) draw.IntersectScissor(Clip);
+            try { Assert.True(draw.TryDrawRetainedMeshWithFilters(0, [filter])); }
+            finally { draw.DrawRetainedMesh(0); }
+        }));
+        using var document = context.LoadDocumentFromMemory(FilterMarkup(false)).Show();
+        context.Update();
+        Assert.Same(renderer.Failure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Null(renderer.FailNextScissor);
+        Assert.Equal(afterPop ? 1 : 0, renderer.Composites.Count);
+        Assert.Equal(refusePush ? 0 : 1, renderer.Pops);
+        Assert.Equal(0, renderer.Depth);
+        Assert.Equal(0, renderer.DrawDepths[^1]);
+        Assert.Equal(expected, renderer.Draws[^1].Scissor);
+        Assert.Null(renderer.Scissor);
+
+        renderer.RefusePush = false;
+        context.Render();
+        Assert.Equal(afterPop ? 2 : 1, renderer.Composites.Count);
+        Assert.Equal(expected, renderer.Draws[^2].Scissor);
+        Assert.Equal(expected, renderer.Draws[^1].Scissor);
+        Assert.Equal(0, renderer.Depth);
+        Assert.Null(renderer.Scissor);
+    }
+
+    private static string FilterMarkup(bool nested) => $$"""
+        <rml><body style="margin:0">
+            <div style="width:40px;height:30px;{{(nested ? "filter:opacity(0.7)" : "")}}">
+                <div style="position:absolute;left:4px;top:5px;width:10px;height:8px;clip:none;
+                            decorator:frame-quad(red) content-box;"/>
+            </div>
+        </body></rml>
+        """;
+
     private sealed class Paths : IRmlSystemInterface
     {
         public string? JoinPath(string document, string path) => $"{document}/{path}";
@@ -459,6 +650,62 @@ public sealed class DecoratorFrameTests
         }
     }
 
+    private sealed class LayerRecorder : Recorder, IRmlCompiledGeometryRenderer
+    {
+        private nuint _nextFilter = 60;
+        public bool DeclaresLayers { get; init; } = true;
+        public bool OverlapHandles { get; init; }
+        public bool RefusePush { get; set; }
+        public string? FailedStage { get; set; }
+        public Func<RmlClip?, bool>? FailNextScissor { get; set; }
+        public InvalidOperationException Failure { get; } = new("Decorator renderer failed.");
+        public RmlRendererCapabilities Capabilities => DeclaresLayers ? RmlRendererCapabilities.Layers : RmlRendererCapabilities.None;
+        public int Depth { get; private set; }
+        public int Pops { get; private set; }
+        public List<int> DrawDepths { get; } = [];
+        public List<RmlClip?> PushScissors { get; } = [];
+        public List<(nuint Source, nuint Destination, RmlBlendMode Blend, nuint[] Filters, RmlClip? Scissor)> Composites { get; } = [];
+
+        public nuint CompileFilter(string name, RmlFilterParameters parameters) => name is "custom" or "opacity" ? ++_nextFilter : 0;
+        public nuint PushLayer()
+        {
+            PushScissors.Add(Scissor);
+            if (RefusePush) return 0;
+            Depth++;
+            return OverlapHandles ? 1 : (nuint)Depth;
+        }
+
+        public void PopLayer()
+        {
+            Pops++;
+            Depth--;
+        }
+
+        public void CompositeLayers(nuint source, nuint destination, RmlBlendMode blendMode, ReadOnlySpan<nuint> filters)
+        {
+            if (FailedStage == "composite") throw Failure;
+            Composites.Add((source, destination, blendMode, filters.ToArray(), Scissor));
+        }
+
+        public override void SetScissor(RmlClip? region)
+        {
+            if (FailNextScissor?.Invoke(region) == true)
+            {
+                FailNextScissor = null;
+                throw Failure;
+            }
+            if (Depth > 0 && region is not null && FailedStage == "restore") throw Failure;
+            base.SetScissor(region);
+        }
+
+        public override void RenderGeometry(nuint geometry, Vector2 translation, nuint texture)
+        {
+            if (FailedStage == "draw") throw Failure;
+            DrawDepths.Add(Depth);
+            base.RenderGeometry(geometry, translation, texture);
+        }
+    }
+
     private class Recorder : IRmlCompiledGeometryRenderer
     {
         private readonly Dictionary<nuint, RmlColor> _colors = [];
@@ -477,7 +724,7 @@ public sealed class DecoratorFrameTests
         }
 
         public void ReleaseTexture(nuint texture) => ReleasedTextures.Add(texture);
-        public void SetScissor(RmlClip? region) => Scissor = region;
+        public virtual void SetScissor(RmlClip? region) => Scissor = region;
         public void SetTransform(Matrix4x4 transform) => Transform = transform;
 
         public nuint CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
@@ -487,7 +734,7 @@ public sealed class DecoratorFrameTests
             return handle;
         }
 
-        public void RenderGeometry(nuint geometry, Vector2 translation, nuint texture) =>
+        public virtual void RenderGeometry(nuint geometry, Vector2 translation, nuint texture) =>
             Draws.Add(new(geometry, _colors[geometry], translation, Transform, Scissor, texture));
 
         public void ReleaseGeometry(nuint geometry)

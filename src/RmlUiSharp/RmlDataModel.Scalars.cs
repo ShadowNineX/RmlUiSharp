@@ -25,7 +25,20 @@ public sealed record RmlDataScalarDefinition(Type ManagedType, Type Representati
 internal delegate bool RegisteredScalarDecoder<T>(object? value, Func<T> current, Func<T, bool> apply);
 
 internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, RegisteredScalarDecoder<T>? Decode,
-    Type Representation, bool ReadsCurrentOnWrite);
+    Type Representation, bool ReadsCurrentOnWrite)
+{
+    internal bool TryDecode(object? value, Func<T> current, out T result)
+    {
+        T decoded = default!;
+        bool accepted = Decode!(value, current, next =>
+        {
+            decoded = next;
+            return true;
+        });
+        result = decoded;
+        return accepted;
+    }
+}
 internal sealed record RegisteredScalarSlot(Func<object?>? Get, Func<object?, bool>? Set);
 
 public sealed partial class RmlDataModel
@@ -51,9 +64,9 @@ public sealed partial class RmlDataModel
     /// <param name="encode">Encodes the managed scalar in its registered native representation.</param>
     /// <param name="update">Receives the current managed value and the checked native assignment.</param>
     /// <returns>This data model.</returns>
-    /// <remarks>Supports writable standalone scalars, scalar list items, and scalar members of reference structures.
+    /// <remarks>Supports writable standalone scalars, scalar list items, and scalar members of reference or value structures.
     /// Read the supplied value and return a replacement. Callbacks run on the session thread and must avoid RmlUi re-entry
-    /// or mutating the bound value or collection. Writable members of value structures require <see cref="RegisterScalar{T,TValue}"/>.</remarks>
+    /// or mutating the bound value or collection.</remarks>
     public RmlDataModel RegisterScalarUpdate<T, TValue>(Func<T, TValue> encode, RmlTryUpdateScalar<T, TValue> update)
     {
         ArgumentNullException.ThrowIfNull(update);
