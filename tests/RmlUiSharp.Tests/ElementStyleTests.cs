@@ -51,6 +51,32 @@ public sealed class ElementStyleTests
     }
 
     [Fact]
+    public void TypedPropertyReadsConvertOwnedValuesAndUseTheFallbackWhenUnavailable()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("typed-style", 200, 200);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var child = document["child"]
+            .SetStyle("--typed-width", "42.75em")
+            .SetStyle("width", "var(--typed-width)")
+            .SetStyle("font-family", "123px")
+            .SetStyle("transform", "translateX(10px)");
+        context.Update();
+
+        Assert.Equal(42.75, child.GetStyleProperty("width", -1d));
+        Assert.Equal(42, child.GetStyleProperty(RmlPropertyId.Width, -1));
+        Assert.Equal("123px", child.GetStyleProperty(RmlPropertyId.FontFamily, ""));
+        Assert.Equal(123, child.GetStyleProperty("font-family", -1));
+        Assert.Equal(RmlDisplay.Block, child.GetStyleProperty(RmlPropertyId.Display, RmlDisplay.None));
+        Assert.Equal(new RmlColor(255, 0, 0, 255), child.GetStyleProperty("color", default(RmlColor)));
+        Assert.Equal(-1, child.GetStyleProperty("color", -1));
+        Assert.Equal(-1, child.GetStyleProperty("not-a-real-property", -1));
+        Assert.Equal(-1, child.GetStyleProperty(default(RmlPropertyId), -1));
+        Assert.Equal(RmlUnit.Transform, child.GetStyleProperty(RmlPropertyId.Transform)?.Unit);
+        Assert.Equal("opaque", child.GetStyleProperty(RmlPropertyId.Transform, "opaque"));
+    }
+
+    [Fact]
     public void LocalCollectionsAreEmptyWhenNoPropertiesAreSpecified()
     {
         using var ui = RmlUi.Create();

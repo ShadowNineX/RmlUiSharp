@@ -187,6 +187,16 @@ public sealed partial class RmlElement
     /// <summary>Gets a style property by ID, including inherited and default values. Returns null for an unknown ID.</summary>
     public RmlStyleProperty? GetStyleProperty(RmlPropertyId id) => ReadStyleProperty(id, false);
 
+    /// <summary>Reads an inherited, inline, or default property by ID as a supported variant type.</summary>
+    /// <typeparam name="T">A supported destination of <see cref="RmlVariant.TryConvert{T}"/>.</typeparam>
+    /// <param name="id">The property identifier.</param>
+    /// <param name="defaultValue">The fallback for missing, opaque, incompatible, or out-of-range values.</param>
+    /// <returns>The converted value or the supplied fallback.</returns>
+    /// <remarks>Update the context before reading properties that use cascading variables. Numeric values
+    /// retain their declared magnitude in the property's unit. Use the snapshot overload for formatted RCSS text.</remarks>
+    public T GetStyleProperty<T>(RmlPropertyId id, T defaultValue) where T : notnull =>
+        ConvertStyleProperty(GetStyleProperty(id), defaultValue);
+
     /// <summary>Gets a local property by ID without applying inheritance or defaults. Returns null if absent.</summary>
     public RmlStyleProperty? GetLocalStyleProperty(RmlPropertyId id) => ReadStyleProperty(id, true);
 

@@ -79,6 +79,22 @@ public sealed partial class RmlElement
     /// <remarks>Update the context before reading properties that use cascading variables.</remarks>
     public RmlStyleProperty? GetStyleProperty(string name) => ReadStyleProperty(name, false);
 
+    /// <summary>Reads an inherited, inline, or default property as a supported variant type.</summary>
+    /// <typeparam name="T">A supported destination of <see cref="RmlVariant.TryConvert{T}"/>.</typeparam>
+    /// <param name="name">The property name.</param>
+    /// <param name="defaultValue">The fallback for missing, opaque, incompatible, or out-of-range values.</param>
+    /// <returns>The converted value or the supplied fallback.</returns>
+    /// <remarks>Update the context before reading properties that use cascading variables. Numeric values
+    /// retain their declared magnitude in the property's unit. Use the snapshot overload for formatted RCSS text.</remarks>
+    public T GetStyleProperty<T>(string name, T defaultValue) where T : notnull =>
+        ConvertStyleProperty(GetStyleProperty(name), defaultValue);
+
+    private static T ConvertStyleProperty<T>(RmlStyleProperty? property, T defaultValue) where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(defaultValue);
+        return RmlVariant.TryConvert<T>(property?.Value, out var value) ? value : defaultValue;
+    }
+
     /// <summary>Gets an inline or stylesheet property without resolving variables or inheritance, or null if absent.</summary>
     public RmlStyleProperty? GetLocalStyleProperty(string name) => ReadStyleProperty(name, true);
 
