@@ -87,6 +87,8 @@ The session maps names and built-in IDs with `GetPropertyId`, `GetPropertyName`,
 
 Use `TryParseProperty` when a parsed value should be reused as a typed native property. Dispose the returned `RmlParsedProperty` when finished. Its `Value` is a managed snapshot, while passing the parsed property to an element requires a live handle.
 
+For a parsed transform, `TryGetTransform` copies the native primitives in order, preserving units such as percentages and `em`. The snapshot stays readable after disposing the parsed property. Use `GetComputedStyle().Transform` to inspect the element's updated style after applying layout.
+
 ```csharp
 if (ui.TryParseProperty(RmlPropertyId.Width, "48px", out var parsed))
 {
