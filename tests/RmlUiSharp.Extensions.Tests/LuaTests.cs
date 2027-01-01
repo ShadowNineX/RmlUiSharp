@@ -521,12 +521,13 @@ public sealed class LuaTests
     [Fact]
     public void LuaTypeGenericMetamethodsCompareAndFormatLiveContextCollectionProxies()
     {
-        using var ui = RmlUi.CreateBuilder().WithLua().Build();
-        ui.ExecuteLua("""
+        var log = new Log();
+        using var ui = RmlUi.CreateBuilder().WithLua().WithSystemInterface(log).Build();
+        Assert.True(ui.TryExecuteLua("""
             local first = rmlui.contexts
             local second = rmlui.contexts
-            local meta = getmetatable(first)
-            assert(meta == getmetatable(second))
+            local meta = debug.getmetatable(first)
+            assert(meta == debug.getmetatable(second))
             assert(meta.__eq(first, first))
             assert(not meta.__eq(first, second))
             assert(first ~= second)
@@ -534,7 +535,7 @@ public sealed class LuaTests
             assert(description:match('^RmlUiContextsProxy %(.+%)$'))
             assert(description == meta.__tostring(first))
             assert(tostring(second) ~= description)
-            """);
+            """), string.Join(Environment.NewLine, log.Messages));
     }
 
     [Fact]
