@@ -436,6 +436,88 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportRecreatesAnUnfocusedTextareaWithItsLiteralValueAndIndependentEditor()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("textarea-source", 320, 200);
+        using var second = ui.CreateContext("textarea-destination", 320, 200);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><form id="form">
+              <textarea id="notes" name="notes" cols="18" rows="4" maxlength="42" wrap="nowrap"
+                class="field" placeholder="Write here" style="width: 200px; height: 85px;">Authored</textarea>
+            </form></body></rml>
+            """).Show();
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        first.Update();
+        var original = source["notes"];
+        Assert.Equal("Authored", original.Value);
+        const string literal = "A🦊é\n<&>{value}";
+        original.SetValue(literal);
+
+        var form = destination.ImportElement(source["form"]);
+        var copy = Assert.IsType<RmlElement>(form.GetChild(0));
+        Assert.True(form.IsDetached);
+        Assert.Equal(literal, copy.Value);
+        Assert.Equal(literal, copy.GetAttribute("value"));
+        Assert.Equal("notes", copy.ControlName);
+        Assert.Equal("Write here", copy.GetAttribute("placeholder"));
+        Assert.True(copy.HasClass("field"));
+        Assert.Equal(18, copy.TextAreaColumns);
+        Assert.Equal(4, copy.TextAreaRows);
+        Assert.Equal(42, copy.TextAreaMaxLength);
+        Assert.False(copy.TextAreaWordWrap);
+        Assert.Equal(0, copy.ChildCount);
+        Assert.Equal(3, copy.GetChildCount(includeNonDom: true));
+        Assert.Equal(literal, form.GetFormSubmissionValues()["notes"]);
+
+        destination.Root.AppendChild(form);
+        second.Update();
+        Assert.Same(destination, copy.OwnerDocument);
+        Assert.Equal(200f, copy.Layout.Client.Width);
+        Assert.True(copy.TryFocus());
+        copy.SetTextSelection(1, 2);
+        Assert.Equal(new RmlTextSelection(1, 2, "🦊"), copy.TextSelection);
+        copy.SetValue("Destination");
+        Assert.Equal("Destination", form.GetFormSubmissionValues()["notes"]);
+        Assert.Equal(literal, original.Value);
+        Assert.NotEqual("notes", first.FocusElement?.ElementId);
+        source.Close();
+        Assert.Equal("Destination", copy.Value);
+    }
+
+    [Fact]
+    public void ImportRejectsFocusedTextareaAndCompositionThatSurvivesBlur()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("textarea-import-state", 320, 200);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body><textarea id="notes" style="width: 100px; height: 30px;">AかなZ</textarea></body></rml>
+            """).Show();
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+        var original = source["notes"];
+        Assert.True(original.TryFocus());
+        Assert.Contains("unfocused", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+
+        original.SetCompositionRange(1, 3).Blur();
+        Assert.NotEqual("notes", context.FocusElement?.ElementId);
+        Assert.Equal(new RmlTextSelection(0, 0, ""), original.TextSelection);
+        Assert.Contains("composition", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+        Assert.Equal("AかなZ", original.Value);
+        Assert.Equal(0, destination.Root.ChildCount);
+
+        original.SetCompositionRange(0, 0);
+        var authored = original.AppendChild(source.CreateElement("span"), dom: false);
+        Assert.Contains("non-DOM", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+        original.RemoveChild(authored).ReleaseDetached();
+
+        var copy = destination.ImportElement(original);
+        Assert.Equal(original.Value, copy.Value);
+        Assert.True(copy.IsDetached);
+        copy.ReleaseDetached();
+    }
+
+    [Fact]
     public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
     {
         using var ui = RmlUi.Create();
@@ -450,7 +532,7 @@ public sealed class DomImportTests
             <rml><body>
               <import-wrapper id="tab-wrapper"><tabset id="tabs"/></import-wrapper>
               <import-wrapper id="input-wrapper"><input id="button" type="submit" value="Launch"/></import-wrapper>
-              <textarea id="textarea"/>
+              <input id="text" type="text"/>
             </body></rml>
             """);
         using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
@@ -465,7 +547,7 @@ public sealed class DomImportTests
         Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(generatedContainer)).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
-        Assert.Throws<RmlException>(() => destination.ImportElement(source["textarea"]));
+        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["text"])).Message);
         Assert.Equal(2, factoryCalls);
         Assert.Equal("Flight", generatedContainer.TextContent);
         Assert.Equal("Launch", button.TextContent);
