@@ -71,10 +71,34 @@ public sealed partial class RmlDataModel
     {
         Guard();
         ArgumentNullException.ThrowIfNull(callback);
+        return BindEventCore(name, data =>
+        {
+            callback(data);
+            return RmlEventPropagation.Continue;
+        }, dirtyAllVariables);
+    }
+
+    /// <summary>Binds a data-event handler that controls how native event delivery continues.</summary>
+    /// <param name="name">Command name used by RML.</param>
+    /// <param name="handler">Returns the propagation decision after processing the event and its evaluated arguments.</param>
+    /// <param name="dirtyAllVariables">When true, refreshes the model and marks its variables dirty on success.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>Stop decisions apply to interruptible events. Stop allows other listeners at the current level to
+    /// finish. StopImmediate also skips those listeners. RmlUi applies its normal default-action rules.
+    /// Handlers run synchronously and must avoid RmlUi re-entry.</remarks>
+    public RmlDataModel BindEventHandler(string name, Func<RmlDataEvent, RmlEventPropagation> handler, bool dirtyAllVariables = false)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(handler);
+        return BindEventCore(name, handler, dirtyAllVariables);
+    }
+
+    private RmlDataModel BindEventCore(string name, Func<RmlDataEvent, RmlEventPropagation> handler, bool dirtyAllVariables)
+    {
         var ui = _context.Ui;
         var token = ui.NextFunctionToken();
         ui.Check(Native.ModelBindEvent(_id, RmlUi.Name(name), token));
-        ui.Commands.Add(token, (callback, dirtyAllVariables));
+        ui.Commands.Add(token, (handler, dirtyAllVariables));
         _commandTokens.Add(token);
         return this;
     }
@@ -146,6 +170,6 @@ public sealed partial class RmlUi
 {
     private long _nextFunctionToken;
     internal long NextFunctionToken() => checked(++_nextFunctionToken);
-    internal Dictionary<long, (Action<RmlDataEvent> Callback, bool DirtyAllVariables)> Commands { get; } = [];
+    internal Dictionary<long, (Func<RmlDataEvent, RmlEventPropagation> Handler, bool DirtyAllVariables)> Commands { get; } = [];
     internal Dictionary<long, RmlDataTransform> Transforms { get; } = [];
 }

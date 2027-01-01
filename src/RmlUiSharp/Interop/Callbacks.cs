@@ -648,7 +648,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     // Keep these result values in sync with Engine::model_bind_event.
-    private enum DataEventResult { Failed = 0, Completed = 1, DirtyAllVariables = 2 }
+    [Flags]
+    private enum DataEventResult { None = 0, Completed = 1, DirtyAllVariables = 2, Stop = 4, StopImmediate = 8 }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
     private static int DataEvent(long token, EventData* data, VariantData* args, nuint count)
@@ -657,10 +658,17 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         try
         {
             var command = Host.Commands[token];
-            command.Callback(new(Snapshot(data), Array.AsReadOnly(ReadArguments(args, count))));
-            return (int)(command.DirtyAllVariables ? DataEventResult.DirtyAllVariables : DataEventResult.Completed);
+            var propagation = command.Handler(new(Snapshot(data), Array.AsReadOnly(ReadArguments(args, count)))) switch
+            {
+                RmlEventPropagation.Continue => DataEventResult.None,
+                RmlEventPropagation.Stop => DataEventResult.Stop,
+                RmlEventPropagation.StopImmediate => DataEventResult.StopImmediate,
+                _ => throw new InvalidOperationException("Invalid propagation choice.")
+            };
+            var completion = command.DirtyAllVariables ? DataEventResult.DirtyAllVariables : DataEventResult.Completed;
+            return (int)(completion | propagation);
         }
-        catch (Exception ex) { Host.Capture(ex); return (int)DataEventResult.Failed; }
+        catch (Exception ex) { Host.Capture(ex); return (int)DataEventResult.None; }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

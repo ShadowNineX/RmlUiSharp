@@ -298,6 +298,8 @@ Commands disappear when their model is removed. RmlUi shares transforms among mo
 
 For a fluent command that changes plain backing values, pass `dirtyAllVariables: true` to `BindEventCallback`. After the command returns successfully, RmlUi marks the model's native variables dirty so the next context update reads their current values. Keep changes inside the command in your managed state because native dispatch is still active.
 
+Use `BindEventHandler` when the command needs to control event delivery. Return `RmlEventPropagation.Continue` for normal delivery. For an interruptible event, `Stop` lets other listeners at the current level finish, and `StopImmediate` also skips them. Both stop later levels and native default actions. Earlier capture listeners have already run. Set `dirtyAllVariables: true` to refresh the model after a successful handler.
+
 ## Computed properties and custom setters
 
 If one change also affects a computed property, use a custom setter for that input. `SetProperty` returns true on change and raises the notification using the caller's property name. The compiler-generated `field` holds the value.

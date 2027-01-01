@@ -1198,10 +1198,14 @@ public:
                 const int result = visit_event(event, [&](const EventData* data) {
                     return cb.data_event(token, data, args.data(), args.size());
                 });
-                // DataEventResult: 0 is failure, 1 is ordinary completion, 2 requests native invalidation.
+                // DataEventResult: 0 is failure, 1 is completion, 2 requests invalidation. Stop flags are additive.
                 constexpr int dirty_all_variables = 2;
+                constexpr int stop = 4;
+                constexpr int stop_immediate = 8;
+                if (result & stop_immediate) event.StopImmediatePropagation();
+                else if (result & stop) event.StopPropagation();
                 // Managed refresh failures are already captured for the caller. Finish native dispatch normally.
-                if (result == dirty_all_variables) model(id).try_dirty_all();
+                if (result & dirty_all_variables) model(id).try_dirty_all();
             });
         if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
     }
