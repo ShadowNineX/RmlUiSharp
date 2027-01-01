@@ -27,7 +27,7 @@ public sealed record RmlNamedDecorator(string Type, IReadOnlyDictionary<byte, Rm
 public sealed record RmlSprite(string SheetName, string ImageSource, string DefinitionSource, int DefinitionLineNumber,
     float DisplayScale, RmlBounds Rectangle);
 
-/// <summary>A read-only view of a compiled RmlUi stylesheet.</summary>
+/// <summary>A read-only view of an RmlUi stylesheet.</summary>
 /// <remarks>Document and container views resolve their current stylesheet on each access and require their owner to remain alive.
 /// A container view throws <see cref="RmlException"/> while its owner is uncompiled after a reload.
 /// Returned rule and property objects are managed snapshots. Use <see cref="Combine"/> to create an independently owned stylesheet.</remarks>
@@ -41,7 +41,7 @@ public class RmlStyleSheet
 
     private RmlStyleSheet(RmlUi ui, RmlElement element) => (_ui, _kind, _element) = (ui, 0, element);
     private RmlStyleSheet(RmlUi ui, RmlStyleSheetContainer container) => (_ui, _kind, _container) = (ui, 1, container);
-    internal RmlStyleSheet(RmlUi ui, long ownedHandle) => (_ui, _kind, _ownedHandle) = (ui, 2, ownedHandle);
+    internal RmlStyleSheet(RmlUi ui, long ownedHandle, int kind = 2) => (_ui, _kind, _ownedHandle) = (ui, kind, ownedHandle);
 
     internal static RmlStyleSheet? FromElement(RmlElement element, RmlUi ui) =>
         ui.Check(Native.HasStyleSheet(0, element.Id)) == 0 ? null : new(ui, element);
@@ -57,7 +57,7 @@ public class RmlStyleSheet
         {
             0 => _element!.Id,
             1 => _container!.GetHandle(ui),
-            _ => _ownedHandle != 0 ? _ownedHandle : throw new ObjectDisposedException(nameof(RmlCompiledStyleSheet))
+            _ => _ownedHandle != 0 ? _ownedHandle : throw new ObjectDisposedException(GetType().Name)
         };
     }
 
@@ -173,6 +173,25 @@ public class RmlStyleSheet
         }
         _ownedHandle = 0;
     }
+}
+
+/// <summary>An owned, read-only view of the rules parsed into one block of a stylesheet.</summary>
+/// <remarks>The block's contents remain available if the source container is recompiled, replaced, or disposed.
+/// Dispose this view on the creating RmlUi thread. Session disposal also releases any remaining views.</remarks>
+public sealed class RmlMediaBlockStyleSheet : RmlStyleSheet, IDisposable
+{
+    private RmlMediaBlockStyleSheet(RmlUi ui, long handle) : base(ui, handle, 3) { }
+
+    internal static RmlMediaBlockStyleSheet Open(RmlUi ui, long id, bool documentOwned, int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        var handle = ui.Check(Native.OpenMediaBlockStyleSheet(id, documentOwned, index));
+        if (handle == 0) throw new ArgumentOutOfRangeException(nameof(index));
+        return new(ui, handle);
+    }
+
+    /// <summary>Releases the stylesheet view.</summary>
+    public void Dispose() => ReleaseOwned();
 }
 
 /// <summary>An independently owned compiled stylesheet returned by <see cref="RmlStyleSheet.Combine"/>.</summary>

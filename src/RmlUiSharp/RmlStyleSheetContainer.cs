@@ -102,6 +102,15 @@ public sealed class RmlStyleSheetContainer : IDisposable
     /// <summary>Snapshots parsed media features and their status from the latest compilation of this container.</summary>
     public RmlMediaQuerySnapshot GetMediaQueries() => RmlMediaQuerySnapshot.Read(_owner, GetHandle(_owner), false);
 
+    /// <summary>Snapshots the conditions and match status for every parsed block, including base rules.</summary>
+    public RmlMediaBlockSnapshot GetMediaBlocks() => RmlMediaBlockSnapshot.Read(_owner, GetHandle(_owner), false);
+
+    /// <summary>Opens the rules of one parsed block, regardless of its current match status.</summary>
+    /// <param name="index">Index from <see cref="GetMediaBlocks"/> for the current container contents.</param>
+    /// <returns>A read-only stylesheet view to dispose when finished.</returns>
+    public RmlMediaBlockStyleSheet OpenMediaBlockStyleSheet(int index) =>
+        RmlMediaBlockStyleSheet.Open(_owner, GetHandle(_owner), false, index);
+
     /// <summary>Releases this container. Session disposal also releases any remaining native containers.</summary>
     public void Dispose()
     {
@@ -233,6 +242,15 @@ public sealed partial class RmlDocument
     /// <summary>Snapshots parsed media features and their status from the latest compilation for this document.</summary>
     /// <remarks>A document without a stylesheet container returns an uncompiled, empty snapshot.</remarks>
     public RmlMediaQuerySnapshot GetMediaQueries() => RmlMediaQuerySnapshot.Read(Context.Ui, Root.Id, true);
+
+    /// <summary>Snapshots the conditions and match status for every parsed block in this document's stylesheet.</summary>
+    public RmlMediaBlockSnapshot GetMediaBlocks() => RmlMediaBlockSnapshot.Read(Context.Ui, Root.Id, true);
+
+    /// <summary>Opens the rules of one parsed block, regardless of whether it matches the document's context.</summary>
+    /// <param name="index">Index from <see cref="GetMediaBlocks"/> for the currently installed stylesheet.</param>
+    /// <returns>A read-only stylesheet view to dispose when finished.</returns>
+    public RmlMediaBlockStyleSheet OpenMediaBlockStyleSheet(int index) =>
+        RmlMediaBlockStyleSheet.Open(Context.Ui, Root.Id, true, index);
 }
 
 public sealed partial class RmlElement

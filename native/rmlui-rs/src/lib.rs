@@ -1471,6 +1471,21 @@ mod ffi {
             active: &mut i32,
             negated: &mut i32,
         ) -> Result<bool>;
+        fn media_style_sheet_block(
+            self: Pin<&mut Engine>,
+            id: i64,
+            document_owned: bool,
+            index: i32,
+            destination: usize,
+            active: &mut i32,
+            negated: &mut i32,
+        ) -> Result<()>;
+        fn open_media_block_style_sheet(
+            self: Pin<&mut Engine>,
+            id: i64,
+            document_owned: bool,
+            index: i32,
+        ) -> Result<i64>;
         fn set_document_style_sheet_container(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3934,6 +3949,17 @@ export!(
         negated: out_int,
     )
 );
+export!(
+    media_style_sheet_block(
+        id: i64,
+        document_owned: bool,
+        index: i32,
+        destination: usize,
+        active: out_int,
+        negated: out_int,
+    )
+);
+export!(open_media_block_style_sheet(id: i64, document_owned: bool, index: i32));
 export!(set_document_style_sheet_container(id: i64, handle: i64));
 export!(has_style_sheet(kind: i32, id: i64));
 export!(sprite_source(kind: i32, id: i64, name: str, definition: bool));

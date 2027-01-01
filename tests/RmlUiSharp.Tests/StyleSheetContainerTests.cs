@@ -264,6 +264,93 @@ public sealed class StyleSheetContainerTests
         Assert.False(Assert.Single(sheet.GetMediaQueries().Queries).IsActive);
     }
 
+    [Fact]
+    public void MediaBlockStylesheetsExposeIndividualRulesBeforeCompilationAndSurviveReload()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("media-block-source", 120, 100);
+        using var document = context.LoadDocumentFromMemory(Document).Show();
+        using var sheet = ui.LoadStyleSheetFromMemory("""
+            #box { height: 10px; }
+            @media (min-width: 200px) {
+                #box { width: 52px; }
+                @keyframes reveal { from { opacity: 0.25; } to { opacity: 0.75; } }
+            }
+            @media not (min-width: 140px) { #box { width: 31px; } }
+            """);
+
+        var parsed = sheet.GetMediaBlocks();
+        Assert.False(parsed.IsCompiled);
+        Assert.All(parsed.Blocks, block => Assert.Null(block.IsActive));
+        Assert.Equal(2, sheet.GetMediaQueries().Queries.Count);
+        var baseBlock = parsed.Blocks[0];
+        Assert.Empty(baseBlock.Features);
+        var wideBlock = Assert.Single(parsed.Blocks, block => block.Features.Count > 0 && !block.IsNegated);
+        var compactBlock = Assert.Single(parsed.Blocks, block => block.IsNegated);
+        Assert.True(baseBlock.Index < wideBlock.Index && wideBlock.Index < compactBlock.Index);
+
+        using var basic = sheet.OpenMediaBlockStyleSheet(baseBlock.Index);
+        using var wide = sheet.OpenMediaBlockStyleSheet(wideBlock.Index);
+        using var compact = sheet.OpenMediaBlockStyleSheet(compactBlock.Index);
+        var element = document["box"];
+        var height = Assert.Single(basic.GetElementProperties(element));
+        Assert.Equal("height", height.Name);
+        Assert.Equal(new RmlNumericValue(10, RmlUnit.Px), height.NumericValue);
+        var width = Assert.Single(wide.GetElementProperties(element));
+        Assert.Equal("width", width.Name);
+        Assert.Equal(new RmlNumericValue(52, RmlUnit.Px), width.NumericValue);
+        Assert.Equal(new RmlNumericValue(31, RmlUnit.Px), Assert.Single(compact.GetElementProperties(element)).NumericValue);
+        Assert.NotNull(wide.GetKeyframes("reveal"));
+        Assert.Null(compact.GetKeyframes("reveal"));
+        Assert.Null(sheet.GetCompiledStyleSheet());
+
+        Assert.True(sheet.UpdateCompiledStyleSheet(context));
+        Assert.False(sheet.GetMediaBlocks().Blocks[wideBlock.Index].IsActive);
+        context.Resize(320, 100);
+        Assert.True(sheet.UpdateCompiledStyleSheet(context));
+        Assert.True(sheet.GetMediaBlocks().Blocks[wideBlock.Index].IsActive);
+        using (sheet.ReloadFromMemory("#box { width: 66px; }"))
+            Assert.Empty(sheet.GetMediaQueries().Queries);
+        sheet.Dispose();
+
+        Assert.NotNull(wide.GetKeyframes("reveal"));
+        Assert.Equal(new RmlNumericValue(52, RmlUnit.Px), Assert.Single(wide.GetElementProperties(element)).NumericValue);
+        wide.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => wide.GetKeyframes("reveal"));
+    }
+
+    [Fact]
+    public void DocumentMediaBlockStylesheetSurvivesDocumentDisposal()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("media-block-document", 120, 100);
+        using var document = context.LoadDocumentFromMemory(Document).Show();
+        var empty = document.GetMediaBlocks();
+        Assert.False(empty.IsCompiled);
+        Assert.Empty(empty.Blocks);
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.OpenMediaBlockStyleSheet(0));
+        using var sheet = ui.LoadStyleSheetFromMemory("""
+            @media (min-width: 200px) {
+                @keyframes reveal { from { opacity: 0.25; } to { opacity: 0.75; } }
+            }
+            """);
+        document.SetStyleSheetContainer(sheet);
+        context.Update();
+
+        var blocks = document.GetMediaBlocks();
+        Assert.True(blocks.IsCompiled);
+        var wide = Assert.Single(blocks.Blocks, block => block.Features.ContainsKey("min-width"));
+        Assert.False(wide.IsActive);
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.OpenMediaBlockStyleSheet(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.OpenMediaBlockStyleSheet(blocks.Blocks.Count));
+        using var retained = document.OpenMediaBlockStyleSheet(wide.Index);
+        document.ClearStyleSheetContainer();
+        document.Dispose();
+        sheet.Dispose();
+
+        Assert.NotNull(retained.GetKeyframes("reveal"));
+    }
+
     [Theory]
     [InlineData(int.MaxValue - 1)]
     [InlineData(int.MaxValue)]

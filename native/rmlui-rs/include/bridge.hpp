@@ -376,6 +376,7 @@ public:
         set_document_script_loader(nullptr);
         clear_document_root_tags();
         sheets.compiled.clear();
+        sheets.media_blocks.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
         local_specs.clear();
@@ -1715,18 +1716,31 @@ public:
         compiled = container && Inspector::compiled(*container);
         return container ? int64_t(Inspector::count(*container)) : 0;
     }
-    bool media_query_block(int64_t id, bool document_owned, int32_t index, size_t destination, int32_t& active, int32_t& negated) {
+    bool capture_media_block(int64_t id, bool document_owned, int32_t index, size_t destination, int32_t& active,
+                             int32_t& negated, bool require_features) {
         const auto* container = media_query_container(id, document_owned);
         if (!container || index < 0) throw std::invalid_argument("Invalid media query block.");
         using Inspector = Rml::SharpMediaQueryInspector;
         const auto& block = Inspector::block(*container, size_t(index));
         const auto& features = block.properties.GetProperties();
-        if (features.empty()) return false;
+        if (require_features && features.empty()) return false;
         active = Inspector::active(*container, index);
         negated = block.modifier == Rml::MediaQueryModifier::Not;
         for (const auto& [key, property] : features)
             send_property(cb.write_style_property, destination, media_feature_name(Rml::MediaQueryId(key)), property);
         return true;
+    }
+    bool media_query_block(int64_t id, bool document_owned, int32_t index, size_t destination, int32_t& active, int32_t& negated) {
+        return capture_media_block(id, document_owned, index, destination, active, negated, true);
+    }
+    void media_style_sheet_block(int64_t id, bool document_owned, int32_t index, size_t destination, int32_t& active, int32_t& negated) {
+        capture_media_block(id, document_owned, index, destination, active, negated, false);
+    }
+    int64_t open_media_block_style_sheet(int64_t id, bool document_owned, int32_t index) {
+        const auto* container = media_query_container(id, document_owned);
+        using Inspector = Rml::SharpMediaQueryInspector;
+        if (!container || index < 0 || size_t(index) >= Inspector::count(*container)) return 0;
+        return sheets.retain_media_block(Inspector::block(*container, size_t(index)).stylesheet);
     }
     // A media change can replace the compiled sheet. Resolve borrowed views on every call.
     const Rml::StyleSheet* find_sheet(int kind, int64_t id) {
@@ -1734,6 +1748,7 @@ public:
             case 0: return node(id).GetStyleSheet();
             case 1: return compiled_sheet(*sheets.containers.at(id));
             case 2: return sheets.compiled.at(id).get();
+            case 3: return sheets.media_blocks.at(id).get();
             default: throw std::invalid_argument("Unknown stylesheet owner.");
         }
     }
@@ -1792,7 +1807,9 @@ public:
         target = StyleSheets::combine(*target, require_sheet(other_kind, other_id));
     }
     void build_node_index(int64_t owned) { sheets.compiled.at(owned)->BuildNodeIndex(); }
-    void release_style_sheet(int64_t owned) { sheets.compiled.erase(owned); }
+    void release_style_sheet(int64_t owned) {
+        if (!sheets.compiled.erase(owned)) sheets.media_blocks.erase(owned);
+    }
     void register_style_parser(rust::Str name, int64_t token, size_t callback) {
         const auto key = str(name);
         if (Specification::GetParser(key)) throw std::invalid_argument("Property parser already registered: " + key);
