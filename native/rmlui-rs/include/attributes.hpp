@@ -69,12 +69,18 @@ inline Rml::Variant read_checked_attribute(const Rml::Element& element, const Rm
         for (size_t i = 0; i < Components; ++i)
             if (!std::isfinite(value[i])) return fallback;
     }
+    if (fallback.GetType() == V::NONE) {
+        T value{};
+        return input->GetInto(value) ? V(value) : fallback;
+    }
     return V(input->Get(fallback.GetReference<T>()));
 }
 
 inline Rml::Variant read_attribute(const Rml::Element& element, const Rml::String& name, const Rml::Variant& fallback) {
     using V = Rml::Variant;
     switch (fallback.GetType()) {
+    // Enum reads use a signed intermediate and need to distinguish any valid Int64 from failure.
+    case V::NONE: return read_checked_attribute<int64_t>(element, name, fallback);
     case V::BOOL: return read_as<bool>(element, name, fallback);
     case V::BYTE: return read_checked_attribute<Rml::byte>(element, name, fallback);
     case V::CHAR: return read_as<char>(element, name, fallback);

@@ -5,6 +5,42 @@ namespace RmlUiSharp.Tests;
 [Collection("RmlUi")]
 public sealed class ElementAttributeTests
 {
+    private enum WideAttribute : long { Minimum = long.MinValue, Exact = 9_007_199_254_740_993L }
+    private enum UnsignedAttribute : ulong { Fallback = ulong.MaxValue }
+    private enum SmallAttribute : byte { Fallback = 17 }
+
+    [Fact]
+    public void TypedEnumsUseSignedNativeStorageAndKeepTheOriginalFallback()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-enum", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+
+        Assert.Same(element, element.SetAttribute("wide", WideAttribute.Exact));
+        Assert.Equal((long)WideAttribute.Exact, element.GetAttributes()["wide"]);
+        Assert.Equal(WideAttribute.Exact, element.GetAttribute("wide", WideAttribute.Minimum));
+        element.SetAttribute("minimum", WideAttribute.Minimum)
+            .SetAttribute("prefix", "9007199254740993ms")
+            .SetAttribute("unnamed", 123)
+            .SetAttribute("oversized", 256)
+            .SetAttribute("too_wide", ulong.MaxValue)
+            .SetAttribute("malformed", "four")
+            .SetAttribute("incompatible", Vector2.One)
+            .SetAttribute("nonfinite", double.NaN);
+
+        Assert.Equal(WideAttribute.Minimum, element.GetAttribute("minimum", WideAttribute.Exact));
+        Assert.Equal((long)WideAttribute.Minimum, element.GetAttributes()["minimum"]);
+        Assert.Equal(WideAttribute.Exact, element.GetAttribute("prefix", WideAttribute.Minimum));
+        Assert.Equal((SmallAttribute)123, element.GetAttribute("unnamed", SmallAttribute.Fallback));
+        Assert.Equal(SmallAttribute.Fallback, element.GetAttribute("oversized", SmallAttribute.Fallback));
+        Assert.Equal((UnsignedAttribute)(ulong)WideAttribute.Exact, element.GetAttribute("wide", UnsignedAttribute.Fallback));
+        foreach (var name in new[] { "minimum", "too_wide", "malformed", "incompatible", "nonfinite", "missing" })
+            Assert.Equal(UnsignedAttribute.Fallback, element.GetAttribute(name, UnsignedAttribute.Fallback));
+        Assert.Throws<OverflowException>(() => element.SetAttribute("wide", UnsignedAttribute.Fallback));
+        Assert.Equal(WideAttribute.Exact, element.GetAttribute("wide", WideAttribute.Minimum));
+    }
+
     [Fact]
     public void TypedAndBulkValuesRoundTripAsIndependentSnapshots()
     {

@@ -14,32 +14,36 @@ internal sealed class AttributeTransfer(object? value = null)
 public sealed partial class RmlElement
 {
     /// <summary>Reads an attribute using RmlUi's native conversion to the requested type.</summary>
-    /// <typeparam name="T">A supported scalar, string, vector, color, <see cref="RmlColorStopList"/> or <see cref="RmlBoxShadowList"/>.</typeparam>
+    /// <typeparam name="T">A supported scalar, enum, string, vector, color, <see cref="RmlColorStopList"/> or <see cref="RmlBoxShadowList"/>.</typeparam>
     /// <param name="name">Name of the attribute.</param>
     /// <param name="defaultValue">The fallback for a missing attribute or a rejected conversion.</param>
     /// <returns>The converted attribute value or the supplied fallback.</returns>
     /// <remarks>Numeric conversions keep RmlUi's text prefixes and truncate finite fractions for integer reads.
-    /// Out-of-range numbers and nonfinite numeric or vector components use the fallback.</remarks>
+    /// Out-of-range numbers and nonfinite numeric or vector components use the fallback.
+    /// Enum reads use the native signed 64-bit conversion and check the enum's underlying range.</remarks>
     public T GetAttribute<T>(string name, T defaultValue) where T : notnull
     {
         ArgumentNullException.ThrowIfNull(defaultValue);
         if (defaultValue.GetType() != typeof(T))
             throw new NotSupportedException("Specify the concrete attribute type.");
+        if (typeof(T).IsEnum)
+            return RmlVariant.TryConvert<T>(TransferAttribute(name, null, write: false), out var converted) ? converted : defaultValue;
         return (T)TransferAttribute(name, defaultValue, write: false)!;
     }
 
-    /// <summary>Sets a scalar, vector or color attribute without converting it to text.</summary>
+    /// <summary>Sets a scalar, enum, vector or color attribute without converting it to text.</summary>
     /// <typeparam name="T">A supported RmlUi value type.</typeparam>
     /// <param name="name">Name of the attribute.</param>
     /// <param name="value">Value to store in the native variant.</param>
     /// <returns>This element.</returns>
+    /// <exception cref="OverflowException">An enum value exceeds the native signed 64-bit range.</exception>
     public RmlElement SetAttribute<T>(string name, T value) where T : struct
     {
-        TransferAttribute(name, value, write: true);
+        TransferAttribute(name, value is Enum enumeration ? Convert.ToInt64(enumeration) : value, write: true);
         return this;
     }
 
-    private object? TransferAttribute(string name, object value, bool write)
+    private object? TransferAttribute(string name, object? value, bool write)
     {
         var transfer = new AttributeTransfer(value);
         using var handle = new GCHandle<AttributeTransfer>(transfer);

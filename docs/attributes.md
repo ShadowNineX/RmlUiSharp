@@ -25,4 +25,6 @@ Supported values are `bool`, `byte`, `sbyte`, `int`, `long`, `uint`, `ulong`, `f
 
 The generic getter uses RmlUi's variant conversion rules and returns the supplied default when the attribute is absent or conversion fails. Out-of-range numbers, nonfinite numeric and vector values, and rejected byte-color text use that default. Finite floating-point values truncate when read as integers, numeric text can contain a valid prefix, and floating-point text with no numeric prefix converts to zero. Read the original string when the application needs to validate its complete spelling.
 
+Generic reads and writes also support C# enums. Writes store a signed 64-bit native variant and throw on overflow. Reads check the enum's underlying range, accept unnamed values, and return the original fallback when conversion fails. Bulk snapshots expose the stored integer.
+
 Bulk input is validated before any attribute changes. Unsupported values raise `NotSupportedException`, and invalid names or embedded NUL characters raise an argument exception. Setting `id` or `class` follows RmlUi's normal element update behavior. As with other element operations, the owning document must be alive and calls must use its UI thread.
