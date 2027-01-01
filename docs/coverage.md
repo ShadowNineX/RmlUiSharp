@@ -85,6 +85,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Remaining native data-definition types, schema scopes and broader variants.
 - [x] Managed custom element instancers with native ownership, retained and immediate geometry, clipping, textures, and lifecycle, attribute, property, pseudo-class, child and default-action callbacks.
 - [x] Managed custom elements can supply baseline offsets for native inline layout.
+- [x] [Explicit custom layout invalidation](layout.md#boxes-and-offsets) reflows the owning document after managed intrinsic dimensions or baseline change.
 - [x] Managed listener instancing for inline event attributes, with synchronous propagation control and attach/detach observations.
 - [x] Managed event and context instancers with native ownership and lifecycle notifications. Event instancing can replace typed custom parameters.
 - [ ] Remaining custom element hooks and native subclass extension points.
@@ -129,6 +130,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Manager-owned geometry for scoped clip masks, with draw-state restoration and handle reuse across frames.
 - [x] Ordered retained clip-mask lists with per-mask transforms and validation before the active mask changes.
 - [x] Retained draws at content-relative offsets with the same geometry across ordinary, shader, and callback-texture draws.
+- [x] [Filtered retained decorator meshes](rendering.md#filter-a-custom-element-drawing-layer) preserve texture and inherited clipping, and recover the enclosing layer on renderer callback failure.
 - [x] [Raw text-node access](dom-and-events.md#raw-text-nodes), including native layout invalidation, retained child nodes and layout suppression.
 - [x] [Read-only context roots](hit-testing.md#context-root), with native bounds and selectors across loaded documents.
 - [x] Owned child snapshots with native ordering and DOM membership, including native widget children.

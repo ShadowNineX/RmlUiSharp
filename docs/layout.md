@@ -51,4 +51,6 @@ These are low-level layout operations and a later layout update can replace thei
 
 `element.BuildLayoutBox(containingBlock, inline: false)` calculates a box from resolved styles and intrinsic dimensions. Automatic content sizes can be `-1` until layout resolves them. Use `element.FormatLayout(containingBlock)` to format the element and its contents within the supplied pixel dimensions. Native custom elements can use these helpers when laying out content manually.
 
+After changing managed state that supplies a custom element's intrinsic dimensions or baseline, call `element.InvalidateCustomLayout()` on the session thread outside native callbacks. The next `context.Update()` recalculates the owning document's layout, including the element's siblings.
+
 `element.TryPositionInParent(offset, RmlPositionAnchor.BottomRight)` sizes the box against the parent's content area and positions its margin box from the chosen edge or corner. It returns false for a detached element with no parent. The default corner is `TopLeft`.

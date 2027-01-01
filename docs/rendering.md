@@ -105,6 +105,12 @@ blending by default. Use `RmlBlendMode.Replace` to replace the destination color
 returns false and skips the drawing action. When the drawing action throws, the bridge discards its temporary layer
 and lets the exception surface from the context render.
 
+For a retained decorator mesh, call `drawing.TryDrawRetainedMeshWithFilters(index, [filter])` inside
+`WithRenderCallback`. The draw uses the mesh's original texture, applies the filter list in order, and
+respects the current clip when drawing and compositing. When the call returns false and the effect is
+optional, use `drawing.DrawRetainedMesh(index)` as the fallback. Inline decorator declarations
+still need a document stylesheet so RmlUi can instantiate the decorator.
+
 ### Draw custom geometry with a compiled shader
 
 Use `context.GetRenderManager().CompileShader(name, parameters)` before rendering. The backend receives the named parameters
