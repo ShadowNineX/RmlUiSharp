@@ -6,6 +6,8 @@ Implement `IRmlCustomElementMarkup` to supply element-specific content for `Inne
 
 When serializing an ancestor, RmlUi still writes child elements without DOM children as self-closing tags. Read those elements' `InnerRml` directly to get their custom markup.
 
+If a custom markup write throws during a data-bound update, fix the cause, mark the source variable dirty and update again. The view retries the same markup. A failed initialization of a generated `data-for` row removes that row and leaves earlier rows in place.
+
 Use `ClassNames` and `SetClassNames` for the complete class list, `SetElementId` to change the ID, and `GetAddress` for RmlUi's diagnostic address. `Contains`, `FirstChild`, `LastChild`, `HasChildNodes` and `GetChildCount` inspect the tree. Pass `includeNonDom: true` to count internal children as well. `GetChildSnapshot(index, includeNonDom: true)` copies a direct child's tag, ID and DOM membership in native order, including manually attached non-DOM children and internal widgets. The snapshot can outlive the document. Use `GetChild(index)` to obtain a live DOM child. Relative elements outside the owning document are not returned.
 
 `GetElementsByTagName` and `GetElementsByClassName` find descendants by exact, case-sensitive native names without parsing a selector. They search breadth first and exclude the starting element. This also makes them useful for class names containing selector punctuation. `QueryAll` accepts a selector instead. All three return snapshots of element references and work on detached subtrees while their owning document remains alive.

@@ -44,6 +44,12 @@ function(sharp_guard_rmlui_data_views source_core output_core)
 
     sharp_read_pinned_rmlui_source("${source_core}/DataViewDefault.cpp"
         "b0e05af16620a8a346852d0817339f82be5bf30148dd271ecf1452f0ad93d47d" source)
+    string(REPLACE "#include \"DataViewDefault.h\"" "#include \"DataViewDefault.h\"\n#include \"inner_markup_core.hpp\""
+        source "${source}")
+    string(REPLACE [=[		if (new_rml != previous_rml)
+		{
+			element->SetInnerRML(new_rml);]=] [=[		if (new_rml != previous_rml && sharp::try_set_inner_markup(*element, new_rml))
+		{]=] source "${source}")
     string(REPLACE [=[	for (int i = 0; i < Math::Max(size, num_elements); i++)
 	{
 		if (i >= num_elements)
@@ -125,11 +131,24 @@ function(sharp_guard_rmlui_data_views source_core output_core)
 
 			const String* rml_contents = RMLContents();
 			const String markup = rml_contents ? *rml_contents : "";
-			elements[i]->SetInnerRML(markup);
+			if (!sharp::try_set_inner_markup(*elements[i].get(), markup))
+			{
+				if (still_attached())
+				{
+					Element* failed_row = owned_row(i);
+					elements[i].reset();
+					if (failed_row)
+					{
+						model.EraseAliases(failed_row);
+						parent->RemoveChild(failed_row).reset();
+					}
+				}
+				return result;
+			}
 			if (!still_attached())
 				return result;
 		}
 	}]=] source "${source}")
     sharp_write_guarded_rmlui_source("${output_core}/DataViewDefault.cpp" "${source}"
-        "f73aa2c6575ebf92d3545f52fd93924a1bab3e5ed00ba6cfe2a7f65d1550f399")
+        "c7e5d8dea32a3e66b77a7aa46d4bca842eece6ab9b67264ff27407de0bd8ac7d")
 endfunction()

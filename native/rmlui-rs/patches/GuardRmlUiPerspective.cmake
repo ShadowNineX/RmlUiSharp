@@ -18,8 +18,12 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 
     sharp_read_pinned_rmlui_source("${source_core}/Element.cpp"
         "bfd84b10bd476d926cfe741ef984998ae3f1f910ea099c834aecb0fa05798f65" element)
-    string(REPLACE "#include <cmath>" "#include \"render_element_targets.hpp\"\n#include \"text_attribute_style.hpp\"\n#include <cmath>\n#include <limits>"
+    string(REPLACE "#include <cmath>" "#include \"inner_markup_core.hpp\"\n#include \"render_element_targets.hpp\"\n#include \"text_attribute_style.hpp\"\n#include <cmath>\n#include <limits>"
         element "${element}")
+    string(REPLACE [=[		GetInnerRML(inner_rml);
+
+		clone->SetInnerRML(inner_rml);]=] [=[		if (!sharp::try_read_inner_markup(*this, inner_rml) || !sharp::try_set_inner_markup(*clone, inner_rml))
+			return nullptr;]=] element "${element}")
     string(REPLACE "\t\t\tOnRender();" "\t\t\tsharp::record_rendered_element(this);\n\t\t\tOnRender();" element "${element}")
     set(attribute_before [=[void Element::RemoveAttribute(const String& name)
 {
@@ -186,10 +190,10 @@ function(sharp_guard_rmlui_perspective source_core output_core)
 			live->DispatchEvent(EventId::Mouseout, detached_mouseout_parameters);
 	}]=])
     string(REPLACE "${owner_before}" "${owner_guarded}" element "${element}")
-    set(element_checksum "04106c744cae45e5a6ee0381b9beb8ecda62ffef211a72b02a5a1160aa3e9821")
+    set(element_checksum "54f8ec0f05b693d86056dd6b5713e6d5b5e8e3b56d1b8f520841f4f822a4c116")
     if(SHARP_LUA)
         sharp_guard_rmlui_lua_element(element)
-        set(element_checksum "df6749186ad5232a62d5180d31a1d7106f7df605d0a44658debb471181a30962")
+        set(element_checksum "0117b47bc20b2b32bff26c0b659579be42e460ae66bee7ba2ff1d9969fefde9b")
     endif()
     sharp_write_guarded_rmlui_source("${output_core}/Element.cpp" "${element}" "${element_checksum}")
 endfunction()

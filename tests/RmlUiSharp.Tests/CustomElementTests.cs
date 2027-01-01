@@ -164,6 +164,103 @@ public sealed class CustomElementTests
         Assert.Equal("recovered", element.FirstChild?.ElementId);
     }
 
+    private sealed class MarkupDataView : IRmlStructuralDataView
+    {
+        public string? Render(object? value) => (string?)value;
+    }
+
+    [Theory]
+    [InlineData("rml")]
+    [InlineData("content")]
+    public void DataViewRetriesAnUnchangedMarkupValueAfterARejectedWrite(string view)
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new MarkupElement();
+        ui.RegisterElementInstancer("custom-markup", _ => behavior);
+        ui.RegisterStructuralDataViewInstancer("content", _ => new MarkupDataView());
+        using var context = ui.CreateContext("retry-markup", 100, 100);
+        using var model = context.CreateDataModel("model").Bind("caption", "<span id='original'/>");
+        using var document = context.LoadDocumentFromMemory(
+            $"<rml><body data-model='model'><custom-markup id='element' data-{view}='caption'/></body></rml>").Show();
+        context.Update();
+        var element = document["element"];
+        Assert.Equal("original", element.FirstChild?.ElementId);
+        var error = new InvalidOperationException("Markup rejected.");
+        var attempts = 0;
+        behavior.Write = _ => ++attempts == 1 ? throw error : false;
+        model.Set("caption", "<span id='updated'/>");
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Update()));
+        Assert.Equal("original", element.FirstChild?.ElementId);
+
+        model.DirtyVariable("caption");
+        context.Update();
+        Assert.Equal("updated", element.FirstChild?.ElementId);
+        Assert.Equal(2, attempts);
+        model.DirtyVariable("caption");
+        context.Update();
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public void DataForRetriesTheFailedRowAndPreservesEarlierRows()
+    {
+        using var ui = RmlUi.Create();
+        var error = new InvalidOperationException("Row markup rejected.");
+        var failedRow = new MarkupElement { Write = _ => throw error };
+        var rowsCreated = 0;
+        ui.RegisterElementInstancer("custom-row", args =>
+            args.Attributes.ContainsKey("data-for") || ++rowsCreated != 2 ? new MarkupElement() : failedRow);
+        using var context = ui.CreateContext("retry-row-markup", 100, 100);
+        using var model = context.CreateDataModel("model").Bind("rows", new List<string> { "One", "Two", "Three" });
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body data-model='model'><div id='parent'/></body></rml>").Show();
+        var parent = document["parent"];
+        parent.AppendChild(parent.InstanceStructuralDataElement("custom-row", "for", "row : rows",
+            "<b class='entry'>{{row}}</b>"));
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Update()));
+        Assert.Equal(1, failedRow.Releases);
+        Assert.Single(parent.QueryAll(".entry")).SetAttribute("title", "preserved");
+
+        model.DirtyVariable("rows");
+        context.Update();
+        var entries = parent.QueryAll(".entry");
+        Assert.Equal(new[] { "One", "Two", "Three" }, entries.Select(item => item.TextContent));
+        Assert.Equal("preserved", entries[0].GetAttribute("title"));
+    }
+
+    [Fact]
+    public void FailedCustomDescendantSerializationDoesNotParseAReplacementIntoAnAncestorClone()
+    {
+        using var ui = RmlUi.Create();
+        var instances = new List<MarkupElement>();
+        ui.RegisterElementInstancer("custom-markup", _ =>
+        {
+            var behavior = new MarkupElement();
+            instances.Add(behavior);
+            return behavior;
+        });
+        using var context = ui.CreateContext("clone-markup", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent">
+              <custom-markup><b class="original"/></custom-markup>
+            </div></body></rml>
+            """);
+        var original = Assert.Single(instances);
+        var error = new InvalidOperationException("Descendant serialization failed.");
+        original.Read = () => throw error;
+        var parent = document["parent"];
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => parent.Clone()));
+        Assert.Single(instances);
+        Assert.Single(parent.QueryAll(".original"));
+
+        original.Read = null;
+        var clone = parent.Clone();
+        Assert.Equal(2, instances.Count);
+        Assert.Single(clone.QueryAll(".original"));
+        clone.ReleaseDetached();
+        Assert.Equal(1, instances[1].Releases);
+    }
+
     [Fact]
     public void CustomHitTestReceivesProjectedBorderCoordinatesAndUsesNativePointerRules()
     {

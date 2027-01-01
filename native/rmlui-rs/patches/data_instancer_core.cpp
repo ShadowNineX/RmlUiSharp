@@ -1,4 +1,5 @@
 #include "data_instancer_core.hpp"
+#include "inner_markup_core.hpp"
 #include "DataController.h"
 #include "DataExpression.h"
 #include "DataModel.h"
@@ -13,6 +14,20 @@
 
 namespace sharp {
 namespace {
+
+// Both the guarded native views and the bridge share this Core-owned scope.
+struct InnerMarkupAttempt {
+    static thread_local InnerMarkupAttempt* active;
+
+    const Rml::Element* const write_target;
+    InnerMarkupAttempt* const previous = active;
+    bool failed = false;
+
+    explicit InnerMarkupAttempt(const Rml::Element* write_target) : write_target(write_target) { active = this; }
+    ~InnerMarkupAttempt() { active = previous; }
+};
+
+thread_local InnerMarkupAttempt* InnerMarkupAttempt::active = nullptr;
 
 struct BindingLifetime {
     const DataBindingCallbacks callbacks;
@@ -160,7 +175,7 @@ public:
             if (const auto* captured = element->GetAttribute(template_attribute))
                 original = captured->Get<Rml::String>();
             else {
-                original = element->GetInnerRML();
+                if (!try_read_inner_markup(*element, original)) return false;
                 element->SetAttribute(template_attribute, original);
             }
             factory_called = true;
@@ -176,7 +191,7 @@ public:
         if (!callbacks.view(token, &snapshot, &rml, write_rml) || (rendered && rml == last_rml))
             return false;
 
-        element->SetInnerRML(rml);
+        if (!try_set_inner_markup(*element, rml)) return false;
         last_rml = std::move(rml);
         rendered = true;
         return true;
@@ -293,6 +308,27 @@ bool valid_type(const Rml::String& type) {
 }
 
 } // namespace
+
+bool try_read_inner_markup(const Rml::Element& element, Rml::String& markup) {
+    InnerMarkupAttempt attempt(nullptr);
+    Rml::String result;
+    element.GetInnerRML(result);
+    if (attempt.failed) return false;
+    markup = std::move(result);
+    return true;
+}
+
+bool try_set_inner_markup(Rml::Element& element, const Rml::String& markup) {
+    InnerMarkupAttempt attempt(&element);
+    element.SetInnerRML(markup);
+    return !attempt.failed;
+}
+
+void report_inner_markup_failure(const Rml::Element* write_target) noexcept {
+    for (auto* attempt = InnerMarkupAttempt::active; attempt; attempt = attempt->previous) {
+        if (attempt->write_target == write_target) attempt->failed = true;
+    }
+}
 
 struct DataBindingRegistry {
     Rml::UnorderedMap<Rml::String, std::unique_ptr<Rml::DataViewInstancer>> views;

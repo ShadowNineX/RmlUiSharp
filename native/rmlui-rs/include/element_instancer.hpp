@@ -3,6 +3,7 @@
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/Factory.h>
 #include "event.hpp"
+#include "inner_markup_core.hpp"
 #include "render_element_targets.hpp"
 #include "render_manager_identity.hpp"
 #include "render_layer_stack.hpp"
@@ -989,6 +990,7 @@ public:
                 } catch (...) { return 0; }
             }, &result};
             notify(ElementNotification::GetInnerMarkup, &data, 1);
+            if (result == ElementMarkupResult::Failed) report_inner_markup_failure(nullptr);
             if (result != ElementMarkupResult::UseNative) return;
         }
         Rml::Element::GetInnerRML(content);
@@ -999,6 +1001,7 @@ public:
             ElementMarkupResult result = ElementMarkupResult::Failed;
             const ElementMarkupWrite data{content.data(), content.size(), &result};
             notify(ElementNotification::SetInnerMarkup, &data, 1);
+            if (result == ElementMarkupResult::Failed) report_inner_markup_failure(this);
             if (result != ElementMarkupResult::UseNative) return;
         }
         Rml::Element::SetInnerRML(content);
