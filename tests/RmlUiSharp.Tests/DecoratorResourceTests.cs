@@ -216,6 +216,28 @@ public sealed class DecoratorResourceTests
         Assert.NotEmpty(paths.TextureBases);
     }
 
+    [Fact]
+    public void BuiltInImageDecoratorUsesEachRendererWhenSharingAStyleSheet()
+    {
+        var firstRenderer = new ResourceRenderer();
+        var secondRenderer = new ResourceRenderer(90, 32);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(firstRenderer).Build();
+        using var sheet = ui.LoadStyleSheetFromMemory(
+            "#box { width: 16px; height: 8px; decorator: image(cover.tga); }", DecoratorSource);
+        using var first = ui.CreateContext("first-image", 64, 64);
+        using var second = ui.CreateContext("second-image", 64, 64, secondRenderer);
+        using var firstDocument = first.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(sheet).Show();
+        using var secondDocument = second.LoadDocumentFromMemory(DocumentMarkup).SetStyleSheetContainer(sheet).Show();
+
+        first.Update().Render();
+        second.Update().Render();
+        first.Render();
+        Assert.Equal(CoverSource, Assert.Single(firstRenderer.Loaded));
+        Assert.Equal(CoverSource, Assert.Single(secondRenderer.Loaded));
+        Assert.Equal(new nuint[] { 51, 51 }, firstRenderer.Draws.Select(draw => draw.Texture));
+        Assert.Equal((nuint)141, Assert.Single(secondRenderer.Draws).Texture);
+    }
+
     private sealed class Quad(RmlDecoratorTexture texture, RmlDecoratorSprite? sprite = null, Action<Vector2>? onTextureSize = null) : IRmlCustomDecorator
     {
         public int Generates { get; private set; }
