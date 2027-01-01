@@ -1,6 +1,6 @@
 # Building, staging, and package verification
 
-A source build needs the .NET 10 and 11 SDKs, a Rust toolchain, CMake, and a C/C++ toolchain. The native build downloads its pinned upstream sources. On Linux, install the OpenGL development headers and the platform development libraries used by SDL3. Package consumers need the matching .NET runtime and the native operating-system graphics dependencies. Rust and CMake are needed only to rebuild the native layer.
+A source build needs the .NET 10 and 11 SDKs, a Rust toolchain, CMake, and a C/C++ toolchain. The native build downloads its pinned upstream sources. On Linux, install the OpenGL development headers and the platform development libraries used by SDL3. See the [application requirements](getting-started.md#application-requirements) for .NET and native runtime dependencies on deployment targets.
 
 The core build verifies each patched RmlUi 6.3 source and compiles a guarded copy from its build directory on every platform. The guards cover non-finite RCSS and built-in transform values, RCSS source line counts and color channels, integer scissor conversion, FreeType text width accumulation, cyclic template links, and event targets destroyed during dispatch. The source and generated output must match their pinned checksums. Reconfiguring with the same inputs preserves the generated sources and their timestamps.
 
@@ -58,7 +58,40 @@ $env:NUGET_PACKAGES = Join-Path $HOME '.nuget/rmlui/run-123456-attempt-1'
 export NUGET_PACKAGES="$HOME/.nuget/rmlui/run-123456-attempt-1"
 ```
 
-Restore core and all RmlUiSharp extensions from the same extracted artifact. For later restores, add its package folder to your application's `NuGet.Config`. If you use package source mapping, map `RmlUiSharp*` to that artifact feed and keep your usual sources for third-party dependencies.
+Restore the core and every RmlUiSharp extension from the same extracted artifact. Switch the feed path, version and cache together when moving to another snapshot. Reference exactly one [Lua interpreter](lua.md#choose-one-interpreter) if you use scripting.
+
+Put a `NuGet.Config` like this beside your application project. Replace the feed path with the folder that contains the extracted `.nupkg` files. Keep any other sources your application needs if it already has a NuGet configuration.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="rmlui-preview" value="/path/to/artifacts/packages" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="rmlui-preview">
+      <package pattern="RmlUiSharp*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+With this configuration, use `dotnet package add RmlUiSharp --version 0.1.0` from the application directory. Use the same version for an optional renderer or extension. NuGet.org remains available for third-party dependencies such as SkiaSharp. To make restore reject any other version, use an exact range such as `Version="[0.1.0]"` in your `PackageReference` or central package version entry.
+
+## Pack a versioned local preview
+
+After staging the native assets, pack with the same version property across the solution. Give each distinct build a unique prerelease version and output directory. Replace the example run and attempt numbers with identifiers for your build.
+
+```sh
+dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.0-preview.123456.1 -o artifacts/packages/preview-123456-1
+```
+
+Set your application's local feed to the resulting folder and reference `0.1.0-preview.123456.1` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
 
 ## Quality gate
 

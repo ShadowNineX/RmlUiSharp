@@ -2,21 +2,34 @@
 
 [![Verify and package](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml)
 
-Use [RmlUi 6.3](https://github.com/mikke89/RmlUi/tree/6.3) to build game and application interfaces in C#. Write the document in RML, style it with RCSS, and run layout, input and rendering from your own frame loop. RmlUiSharp targets **.NET 11** and also ships a **.NET 10** assembly.
+RmlUiSharp brings [RmlUi 6.3](https://github.com/mikke89/RmlUi/tree/6.3) to C# applications and games targeting .NET 10 or .NET 11. Write views in RML, style them with RCSS, and connect them to C# through DOM events or data binding. Your application owns the window, graphics device, input and frame loop.
 
-The core package includes the managed API, a native `rmlui-rs` bridge built with [cxx](https://github.com/dtolnay/cxx), RmlUi and FreeType. A package consumer needs only the matching .NET runtime and a supported native platform. Rust, CMake and a C++ compiler are for source builds.
+The core package includes the managed API, a native bridge, RmlUi and FreeType. Download the `packages` artifact from a successful [CI run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml). The combined artifact includes these native targets.
 
-**Development status** · Build locally or download the `packages` artifact from a successful [CI run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml). The [coverage inventory](docs/coverage.md) tracks the outstanding C++ APIs and renderer features. Check the available runtime identifiers in your build before distributing an application.
+| Operating system | Runtime identifiers |
+| --- | --- |
+| Windows | `win-x64` |
+| Linux | `linux-x64`, `linux-arm64` |
+| macOS | `osx-x64`, `osx-arm64` |
 
-## Try it
+See the [application requirements](docs/getting-started.md#application-requirements) for native prerequisites and backend limits. Rust, CMake and a C++ toolchain are needed for source builds. The [coverage inventory](docs/coverage.md) tracks which parts of the RmlUi 6.3 API and renderers are available.
 
-Use the [build guide](docs/building.md) to create a local feed, or point the following command at a folder of prebuilt packages. Before installing a preview artifact, [set a separate NuGet cache for that snapshot](docs/building.md#install-preview-packages). Run the install command in your application directory.
+## Run your first document
+
+Download and extract the `packages` artifact. Create a console project outside the repository so it uses your application's SDK and build settings. Choose `net10.0` or `net11.0` according to your installed SDK.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.0 --source /path/to/artifacts/packages
+dotnet new console -f net10.0 -o RmlUiDemo
+cd RmlUiDemo
 ```
 
-This console example loads a document, updates the DOM, and runs an event handler without a window or graphics device.
+[Configure your local feed and set a separate package cache for the artifact](docs/building.md#install-preview-packages), then add the core package. This command uses the `0.1.0` artifact version. Use the exact version from your feed.
+
+```sh
+dotnet package add RmlUiSharp --version 0.1.0
+```
+
+Replace `Program.cs` with this example. It loads a document and dispatches a click in a headless session.
 
 ```csharp
 using RmlUiSharp;
@@ -36,22 +49,7 @@ document["ready"].Click();
 Console.WriteLine(document.Title);
 ```
 
-For a visible interface, choose a renderer and load a font. The following example renders one frame to a Skia bitmap using `RmlUiSharp.SkiaSharp`, an existing font and your own `menu.rml`. Keep the renderer alive until after you dispose the UI.
-
-```csharp
-using RmlUiSharp;
-using RmlUiSharp.SkiaSharp;
-using SkiaSharp;
-
-using var bitmap = new SKBitmap(1280, 720);
-using var renderer = SkiaRenderer.FromBitmap(bitmap);
-using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
-ui.LoadFont("assets/regular.ttf", "menu");
-using var context = ui.CreateContext("menu", bitmap.Width, bitmap.Height);
-using var document = context.LoadDocument("assets/menu.rml").Show();
-renderer.Canvas.Clear(SKColors.Transparent);
-context.Update().Render();
-```
+Run `dotnet run`. The console prints `Cleared for takeoff`. To render pixels, try the [SkiaSharp example](docs/getting-started.md#render-to-a-png) or [choose a backend](docs/rendering.md) for your application's graphics API.
 
 ## Work with a C# view model
 
@@ -93,7 +91,7 @@ See [data binding](docs/data-binding.md) for two-way input, [observable collecti
 
 ## Choose packages
 
-Install only the renderers and extensions you use. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers). Each optional package references `RmlUiSharp`. Use matching package versions.
+Install only the renderers and extensions you use. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers). Restore all RmlUiSharp packages from the same artifact and use the exact same version. [Configure both package sources](docs/building.md#install-preview-packages) when a renderer has third-party dependencies.
 
 | Package | What it provides |
 | --- | --- |
@@ -107,7 +105,7 @@ Install only the renderers and extensions you use. A single session can [use dif
 | [RmlUiSharp.SdlGpu](docs/sdlgpu.md) | SDL GPU renderer with SDL3 image loading and opt-in stencil masks, layers and built-in filters |
 | [RmlUiSharp.Svg](docs/extensions.md) | SVG documents and elements through `WithSvg()` |
 | [RmlUiSharp.Lottie](docs/extensions.md) | JSON animations through `WithLottie()` |
-| [RmlUiSharp.Lua](docs/lua.md) | Lua 5.4 scripting through `WithLua()`, with compiled chunks and typed calls. Choose `RmlUiSharp.Lua51`, `.Lua52`, `.Lua53`, `.Lua55` or `.LuaJit` for other interpreters. |
+| [RmlUiSharp.Lua](docs/lua.md) | Lua 5.4 scripting through `WithLua()`, with compiled chunks and typed calls. Use exactly one interpreter package. Choose `RmlUiSharp.Lua51`, `.Lua52`, `.Lua53`, `.Lua55` or `.LuaJit` to target another interpreter. |
 
 ## Learn the API
 

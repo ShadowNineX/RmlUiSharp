@@ -1,6 +1,56 @@
 # Loading and running documents
 
-Install the core package from your [prebuilt feed](building.md). `RmlUi.Create()` gives you a headless session. For an application, construct your graphics backend first and pass it to `RmlUi.CreateBuilder().WithRenderer(renderer).Build()`. Add any [plugins](extensions.md), custom font engine or file and system interfaces to that builder before calling `Build()`.
+Start with the [headless console example](../README.md#run-your-first-document) to check package loading and events. Add a renderer when the application is ready to draw. Configure [extensions](extensions.md), a custom font engine or file and system interfaces on the builder before calling `Build()`.
+
+## Application requirements
+
+- Use the .NET 10 or .NET 11 SDK to build an application and the corresponding runtime for a framework-dependent deployment.
+- Publish for one of the [runtime identifiers in the combined package artifact](../README.md#rmluisharp). A package built on your machine normally contains only that machine's native assets. This matters when your development machine and target machine have different architectures.
+- On Windows x64, the core native libraries require the Microsoft Visual C++ v14 runtime. Install the x64 redistributable on the target machine if it is missing. [Microsoft Visual C++ Redistributable downloads](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
+- The Linux builds use glibc and the platform C++ runtime. The CI Linux runners use Ubuntu 24.04. Validate native library loading on your distribution and version before shipping.
+- Choose one renderer for your graphics API, then follow its [backend requirements](rendering.md). Direct3D 11 and 12 require Windows. The MonoGame adapter expects your project to supply a compatible DesktopGL or WindowsDX runtime. SkiaSharp can render on a CPU surface. The GPU backends require a compatible host graphics device or context.
+
+A self-contained .NET publish includes the .NET runtime. The target still needs the operating-system libraries and any graphics dependencies used by your backend. For a Windows x64 framework-dependent deployment, run the following command and test the output on the target system.
+
+```sh
+dotnet publish -c Release -r win-x64 --self-contained false
+```
+
+If startup reports `DllNotFoundException`, check the process architecture, the published native libraries and their system dependencies. An incompatible callback ABI error means the native bridge and managed assembly came from different builds. Restore the complete set from one artifact in a fresh package cache. [Preview package setup](building.md#install-preview-packages)
+
+## Render to a PNG
+
+After completing the console example, [configure your local feed and NuGet.org](building.md#install-preview-packages). Add the matching `RmlUiSharp.SkiaSharp` package. This command uses the `0.1.0` artifact version.
+
+```sh
+dotnet package add RmlUiSharp.SkiaSharp --version 0.1.0
+```
+
+Replace `Program.cs` with the following code and run `dotnet run`. This draws a blue panel into `preview.png` in the working directory. Load a font with `ui.LoadFont` before rendering text in your own document. See the [SkiaSharp guide](skiasharp.md) for canvas and snapshot ownership.
+
+```csharp
+using RmlUiSharp;
+using RmlUiSharp.SkiaSharp;
+using SkiaSharp;
+
+using var bitmap = new SKBitmap(320, 180, SKColorType.Rgba8888, SKAlphaType.Premul);
+using var renderer = SkiaRenderer.FromBitmap(bitmap);
+using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+using var context = ui.CreateContext("preview", bitmap.Width, bitmap.Height);
+using var document = context.LoadDocumentFromMemory("""
+    <rml>
+      <head><style>body { margin: 0; width: 320px; height: 180px; background-color: #2563eb; }</style></head>
+      <body></body>
+    </rml>
+    """).Show();
+
+renderer.Canvas.Clear(SKColors.Transparent);
+context.Update().Render();
+using var image = SKImage.FromBitmap(bitmap);
+using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+using var output = File.Create("preview.png");
+png.SaveTo(output);
+```
 
 ## Choose a source
 
@@ -68,7 +118,7 @@ Use `RmlUi.RegisterContextInstancer` before creating contexts to observe native 
 
 Use `ReplaceContextInstancer` to change the factory for future contexts. Previously created contexts keep their original release actions.
 
-1. Keep one process-wide session on its creating thread. Configure fonts before showing text.
+1. Keep one process-wide session on its creating thread. Queue work from other threads for that thread to apply. Configure fonts before showing text.
 2. Forward input in drawable pixel coordinates. Call `Resize` when dimensions change and `SetScale` for the density-independent pixel ratio.
 3. Call `context.Update()`, then `context.Render()` inside the backend's frame boundaries. A headless context can update but cannot render.
 4. Dispose documents and contexts before the session. Keep the renderer, device and callback providers alive through shutdown. Follow the GPU backend's synchronization requirements.
@@ -84,4 +134,4 @@ Use `ReplaceContextInstancer` to change the factory for future contexts. Previou
 | A caller's stream, decoder, font engine or service throws | Original exception propagated after the native call returns |
 | A selector has no match | `Query` and `GetById` return null. The indexer throws `KeyNotFoundException`. |
 
-RmlUi may log recoverable markup errors and return a document. Inspect `IRmlSystemInterface.LogMessage` for those diagnostics. Keep native callbacks synchronous and avoid re-entering the UI. Deferred [event handlers](dom-and-events.md) can edit the DOM.
+RmlUi may log recoverable markup errors and return a document. Inspect `IRmlSystemInterface.LogMessage` for those diagnostics. Keep native callbacks synchronous and avoid re-entering the UI. Post work to the owning thread when a native callback needs to trigger another UI operation. Deferred [managed event handlers](dom-and-events.md) can edit the DOM after native dispatch returns.
