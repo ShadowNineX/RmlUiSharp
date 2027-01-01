@@ -143,6 +143,14 @@ ui.BindLuaObject("lua_menu", luaMenu).ExecuteLua("""
     """);
 if (luaMenu.Selection != 6 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged Lua generator did not bind the annotated menu.");
+int createdMenus = 0;
+ui.BindLuaFactory("make_menu", () => new LuaSmokeMenu { Selection = ++createdMenus }).ExecuteLua("""
+    local first, second = make_menu(), make_menu()
+    assert(first.selection == 1 and second.selection == 2)
+    assert(first:next_item(5) == 6 and second.selection == 2 and first.hidden == nil)
+    """);
+if (createdMenus != 2 || luaState.StackDepth != stackDepth)
+    throw new InvalidOperationException("The packaged Lua factory did not create independent annotated objects.");
 #endif
 ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
     parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);

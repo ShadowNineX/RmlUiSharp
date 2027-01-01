@@ -333,7 +333,8 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
     var inventoryLines = new Dictionary<string, string[]>(StringComparer.Ordinal);
     const string reviewFile = "manual-header-review.md";
     var reviewRows = File.ReadLines(Path.Combine(root, "docs", reviewFile))
-        .Select((line, index) => (Match: Regex.Match(line, @"^\| `([^`]+)` \| (.+) \|$"), Line: index + 1))
+        .Select((line, index) => (Match: Regex.Match(line, @"^\| `([^`]+)` \| (.+) \|$",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking), Line: index + 1))
         .Where(row => row.Match.Success)
         .ToDictionary(row => row.Match.Groups[1].Value, row => row.Line, StringComparer.Ordinal);
     int exact = 0;
@@ -528,7 +529,6 @@ static bool HasEvidenceSignatures(BehavioralTestEvidence entry, string headerDir
 
 static bool HasEvidenceTest(string root, string pinnedRoot, BehavioralTestEvidence entry)
 {
-    const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     var pattern = entry.TestKind switch
     {
         null => @"\Atests/(?:[A-Za-z0-9_][\w.-]*/)+[A-Za-z0-9_][\w.-]*\.cs\z",
@@ -536,7 +536,8 @@ static bool HasEvidenceTest(string root, string pinnedRoot, BehavioralTestEviden
         "upstreamUnit" => @"\ATests/Source/UnitTests/[A-Za-z0-9_][\w.-]*\.cpp\z",
         _ => null
     };
-    if (pattern is null || !Regex.IsMatch(entry.TestFile, pattern, options)) return false;
+    if (pattern is null || !Regex.IsMatch(entry.TestFile, pattern,
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)) return false;
 
     var testRoot = entry.TestKind == "upstreamUnit" ? Path.GetFullPath(Path.Combine(pinnedRoot, "..", "..")) : root;
     var testPath = Path.Combine(testRoot, entry.TestFile);
@@ -556,12 +557,15 @@ static bool IsTestMethod(string source, string method) => Regex.IsMatch(source,
 
 static bool IsNativeFixtureCase(string source, string method)
 {
-    const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     var name = Regex.Escape(method);
-    var entryPoint = Regex.Match(source, @"(?m)^\s*int\s+main\s*\([^)]*\)\s*\{", options);
-    return Regex.IsMatch(method, @"\A[A-Za-z_]\w*\z", options) && entryPoint.Success &&
-        Regex.IsMatch(source[..entryPoint.Index], $@"\b(?:void|bool)\s+{name}\s*\([^()]*\)\s*\{{", options) &&
-        Regex.IsMatch(source[(entryPoint.Index + entryPoint.Length)..], $@"\b{name}\s*\([^()]*\)", options);
+    var entryPoint = Regex.Match(source, @"(?m)^\s*int\s+main\s*\([^)]*\)\s*\{",
+        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+    return Regex.IsMatch(method, @"\A[A-Za-z_]\w*\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking) &&
+        entryPoint.Success &&
+        Regex.IsMatch(source[..entryPoint.Index], $@"\b(?:void|bool)\s+{name}\s*\([^()]*\)\s*\{{",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking) &&
+        Regex.IsMatch(source[(entryPoint.Index + entryPoint.Length)..], $@"\b{name}\s*\([^()]*\)",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 }
 
 static bool IsUpstreamUnitCase(string source, string name) => Regex.IsMatch(source,

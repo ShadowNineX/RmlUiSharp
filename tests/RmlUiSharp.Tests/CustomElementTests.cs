@@ -320,6 +320,11 @@ public sealed class CustomElementTests
         Assert.Equal(1, firstDisplay.Releases);
         Assert.Equal("second caption", display[1].Title);
         Assert.Equal(readsBeforeSelection + 2, secondReads);
+
+        model.Set("second", "updated caption");
+        context.Update();
+        Assert.Equal(2, display.Count);
+        Assert.Equal("updated caption", display[1].Title);
     }
 
     [Fact]

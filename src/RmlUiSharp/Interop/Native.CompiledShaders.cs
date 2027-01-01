@@ -11,6 +11,7 @@ internal static partial class Native
     internal static partial long ReleaseManagerShader(long manager, long shader);
 
     [LibraryImport(Library, EntryPoint = "rml_draw_decorator_texture_with_shader")]
-    internal static unsafe partial int DrawDecoratorTextureWithShader(nint writer, int index, long shader, long manager,
+    // Both UTF-8 byte spans are pinned by the caller for this synchronous draw.
+    internal static unsafe partial int DrawDecoratorTextureWithShader(nint writer, int index, long shader, long manager, // sonda-ignore: cs/unsafe-code
         long texture, byte* source, nuint sourceLength, byte* definition, nuint definitionLength, float x, float y);
 }
