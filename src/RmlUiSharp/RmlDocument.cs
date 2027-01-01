@@ -108,7 +108,7 @@ public sealed partial class RmlDocument : IDisposable
     /// <returns>A new root that can be inserted into this document or explicitly released.</returns>
     /// <remarks>
     /// Copies raw text, supported attributes, active classes and inline style of plain elements, text nodes, native forms,
-    /// native progress, supported native selects and textareas, native checkbox and range inputs without DOM children,
+    /// native progress, supported native selects and textareas, eligible plain-text, checkbox and range inputs,
     /// and registered managed elements.
     /// Forms submit using the destination controls. The progress factory creates a fresh fill.
     /// The checkbox factory restores checked, value and disabled state from the copied attributes.
@@ -116,12 +116,12 @@ public sealed partial class RmlDocument : IDisposable
     /// The copied value attribute reflects the live slider value. Import fails if the native range rejects that value.
     /// A closed, unfocused and unscrolled select recreates its installed options and current selection by index.
     /// Option labels may contain plain elements and text. A populated select requires a selection matching its value.
-    /// An unfocused, unscrolled textarea recreates its native editor and preserves its current value and attributes.
-    /// Import requires the default selection range, no active composition, and no authored child elements.
+    /// An unfocused, unscrolled textarea or plain-text input recreates its native editor with its current value and attributes.
+    /// Import requires default selection, no active composition, and no authored children. A plain-text input also requires the default caret.
     /// Managed factories run again. Import requires every managed element in the subtree to have its original factory still active.
     /// Subscriptions, focus and animation progress stay with the source.
     /// Import supports up to 256 levels. Pseudo-class overrides for checkbox checked state and checkbox or range disabled
-    /// state are unsupported, as are text inputs and other native compound controls. Sources inside unsupported controls,
+    /// state are unsupported, as are password inputs and other native compound controls. Sources inside unsupported controls,
     /// document roots, non-DOM sources, inline event handlers, attached data models, structural data binding declarations
     /// and native pointer values are also unsupported.
     /// </remarks>

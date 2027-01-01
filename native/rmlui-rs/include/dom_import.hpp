@@ -36,7 +36,7 @@ struct DomImportNode {
     Rml::PropertyDictionary inline_style;
     std::optional<Rml::String> text;
     std::optional<Rml::String> range_value;
-    std::optional<Rml::String> textarea_value;
+    std::optional<Rml::String> editor_value;
     std::optional<DomImportSelect> select;
     std::type_index native_type;
     size_t parent;
@@ -70,23 +70,24 @@ inline bool importable_control_number(const Rml::Variant& value) {
 inline const Rml::String* dom_import_input_type(const Rml::Element& element) {
     if (typeid(element) != typeid(Rml::ElementFormControlInput) || element.GetTagName() != "input")
         return nullptr;
+    static const Rml::String default_type = "text";
     const auto* type = element.GetAttribute("type");
-    return type && type->GetType() == Rml::Variant::STRING ? &type->GetReference<Rml::String>() : nullptr;
+    if (!type) return &default_type;
+    return type->GetType() == Rml::Variant::STRING ? &type->GetReference<Rml::String>() : nullptr;
 }
 
 inline void require_dom_import_input(const Rml::Element& element) {
     const auto* type = dom_import_input_type(element);
-    if (!type || (*type != "checkbox" && *type != "range"))
-        throw std::invalid_argument("Import supports only native checkbox and range inputs.");
+    if (!type || (*type != "checkbox" && *type != "range" && *type != "text"))
+        throw std::invalid_argument("Import supports only native checkbox, range and plain-text inputs.");
     if (element.HasAttribute("disabled") != element.IsPseudoClassSet("disabled"))
-        throw std::invalid_argument("Import requires a checkbox or range input without disabled pseudo-class overrides.");
+        throw std::invalid_argument("Import requires an input without disabled pseudo-class overrides.");
 
-    if (*type == "range") {
-        if (element.GetNumChildren() != 0)
-            throw std::invalid_argument("Import requires a range input without DOM children.");
-    } else if (element.GetNumChildren(true) != 0 || element.HasAttribute("checked") != element.IsPseudoClassSet("checked")) {
+    if (element.GetNumChildren() != 0)
+        throw std::invalid_argument("Import requires a native input without authored DOM children.");
+    if (*type == "checkbox" &&
+        (element.GetNumChildren(true) != 0 || element.HasAttribute("checked") != element.IsPseudoClassSet("checked")))
         throw std::invalid_argument("Import requires a checkbox input without children or checked pseudo-class overrides.");
-    }
 }
 
 inline Rml::String snapshot_dom_import_range(const Rml::ElementFormControlInput& input) {
@@ -101,6 +102,18 @@ inline Rml::String snapshot_dom_import_range(const Rml::ElementFormControlInput&
     if (step <= 0.f || !std::isfinite(maximum - minimum) || !parse_variant_number(value, numeric_value) ||
         !std::isfinite((numeric_value - minimum) / step))
         throw std::invalid_argument("The live range input value cannot be imported with its min, max and step.");
+    return value;
+}
+
+inline Rml::String snapshot_dom_import_text_input(Rml::ElementFormControlInput& input) {
+    auto* context = input.GetContext();
+    if (input.IsPseudoClassSet("focus") || (context && input.Contains(context->GetFocusElement())) ||
+        input.GetScrollLeft() != 0.f || input.GetScrollTop() != 0.f)
+        throw std::invalid_argument("Import requires an unfocused and unscrolled plain-text input.");
+    auto value = Rml::SharpTextareaImportInspector::snapshot_plain_input(input);
+    for (const auto& name : input.GetActivePseudoClasses())
+        if (name != "disabled" && name != "placeholder-shown")
+            throw std::invalid_argument("Import cannot restore active pseudo-classes on a plain-text input.");
     return value;
 }
 
@@ -216,7 +229,7 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         require_dom_import_input(element);
         return tag;
     }
-    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, selects, textareas, checkbox and range inputs, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, selects, textareas, checkbox, range and plain-text inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
@@ -280,18 +293,21 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
 
         const auto* text = dynamic_cast<const Rml::ElementText*>(&element);
         std::optional<Rml::String> range_value;
-        if (const auto* type = dom_import_input_type(element); type && *type == "range")
-            range_value = snapshot_dom_import_range(static_cast<const Rml::ElementFormControlInput&>(element));
-        std::optional<Rml::String> textarea_value;
+        std::optional<Rml::String> editor_value;
+        if (const auto* type = dom_import_input_type(element)) {
+            auto& input = static_cast<Rml::ElementFormControlInput&>(element);
+            if (*type == "range") range_value = snapshot_dom_import_range(input);
+            if (*type == "text") editor_value = snapshot_dom_import_text_input(input);
+        }
         if (typeid(element) == typeid(Rml::ElementFormControlTextArea))
-            textarea_value = snapshot_dom_import_textarea(static_cast<Rml::ElementFormControlTextArea&>(element));
+            editor_value = snapshot_dom_import_textarea(static_cast<Rml::ElementFormControlTextArea&>(element));
         auto* select = dynamic_cast<Rml::ElementFormControlSelect*>(&element);
         std::optional<DomImportSelect> select_state;
         if (select) select_state = snapshot_dom_import_select(*select);
         const size_t index = result.size();
         result.push_back({element.GetTagName(), std::move(instancer),
             element.GetClassNames(), attributes, properties, text ? std::optional<Rml::String>(text->GetText()) : std::nullopt,
-            std::move(range_value), std::move(textarea_value), std::move(select_state), typeid(element), next.parent, next.route});
+            std::move(range_value), std::move(editor_value), std::move(select_state), typeid(element), next.parent, next.route});
         // The widget's value can diverge from the attribute, for example when min and max are equal.
         // Give the factory the live value in place of its original markup.
         if (const auto& live = result.back().range_value)
@@ -324,8 +340,14 @@ inline Rml::ElementPtr instance_dom_import(const std::vector<DomImportNode>& nod
             throw std::runtime_error("The factory could not recreate the imported element's native type.");
         if (entry.range_value && static_cast<const Rml::ElementFormControlInput&>(*copy).GetValue() != *entry.range_value)
             throw std::invalid_argument("The destination range input could not restore the live source value.");
-        if (entry.textarea_value && static_cast<const Rml::ElementFormControlTextArea&>(*copy).GetValue() != *entry.textarea_value)
-            throw std::invalid_argument("The destination textarea could not restore the live source value.");
+        if (entry.editor_value) {
+            if (auto* input = dynamic_cast<Rml::ElementFormControlInput*>(copy.get())) {
+                if (snapshot_dom_import_text_input(*input) != *entry.editor_value)
+                    throw std::invalid_argument("The destination plain-text input could not restore the live source value.");
+            } else if (static_cast<const Rml::ElementFormControlTextArea&>(*copy).GetValue() != *entry.editor_value) {
+                throw std::invalid_argument("The destination textarea could not restore the live source value.");
+            }
+        }
         if (entry.text) static_cast<Rml::ElementText&>(*copy).SetText(*entry.text);
         auto* pointer = copy.get();
         if (entry.route == DomImportRoute::SelectOption) {

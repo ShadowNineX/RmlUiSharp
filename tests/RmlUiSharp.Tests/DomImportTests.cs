@@ -320,7 +320,7 @@ public sealed class DomImportTests
             <rml><body>
               <input id="radio" type="radio" name="route" checked="checked"/>
               <input id="button" type="button" value="Launch"/>
-              <input id="text" type="text"/>
+              <input id="password" type="password"/>
               <input id="changed" type="button" value="Generated label"/>
               <input id="overridden" type="checkbox" checked="checked"/>
             </body></rml>
@@ -517,6 +517,98 @@ public sealed class DomImportTests
         copy.ReleaseDetached();
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("type='text'")]
+    public void ImportRecreatesAnUnfocusedPlainTextInputWithItsLiteralValueAndIndependentEditor(string typeAttribute)
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("text-input-source", 320, 200);
+        using var second = ui.CreateContext("text-input-destination", 320, 200);
+        using var source = first.LoadDocumentFromMemory($"""
+            <rml><body><form id="form">
+              <input id="field" {typeAttribute} name="query" value="Authored" maxlength="24" size="16"
+                class="field" placeholder="Type here" style="width: 200px;"/>
+            </form></body></rml>
+            """).Show();
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>").Show();
+        first.Update();
+        var original = source["field"];
+        Assert.Equal("Authored", original.Value);
+        const string literal = "A🦊é<&>{value}";
+        original.SetValue(literal);
+
+        var form = destination.ImportElement(source["form"]);
+        var copy = Assert.IsType<RmlElement>(form.GetChild(0));
+        Assert.True(form.IsDetached);
+        Assert.Equal(literal, copy.Value);
+        Assert.Equal(literal, copy.GetAttribute("value"));
+        Assert.Equal("query", copy.ControlName);
+        Assert.Equal("Type here", copy.GetAttribute("placeholder"));
+        Assert.Equal("24", copy.GetAttribute("maxlength"));
+        Assert.Equal("16", copy.GetAttribute("size"));
+        Assert.Equal(typeAttribute.Length != 0, copy.HasAttribute("type"));
+        Assert.True(copy.HasClass("field"));
+        Assert.Equal("200px", copy.GetLocalStyle("width"));
+        Assert.Equal(0, copy.ChildCount);
+        Assert.Equal(3, copy.GetChildCount(includeNonDom: true));
+        Assert.Equal(literal, form.GetFormSubmissionValues()["query"]);
+
+        destination.Root.AppendChild(form);
+        second.Update();
+        Assert.Same(destination, copy.OwnerDocument);
+        Assert.True(copy.TryFocus());
+        copy.SetTextSelection(1, 2);
+        Assert.Equal(new RmlTextSelection(1, 2, "🦊"), copy.TextSelection);
+        second.TextInput("新");
+        Assert.Equal("A新é<&>{value}", form.GetFormSubmissionValues()["query"]);
+        Assert.Equal(literal, original.Value);
+        source.Close();
+        Assert.Equal("A新é<&>{value}", copy.Value);
+    }
+
+    [Fact]
+    public void ImportRejectsPlainTextInputWithFocusCompositionNonDefaultCaretOrExtraChildren()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("text-input-import-state", 320, 200);
+        using var source = context.LoadDocumentFromMemory("""
+            <rml><body>
+              <input id="field" type="text" value="AかなZ"/>
+              <input id="caret" type="text" value="AかなZ"/>
+              <input id="children" type="text" value="AかなZ"/>
+            </body></rml>
+            """).Show();
+        using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
+        context.Update();
+
+        var original = source["field"];
+        Assert.True(original.TryFocus());
+        Assert.Contains("unfocused", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+        original.SetCompositionRange(1, 3).Blur();
+        Assert.NotEqual("field", context.FocusElement?.ElementId);
+        Assert.Equal(new RmlTextSelection(0, 0, ""), original.TextSelection);
+        Assert.Contains("composition", Assert.Throws<RmlException>(() => destination.ImportElement(original)).Message);
+
+        var caret = source["caret"];
+        Assert.True(caret.TryFocus());
+        caret.SetTextSelection(2, 2).Blur();
+        Assert.Contains("caret", Assert.Throws<RmlException>(() => destination.ImportElement(caret)).Message);
+
+        var parent = source["children"];
+        var extra = parent.AppendChild(source.CreateElement("span"), dom: false);
+        Assert.Contains("editor children", Assert.Throws<RmlException>(() => destination.ImportElement(parent)).Message);
+        parent.RemoveChild(extra).ReleaseDetached();
+
+        original.SetCompositionRange(0, 0);
+        var copy = destination.ImportElement(original);
+        Assert.Equal("AかなZ", original.Value);
+        Assert.Equal(original.Value, copy.Value);
+        Assert.True(copy.IsDetached);
+        copy.ReleaseDetached();
+        Assert.Equal(0, destination.Root.ChildCount);
+    }
+
     [Fact]
     public void ImportRejectsCompoundWidgetsAndTheirGeneratedDomBeforeInstancingAnyCopy()
     {
@@ -532,7 +624,7 @@ public sealed class DomImportTests
             <rml><body>
               <import-wrapper id="tab-wrapper"><tabset id="tabs"/></import-wrapper>
               <import-wrapper id="input-wrapper"><input id="button" type="submit" value="Launch"/></import-wrapper>
-              <input id="text" type="text"/>
+              <input id="password" type="password"/>
             </body></rml>
             """);
         using var destination = context.LoadDocumentFromMemory("<rml><body/></rml>");
@@ -547,7 +639,7 @@ public sealed class DomImportTests
         Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(generatedContainer)).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
-        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["text"])).Message);
+        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["password"])).Message);
         Assert.Equal(2, factoryCalls);
         Assert.Equal("Flight", generatedContainer.TextContent);
         Assert.Equal("Launch", button.TextContent);

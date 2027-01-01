@@ -81,7 +81,7 @@ context.Update();
 
 Adoption accepts plain elements, text, and managed custom elements when the source context has no data models. Across contexts, a plain leaf or text node created directly with `CreateElement` or `CreateTextNode` is also eligible with source models if it has never been inserted. A supported subtree is free of native widgets, non-DOM children, model attachments, model declarations and structural bindings. Ordinary data views and controllers bind to the destination parent's model on insertion. The destination context's next update refreshes decorators, masks, filters and backdrop filters, including assets resolved relative to its document. If validation fails, the detached subtree stays with its current document.
 
-Use `ImportElement` to copy a supported subtree into the destination document. An eligible native textarea gets a fresh editor with its authored attributes and literal current value. The source must have finished initializing and be unfocused and unscrolled, with default selection, no active composition, and only its supported native widget children.
+Use `ImportElement` to copy a supported subtree into the destination document. An eligible textarea or plain-text input gets a fresh native editor with its authored attributes and literal current value. A plain-text input may have `type="text"` or omit `type`. The source must be initialized, unfocused, and unscrolled, with default selection, no active composition, and only its supported native widget children. A plain-text input also needs its default caret position.
 
 ### Raw text nodes
 
