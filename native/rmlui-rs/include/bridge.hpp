@@ -46,6 +46,7 @@
 #include <RmlUi/Core/Property.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/Elements/ElementFormControl.h>
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -2644,6 +2645,19 @@ public:
         tree.hold(id, std::move(removed), doc);
         return id;
     }
+    bool element_is_alive(int64_t id) {
+        const auto observer = nodes.find(id);
+        if (observer == nodes.end()) return false;
+        if (observer->second.get()) return true;
+
+        // Retire only this expired identity. A liveness check must not collect detached trees.
+        const auto identity = std::find_if(ids.begin(), ids.end(), [id](const auto& entry) { return entry.second == id; });
+        if (identity != ids.end()) ids.erase(identity);
+        authored_non_dom.erase(id);
+        nodes.erase(observer);
+        return false;
+    }
+
     bool is_detached(int64_t id) { return tree.detached(node(id)); }
     void release_detached(int64_t id) { tree.release(id, node(id)); collect(); }
     rust::String get_text(int64_t id) {

@@ -395,6 +395,7 @@ mod ffi {
             replaced: i64,
         ) -> Result<i64>;
         fn remove_child(self: Pin<&mut Engine>, parent: i64, child: i64) -> Result<i64>;
+        fn element_is_alive(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn is_detached(self: Pin<&mut Engine>, id: i64) -> Result<bool>;
         fn release_detached(self: Pin<&mut Engine>, id: i64) -> Result<()>;
         fn get_text(self: Pin<&mut Engine>, id: i64) -> Result<String>;
@@ -3155,6 +3156,7 @@ export!(append_child(parent: i64, child: i64, dom: bool));
 export!(insert_before(parent: i64, child: i64, adjacent: i64));
 export!(replace_child(parent: i64, inserted: i64, replaced: i64));
 export!(remove_child(parent: i64, child: i64));
+export!(element_is_alive(id: i64));
 export!(is_detached(id: i64));
 export!(release_detached(id: i64));
 export!(get_text(id: i64));

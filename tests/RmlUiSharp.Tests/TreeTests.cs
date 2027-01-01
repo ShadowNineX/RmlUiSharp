@@ -4,6 +4,71 @@ namespace RmlUiSharp.Tests;
 public sealed class TreeTests
 {
     [Fact]
+    public void LivenessFollowsTheNativeElementThroughDetachReleaseAndDocumentClose()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("liveness", 100, 100);
+        using var otherContext = ui.CreateContext("liveness-other", 100, 100);
+        using var document = context.CreateDocument();
+        using var otherDocument = otherContext.CreateDocument();
+        var host = document.Root.Append("div");
+        var item = host.Append("span").SetElementId("item");
+        var alias = document["item"];
+        var child = item.Append("span");
+
+        Assert.True(alias.IsAlive);
+        Assert.True(child.IsAlive);
+        host.RemoveChild(item);
+        Assert.True(item.IsAlive);
+        Assert.True(alias.IsAlive);
+        Assert.True(child.IsAlive);
+
+        item.ReleaseDetached();
+        Assert.False(item.IsAlive);
+        Assert.False(alias.IsAlive);
+        Assert.False(child.IsAlive);
+
+        var oldMarkup = host.Append("span").SetElementId("item");
+        Assert.True(oldMarkup.IsAlive);
+        host.SetInnerRml("");
+        Assert.False(oldMarkup.IsAlive);
+
+        var replacement = host.Append("span").SetElementId("item");
+        Assert.True(replacement.IsAlive);
+        Assert.False(alias.IsAlive);
+        Assert.False(oldMarkup.IsAlive);
+        document.Close();
+        Assert.False(replacement.IsAlive);
+        Assert.False(document.Root.IsAlive);
+        Assert.True(otherDocument.Root.IsAlive);
+    }
+
+    [Fact]
+    public void LivenessChecksUseTheOwningUiThreadAndRejectNativeCallbackReentry()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("liveness-guards", 100, 100);
+        using var document = context.CreateDocument();
+        var element = document.Root.Append("button");
+        Exception? wrongThread = null;
+        var thread = new Thread(() => wrongThread = Record.Exception(() => { _ = element.IsAlive; }));
+        thread.Start();
+        thread.Join();
+        Assert.IsType<InvalidOperationException>(wrongThread);
+
+        int callbacks = 0;
+        using var capture = element.Intercept("click", _ =>
+        {
+            callbacks++;
+            Assert.Throws<InvalidOperationException>(() => element.IsAlive);
+            return RmlEventPropagation.Continue;
+        });
+        element.Click();
+        Assert.Equal(1, callbacks);
+        Assert.True(element.IsAlive);
+    }
+
+    [Fact]
     public void ChildSnapshotKeepsDomOrderAndLiveReferencesAfterReordering()
     {
         using var ui = RmlUi.Create();
