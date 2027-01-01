@@ -212,7 +212,7 @@
       ],
       "testFile": "tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs",
       "testMethod": "NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce",
-      "scope": "The native legacy shim inherits the base CompileGeometry implementation, which returns a zero handle. The test verifies that retained meshes take the immediate draw fallback and that the host receives no compile requests."
+      "scope": "With native compilation disabled, the legacy shim delegates to the upstream base CompileGeometry, which returns a zero handle. The test verifies that retained meshes take the immediate draw fallback and that the host receives no compile requests."
     },
     {
       "header": "Core/RenderInterfaceCompatibility.h",
