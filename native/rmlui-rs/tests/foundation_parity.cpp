@@ -53,12 +53,13 @@ void StreamTruncate()
 
 void StringReplace()
 {
-    const Rml::String subject = u8"é-é-é";
-    const Rml::String search = u8"é";
-    const Rml::String replacement = u8"é!";
-    Require(Rml::StringUtilities::Replace(subject, search, replacement) == u8"é!-é!-é!", "Replace processes repeated UTF-8 substrings once");
+    const Rml::String search = "\xc3\xa9";
+    const Rml::String subject = search + "-" + search + "-" + search;
+    const Rml::String replacement = search + "!";
+    const Rml::String expected = replacement + "-" + replacement + "-" + replacement;
+    Require(Rml::StringUtilities::Replace(subject, search, replacement) == expected, "Replace processes repeated UTF-8 substrings once");
     Require(Rml::StringUtilities::Replace(subject, Rml::String("missing"), replacement) == subject, "Replace preserves a subject with no match");
-    Require(subject == u8"é-é-é", "Replace preserves the original subject");
+    Require(subject == "\xc3\xa9-\xc3\xa9-\xc3\xa9", "Replace preserves the original subject");
 }
 
 void Utf8ByteCount()
