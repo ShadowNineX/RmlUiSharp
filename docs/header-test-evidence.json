@@ -14,6 +14,33 @@
   },
   "entries": [
     {
+      "header": "Core/Traits.h",
+      "signatures": [
+        "static Rml::ClassId GetStaticClassIdentifier()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ElementInspectionTests.cs",
+      "testMethod": "ComparesNativeClassesIndependentlyOfTagsAndCssClasses",
+      "scope": "Native virtual class lookup calls the static class identifier generated for the element type. The test verifies equality across native instances and checks derived classes through the native parent chain."
+    },
+    {
+      "header": "Core/Traits.h",
+      "signatures": [
+        "Derived rmlui_static_cast(Base base_instance)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DocumentRootTagTests.cs",
+      "testMethod": "EmptyAndParsedDocumentsUseTheRegisteredRootTag",
+      "scope": "Context::LoadDocument uses the positive native cast after validating the parsed root. The test checks the resulting document's title, custom root class, stable identity and normal disposal."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "int Size(void* ptr) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DataVariableTests.cs",
+      "testMethod": "NamedReadOnlyAddressResolvesManagedCollectionNotifications",
+      "scope": "The bound scalar collection uses the native ArrayDefinition specialization. Named reads dispatch through DataVariable::Size and observe counts of two, one, two and zero as the managed collection changes. The test covers the ArrayDefinition overload in this spelling."
+    },
+    {
       "header": "Core/Context.h",
       "signatures": [
         "bool ProcessMouseWheel(float wheel_delta, int key_modifier_state)"

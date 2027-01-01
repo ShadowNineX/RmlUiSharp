@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1219 spellings have exact linked evidence. 58 have no exact link, including 8 classified internal.
+1222 spellings have exact linked evidence. 55 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1219 |
-| Needs exact evidence | 50 |
+| Exact evidence linked | 1222 |
+| Needs exact evidence | 47 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -438,7 +438,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `bool Set(void* ptr, const Variant& variant) override` · lines 79, 87, 106, 174, 254 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual bool Set(void* ptr, const Variant& variant)` · line 52 · [`NamedManagedVariantWritesRejectMalformedValuesWithoutDirtying`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`StructuredVariantsRenderExactTypesAndAcceptNativeWritesPerRow`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`MapMembersPreserveExactTypesAndUseCheckedNativeAssignments`](../tests/RmlUiSharp.Tests/TypedDataMapTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `int Size() const` · line 29 · [`RejectedBatchPreservesRowsAndReadOnlyPolicySurvivesReplacement`](../tests/RmlUiSharp.Tests/DataMapRowsTests.cs), [`ResolvesArrayPositionsAgainAfterCollectionChanges`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RegisteredRootAndNestedCollectionsPreserveExactValuesAndObserveMembership`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`JaggedListsExposeNativeSizesAndWriteOnlyMutableCells`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedListsRefreshBothObservableLevelsAndDetachRemovedRows`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedRegisteredCellsPreserveExactVariantsAndWriteTheSelectedRow`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`NamedLuaProxyInspectionReadsExistingLeavesWithoutPopulatingTheCache`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `int Size(void* ptr) override` · lines 140, 175 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `int Size(void* ptr) override` · lines 140, 175 · [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual int Size(void* ptr)` · line 54 · [`RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace`](../tests/RmlUiSharp.Tests/DataSnapshotTests.cs), [`VariantCollectionsRenderMixedItemsAndFollowObservableListReplacement`](../tests/RmlUiSharp.Tests/VariantCollectionTests.cs), [`RootVariantListPreservesTypesAndRefreshesObservableMembership`](../tests/RmlUiSharp.Tests/VariantCollectionTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `DataVariableType Type() const` · lines 31, 49 · [`RootKindSnapshotsReadNativeShapesWithoutEvaluatingBindings`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ContextSnapshotsNativeRootKindsForModelsOpenedFromLua`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`JaggedListsExposeNativeSizesAndWriteOnlyMutableCells`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 
@@ -1521,12 +1521,12 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `Rml::ClassId GetClassIdentifier() const override` · line 84 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `virtual Rml::ClassId GetClassIdentifier() const` · line 75 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs), [`NativeClassComparisonGuardsBothElementLifetimes`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
-- [ ] **Needs exact evidence** · `static Rml::ClassId GetStaticClassIdentifier()` · lines 74, 83 · No exact evidence
+- [x] **Exact evidence linked** · `static Rml::ClassId GetStaticClassIdentifier()` · lines 74, 83 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [ ] **Needs exact evidence** · `static FamilyId Id()` · line 60 · No exact evidence
 - [x] **Exact evidence linked** · `bool IsClass(Rml::ClassId type_identifier) const override` · line 85 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `virtual bool IsClass(Rml::ClassId type_identifier) const` · line 76 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `Derived rmlui_dynamic_cast(Base base_instance)` · line 110 · [`EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs)
-- [ ] **Needs exact evidence** · `Derived rmlui_static_cast(Base base_instance)` · line 124 · No exact evidence
+- [x] **Exact evidence linked** · `Derived rmlui_static_cast(Base base_instance)` · line 124 · [`EmptyAndParsedDocumentsUseTheRegisteredRootTag`](../tests/RmlUiSharp.Tests/DocumentRootTagTests.cs)
 - [ ] **Needs exact evidence** · `const char* rmlui_type_name()` · lines 141, 154 · No exact evidence
 - [ ] **Needs exact evidence** · `const char* rmlui_type_name(const T& )` · line 149 · No exact evidence
 - [ ] **Needs exact evidence** · `const char* rmlui_type_name(const T& var)` · line 136 · No exact evidence
