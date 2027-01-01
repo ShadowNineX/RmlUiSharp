@@ -3,8 +3,8 @@ namespace RmlUiSharp;
 /// <summary>Defines scalar and nested value members of a structure bound to an RML model.</summary>
 /// <typeparam name="T">The value type stored by the application.</typeparam>
 /// <remarks>Each write computes a replacement from the current structure value.
-/// Configure the schema in <see cref="RmlDataModel.BindValueStructure{T}"/> or
-/// <see cref="RmlDataModel.BindValueStructures{T}"/>.</remarks>
+/// Configure the schema when binding the model or register it with
+/// <see cref="RmlContext.RegisterDataValueStructure{T}"/> for reuse.</remarks>
 public sealed class RmlValueStructure<T> where T : struct
 {
     private RmlStructure<Source>? _schema;
@@ -89,6 +89,17 @@ public sealed class RmlValueStructure<T> where T : struct
 
             return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate);
         }, child => RmlValueStructure<TChild>.Configure(child, configure, update is not null));
+        return this;
+    }
+
+    /// <summary>Adds a read-only child value using its registered context-wide structure schema.</summary>
+    public RmlValueStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get) where TChild : struct =>
+        ValueStructure(name, get, static schema => schema.UseRegisteredSchema());
+
+    /// <summary>Applies this value type's reusable context-wide schema to this structure.</summary>
+    public RmlValueStructure<T> UseRegisteredSchema()
+    {
+        Schema.ApplyRegisteredSchema(typeof(T), this);
         return this;
     }
 

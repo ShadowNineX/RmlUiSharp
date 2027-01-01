@@ -187,6 +187,10 @@ public sealed class RmlStructure<T> where T : class
             child => RmlValueStructure<TChild>.Configure(child, configure, replace is not null));
     }
 
+    /// <summary>Adds a read-only value-type property using its registered context-wide structure schema.</summary>
+    public RmlStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get) where TChild : struct =>
+        ValueStructure(name, get, static schema => schema.UseRegisteredSchema());
+
     /// <summary>Adds a nested scalar array. Null lists appear empty. Mutable lists accept item assignments.</summary>
     /// <typeparam name="TValue">String, Boolean, integer, single or double.</typeparam>
     public RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)
@@ -268,10 +272,11 @@ public sealed class RmlStructure<T> where T : class
     /// <summary>Applies this type's reusable context-wide schema to this structure.</summary>
     public RmlStructure<T> UseRegisteredSchema()
     {
-        _tree.RequireConfiguring();
-        _tree.ApplyRegistered(this);
+        ApplyRegisteredSchema(typeof(T), this);
         return this;
     }
+
+    internal void ApplyRegisteredSchema<TSchema>(Type type, TSchema schema) => _tree.ApplyRegistered(type, schema);
 
     /// <summary>Adds a nested reference object using the context-wide schema registered for its type.</summary>
     public RmlStructure<T> Structure<TChild>(string name, Func<T, TChild> get) where TChild : class =>
@@ -541,13 +546,14 @@ internal sealed class RmlDataTree(RmlContext? context = null, RmlDataModelRegist
     private RmlDataModelRegistry? _scalarRegistry = registry;
     private readonly HashSet<Type> _activeSchemas = [];
 
-    internal void ApplyRegistered<T>(RmlStructure<T> schema) where T : class
+    internal void ApplyRegistered<TSchema>(Type type, TSchema schema)
     {
+        RequireConfiguring();
         var owner = _schemaContext ?? throw new InvalidOperationException("A context is required to resolve registered schemas.");
-        if (!_activeSchemas.Add(typeof(T)))
-            throw new InvalidOperationException($"The registered schema for {typeof(T).Name} is recursive.");
-        try { owner.GetDataStructure<T>()(schema); }
-        finally { _activeSchemas.Remove(typeof(T)); }
+        if (!_activeSchemas.Add(type))
+            throw new InvalidOperationException($"The registered schema for {type.Name} is recursive.");
+        try { owner.GetDataStructure<TSchema>(type)(schema); }
+        finally { _activeSchemas.Remove(type); }
     }
     private Action<TreeRefresh>? _stage;
     private bool _configured;

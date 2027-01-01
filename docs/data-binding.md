@@ -238,6 +238,20 @@ readonly record struct Flight(FlightPlan Plan);
 
 Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 
+Use `RegisterDataValueStructure<T>` to share a value-type schema across models in one context. A registered recipe runs each time a model binds it. `HasDataValueStructure<T>()` checks the registration and `UnregisterDataValueStructure<T>()` removes it from future bindings. Existing bindings keep their members. Duplicate registrations and recursive registered schemas are rejected.
+
+```csharp
+context.RegisterDataValueStructure<FlightPlan>(schema => schema
+    .Member("altitude", plan => plan.Altitude, (plan, altitude) => plan with { Altitude = altitude }));
+
+FlightPlan plan = new(80, "Scout");
+FlightPlan[] plans = [new(90, "Delta")];
+model.BindValueStructure("plan", () => plan, schema => schema.UseRegisteredSchema(), replace: value => plan = value)
+    .BindValueStructures("plans", plans);
+```
+
+For a recipe with only read-only members, use `BindValueStructure("plan", () => plan)` or `ValueStructure("plan", value => value.Plan)` inside a reference or value schema. For a writable nested recipe, pass `schema => schema.UseRegisteredSchema()` as the child configuration and provide the parent replacement callback as usual.
+
 ## Commands and transforms
 
 Use `[RmlCommand]` for actions invoked from RML expressions. RmlUi resolves the arguments in each row, including rows added after the document loads. This works independently of [selector-based events](event-attributes.md).
@@ -599,4 +613,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-The fluent and generated nested schemas cover managed reference objects and scalar or object lists. Reusable context structure registries are supported through managed typed schemas; general native C++ template type registration remains open. Consult the coverage inventory for the remaining upstream data model surface.
+The fluent nested schemas cover managed reference objects, value types, and scalar or object lists. The generated schemas cover reference objects and supported collections. Reusable context structure registries accept managed typed recipes. Consult the coverage inventory for the remaining upstream data model surface.
