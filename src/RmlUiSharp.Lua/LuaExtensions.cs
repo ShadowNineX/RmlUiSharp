@@ -156,6 +156,17 @@ public sealed class RmlLuaObject<T> where T : class
 {
     private readonly Dictionary<string, Member> _members = new(StringComparer.Ordinal);
     internal bool AcceptsVectorAndColorArguments { get; private set; }
+    internal bool UsesReferenceEquality { get; private set; }
+
+    /// <summary>Lets Lua compare future bindings by managed object identity using <c>==</c> and <c>~=</c>.</summary>
+    /// <returns>This schema.</returns>
+    /// <remarks>Both bindings must opt in and belong to the same session. Distinct bindings retain separate members,
+    /// method receivers and table keys. Lua <c>rawequal</c> continues to compare the userdata themselves.</remarks>
+    public RmlLuaObject<T> UseReferenceEquality()
+    {
+        UsesReferenceEquality = true;
+        return this;
+    }
 
     /// <summary>Allows methods and setters on future bindings to receive copies of owned Lua vector and color values.</summary>
     /// <returns>This schema.</returns>
@@ -626,20 +637,22 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     // Matches sharp_lua::Kind. Only Invoke accepts FunctionReference in the integer field.
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2, FunctionReference = 10 }
 
-    private enum HostOperation { Read, Write, Call, Collect, Shutdown }
+    private enum HostOperation { Read, Write, Call, Collect, Shutdown, Compare }
 
     private interface IHostBinding
     {
         RmlUi Owner { get; }
+        object? ReferenceTarget { get; }
         bool AcceptsVectorAndColorArguments { get; }
         int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result);
     }
 
     private sealed class HostBinding<T>(RmlUi owner, T instance, Dictionary<string, RmlLuaObject<T>.Member> members,
-        bool acceptsVectorAndColorArguments) : IHostBinding
+        bool acceptsVectorAndColorArguments, bool referenceEquality) : IHostBinding
         where T : class
     {
         public RmlUi Owner => owner;
+        public object? ReferenceTarget => referenceEquality ? instance : null;
         public bool AcceptsVectorAndColorArguments => acceptsVectorAndColorArguments;
 
         public int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result)
@@ -681,16 +694,24 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
         delegate* unmanaged[Cdecl]<nint, void> freeResult);
 
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_bind_object_with_reference_equality", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int BindObjectWithReferenceEquality(string name, long id,
+        delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
+        delegate* unmanaged[Cdecl]<nint, void> freeResult);
+
     internal static void BindHostObject<T>(RmlUi ui, string name, T instance, RmlLuaObject<T> schema) where T : class
     {
         var id = Interlocked.Increment(ref s_nextHostObject);
         if (id <= 0) throw new OverflowException("No Lua object identities remain.");
         var objects = s_hostObjects ??= [];
-        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot(), schema.AcceptsVectorAndColorArguments));
+        bool referenceEquality = schema.UsesReferenceEquality;
+        objects.Add(id, new HostBinding<T>(ui, instance, schema.Snapshot(), schema.AcceptsVectorAndColorArguments, referenceEquality));
         int status = 0;
         try
         {
-            status = BindObject(name, id, &InvokeHostObject, &FreeHostResult);
+            status = referenceEquality
+                ? BindObjectWithReferenceEquality(name, id, &InvokeHostObject, &FreeHostResult)
+                : BindObject(name, id, &InvokeHostObject, &FreeHostResult);
             if (ui.Check(status) == 0) throw new RmlException($"Lua could not bind managed object '{name}'.");
         }
         finally
@@ -719,6 +740,15 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
             if (ui is null || s_hostObjects?.GetValueOrDefault(id) is not { } binding || !ReferenceEquals(ui, binding.Owner))
                 return -1;
             using var scope = ui.EnterCallback();
+            if (operation == HostOperation.Compare)
+            {
+                // The peer is a private binding ID, never a Lua number or a managed member argument.
+                if (ui.IsDisposed || binding.ReferenceTarget is not { } target || count != 1 || arguments == null ||
+                    arguments->Kind != LuaValueKind.Integer || arguments->Integer <= 0 ||
+                    s_hostObjects?.GetValueOrDefault(arguments->Integer) is not { } peer || !ReferenceEquals(ui, peer.Owner))
+                    return 0;
+                return ReferenceEquals(target, peer.ReferenceTarget) ? 1 : 0;
+            }
             var values = new object?[count];
             for (int i = 0; i < count; i++)
             {

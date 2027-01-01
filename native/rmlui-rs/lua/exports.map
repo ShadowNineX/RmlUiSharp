@@ -19,6 +19,7 @@
     rmlui_lua_stack_depth;
     rmlui_lua_matches_state;
     rmlui_lua_bind_object;
+    rmlui_lua_bind_object_with_reference_equality;
     rmlui_lua_data_variable_writer;
     rmlui_lua_data_variable_inspector;
     rmlui_lua_data_variable_path_writer;
