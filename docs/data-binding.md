@@ -432,6 +432,15 @@ Lua tables report a scalar proxy definition. Use `Member("name")` for a string k
 
 Use `GetLuaTableRawLength()` for the backing sequence length of a Lua table proxy. It returns null for an unavailable address or a value without a native proxy. A nested Lua table becomes a proxy when Lua or RmlUi materializes it. The length follows Lua's raw sequence boundary, with no `__len` call or count of the proxy's additional slots. `GetArraySize()` remains available for native arrays.
 
+For trusted Lua scripts that own a model, capture a Lua function to evaluate a proxy explicitly. Define `function evaluate_item(key) return model.items[key] end` in the same scope as the Lua model, then capture and call it from C#.
+
+```csharp
+using var evaluate = ui.CaptureLuaFunction("evaluate_item");
+object? item = evaluate.Invoke(["status"], resultCount: 1)[0];
+```
+
+Proxy evaluation can call the backing table's `__index` and cache the result in the model. `TryInvoke` reports a Lua error as a failed call and restores the interpreter stack. To evaluate the backing table's length, expose that table as a Lua global and use `GetLuaGlobalLength`. The table's `__len` can run during that call.
+
 Use `context.GetWritableDataModelVariable("Lua", "title").TrySetValue("Ready")` to assign a named variable. Managed models use their usual binding conversions, including writable structure members and array entries. Lua model writes support existing Boolean, number and string variables. Supply a Boolean, a string encodable as UTF-8, an `int` or a finite `float` or `double`. Unsupported native definitions and rejected variants return false. A CLR value without a managed variant representation or a Lua write with invalid text encoding can throw. An accepted write marks the native root dirty, so the next context update refreshes its views.
 
 A Lua proxy child needs a materialized slot before C# can assign it. Lua and RML can materialize slots when they access the child. Every proxy on the path must belong to the addressed root. A C# raw read leaves the proxy cache as it was. Assignments to missing or nil slots, tables, userdata and proxies belonging to another root return false. An accepted write updates the existing model slot and leaves its backing Lua table untouched.

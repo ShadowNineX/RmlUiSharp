@@ -463,6 +463,53 @@ public sealed class LuaNamedVariableTests
     }
 
     [Fact]
+    public void CapturedLuaFunctionEvaluatesProxyWhileNamedInspectionRemainsRaw()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("native-model-proxy-evaluate", 220, 100);
+        ui.ExecuteLua("""
+            local context = rmlui.contexts['native-model-proxy-evaluate']
+            index_calls, length_calls = 0, 0
+            backing = setmetatable({'raw'}, {
+                __index = function(_, key)
+                    index_calls = index_calls + 1
+                    if key == 'broken' then error('lookup failed') end
+                    return 'computed ' .. key
+                end,
+                __len = function()
+                    length_calls = length_calls + 1
+                    return 27
+                end
+            })
+            local model = assert(context:OpenDataModel('Lua', {items = backing}))
+            function evaluate_item(key)
+                return model.items[key]
+            end
+            """);
+
+        var root = context.GetDataModelVariable("Lua", "items");
+        var item = root.Member("label");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        using var evaluate = ui.CaptureLuaFunction("evaluate_item");
+        Assert.False(item.TryGetValue(out _));
+        Assert.Equal(1, root.GetLuaTableRawLength());
+        ui.ExecuteLua("assert(index_calls == 0 and length_calls == 0)");
+
+        Assert.Equal("computed label", evaluate.Invoke(["label"], resultCount: 1)[0]);
+        Assert.Equal(27L, ui.GetLuaGlobalLength("backing"));
+        Assert.True(item.TryGetValue(out var cached));
+        Assert.Equal("computed label", cached);
+        Assert.Equal(1, root.GetLuaTableRawLength());
+        ui.ExecuteLua("assert(index_calls == 1 and length_calls == 1)");
+
+        Assert.False(evaluate.TryInvoke(["broken"], out _, resultCount: 1));
+        Assert.Equal(depth, state.StackDepth);
+        Assert.Equal("computed label", evaluate.Invoke(["label"], resultCount: 1)[0]);
+        ui.ExecuteLua("assert(index_calls == 2 and length_calls == 1)");
+    }
+
+    [Fact]
     public void NamedLuaProxyInspectionPreservesDebugHooksAndFollowsTheLiveRoot()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
