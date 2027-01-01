@@ -166,25 +166,16 @@ public sealed partial class RmlUi
         XmlName(tag);
         ArgumentNullException.ThrowIfNull(handler);
         if (handler.ChildHandler is { } childHandler) XmlName(childHandler);
-        nuint token = checked(++_nextXmlNodeHandler);
-        _xmlNodeHandlers.Add(token, handler);
-        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler)); }
-        catch
-        {
-            _xmlNodeHandlers.Remove(token);
-            throw;
-        }
+        InstallXmlNodeHandler(tag, handler, expectedToken: 0);
         return this;
     }
 
-    /// <summary>Replaces the callbacks on a registered managed XML node handler for subsequent parses.</summary>
+    /// <summary>Replaces the callbacks and parser settings of a managed XML node handler for subsequent parses.</summary>
     /// <param name="tag">The registered custom tag name, compared without ASCII case distinctions.</param>
-    /// <param name="handler">The replacement callbacks with the original parser context and child handler settings.</param>
+    /// <param name="handler">The replacement callbacks and parser settings for the tag.</param>
     /// <returns>This session for further configuration.</returns>
-    /// <remarks>Call on the session thread between parses. Keep <see cref="RmlXmlNodeHandler.IncludeParserContext"/>,
-    /// <see cref="RmlXmlNodeHandler.ChildHandler"/>, and the presence of both opening selectors as registered.
-    /// A configured selector may return different choices after replacement.</remarks>
-    /// <exception cref="RmlException">The tag has no managed handler or the replacement changes its native parser settings.</exception>
+    /// <remarks>Call on the session thread between parses. The prior registration remains active if the replacement fails.</remarks>
+    /// <exception cref="RmlException">The tag has no managed handler or the configured child handler is unavailable.</exception>
     public RmlUi ReplaceXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
         Guard();
@@ -192,17 +183,24 @@ public sealed partial class RmlUi
         ArgumentNullException.ThrowIfNull(handler);
         if (handler.ChildHandler is { } childHandler) XmlName(childHandler);
         Check(Native.GetXmlNodeHandler(tag, out nuint token));
-        if (token == 0 || !_xmlNodeHandlers.TryGetValue(token, out var current))
+        if (token == 0 || !_xmlNodeHandlers.ContainsKey(token))
             throw new RmlException("The tag has no managed XML node handler registration.");
-        if (current.IncludeParserContext != handler.IncludeParserContext ||
-            !SameXmlChildHandler(current.ChildHandler, handler.ChildHandler) ||
-            (current.SelectElementTag is null) != (handler.SelectElementTag is null) ||
-            (current.SelectChildHandler is null) != (handler.SelectChildHandler is null))
-            throw new RmlException("The replacement must keep the original XML parser context and opening selector settings.");
 
-        // Native parser frames borrow the adapter. Keep its registry entry and replace only the callbacks under its token.
-        _xmlNodeHandlers[token] = handler;
+        InstallXmlNodeHandler(tag, handler, token);
         return this;
+    }
+
+    private void InstallXmlNodeHandler(string tag, RmlXmlNodeHandler handler, nuint expectedToken)
+    {
+        nuint token = checked(++_nextXmlNodeHandler);
+        _xmlNodeHandlers.Add(token, handler);
+        // A successful replacement releases the old token through the native adapter's destructor.
+        try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler, expectedToken)); }
+        catch
+        {
+            _xmlNodeHandlers.Remove(token);
+            throw;
+        }
     }
 
     /// <summary>Removes the managed XML node handler for a tag from subsequent parses.</summary>

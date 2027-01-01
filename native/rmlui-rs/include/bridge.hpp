@@ -2322,6 +2322,12 @@ public:
     bool unregister_xml_node_handler(rust::Str tag, size_t token) {
         return unregister_managed_xml_node_handler(tag, token);
     }
+    void replace_xml_node_handler(rust::Str tag, size_t expected_token, size_t token, size_t visitor,
+        size_t start_visitor, size_t element_start_visitor, bool include_context, rust::Str child_handler) {
+        if (!expected_token) throw std::invalid_argument("An existing managed XML node handler token is required.");
+        register_managed_xml_node_handler(tag, token, visitor, include_context, str(child_handler),
+            start_visitor, element_start_visitor, expected_token);
+    }
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
     }

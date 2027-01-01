@@ -48,21 +48,23 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 
     private enum XmlHeaderResourceKind { Template, StyleSheet, Script }
 
-    internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler)
+    internal static long RegisterXmlNodeHandler(string tag, nuint token, RmlXmlNodeHandler handler, nuint expectedToken)
     {
         var visitor = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, int>)&VisitXmlNode;
-        if (handler.SelectElementTag is not null)
-        {
-            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, WriteXmlSelection, int>)&VisitXmlElementStart;
-            return Native.RegisterXmlNodeHandlerWithElementSelector(tag, token, visitor, start, handler.IncludeParserContext,
-                handler.ChildHandler ?? "");
-        }
-        if (handler.SelectChildHandler is not null)
-        {
-            var start = (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, int>)&VisitXmlNodeStart;
-            return Native.RegisterXmlNodeHandlerWithChildSelector(tag, token, visitor, start, handler.IncludeParserContext,
-                handler.ChildHandler ?? "");
-        }
+        nuint elementStart = handler.SelectElementTag is null ? 0 :
+            (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, WriteXmlSelection, int>)&VisitXmlElementStart;
+        nuint childStart = elementStart != 0 || handler.SelectChildHandler is null ? 0 :
+            (nuint)(delegate* unmanaged[Cdecl]<nuint, XmlNodeView*, nint, WriteXmlSelection, int>)&VisitXmlNodeStart;
+
+        if (expectedToken != 0)
+            return Native.ReplaceXmlNodeHandler(tag, expectedToken, token, visitor, childStart, elementStart,
+                handler.IncludeParserContext, handler.ChildHandler ?? "");
+        if (elementStart != 0)
+            return Native.RegisterXmlNodeHandlerWithElementSelector(tag, token, visitor, elementStart,
+                handler.IncludeParserContext, handler.ChildHandler ?? "");
+        if (childStart != 0)
+            return Native.RegisterXmlNodeHandlerWithChildSelector(tag, token, visitor, childStart,
+                handler.IncludeParserContext, handler.ChildHandler ?? "");
         if (handler.ChildHandler is { } childHandler)
             return Native.RegisterXmlNodeHandlerWithChildren(tag, token, visitor, handler.IncludeParserContext, childHandler);
         return handler.IncludeParserContext
