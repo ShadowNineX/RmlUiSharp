@@ -10,6 +10,13 @@ Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` for a
 
 The header audit lists how many distinct signatures in each header have linked behavioral tests. In schema 4, follow a declaration's `testEvidenceIndices` into `behavioralTestEvidence.entries` in the same manifest. An empty array identifies a candidate for evidence review. Each entry describes the assertions it covers. Regenerate the report with `--write-header-coverage` when adding evidence.
 
+## Managed equivalents and native boundaries
+
+- The tests for [wheel input and scroll alignment](../tests/RmlUiSharp.Tests/ScrollingTests.cs) exercise scalar wheel deltas and Boolean alignment through the managed convenience methods. The bridge sends these inputs to the native vector and options overloads. Their native convenience overloads still need exact evidence.
+- [Managed stream tests](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) cover signed seeks, truncation and closure of owned memory streams. `RmlMemoryStream` uses .NET length, position and byte-span operations. The C++ stream overloads have separate checklist entries.
+- [Animation tests](../tests/RmlUiSharp.Tests/AnimationTests.cs) cover reversal of mixed and custom curves and restoration after two reversals. `RmlTween.Reverse()` returns an immutable value using the managed representation.
+- Package qualification exercises the linkage and interpreter choice described by the umbrella and build headers. Individual native profiler zones require a profiling-enabled engine. See the [foundation inventory](foundation-inventory.md#profilingh).
+
 | Area | Detailed inventories |
 | --- | --- |
 | Session, input, DOM and extensions | [Core](api-inventory.md), [host interfaces and events](interface-inventory.md), [controls](control-inventory.md), [factory and utility interfaces](factory-inventory.md) |

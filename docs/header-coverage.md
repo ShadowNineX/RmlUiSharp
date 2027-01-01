@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1197 spellings** have at least one linked behavioral test. **80 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1199 spellings** have at least one linked behavioral test. **78 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -123,10 +123,10 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/TextShapingContext.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Texture.h` | 4 checked · [graphics-inventory.md](graphics-inventory.md) | 4 / 4 |
 | `Core/Traits.h` | 7 checked · [foundation-inventory.md](foundation-inventory.md) | 5 / 11 |
-| `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 6 / 7 |
+| `Core/Transform.h` | 6 checked · [graphics-inventory.md](graphics-inventory.md) | 7 / 7 |
 | `Core/TransformPrimitive.h` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Tween.h` | 2 checked · [style-inventory.md](style-inventory.md) | 1 / 2 |
-| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 19 / 22 |
+| `Core/TypeConverter.h` | 3 checked · [value-inventory.md](value-inventory.md) | 20 / 22 |
 | `Core/TypeConverter.inl` | 1 checked · [value-inventory.md](value-inventory.md) | 17 / 25 |
 | `Core/Types.h` | Manual · [foundation-inventory.md](foundation-inventory.md) | — |
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 27 / 27 |

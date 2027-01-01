@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1197 spellings have exact linked evidence. 80 have no exact link, including 8 classified internal.
+1199 spellings have exact linked evidence. 78 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1197 |
-| Needs exact evidence | 72 |
+| Exact evidence linked | 1199 |
+| Needs exact evidence | 70 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -818,7 +818,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/EventListener.h) · [interface-inventory.md](interface-inventory.md)
 
 - [x] **Exact evidence linked** · `virtual void OnAttach(Element* )` · line 24 · [`ReplacementRemovalAndDocumentDestructionDetachExactlyOnce`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L68)
-- [x] **Exact evidence linked** · `virtual void OnDetach(Element* )` · line 27 · [`ReplacementRemovalAndDocumentDestructionDetachExactlyOnce`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L68)
+- [x] **Exact evidence linked** · `virtual void OnDetach(Element* )` · line 27 · [`ShutdownDetachesRemainingSubscriptionsAfterACallbackThrows`](../tests/RmlUiSharp.Tests/EventSubscriptionDetachTests.cs), [`ReplacementRemovalAndDocumentDestructionDetachExactlyOnce`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L68)
 - [x] **Exact evidence linked** · `virtual void ProcessEvent(Event& event) = 0` · line 21 · [`InlineCaptureCanStopNativePropagation`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L67)
 
 ### `Core/EventListenerInstancer.h`
@@ -1539,8 +1539,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `void ClearPrimitives()` · line 35 · [`ComputedTransformCopiesInterpolatedMatrixComponents`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L97)
 - [x] **Exact evidence linked** · `int GetNumPrimitives() const noexcept` · line 41 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
 - [x] **Exact evidence linked** · `const TransformPrimitive& GetPrimitive(int i) const noexcept` · line 44 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
-- [x] **Exact evidence linked** · `PrimitiveList& GetPrimitives() noexcept` · line 46 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
-- [ ] **Needs exact evidence** · `const PrimitiveList& GetPrimitives() const noexcept` · line 47 · No exact evidence · Inventory [Partial](graphics-inventory.md?plain=1#L95)
+- [x] **Exact evidence linked** · `PrimitiveList& GetPrimitives() noexcept` · line 46 · [`ComputedTransformCopiesInterpolatedMatrixComponents`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
+- [x] **Exact evidence linked** · `const PrimitiveList& GetPrimitives() const noexcept` · line 47 · [`ParsedTransformSnapshotsKeepNativeOrderAndUnitsBeforeAndAfterApplication`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](graphics-inventory.md?plain=1#L95)
 - [x] **Exact evidence linked** · `static Property MakeProperty(PrimitiveList primitives)` · line 32 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs), [`AuthoredTransformUsesNativeOrderAndResolvesPercentForRendering`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Available](graphics-inventory.md?plain=1#L96)
 
 ### `Core/Tween.h`
@@ -1574,7 +1574,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)` · line 77 · No exact evidence
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Unit& src, String& dest)` · line 49 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const SourceType& src, DestType& dest)` · line 25 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
-- [ ] **Needs exact evidence** · `inline T FromString(const String& string, T default_value = T())` · line 37 · No exact evidence
+- [x] **Exact evidence linked** · `inline T FromString(const String& string, T default_value = T())` · line 37 · [`ValueStructureVariantMemberPreservesExactWritesAndSiblingFields`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs)
 - [x] **Exact evidence linked** · `inline String ToString(const T& value, String default_value = String())` · line 29 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)
 
 ### `Core/TypeConverter.inl`
