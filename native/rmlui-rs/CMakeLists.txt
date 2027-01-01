@@ -94,7 +94,10 @@ FetchContent_Declare(rmlui
 FetchContent_MakeAvailable(rmlui)
 include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiMediaQueries.cmake)
-sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+include(patches/GuardRmlUiTextureSource.cmake)
+sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source"
+    ${sharp_texture_source_files})
+sharp_stage_rmlui_texture_source("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 set(rmlui_SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 add_subdirectory("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-build")
 set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
@@ -312,6 +315,13 @@ set_target_properties(${modules} PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib"
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
 add_custom_target(sharp_modules DEPENDS ${modules})
+add_executable(sharp_texture_source_lifetime_test EXCLUDE_FROM_ALL tests/texture_source_lifetime.cpp)
+target_link_libraries(sharp_texture_source_lifetime_test PRIVATE rmlui_core)
+set_target_properties(sharp_texture_source_lifetime_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
+add_custom_target(sharp_texture_source_lifetime
+    COMMAND "$<TARGET_FILE:sharp_texture_source_lifetime_test>"
+    DEPENDS sharp_texture_source_lifetime_test VERBATIM)
 file(WRITE "${CMAKE_BINARY_DIR}/include-path.txt" "${rmlui_SOURCE_DIR}/Include")
 if(SHARP_RENDERERS)
     add_subdirectory(renderers)
