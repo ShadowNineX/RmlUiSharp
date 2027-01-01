@@ -218,6 +218,32 @@ public sealed class LegacyRendererAdapterTests
     }
 
     [Fact]
+    public void NativeAdaptedMaskSaturatesCoordinatesAndWideSpans()
+    {
+        var host = new Recorder();
+        var backend = new RmlLegacyRendererAdapter(host).GetAdaptedInterface();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(backend).Build();
+        using var context = ui.CreateContext("native-legacy-mask", 8, 8);
+        RmlVertex[] mask =
+        [
+            new(new(-3e9f, -1.5e9f), default), new(new(3e9f, -1.5e9f), default),
+            new(new(3e9f, 1.5e9f), default), new(new(-3e9f, 1.5e9f), default)
+        ];
+        var quad = Quad(new(255, 255, 255));
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+        {
+            draw.ApplyClipMask(RmlClipMaskOperation.Set, mask, Indices);
+            draw.Draw(quad, Indices);
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+
+        Assert.Equal(new RmlClip(int.MinValue, -1_500_000_000, int.MaxValue, int.MaxValue),
+            Assert.Single(host.DrawScissors));
+        Assert.Null(host.Scissor);
+    }
+
+    [Fact]
     public void DirectLegacyMaskClosesTheScissorWhenAnyVertexIsNonfinite()
     {
         var host = new Recorder();
