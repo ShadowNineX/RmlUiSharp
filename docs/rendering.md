@@ -113,6 +113,8 @@ such as `RmlColorStopList` for gradient colors or `Vector2` for vector parameter
 Direct built-in gradients require nondecreasing stops and a finite, nondegenerate linear axis. For repeating gradients,
 the first 16 stops must cover a positive period because pinned GPU backends can truncate the list there.
 
+A decorator can use a shader compiled by its render manager with `DrawRetainedMeshWithShader` inside `WithRenderCallback`. The draw uses the retained mesh's existing texture when one is present. Keep the shader alive until the frame ends and dispose it outside the callback.
+
 Use `drawing.DrawWithShader(shader, mesh)` from the custom element's render callback. The shader must belong to the same
 native render manager. The retained mesh can also be drawn normally or drawn with a different shader. Its optional file
 texture still resolves against the document. Use the span overload for temporary vertices and indices. Dispose the shader
