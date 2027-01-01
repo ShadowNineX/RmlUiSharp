@@ -27,6 +27,26 @@ public sealed class MeshUtilitiesTests
     }
 
     [Fact]
+    public void ContentComparisonUsesOrderedMeshDataAndPreservesReferenceEquality()
+    {
+        var first = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, Tint);
+        var second = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, Tint);
+        var shifted = RmlMeshUtilities.GenerateQuad(Vector2.One, Vector2.One, Tint);
+        var recolored = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, new(0, 0, 0, 128));
+        var remapped = RmlMeshUtilities.GenerateQuad(Vector2.Zero, Vector2.One, Tint, Vector2.Zero, new(2, 1));
+
+        Assert.True(first.ContentEquals(second));
+        Assert.False(first.Equals(second));
+        Assert.False(first.ContentEquals(null));
+        Assert.False(first.ContentEquals(shifted));
+        Assert.False(first.ContentEquals(recolored));
+        Assert.False(first.ContentEquals(remapped));
+        Assert.False(RmlMesh.Combine(first, shifted).ContentEquals(RmlMesh.Combine(shifted, first)));
+        Assert.True(RmlMesh.Combine().ContentEquals(RmlMesh.Combine()));
+        Assert.False(first.ContentEquals(RmlMesh.Combine()));
+    }
+
+    [Fact]
     public void LineSnapsBothEndpointsUsingRmlRounding()
     {
         var mesh = RmlMeshUtilities.GenerateLine(new(-1.5f, 0.4f), new(3.1f, 1.2f), Tint);

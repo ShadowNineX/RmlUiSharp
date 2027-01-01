@@ -25,6 +25,26 @@ public sealed class RmlMesh
     /// <summary>Gets whether the generators emitted any triangles.</summary>
     public bool IsEmpty => _indices.Length == 0;
 
+    /// <summary>Compares the ordered vertices and triangle indices with those of another mesh.</summary>
+    /// <param name="other">The mesh to compare.</param>
+    /// <returns>Whether both meshes contain the same positions, colors, texture coordinates, and indices in the same order.</returns>
+    /// <remarks>Matches the native mesh comparison. Texture resources are separate from the mesh.</remarks>
+    public bool ContentEquals(RmlMesh? other)
+    {
+        if (other is null || _vertices.Length != other._vertices.Length || !Indices.SequenceEqual(other.Indices))
+            return false;
+
+        for (int i = 0; i < _vertices.Length; i++)
+        {
+            var left = _vertices[i];
+            var right = other._vertices[i];
+            if (left.Position != right.Position || left.Color != right.Color || left.TexCoord != right.TexCoord)
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>Combines owned meshes in draw order, rebasing each part's indices into the combined vertices.</summary>
     /// <param name="meshes">Mesh parts to combine. All vertices must use the same coordinate space.</param>
     /// <returns>An owned mesh, which is empty when the supplied parts contain no triangles.</returns>

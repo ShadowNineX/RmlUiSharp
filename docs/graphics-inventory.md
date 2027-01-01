@@ -36,7 +36,7 @@ Native `ClipMaskGeometry` contains an operation, borrowed geometry, offset and o
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Mesh.h).
 
-There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors, `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. `RmlMesh` owns the vertex and index data returned by the native mesh generators. `RmlElementGeometry` is an immutable managed mesh description for custom elements. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent individual vertex and index data. `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. Native mutable mesh and textured mesh containers remain open.
+There are no ordinary public function declarations in this header. Native `Mesh` owns vertex and index vectors, `TexturedMesh` combines one with a native texture view, and `TexturedMeshList` is a vector of those objects. `RmlMesh` owns the vertex and index data returned by the native mesh generators. `RmlMesh.ContentEquals` compares the ordered vertices and indices like native mesh equality. Texture resources are separate and ordinary managed equality still compares object identity. `RmlElementGeometry` is an immutable managed mesh description for custom elements. `RmlVertex` and the spans supplied to `IRmlRenderer.Draw` represent individual vertex and index data. `RmlMeshWriter.Add` copies glyph triangles and an optional texture source during the font callback. Native mutable mesh and textured mesh containers remain open.
 
 ## MeshUtilities.h
 
