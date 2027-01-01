@@ -336,6 +336,49 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
+    public void TransitionContentComparisonUsesCopiedModeAndOrderedEntries()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("compare-transitions", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box'></div></body></rml>").Show();
+        var box = document["box"];
+        box.SetStyle("transition", "opacity 0.4s -0.1s 0.25 sine-in, width 2s");
+        context.Update();
+
+        var local = Assert.IsType<RmlComputedTransitionList>(box.GetLocalStyleProperty("transition")?.Value);
+        var computed = box.GetComputedStyle().Transitions;
+        var opacity = new RmlTransition(RmlPropertyId.Opacity, .4f, -.1f, new(RmlTweenCurve.Sine, RmlTweenDirection.In), .25f);
+        var width = new RmlTransition(RmlPropertyId.Width, 2, 0, new RmlTween());
+        var identical = Snapshot(opacity, width);
+        var reordered = Snapshot(width, opacity);
+        var shorter = Snapshot(opacity);
+        var otherProperty = Snapshot(opacity with { PropertyId = RmlPropertyId.Height }, width);
+        var otherDuration = Snapshot(opacity with { DurationSeconds = 1 }, width);
+        var otherDelay = Snapshot(opacity with { DelaySeconds = 0 }, width);
+        var otherTween = Snapshot(opacity with { Tween = new RmlTween() }, width);
+        var otherReversal = Snapshot(opacity with { ReverseAdjustmentFactor = 0 }, width);
+        box.SetStyle("transition", "none");
+        context.Update();
+        var none = box.GetComputedStyle().Transitions;
+        document.Dispose();
+        context.Dispose();
+        ui.Dispose();
+
+        Assert.True(local.ContentEquals(computed));
+        Assert.True(local.ContentEquals(identical));
+        Assert.False(local.Equals(identical));
+        Assert.False(local.ContentEquals(null));
+        foreach (var other in new[] { reordered, shorter, otherProperty, otherDuration, otherDelay, otherTween, otherReversal, none })
+            Assert.False(local.ContentEquals(other));
+
+        RmlComputedTransitionList Snapshot(params RmlTransition[] entries)
+        {
+            using var property = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties, entries);
+            return Assert.IsType<RmlComputedTransitionList>(property.Value.Value);
+        }
+    }
+
+    [Fact]
     public void TransitionConstructionRejectsInvalidNativeInputs()
     {
         using var ui = RmlUi.Create();

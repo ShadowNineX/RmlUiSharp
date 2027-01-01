@@ -48,6 +48,13 @@ public sealed class RmlComputedTransitionList
     public RmlComputedTransitionMode Mode { get; }
     /// <summary>Entries in native order, after shorthand properties expand into individual entries.</summary>
     public IReadOnlyList<RmlComputedTransition> Entries { get; }
+
+    /// <summary>Compares the mode and ordered entries with those of another transition snapshot.</summary>
+    /// <param name="other">The transition snapshot to compare.</param>
+    /// <returns>Whether both snapshots contain the same mode and entry values in the same order.</returns>
+    /// <remarks>Callback tweens are compared by their reported names because snapshots do not retain callbacks.</remarks>
+    public bool ContentEquals(RmlComputedTransitionList? other) =>
+        other is not null && Mode == other.Mode && Entries.SequenceEqual(other.Entries);
 }
 
 /// <summary>Kind of an operand in a native transform list.</summary>
