@@ -14,7 +14,8 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         Compile = 1,
         ClipMask = 2,
         Shader = 4,
-        Layers = 8
+        Layers = 8,
+        LegacyImmediate = 16
     }
 
     [StructLayout(LayoutKind.Sequential)]

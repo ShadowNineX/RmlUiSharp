@@ -6,6 +6,7 @@
 #include <RmlUi/Core/CallbackTexture.h>
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEngineInterface.h>
+#include <RmlUi/Core/RenderInterfaceCompatibility.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/DecorationTypes.h>
 #include <RmlUi/Core/Dictionary.h>
@@ -344,7 +345,49 @@ struct Callbacks {
 inline thread_local bool discard_empty_custom_layer = false;
 
 // Capability bits returned by the managed create_renderer callback.
-enum class RendererCapability : int { Compile = 1, ClipMask = 2, Shader = 4, Layers = 8 };
+enum class RendererCapability : int { Compile = 1, ClipMask = 2, Shader = 4, Layers = 8, LegacyImmediate = 16 };
+
+// GetAdaptedInterface owns the converted CPU meshes. Leave the legacy compilation
+// hooks at their immediate-mode defaults: Core caches compiled variants past
+// texture release, while a managed host may immediately reuse its texture handles.
+class LegacyRenderer final : public Rml::RenderInterfaceCompatibility {
+    const Callbacks& cb;
+    const int id;
+    bool enabled = false;
+    int left = 0, top = 0, width = 0, height = 0;
+
+public:
+    LegacyRenderer(const Callbacks& cb, int id) : cb(cb), id(id) {}
+
+    void RenderGeometry(Rml::Vertex* vertices, int count, int* indices, int index_count,
+                        Rml::TextureHandle texture, const Rml::Vector2f& offset) override {
+        cb.draw(id, vertices, count, indices, index_count, offset.x, offset.y, texture);
+    }
+    bool LoadTexture(Rml::TextureHandle& texture, Rml::Vector2i& size, const Rml::String& source) override {
+        if (source.empty()) return false;
+        texture = cb.load_texture(id, source.c_str(), &size.x, &size.y);
+        return texture != 0;
+    }
+    bool GenerateTexture(Rml::TextureHandle& texture, const Rml::byte* data, const Rml::Vector2i& size) override {
+        texture = cb.generate_texture(id, data, size_t(size.x) * size_t(size.y) * 4, size.x, size.y);
+        return texture != 0;
+    }
+    void ReleaseTexture(Rml::TextureHandle texture) override { cb.release_texture(id, texture); }
+    void EnableScissorRegion(bool enable) override {
+        enabled = enable;
+        cb.scissor(id, enabled, left, top, width, height);
+    }
+    void SetScissorRegion(int x, int y, int w, int h) override {
+        left = x;
+        top = y;
+        width = w;
+        height = h;
+        if (enabled) cb.scissor(id, true, left, top, width, height);
+    }
+    void SetTransform(const Rml::Matrix4f* transform) override {
+        cb.transform(id, transform ? transform->data() : nullptr);
+    }
+};
 
 class Renderer final : public Rml::RenderInterface {
     // RmlUi guarantees immutable storage until ReleaseGeometry.

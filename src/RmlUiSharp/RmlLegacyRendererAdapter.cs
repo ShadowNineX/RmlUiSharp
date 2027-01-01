@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 
 namespace RmlUiSharp;
 
@@ -7,6 +8,7 @@ namespace RmlUiSharp;
 /// <param name="Position">Position in pixels.</param>
 /// <param name="Color">Straight-alpha RGBA color.</param>
 /// <param name="TexCoord">Texture coordinates.</param>
+[StructLayout(LayoutKind.Sequential)]
 public readonly record struct RmlLegacyVertex(Vector2 Position, RmlColor Color, Vector2 TexCoord);
 
 /// <summary>Receives straight-alpha draws and texture uploads through <see cref="RmlLegacyRendererAdapter"/>.</summary>
@@ -75,6 +77,7 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     private readonly Dictionary<nuint, AdaptedGeometry> _geometries = [];
     private readonly Dictionary<nuint, AdaptedTexture> _textures = [];
     private readonly AdaptedTexture _untextured = new(0);
+    private NativeInterface? _nativeInterface;
     private nuint _nextGeometryId;
     private bool _normalScissorEnabled;
     private bool _effectiveScissorEnabled;
@@ -83,6 +86,36 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     /// <inheritdoc />
     public RmlRendererCapabilities Capabilities =>
         _host.Capabilities & (RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor | RmlRendererCapabilities.Transform);
+
+    /// <summary>Gets a stable backend for registration through RmlUi's native compatibility adapter.</summary>
+    /// <remarks>Pass the result to <see cref="RmlUiBuilder.WithRenderer"/> or to a context as its renderer.
+    /// The session owns the native adapter. It converts vertices and uploads to straight alpha and calls
+    /// <see cref="IRmlLegacyRenderer.Draw"/> directly, without invoking host geometry compilation.
+    /// For callback texture factories, obtain handles from this adapter's load or upload methods.
+    /// Register this adapter itself to use host compilation and managed conversion.</remarks>
+    public IRmlRenderBackend GetAdaptedInterface() => _nativeInterface ??= new(this);
+
+    // Keep the straight-alpha receiver private to the callback path. A caller of
+    // IRmlRenderer.Draw or GenerateTexture always supplies premultiplied input.
+    internal sealed class NativeInterface(RmlLegacyRendererAdapter owner) : IRmlRenderBackend
+    {
+        public RmlRendererCapabilities Capabilities => owner.Capabilities;
+        internal IRmlRenderer Receiver { get; } = new NativeReceiver(owner);
+    }
+
+    private sealed class NativeReceiver(RmlLegacyRendererAdapter owner) : IRmlRenderer
+    {
+        public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
+            owner._host.Draw(MemoryMarshal.Cast<RmlVertex, RmlLegacyVertex>(vertices), indices, translation,
+                owner.ResolveTexture(texture).HostHandle);
+
+        public RmlTexture LoadTexture(string source) => owner.LoadTexture(source);
+        public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height) =>
+            owner.UploadStraight(pixels, width, height);
+        public void ReleaseTexture(nuint texture) => owner.ReleaseTexture(texture);
+        public void SetScissor(RmlClip? region) => owner._host.SetScissor(region);
+        public void SetTransform(Matrix4x4 transform) => owner.SetTransform(transform);
+    }
 
     /// <inheritdoc />
     public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) =>
@@ -143,8 +176,11 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
             straight[i + 2] = color.Blue;
             straight[i + 3] = color.Alpha;
         }
-        return RegisterTexture(new(_host.GenerateTexture(straight, width, height), width, height)).Handle;
+        return UploadStraight(straight, width, height);
     }
+
+    private nuint UploadStraight(ReadOnlySpan<byte> pixels, int width, int height) =>
+        RegisterTexture(new(_host.GenerateTexture(pixels, width, height), width, height)).Handle;
 
     private RmlTexture RegisterTexture(RmlTexture texture)
     {

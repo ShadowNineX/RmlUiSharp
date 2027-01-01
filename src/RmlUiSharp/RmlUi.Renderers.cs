@@ -11,13 +11,18 @@ public sealed partial class RmlUi
 
     internal static void ValidateRenderer(IRmlRenderBackend renderer)
     {
-        if (renderer is not (IRmlRenderer or RmlNativeRenderer))
+        if (renderer is not (IRmlRenderer or RmlNativeRenderer or RmlLegacyRendererAdapter.NativeInterface))
             throw new ArgumentException("Supply an IRmlRenderer implementation or a native backend.", nameof(renderer));
     }
 
     internal IRmlRenderBackend? BackendFor(int id) => _renderers[id];
 
-    internal IRmlRenderer? RendererFor(int id) => BackendFor(id) as IRmlRenderer;
+    internal IRmlRenderer? RendererFor(int id) => BackendFor(id) switch
+    {
+        RmlLegacyRendererAdapter.NativeInterface legacy => legacy.Receiver,
+        IRmlRenderer renderer => renderer,
+        _ => null
+    };
 
     internal nint AttachRenderer(int id) =>
         _renderers[id] is RmlNativeRenderer native ? native.Attach(this) : 0;

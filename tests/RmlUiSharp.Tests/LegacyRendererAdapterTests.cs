@@ -89,11 +89,79 @@ public sealed class LegacyRendererAdapterTests
     }
 
     [Fact]
-    public void LiveCallbackUploadAndDrawReachStraightAlphaPixels()
+    public void NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce()
+    {
+        var host = new Recorder { DeclineFirstCompile = false };
+        var owner = new RmlLegacyRendererAdapter(host);
+        var backend = owner.GetAdaptedInterface();
+        Assert.Same(backend, owner.GetAdaptedInterface());
+        using (var ui = RmlUi.CreateBuilder().WithRenderer(backend).Build())
+        {
+            using var context = ui.CreateContext("legacy-native", 8, 8);
+            using var shared = ui.CreateContext("legacy-shared", 8, 8, owner.GetAdaptedInterface());
+            using var other = ui.CreateContext("legacy-other", 8, 8, owner);
+            var manager = context.GetRenderManager();
+            Assert.Same(backend, manager.Renderer);
+            Assert.True(manager.SharesResourcesWith(shared.GetRenderManager()));
+            Assert.False(manager.SharesResourcesWith(other.GetRenderManager()));
+
+            var vertices = Quad(new(64, 32, 16, 128));
+            vertices[1] = vertices[1] with { Color = default };
+            using var geometry = manager.MakeGeometry(new(vertices, Indices));
+            var image = manager.GetTexture(new("?first"));
+            ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+                Assert.True(draw.DrawWithFileTexture(image, geometry))));
+            using var document = context.LoadDocumentFromMemory(Markup).Show();
+            context.Update().Render().Render();
+
+            var converted = Assert.IsType<RmlLegacyVertex[]>(host.LastVertices);
+            Assert.Equal(new RmlColor(127, 63, 31, 128), converted[0].Color);
+            Assert.Equal(new RmlColor(255, 255, 255, 0), converted[1].Color);
+            Assert.Equal(vertices.Select(v => v.TexCoord), converted.Select(v => v.TexCoord));
+            Assert.Equal(Indices, host.LastIndices);
+            Assert.True(ui.ReleaseTexture("?first", backend));
+            Assert.Equal(["texture:7"], host.Events);
+            context.Render();
+            Assert.Equal([7u, 7u, 7u], host.ImmediateTextures);
+            Assert.Equal(["?first", "?first"], host.Loads);
+            Assert.Empty(host.CompileAttempts);
+        }
+        Assert.Equal(["texture:7", "texture:7"], host.Events);
+    }
+
+    [Fact]
+    public void NativeAdaptedContextPropagatesDrawFailureAndReleasesFactoryTexture()
+    {
+        var failure = new InvalidOperationException("Failed immediate draw");
+        var host = new Recorder { DrawError = failure };
+        var owner = new RmlLegacyRendererAdapter(host);
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-legacy-context", 8, 8, owner.GetAdaptedInterface());
+        using var texture = context.GetRenderManager().MakeCallbackTexture(backend =>
+        {
+            Assert.Same(owner.GetAdaptedInterface(), backend);
+            return owner.LoadTexture("?second");
+        });
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+            draw.DrawWithTexture(texture, Quad(new(255, 255, 255)), Indices)));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        context.Render();
+        Assert.Equal([8u, 8u], host.ImmediateTextures);
+        Assert.Empty(host.CompileAttempts);
+        texture.Dispose();
+        Assert.Equal(["texture:8"], host.Events);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LiveCallbackUploadAndDrawReachStraightAlphaPixels(bool native)
     {
         var host = new PixelHost();
         var renderer = new RmlLegacyRendererAdapter(host);
-        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(native ? renderer.GetAdaptedInterface() : renderer).Build();
         using var context = ui.CreateContext("legacy-pixels", 8, 8);
         using var texture = context.GetRenderManager().MakeCallbackTexture([64, 0, 0, 128, 0, 0, 0, 0], 2, 1);
         ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
@@ -113,12 +181,15 @@ public sealed class LegacyRendererAdapterTests
         Assert.Equal(Matrix4x4.Identity, host.Transform);
     }
 
-    [Fact]
-    public void LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse(bool native)
     {
         var host = new PixelHost();
         var renderer = new RmlLegacyRendererAdapter(host);
-        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        var backend = native ? renderer.GetAdaptedInterface() : renderer;
+        using var ui = RmlUi.CreateBuilder().WithRenderer(backend).Build();
         using var context = ui.CreateContext("legacy-mask-pixels", 8, 8);
         using var texture = context.GetRenderManager().MakeCallbackTexture([64, 0, 0, 128, 64, 0, 0, 128], 2, 1);
         var mask = Quad(new(255, 255, 255));
@@ -138,7 +209,7 @@ public sealed class LegacyRendererAdapterTests
         using var document = context.LoadDocumentFromMemory(Markup).Show();
         context.Update().Render();
 
-        Assert.False(renderer.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
+        Assert.False(backend.Capabilities.HasFlag(RmlRendererCapabilities.ClipMask));
         Assert.Equal([new RmlClip(0, 0, 1, 1), new RmlClip(2, 1, 3, 3), new RmlClip(2, 1, 3, 3)], host.DrawScissors);
         Assert.Equal(new RmlColor(64, 0, 127), host.Result[3, 2]);
         Assert.Equal(new RmlColor(0, 0, 255), host.Result[1, 2]);
@@ -242,6 +313,7 @@ public sealed class LegacyRendererAdapterTests
         public RmlLegacyVertex[]? LastVertices { get; private set; }
         public int[]? LastIndices { get; private set; }
         public Exception? ReleaseError { get; set; }
+        public Exception? DrawError { get; set; }
         public bool DeclineFirstCompile { get; init; } = true;
         public RmlClip? Scissor { get; private set; }
 
@@ -283,6 +355,13 @@ public sealed class LegacyRendererAdapterTests
         {
             ImmediateTextures.Add(texture);
             DrawScissors.Add(Scissor);
+            LastVertices = vertices.ToArray();
+            LastIndices = indices.ToArray();
+            if (DrawError is { } error)
+            {
+                DrawError = null;
+                throw error;
+            }
         }
     }
 

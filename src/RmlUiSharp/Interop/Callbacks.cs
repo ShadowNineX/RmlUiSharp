@@ -338,6 +338,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             var capabilities = renderer is IRmlCompiledGeometryRenderer ? RendererCapabilities.Compile : RendererCapabilities.None;
             if (renderer is IRmlCompiledClipMaskRenderer) capabilities |= RendererCapabilities.ClipMask;
             if (renderer is IRmlCompiledShaderRenderer) capabilities |= RendererCapabilities.Shader;
+            if (renderer is RmlLegacyRendererAdapter.NativeInterface) capabilities |= RendererCapabilities.LegacyImmediate;
             if (renderer?.Capabilities.HasFlag(RmlRendererCapabilities.Layers) == true) capabilities |= RendererCapabilities.Layers;
             *rendererCapabilities = (int)capabilities;
             return 1;

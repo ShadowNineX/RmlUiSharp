@@ -100,6 +100,7 @@ class Engine {
     // stable through shutdown even after the last context using one has gone.
     struct Backend {
         std::unique_ptr<Renderer> managed;
+        std::unique_ptr<LegacyRenderer> legacy;
         Rml::RenderInterface* interface_ptr = nullptr;
         Rml::RenderManager* manager = nullptr;
         int capabilities = 0;
@@ -107,7 +108,10 @@ class Engine {
         Backend(const Callbacks& cb, int id) {
             if (!cb.create_renderer(id, &interface_ptr, &capabilities))
                 throw std::runtime_error("Could not initialize the host renderer.");
-            if (!interface_ptr) {
+            if (capabilities & int(RendererCapability::LegacyImmediate)) {
+                legacy = std::make_unique<LegacyRenderer>(cb, id);
+                interface_ptr = legacy->GetAdaptedInterface();
+            } else if (!interface_ptr) {
                 managed = std::make_unique<Renderer>(cb, id, capabilities);
                 interface_ptr = managed.get();
             }
