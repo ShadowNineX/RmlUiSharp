@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -7,6 +8,34 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     [StructLayout(LayoutKind.Sequential)]
     internal readonly record struct FontEffectConfiguration(RmlColor Color, RmlEffectLayer Layer, int UniqueTexture, uint Generation);
+
+    private sealed class FontEffectSnapshotTransfer
+    {
+        internal IReadOnlyList<RmlFontEffect>? Effects { get; set; }
+    }
+
+    internal static bool TrySnapshotParsedFontEffects(RmlUi ui, long property, [NotNullWhen(true)] out IReadOnlyList<RmlFontEffect>? effects)
+    {
+        var transfer = new FontEffectSnapshotTransfer();
+        using var handle = new GCHandle<FontEffectSnapshotTransfer>(transfer);
+        var result = ui.Check(Native.ParsedPropertyFontEffects(property, (nuint)GCHandle<FontEffectSnapshotTransfer>.ToIntPtr(handle),
+            (nuint)(delegate* unmanaged[Cdecl]<nint, RmlFontEffect*, nuint, int>)&WriteFontEffectSnapshot));
+        effects = result == 0 ? null : transfer.Effects;
+        return effects is not null;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int WriteFontEffectSnapshot(nint destination, RmlFontEffect* values, nuint count)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var transfer = GCHandle<FontEffectSnapshotTransfer>.FromIntPtr(destination).Target!;
+            transfer.Effects = Array.AsReadOnly(new ReadOnlySpan<RmlFontEffect>(values, checked((int)count)).ToArray());
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct GlyphView

@@ -72,6 +72,14 @@ public sealed class RmlParsedProperty : IDisposable
     public bool TryGetTransform([NotNullWhen(true)] out IReadOnlyList<RmlComputedTransformPrimitive>? transform) =>
         Callbacks.TrySnapshotParsedTransform(_owner, GetHandle(_owner), out transform);
 
+    /// <summary>Copies the summaries of the font effects already instantiated for this property.</summary>
+    /// <param name="effects">The owned summaries, or null when the property has no font effects.</param>
+    /// <returns>Whether the property contains an instantiated font effect list.</returns>
+    /// <remarks>RmlUi orders back-layer effects first. The snapshot can outlive the property and its session.
+    /// Use <see cref="RmlElement.TryGetParsedStyleProperty"/> to copy a resolved element property before inspecting it.</remarks>
+    public bool TryGetFontEffects([NotNullWhen(true)] out IReadOnlyList<RmlFontEffect>? effects) =>
+        Callbacks.TrySnapshotParsedFontEffects(_owner, GetHandle(_owner), out effects);
+
     internal long GetHandle(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);

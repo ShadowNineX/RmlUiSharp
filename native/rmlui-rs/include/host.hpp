@@ -44,6 +44,14 @@ struct Effect {
 };
 static_assert(offsetof(Effect, unique_texture) == sizeof(size_t) + 8);
 
+inline std::vector<Effect> describe_font_effects(const Rml::FontEffectList& effects) {
+    std::vector<Effect> result;
+    result.reserve(effects.size());
+    for (const auto& effect : effects)
+        result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer()), effect->HasUniqueTexture()});
+    return result;
+}
+
 using AdoptFontTexture = uintptr_t (*)(int, uint64_t, int*, int*);
 
 struct EffectGlyphInput {
@@ -569,10 +577,7 @@ public:
         return cb.resolve(family.c_str(), int(style), int(weight), size);
     }
     uintptr_t PrepareFontEffects(uintptr_t face, const Rml::FontEffectList& effects) override {
-        std::vector<Effect> result;
-        result.reserve(effects.size());
-        for (const auto& effect : effects)
-            result.push_back({effect->GetFingerprint(), effect->GetColour(), int(effect->GetLayer()), effect->HasUniqueTexture()});
+        auto result = describe_font_effects(effects);
         uintptr_t managed_handle = 0;
         if (!cb.effects(face, result.data(), result.size(), &managed_handle)) return font_effects_retry;
         if (!managed_handle) return 0;

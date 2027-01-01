@@ -43,6 +43,76 @@ public sealed class CustomFontEffectTests
     }
 
     [Fact]
+    public void ParsedAndInheritedFontEffectSummariesKeepNativeOrderWithoutReinstancing()
+    {
+        using var ui = RmlUi.Create();
+        var frontColor = new RmlColor(40, 50, 60, 128);
+        var front = new Effect(unique: false, color: frontColor, layer: RmlEffectLayer.Front);
+        int factoryCalls = 0;
+        ui.RegisterFontEffectInstancer("snapshot-front", [new("amount", "2px", "length")], _ =>
+        {
+            factoryCalls++;
+            return front;
+        });
+        Assert.True(ui.TryParseProperty(RmlPropertyId.FontEffect,
+            "snapshot-front(3px), shadow(1px 2px #0f0), outline(1px #00f)", out var property));
+        using var parsed = property;
+        Assert.True(parsed.TryGetFontEffects(out var parsedEffects));
+
+        using var context = ui.CreateContext("font-effect-snapshot", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='child'/></body></rml>").Show();
+        document.Root.SetStyle(parsed);
+        context.Update();
+        Assert.True(document["child"].TryGetParsedStyleProperty(RmlPropertyId.FontEffect, out var propertyFromElement));
+        using var resolved = propertyFromElement;
+        Assert.True(resolved.TryGetFontEffects(out var inheritedEffects));
+        Assert.Equal(parsedEffects.ToArray(), inheritedEffects.ToArray());
+        Assert.Equal(1, factoryCalls);
+        Assert.Equal(0, front.Metrics);
+        Assert.Equal(0, front.Generates);
+
+        parsed.Dispose();
+        resolved.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parsed.TryGetFontEffects(out _));
+        ui.Dispose();
+        Assert.Equal(1, front.Releases);
+        Assert.Collection(inheritedEffects,
+            effect =>
+            {
+                Assert.Equal(new RmlColor(0, 255, 0), effect.Color);
+                Assert.Equal(RmlEffectLayer.Back, effect.Layer);
+                Assert.False(effect.HasUniqueTexture);
+            },
+            effect =>
+            {
+                Assert.Equal(new RmlColor(0, 0, 255), effect.Color);
+                Assert.Equal(RmlEffectLayer.Back, effect.Layer);
+                Assert.True(effect.HasUniqueTexture);
+            },
+            effect =>
+            {
+                Assert.Equal(frontColor, effect.Color);
+                Assert.Equal(RmlEffectLayer.Front, effect.Layer);
+                Assert.False(effect.HasUniqueTexture);
+            });
+        Assert.Equal(parsedEffects.ToArray(), inheritedEffects.ToArray());
+    }
+
+    [Theory]
+    [InlineData(RmlPropertyId.FontEffect, "none")]
+    [InlineData(RmlPropertyId.Width, "20px")]
+    public void FontEffectReadbackDeclinesPropertiesWithoutInstantiatedEffects(RmlPropertyId id, string text)
+    {
+        using var ui = RmlUi.Create();
+        Assert.True(ui.TryParseProperty(id, text, out var property));
+        using var parsed = property;
+        Assert.False(parsed.TryGetFontEffects(out var effects));
+        Assert.Null(effects);
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parsed.TryGetFontEffects(out _));
+    }
+
+    [Fact]
     public void ThrowingEffectReleaseLeavesDictionaryDisposed()
     {
         using var ui = RmlUi.Create();

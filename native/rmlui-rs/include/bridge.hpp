@@ -1887,6 +1887,18 @@ public:
         send_transform(*transform, destination, writer);
         return true;
     }
+    bool parsed_property_font_effects(int64_t handle, size_t destination, size_t writer) {
+        const auto& property = parsed_properties.value(handle);
+        if (property.unit != Rml::Unit::FONTEFFECT) return false;
+        const auto effects = property.Get<Rml::FontEffectsPtr>();
+        if (!effects) return false;
+        if (!destination || !writer) throw std::invalid_argument("Font effect inspection requires a destination and writer.");
+        using Write = int (*)(uintptr_t, const Effect*, size_t);
+        const auto snapshot = describe_font_effects(effects->list);
+        if (!reinterpret_cast<Write>(writer)(destination, snapshot.data(), snapshot.size()))
+            throw std::runtime_error("Could not return font effect summaries.");
+        return true;
+    }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
     void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
     int64_t instance_element_decorators(int64_t id, int64_t declaration) {
