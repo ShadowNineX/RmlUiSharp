@@ -363,7 +363,7 @@ public sealed partial class RmlContext : IDisposable
     /// <summary>Reports committed text input.</summary>
     /// <param name="text">Text to insert, not a key name.</param>
     /// <returns>Whether the event propagated.</returns>
-    public bool TextInput(string text) => Process(Native.TextInput(InputTarget, RmlUi.Text(text)));
+    public bool TextInput(string text) => Process(Native.TextInput(InputTarget, RmlUi.Utf8Text(text)));
 
     /// <summary>Reports a single committed Unicode scalar, including supplementary characters.</summary>
     public bool TextInput(Rune character)

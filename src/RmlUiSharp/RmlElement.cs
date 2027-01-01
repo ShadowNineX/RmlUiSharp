@@ -46,20 +46,20 @@ public sealed partial class RmlElement
     /// <summary>Finds the closest ancestor matching a selector within the document, starting at the parent.</summary>
     public RmlElement? Closest(string selector)
     {
-        var id = Ui.Check(Native.Closest(Id, RmlUi.Name(selector)));
+        var id = Ui.Check(Native.Closest(Id, RmlUi.Utf8Name(selector)));
         return id == 0 ? null : new(_document, id);
     }
     /// <summary>Checks whether this element matches a selector.</summary>
-    public bool Matches(string selector) => Ui.Check(Native.Matches(Id, RmlUi.Name(selector))) != 0;
+    public bool Matches(string selector) => Ui.Check(Native.Matches(Id, RmlUi.Utf8Name(selector))) != 0;
     /// <summary>Checks whether the named pseudo-class is active.</summary>
-    public bool HasPseudoClass(string name) => Ui.Check(Native.Pseudo(Id, RmlUi.Name(name))) != 0;
+    public bool HasPseudoClass(string name) => Ui.Check(Native.Pseudo(Id, RmlUi.Utf8Name(name))) != 0;
     /// <summary>Checks whether all named pseudo-classes are active. An empty set matches.</summary>
     /// <param name="names">Pseudo-class names. Every name is validated, including after a missing name.</param>
     /// <returns>Whether every name is active.</returns>
     public bool HasPseudoClasses(params ReadOnlySpan<string> names)
     {
         var id = Id;
-        foreach (var name in names) RmlUi.Name(name);
+        foreach (var name in names) RmlUi.Utf8Name(name);
         foreach (var name in names)
             if (Ui.Check(Native.Pseudo(id, name)) == 0) return false;
         return true;
@@ -76,7 +76,7 @@ public sealed partial class RmlElement
         }
     }
     /// <summary>Activates or deactivates the named pseudo-class.</summary>
-    public RmlElement SetPseudoClass(string name, bool enabled = true) => Changed(Native.SetPseudo(Id, RmlUi.Name(name), enabled));
+    public RmlElement SetPseudoClass(string name, bool enabled = true) => Changed(Native.SetPseudo(Id, RmlUi.Utf8Name(name), enabled));
     /// <summary>Gets the current horizontal and vertical scroll offsets in pixels.</summary>
     public (float Left, float Top) ScrollOffset
     {
@@ -128,7 +128,7 @@ public sealed partial class RmlElement
         }
     }
 
-    /// <summary>Finds a descendant by ID.</summary>
+    /// <summary>Finds an element by ID using RmlUi's document lookup and special ID tokens.</summary>
     /// <param name="id">Element ID.</param>
     /// <returns>The element, or <see langword="null"/>.</returns>
     public RmlElement? GetById(string id) => Find(id, true);
@@ -138,7 +138,7 @@ public sealed partial class RmlElement
     /// <returns>The matching element, or null when the subtree does not contain that ID.</returns>
     public RmlElement? GetByExactId(string id)
     {
-        var match = Ui.Check(Native.ExactElementId(Id, RmlUi.Text(id)));
+        var match = Ui.Check(Native.ExactElementId(Id, RmlUi.Utf8Text(id)));
         return match == 0 ? null : new(_document, match);
     }
 
@@ -149,7 +149,8 @@ public sealed partial class RmlElement
 
     private RmlElement? Find(string query, bool byId)
     {
-        var match = Ui.Check(Native.Query(Id, RmlUi.Name(query), byId));
+        var nativeQuery = byId ? RmlUi.Utf8Text(query, "id") : RmlUi.Utf8Name(query, "selector");
+        var match = Ui.Check(Native.Query(Id, nativeQuery, byId));
         return match == 0 ? null : new(_document, match);
     }
 
@@ -167,7 +168,7 @@ public sealed partial class RmlElement
     /// <param name="tag">The tag to match.</param>
     /// <param name="stopTag">The tag whose descendants should be skipped, or an empty string. Matching stop elements themselves are included.</param>
     /// <returns>A snapshot of matching elements in breadth-first order.</returns>
-    public IReadOnlyList<RmlElement> GetElementsByTagName(string tag, string stopTag) => FindAll(tag, 1, RmlUi.Text(stopTag));
+    public IReadOnlyList<RmlElement> GetElementsByTagName(string tag, string stopTag) => FindAll(tag, 1, RmlUi.Utf8Text(stopTag));
 
     /// <summary>Finds descendants with the exact class name, in breadth-first order.</summary>
     /// <param name="className">Class name, not a selector.</param>
@@ -176,7 +177,7 @@ public sealed partial class RmlElement
 
     private IReadOnlyList<RmlElement> FindAll(string query, int mode, string? stopTag = null)
     {
-        var matches = Native.QueryMatches(Ui, Id, RmlUi.Name(query), mode, stopTag);
+        var matches = Native.QueryMatches(Ui, Id, mode == 2 ? ClassName(query) : RmlUi.Utf8Name(query), mode, stopTag);
         var elements = new RmlElement[matches.Length];
         for (var i = 0; i < matches.Length; i++)
             elements[i] = new(_document, matches[i]);
@@ -191,7 +192,16 @@ public sealed partial class RmlElement
     /// <summary>Tests whether the element has a class.</summary>
     /// <param name="name">Class name.</param>
     /// <returns>Whether the class is present.</returns>
-    public bool HasClass(string name) => Ui.Check(Native.HasClass(Id, RmlUi.Name(name))) != 0;
+    public bool HasClass(string name) => Ui.Check(Native.HasClass(Id, ClassName(name))) != 0;
+
+    private static string ClassName(string name)
+    {
+        var text = RmlUi.Utf8Text(name);
+        // Native RmlUi splits class lists on ASCII whitespace, so NBSP may itself be a class name.
+        if (text.AsSpan().IndexOfAnyExcept(" \t\r\n") < 0)
+            throw new ArgumentException("A class name must contain a character other than ASCII whitespace.", nameof(name));
+        return text;
+    }
     /// <summary>Tests whether the element has an attribute.</summary>
     /// <param name="name">Attribute name.</param>
     /// <returns>Whether the attribute is present.</returns>
@@ -229,7 +239,7 @@ public sealed partial class RmlElement
     /// <param name="name">Class name.</param>
     /// <param name="enabled">When <see langword="true"/>, add the class. When <see langword="false"/>, remove it.</param>
     /// <returns>This element.</returns>
-    public RmlElement SetClass(string name, bool enabled = true) => Changed(Native.SetClass(Id, RmlUi.Name(name), enabled));
+    public RmlElement SetClass(string name, bool enabled = true) => Changed(Native.SetClass(Id, ClassName(name), enabled));
     /// <summary>Sets an attribute.</summary>
     /// <param name="name">Attribute name.</param>
     /// <param name="value">Attribute value.</param>

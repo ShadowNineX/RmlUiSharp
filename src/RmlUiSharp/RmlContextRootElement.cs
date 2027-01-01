@@ -71,7 +71,7 @@ public sealed class RmlContextRootElement
     /// <summary>Finds the first descendant matching a selector across this context's documents.</summary>
     public RmlElement? Query(string selector)
     {
-        var id = Ui.Check(Native.Query(Id, RmlUi.Name(selector), byId: false));
+        var id = Ui.Check(Native.Query(Id, RmlUi.Utf8Name(selector), byId: false));
         return id == 0 ? null : _context.ResolveAttachedElement(id);
     }
 
@@ -79,7 +79,7 @@ public sealed class RmlContextRootElement
     public IReadOnlyList<RmlElement> QueryAll(string selector)
     {
         // Copy the thread-local query buffer before looking up the documents that own the results.
-        var matches = Native.QueryMatches(Ui, Id, RmlUi.Name(selector), 0, stopTag: null).ToArray();
+        var matches = Native.QueryMatches(Ui, Id, RmlUi.Utf8Name(selector), 0, stopTag: null).ToArray();
         var elements = new RmlElement[matches.Length];
         for (var i = 0; i < matches.Length; i++)
             elements[i] = _context.ResolveAttachedElement(matches[i]);

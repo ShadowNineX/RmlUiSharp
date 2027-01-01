@@ -70,6 +70,49 @@ public sealed class ElementQueryTests
     }
 
     [Fact]
+    public void InvalidUtf16CannotAliasAnElementOrDocumentWithAReplacementCharacterId()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("invalid-identifier-query", 100, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body id='doc-�'><div id='item-�'/></body></rml>");
+        var root = document.Root;
+        var element = Assert.IsType<RmlElement>(root.GetByExactId("item-\uFFFD"));
+
+        Assert.Throws<System.Text.EncoderFallbackException>(() => root.GetByExactId("item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => root.GetById("item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => root.Query("#item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => root.QueryAll("#item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.RootElement.Query("#item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.RootElement.QueryAll("#item-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => context.GetDocument("doc-\uD800"));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => element.SetElementId("other-\uD800"));
+
+        element.SetClass("class-\uFFFD").SetPseudoClass("state-\uFFFD");
+        Assert.Throws<System.Text.EncoderFallbackException>(() => element.SetClass("class-\uD800", false));
+        Assert.Throws<System.Text.EncoderFallbackException>(() => element.HasPseudoClass("state-\uD800"));
+        Assert.True(element.HasClass("class-\uFFFD"));
+        Assert.True(element.HasPseudoClass("state-\uFFFD"));
+        element.SetClassNames("class-\uFFFD \u00A0");
+        Assert.True(element.HasClass("\u00A0"));
+        Assert.Equal(element.ElementId, Assert.Single(root.GetElementsByClassName("\u00A0")).ElementId);
+        Assert.False(element.SetClass("\u00A0", false).HasClass("\u00A0"));
+
+        Assert.Equal("item-\uFFFD", element.ElementId);
+        Assert.Same(document, context.GetDocument("doc-\uFFFD"));
+        Assert.Equal("item-\uFFFD", root.GetById("item-\uFFFD")?.ElementId);
+        element.SetElementId("item-\U0001F680");
+        Assert.Equal("item-\U0001F680", root.GetByExactId("item-\U0001F680")?.ElementId);
+
+        root.SetElementId("\u00A0");
+        element.SetElementId("\u2002");
+        Assert.Same(document, context.GetDocument("\u00A0"));
+        Assert.Equal("\u2002", root.GetById("\u2002")?.ElementId);
+        root.SetElementId("");
+        Assert.Same(document, context.GetDocument(""));
+        Assert.Equal("", root.GetById("")?.ElementId);
+    }
+
+    [Fact]
     public void DirectQueriesWorkOnDetachedTreesAndReturnSnapshots()
     {
         using var ui = RmlUi.Create();

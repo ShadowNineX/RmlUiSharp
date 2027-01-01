@@ -125,7 +125,7 @@ public sealed partial class RmlContext
     public RmlDocument? GetDocument(string id)
     {
         Guard();
-        var result = Ui.Check(Native.DocumentById(Name, RmlUi.Name(id)));
+        var result = Ui.Check(Native.DocumentById(Name, RmlUi.Utf8Text(id)));
         return result == 0 ? null : TrackDocument(result);
     }
 

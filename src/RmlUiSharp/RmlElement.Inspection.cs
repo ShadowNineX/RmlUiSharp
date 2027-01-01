@@ -8,10 +8,10 @@ public sealed partial class RmlElement
     public string ClassNames => Ui.Read(Native.ClassNames(Id));
 
     /// <summary>Replaces all class names with a space-separated list.</summary>
-    public RmlElement SetClassNames(string names) => Changed(Native.SetClassNames(Id, RmlUi.Text(names)));
+    public RmlElement SetClassNames(string names) => Changed(Native.SetClassNames(Id, RmlUi.Utf8Text(names)));
 
     /// <summary>Sets the element's ID attribute.</summary>
-    public RmlElement SetElementId(string value) => Changed(Native.SetElementId(Id, RmlUi.Text(value)));
+    public RmlElement SetElementId(string value) => Changed(Native.SetElementId(Id, RmlUi.Utf8Text(value)));
 
     /// <summary>Gets the RmlUi element address, optionally including pseudo-classes and parents.</summary>
     public string GetAddress(bool includePseudoClasses = false, bool includeParents = true) =>

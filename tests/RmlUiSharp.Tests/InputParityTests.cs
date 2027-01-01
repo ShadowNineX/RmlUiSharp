@@ -19,8 +19,34 @@ public sealed class InputParityTests
         context.TextInput("日本語");
         Assert.Equal(["A", "é", "🦊", "日本語"], delivered);
         Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput('\uD800'));
+        Assert.Throws<EncoderFallbackException>(() => context.TextInput("x\uD800"));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput((byte)0));
         Assert.Throws<ArgumentOutOfRangeException>(() => context.TextInput(default(Rune)));
+        Assert.Equal(["A", "é", "🦊", "日本語"], delivered);
+    }
+
+    [Fact]
+    public void InvalidCommittedTextLeavesSelectionIntactAndDispatchesNoEvent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("invalid-text-selection", 200, 80);
+        using var document = context.LoadDocumentFromMemory("<rml><body><input id='field' type='text' value='OK'/></body></rml>").Show();
+        var field = document["field"];
+        context.Update();
+        field.Focus().SelectAllText();
+        var selection = field.TextSelection;
+        Assert.Equal("OK", selection.Text);
+        var delivered = new List<string>();
+        using var listener = field.Subscribe("textinput", e => delivered.Add(Assert.IsType<string>(e.Parameters["text"])));
+
+        Assert.Throws<EncoderFallbackException>(() => context.TextInput("\uD800"));
+        Assert.Equal("OK", field.Value);
+        Assert.Equal(selection, field.TextSelection);
+        Assert.Empty(delivered);
+
+        context.TextInput("\U0001F680\uFFFD");
+        Assert.Equal("\U0001F680\uFFFD", field.Value);
+        Assert.Equal(["\U0001F680\uFFFD"], delivered);
     }
 
     [Fact]
