@@ -55,7 +55,7 @@ Managed callers supply coefficients at construction. Native kernel row pointers 
 
 ## ID.h
 
-[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ID.h). `RmlPropertyId` and `RmlShorthandId` expose built-in IDs and lookup APIs. Custom and reserved native sentinel values are not managed enum members. Native `EventId` is represented in event snapshots and registration results rather than a matching public enum. `MediaQueryId` and `FontFaceId` are not exposed as matching managed enums.
+[Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ID.h). `RmlPropertyId` and `RmlShorthandId` expose built-in IDs and lookup APIs. `RmlEventId` exposes all 32 dispatchable built-in IDs as integer constants for use with event subscriptions, dispatch, and lookup. Runtime registration provides custom IDs. `MediaQueryId` and `FontFaceId` remain native identifiers.
 
 ## Input.h
 

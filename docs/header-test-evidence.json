@@ -14,6 +14,369 @@
   },
   "entries": [
     {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool RegisterArray()",
+        "StructHandle<T> RegisterStruct()"
+      ],
+      "testFile": "Tests/Source/UnitTests/DataModel.cpp",
+      "testMethod": "Data variables",
+      "scope": "The pinned native unit test registers nested C++ structs and array types before traversing and exercising variables. This case is in the supplemental upstream runner built from guarded source.",
+      "testKind": "upstreamUnit"
+    },
+    {
+      "header": "Core/DataStructHandle.h",
+      "signatures": [
+        "bool RegisterMember(const String& name, MemberType Object::*member_object_ptr)"
+      ],
+      "testFile": "Tests/Source/UnitTests/DataModel.cpp",
+      "testMethod": "Data variables",
+      "scope": "The pinned native unit test registers member fields by pointer and checks traversal and values in nested arrays and structures. This case is in the supplemental upstream runner built from guarded source.",
+      "testKind": "upstreamUnit"
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(const SourceType& , String& )"
+      ],
+      "testFile": "native/rmlui-rs/tests/unsupported_type_converter.cpp",
+      "testMethod": "RejectsUnsupportedTypeToString",
+      "scope": "The verification workflow requires the compiler to reject an unsupported C++ type with the pinned template's missing string converter diagnostic.",
+      "testKind": "nativeCompileFailure"
+    },
+    {
+      "header": "Core/Matrix4.h",
+      "signatures": [
+        "inline ConstPackedAccess(const VectorsType& vectors) noexcept : vectors(vectors)",
+        "inline ConstStrideAccess(const VectorsType& vectors) noexcept : vectors(vectors)",
+        "inline ConstStrideVector(const VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)",
+        "inline PackedAccess(VectorsType& vectors) noexcept : vectors(vectors)",
+        "inline PackedVector(VectorType& vector) noexcept : vector(vector)",
+        "inline StrideAccess(VectorsType& vectors) noexcept : vectors(vectors)",
+        "inline StrideVector(VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)",
+        "inline const TransposeType& Transpose() const noexcept",
+        "inline Component* data() noexcept"
+      ],
+      "testFile": "native/rmlui-rs/tests/core_value_exact.cpp",
+      "testMethod": "MatrixProxiesAndTranspose",
+      "scope": "Exercises mutable and const packed and strided matrix proxies, raw coefficient storage, and the const transpose view. The C# value mapping uses copies instead of borrowed views.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Span.h",
+      "signatures": [
+        "bool empty() const"
+      ],
+      "testFile": "native/rmlui-rs/tests/core_value_exact.cpp",
+      "testMethod": "EmptySpanDistinguishesZeroLengthStorage",
+      "scope": "Verifies empty default and zero-length native spans, including non-null storage, and checks a populated span.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/StableVector.h",
+      "signatures": [
+        "void clear()",
+        "bool empty() const",
+        "void reserve(size_t reserve_size)",
+        "size_t size() const"
+      ],
+      "testFile": "native/rmlui-rs/tests/core_value_exact.cpp",
+      "testMethod": "StableVectorSlotAndReserveBehavior",
+      "scope": "Verifies stable addresses within reserved capacity, live counts, slot reuse, and reset after clearing.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Traits.h",
+      "signatures": [
+        "static FamilyId Id()",
+        "const char* rmlui_type_name()",
+        "const char* rmlui_type_name(const T& )",
+        "const char* rmlui_type_name(const T& var)"
+      ],
+      "testFile": "native/rmlui-rs/tests/core_value_exact.cpp",
+      "testMethod": "NativeTypeIdentityAndNames",
+      "scope": "The fixture is built with RTTI enabled and disabled. It verifies repeatable per-type IDs within one binary, dynamic type naming with RTTI, and the fallback string without RTTI.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual void Close()"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "StreamClose",
+      "scope": "Checks that closing a writable native memory stream clears its read and write mode flags.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual size_t Write(const char* string)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "StreamWriteCString",
+      "scope": "Verifies the raw C-string overload writes through the buffer overload up to the first zero byte.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Stream.h",
+      "signatures": [
+        "virtual size_t Truncate(size_t bytes) = 0"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "StreamTruncate",
+      "scope": "Checks that native truncation preserves the prefix, moves the cursor to the end and rejects growth.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API String Replace(String subject, const String& search, const String& replace)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "StringReplace",
+      "scope": "Checks multiple replacements, an absent match, and that replacement text is not searched again.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "RMLUICORE_API size_t BytesUTF8(Character character)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "Utf8ByteCount",
+      "scope": "Checks the byte count on ASCII and each UTF-8 width boundary.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/StringUtilities.h",
+      "signatures": [
+        "inline bool empty() const"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "StringViewEmpty",
+      "scope": "Checks default, empty literal, zero-length and populated native string views.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Tween.h",
+      "signatures": [
+        "void reverse()"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "TweenReverse",
+      "scope": "Checks the quadratic evaluation when reversing In to Out and back.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Variant.h",
+      "signatures": [
+        "void Clear()"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "VariantClear",
+      "scope": "Clears an owned string twice, verifies the empty type, and reuses the native variant for an integer.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(char* const& src, String& dest)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "MutableCStringConversion",
+      "scope": "Copies a live mutable C string into independent native storage.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(void* const& src, String& dest)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "VoidPointerConversion",
+      "scope": "Compares the native diagnostic string with the local formatting of a live opaque pointer.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/TypeConverter.inl",
+      "signatures": [
+        "static bool Convert(ScriptInterface* const& src, String& dest)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "ScriptPointerConversion",
+      "scope": "Compares the native diagnostic string with the local formatting of a live script-interface pointer.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/ObserverPtr.h",
+      "signatures": [
+        "void reset() noexcept"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "ObserverReset",
+      "scope": "Clears a live observer independently, verifies that its sibling expires after destruction, and resets both empty and expired observers.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/PropertyIdSet.h",
+      "signatures": [
+        "size_t Size() const"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "PropertySetSize",
+      "scope": "Verifies distinct-ID counting through insertion, removal and clearing.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/UniqueRenderResource.h",
+      "signatures": [
+        "static constexpr Handle InvalidHandle()"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "InvalidRenderHandle",
+      "scope": "Verifies the native invalid-handle sentinel and the false value of uninitialized geometry.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/Factory.h",
+      "signatures": [
+        "static SharedPtr<StyleSheetContainer> InstanceStyleSheetFile(const String& file_name)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "FactoryLoadsStyleSheetViaFileInterface",
+      "scope": "Uses the real native factory with a virtual file, verifies one balanced open and close and a complete read, then verifies both compiled opacity keyframes.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const AnimationList& src, AnimationList& dest)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "AnimationListConversion",
+      "scope": "Copies the native AnimationList with the typed converter and verifies that mutating the destination leaves the source unchanged.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/TypeConverter.h",
+      "signatures": [
+        "RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)"
+      ],
+      "testFile": "native/rmlui-rs/tests/foundation_parity.cpp",
+      "testMethod": "TransitionListConversion",
+      "scope": "Copies the native TransitionList with the typed converter and verifies that mutating the destination leaves the source unchanged.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool BindEventCallback(const String& name, DataEventMemberFunc<T> member_func, T* object_pointer)",
+        "bool RegisterArray()",
+        "bool RegisterCustomDataVariableDefinition(UniquePtr<VariableDefinition> definition)",
+        "StructHandle<T> RegisterStruct()"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesFunctionAndMemberCallback",
+      "scope": "Registers a real C++ member callback. A native click performs an assignment and dispatches the updated typed value to the bound instance in order.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool RegisterArray()"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesTypedRegistrationsAndMembers",
+      "scope": "Registers a typed array and structure, then reads and writes live object members and indexes.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "StructHandle<T> RegisterStruct()"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesTypedRegistrationsAndMembers",
+      "scope": "Registers a typed array and structure, then reads and writes live object members and indexes.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool RegisterCustomDataVariableDefinition(UniquePtr<VariableDefinition> definition)"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesCustomAndScalarDefinitions",
+      "scope": "Verifies custom definition registration, duplicate rejection, retained definition identity, and managed-independent encoding and decoding against native variants.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataStructHandle.h",
+      "signatures": [
+        "bool RegisterMember(const String& name, MemberType Object::*member_object_ptr)",
+        "bool RegisterMember(const String& name, ReturnType (Object::*member_get_func_ptr)())"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesTypedRegistrationsAndMembers",
+      "scope": "Verifies a directly registered field and a by-value getter using the actual member-pointer overloads. The field accepts writes and the read-only getter tracks the live value.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataTypeRegister.h",
+      "signatures": [
+        "VariableDefinition* GetDefinition()"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesCustomAndScalarDefinitions",
+      "scope": "Retrieves the retained custom definition, scalar codec and built-in integer definition by C++ type.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(void* ptr, Variant& variant) override",
+        "bool Set(void* ptr, const Variant& variant) override"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesTypedRegistrationsAndMembers",
+      "scope": "Verifies the native base-pointer and member-scalar implementations with live typed structure data.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(void* ptr, Variant& variant) override",
+        "bool Set(void* ptr, const Variant& variant) override"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesCustomAndScalarDefinitions",
+      "scope": "Verifies the native registered scalar codec and built-in scalar implementations with read/write variants.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(void* ptr, Variant& variant) override",
+        "bool Set(void* ptr, const Variant& variant) override"
+      ],
+      "testFile": "native/rmlui-rs/tests/data_binding_exact.cpp",
+      "testMethod": "VerifiesFunctionAndMemberCallback",
+      "scope": "Verifies native function definitions by reading an initial value and assigning through a real document event.",
+      "testKind": "nativeFixture"
+    },
+    {
+      "header": "Lua/Interpreter.h",
+      "signatures": [
+        "RMLUILUA_API void BeginCall(int funRef)",
+        "RMLUILUA_API void EndCall(int res = 0)"
+      ],
+      "testFile": "native/rmlui-rs/tests/lua_interpreter_calls.cpp",
+      "testMethod": "BeginAndEndInterpreterCall",
+      "scope": "The guarded interpreter source runs with a fixture-owned Lua 5.4 VM. It verifies stack reset, lookup by registry reference, ordered results, and default and explicit result popping.",
+      "testKind": "nativeFixture"
+    },
+    {
       "header": "Core/Traits.h",
       "signatures": [
         "static Rml::ClassId GetStaticClassIdentifier()"

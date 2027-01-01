@@ -5,14 +5,15 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1222 spellings have exact linked evidence. 55 have no exact link, including 8 classified internal.
+1269 spellings have exact linked evidence. 8 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1222 |
-| Needs exact evidence | 47 |
+| Exact evidence linked | 1269 |
+| Needs exact evidence | 0 |
 | Gap | 0 |
-| Manual review | 32 |
+| Needs manual review | 0 |
+| Reviewed manually | 32 |
 | Internal | 8 |
 | Excluded dependency | 3 |
 
@@ -25,7 +26,7 @@ dotnet run --file tools/inventory.cs -- --write-header-coverage --write-declarat
 dotnet run --file tools/inventory.cs -- --check-parity-checklist
 ```
 
-Inventory labels apply to function families. A documented gap takes precedence over evidence. Other public spellings stay open until the exact header and signature pair has evidence. Manual reviews and exclusions remain unchecked.
+Inventory labels apply to function families. A documented gap takes precedence over evidence. Other public spellings stay open until the exact header and signature pair has evidence. Manual review marks record a source audit. Excluded dependencies remain unchecked.
 
 ## Declarations
 
@@ -389,25 +390,25 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `bool Bind(const String& name, T* ptr)` · line 42 · [`RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions`](../tests/RmlUiSharp.Tests/RegisteredScalarTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L116), [Partial](data-inventory.md?plain=1#L15)
 - [x] **Exact evidence linked** · `bool BindCustomDataVariable(const String& name, DataVariable data_variable)` · line 65 · [`RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace`](../tests/RmlUiSharp.Tests/DataSnapshotTests.cs), [`RuntimeMapRowsReplaceShapesAndRefreshExistingDataForViews`](../tests/RmlUiSharp.Tests/DataMapRowsTests.cs), [`IntConstantsKeepTheirNativeTypeAndRejectWrites`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ControlInputUpdatesBoundValueAndRemovalInvalidatesOwner`](../tests/RmlUiSharp.Tests/DataModelTests.cs), [`SchemaCannotBindIntoAReplacementSession`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`SelectDataValueSynchronizesTheModelAndSelectedOption`](../tests/RmlUiSharp.Tests/ControlTests.cs), [`ReplacingMapMembersRefreshesExistingRmlAndVariableAddresses`](../tests/RmlUiSharp.Tests/DataMapTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L117), [Partial](data-inventory.md?plain=1#L17)
 - [x] **Exact evidence linked** · `bool BindEventCallback(const String& name, DataEventFunc event_func)` · line 52 · [`CommandsOnlyDirtyNativeModelAfterSuccessfulOptInCallback`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs), [`NativeCommandArgumentsUseContextTransformsAndReadTheCurrentGeneratedRow`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs), [`TransformsLiveForTheContextAndCommandsLiveForTheirModel`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs), [`NativeBindingsUseTheMainInterpreterWhileTheOpeningCoroutineIsSuspended`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L118), [Partial](data-inventory.md?plain=1#L16)
-- [ ] **Needs exact evidence** · `bool BindEventCallback(const String& name, DataEventMemberFunc<T> member_func, T* object_pointer)` · line 56 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L118), [Partial](data-inventory.md?plain=1#L16)
+- [x] **Exact evidence linked** · `bool BindEventCallback(const String& name, DataEventMemberFunc<T> member_func, T* object_pointer)` · line 56 · [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](api-inventory.md?plain=1#L118), [Partial](data-inventory.md?plain=1#L16)
 - [x] **Exact evidence linked** · `bool BindFunc(const String& name, DataGetFunc get_func, DataSetFunc set_func = {})` · line 49 · [`TypedFunctionBindingPreservesIdentifiersAndKeepsModelsIndependent`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`FunctionBindingsReadLiveValuesAndReceiveNativeAssignments`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L116), [Partial](data-inventory.md?plain=1#L15)
 - [x] **Exact evidence linked** · `void DirtyAllVariables()` · line 20 · [`SuccessfulCommandRefreshesPlainCollectionsBeforeTheNextStatementDuringUpdate`](../tests/RmlUiSharp.Tests/DataCommandRefreshTests.cs), [`CommandsOnlyDirtyNativeModelAfterSuccessfulOptInCallback`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs), [`ScalarBindingsUpdateRmlAndEnforceTypes`](../tests/RmlUiSharp.Tests/DataModelTests.cs) · Inventory [Available](api-inventory.md?plain=1#L114), [Available](data-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `void DirtyVariable(const String& variable_name)` · line 19 · [`NamedLuaRootRefreshRendersNewBackingRowsAndClearsTheDirtyBit`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`NamedRootRefreshAlsoRefreshesManagedCollectionStorage`](../tests/RmlUiSharp.Tests/CollectionBindingTests.cs), [`ReadsNativeShapesAndUpdatesWritableVariables`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`OptInReadsMissingVariablesSilentlyAndRefreshesAfterBindingAndDirtying`](../tests/RmlUiSharp.Tests/DataModelTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs) · Inventory [Available](api-inventory.md?plain=1#L114), [Available](data-inventory.md?plain=1#L13)
 - [x] **Exact evidence linked** · `DataTypeRegister* GetDataTypeRegister() const` · line 103 · [`SharedRegistryKeepsTypesAndTransformsAliveAfterRegistrarContextCloses`](../tests/RmlUiSharp.Tests/SharedDataModelRegistryTests.cs), [`StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L120), [Partial](data-inventory.md?plain=1#L18)
 - [x] **Exact evidence linked** · `DataModelHandle GetModelHandle() const` · line 37 · [`NamedRootRefreshAlsoRefreshesManagedCollectionStorage`](../tests/RmlUiSharp.Tests/CollectionBindingTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L115), [Partial](data-inventory.md?plain=1#L14)
 - [x] **Exact evidence linked** · `bool IsVariableDirty(const String& variable_name)` · line 18 · [`NamedLuaRootRefreshRendersNewBackingRowsAndClearsTheDirtyBit`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`NamedRootRefreshAlsoRefreshesManagedCollectionStorage`](../tests/RmlUiSharp.Tests/CollectionBindingTests.cs), [`ScalarBindingsUpdateRmlAndEnforceTypes`](../tests/RmlUiSharp.Tests/DataModelTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs) · Inventory [Available](api-inventory.md?plain=1#L114), [Available](data-inventory.md?plain=1#L13)
-- [ ] **Needs exact evidence** · `bool RegisterArray()` · line 91 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L117), [Partial](data-inventory.md?plain=1#L17)
-- [ ] **Needs exact evidence** · `bool RegisterCustomDataVariableDefinition(UniquePtr<VariableDefinition> definition)` · line 82 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L120), [Partial](data-inventory.md?plain=1#L18)
+- [x] **Exact evidence linked** · `bool RegisterArray()` · line 91 · [`Data variables`](https://github.com/mikke89/RmlUi/blob/6.3/Tests/Source/UnitTests/DataModel.cpp) (upstream native test), [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](api-inventory.md?plain=1#L117), [Partial](data-inventory.md?plain=1#L17)
+- [x] **Exact evidence linked** · `bool RegisterCustomDataVariableDefinition(UniquePtr<VariableDefinition> definition)` · line 82 · [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesCustomAndScalarDefinitions`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](api-inventory.md?plain=1#L120), [Partial](data-inventory.md?plain=1#L18)
 - [x] **Exact evidence linked** · `bool RegisterScalar(DataTypeGetFunc<T> get_func, DataTypeSetFunc<T> set_func = {})` · line 72 · [`RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions`](../tests/RmlUiSharp.Tests/RegisteredScalarTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L120), [Partial](data-inventory.md?plain=1#L18)
-- [ ] **Needs exact evidence** · `StructHandle<T> RegisterStruct()` · line 78 · No exact evidence · Inventory [Partial](api-inventory.md?plain=1#L119), [Partial](data-inventory.md?plain=1#L17)
+- [x] **Exact evidence linked** · `StructHandle<T> RegisterStruct()` · line 78 · [`Data variables`](https://github.com/mikke89/RmlUi/blob/6.3/Tests/Source/UnitTests/DataModel.cpp) (upstream native test), [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](api-inventory.md?plain=1#L119), [Partial](data-inventory.md?plain=1#L17)
 - [x] **Exact evidence linked** · `void RegisterTransformFunc(const String& name, DataTransformFunc transform_func)` · line 96 · [`TransformsLiveForTheContextAndCommandsLiveForTheirModel`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Partial](api-inventory.md?plain=1#L118), [Partial](data-inventory.md?plain=1#L16)
 
 ### `Core/DataStructHandle.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataStructHandle.h) · [data-inventory.md](data-inventory.md)
 
-- [ ] **Needs exact evidence** · `bool RegisterMember(const String& name, MemberType Object::*member_object_ptr)` · line 29 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L26)
-- [ ] **Needs exact evidence** · `bool RegisterMember(const String& name, ReturnType (Object::*member_get_func_ptr)())` · line 45 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L26)
+- [x] **Exact evidence linked** · `bool RegisterMember(const String& name, MemberType Object::*member_object_ptr)` · line 29 · [`Data variables`](https://github.com/mikke89/RmlUi/blob/6.3/Tests/Source/UnitTests/DataModel.cpp) (upstream native test), [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](data-inventory.md?plain=1#L26)
+- [x] **Exact evidence linked** · `bool RegisterMember(const String& name, ReturnType (Object::*member_get_func_ptr)())` · line 45 · [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](data-inventory.md?plain=1#L26)
 - [x] **Exact evidence linked** · `bool RegisterMember(const String& name, ReturnType (Object::*member_get_func_ptr)(), void (Object::*member_set_func_ptr)(AssignType))` · line 61 · [`RegisteredSchemaReusesTypedMembersAcrossIndependentNativeModels`](../tests/RmlUiSharp.Tests/RegisteredStructureTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L26)
 
 ### `Core/DataTypeRegister.h`
@@ -415,7 +416,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypeRegister.h) · [data-inventory.md](data-inventory.md)
 
 - [x] **Exact evidence linked** · `bool Call(const String& name, const VariantList& arguments, Variant& out_result) const` · line 18 · [`StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Available](data-inventory.md?plain=1#L35)
-- [ ] **Needs exact evidence** · `VariableDefinition* GetDefinition()` · line 36 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L37)
+- [x] **Exact evidence linked** · `VariableDefinition* GetDefinition()` · line 36 · [`VerifiesCustomAndScalarDefinitions`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](data-inventory.md?plain=1#L37)
 - [x] **Exact evidence linked** · `inline TransformFuncRegister* GetTransformFuncRegister()` · line 109 · [`StandaloneTransformsShareExpressionRegistryAndPreserveVariantTypes`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L38)
 - [x] **Exact evidence linked** · `void Register(const String& name, DataTransformFunc transform_func)` · line 17 · [`NativeCommandArgumentsUseContextTransformsAndReadTheCurrentGeneratedRow`](../tests/RmlUiSharp.Tests/DataFunctionTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L34)
 - [x] **Exact evidence linked** · `inline bool RegisterDefinition(FamilyId id, UniquePtr<VariableDefinition> definition)` · line 29 · [`ContextDefinitionSurvivesItsRegistrarAndSharesShapeWithoutSharingSamples`](../tests/RmlUiSharp.Tests/DataListMapTests.cs), [`RegisteredScalarUsesNativeVariantsAndRejectsUnsafeConversions`](../tests/RmlUiSharp.Tests/RegisteredScalarTests.cs), [`RegistrationsAreIsolatedByContextAndReadOnlyDecodersAreExplicit`](../tests/RmlUiSharp.Tests/RegisteredScalarTests.cs), [`VectorsAndColorsRoundTripTheirExactVariants`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`RegisteredMembersUseExactVariantsAndWriteTheCorrectNestedRow`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredMemberValidationAndCallbackFailuresLeaveTheBindingUsable`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredCollectionWithoutDecoderReadsButRejectsItemWrites`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`JaggedRegisteredCellsRequireAContextCodecAndHonorReadOnlyRegistration`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L36)
@@ -429,13 +430,13 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `DataVariable Child(void* ptr, const DataAddressEntry& address) override` · lines 123, 176 · [`StructureGetterRebindsExistingAddressesAndRetiresOldNotifications`](../tests/RmlUiSharp.Tests/RegisteredStructureTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual DataVariable Child(void* ptr, const DataAddressEntry& address)` · line 55 · [`RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace`](../tests/RmlUiSharp.Tests/DataSnapshotTests.cs), [`VariantCollectionsRenderMixedItemsAndFollowObservableListReplacement`](../tests/RmlUiSharp.Tests/VariantCollectionTests.cs), [`RootVariantListPreservesTypesAndRefreshesObservableMembership`](../tests/RmlUiSharp.Tests/VariantCollectionTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `bool Get(Variant& variant) const` · line 27 · [`EnumFunctionBindingRendersAndRejectsOutOfRangeAssignmentsWithoutDirtying`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RmlEventAssignmentsDistinguishEnginePointersFromEmptyVariants`](../tests/RmlUiSharp.Tests/VariantFunctionTests.cs), [`NamedLuaScalarMaterializationKeepsRawValuesAndOnlyCreatesTheAddressedSlot`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`ReadsNativeShapesAndUpdatesWritableVariables`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`IntConstantsKeepTheirNativeTypeAndRejectWrites`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ResolvesArrayPositionsAgainAfterCollectionChanges`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RejectsNonFiniteNumbersWithoutDirtyingTheRoot`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`PreservesExactIntegerVariantsAndChecksSignedAndUnsignedBounds`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`ConvertsFiniteFloatingInputsAndRejectsOverflowAndTrailingText`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`VectorsAndColorsRoundTripTheirExactVariants`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`RegisteredMembersUseExactVariantsAndWriteTheCorrectNestedRow`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredMemberValidationAndCallbackFailuresLeaveTheBindingUsable`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredRootAndNestedCollectionsPreserveExactValuesAndObserveMembership`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`RegisteredCollectionWithoutDecoderReadsButRejectsItemWrites`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`JaggedListsExposeNativeSizesAndWriteOnlyMutableCells`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedListsRefreshBothObservableLevelsAndDetachRemovedRows`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedRegisteredCellsPreserveExactVariantsAndWriteTheSelectedRow`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`JaggedRegisteredCellsRequireAContextCodecAndHonorReadOnlyRegistration`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`ValueStructureRejectsMissingReplacementAndGuardsCallbackLifetime`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`PrivateModelsInRecordContainersBindAndReplaceNestedStructures`](../tests/RmlUiSharp.Tests/PrivateRecordBindingTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NestedValueStructuresRequireCopyBackAlongTheFullPathForWrites`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedLuaProxyInspectionReadsExistingLeavesWithoutPopulatingTheCache`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `bool Get(void* ptr, Variant& variant) override` · lines 74, 86, 99, 173, 239 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `bool Get(void* ptr, Variant& variant) override` · lines 74, 86, 99, 173, 239 · [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesCustomAndScalarDefinitions`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual bool Get(void* ptr, Variant& variant)` · line 51 · [`StructuredVariantsRenderExactTypesAndAcceptNativeWritesPerRow`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`MapMembersPreserveExactTypesAndUseCheckedNativeAssignments`](../tests/RmlUiSharp.Tests/TypedDataMapTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `RMLUICORE_API_INLINE static VariableDefinition* GetDefinition(const DataVariable& variable)` · line 283 · [`ReadsNativeShapesAndUpdatesWritableVariables`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ResolvesArrayPositionsAgainAfterCollectionChanges`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `StringList ReflectMemberNames() override` · lines 125, 178 · [`ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters`](../tests/RmlUiSharp.Tests/DataVariableTests.cs) · Inventory [Available](data-inventory.md?plain=1#L47)
 - [x] **Exact evidence linked** · `virtual StringList ReflectMemberNames()` · line 57 · [`RecursiveDataTreeRendersMixedRowsAndReplacesTheirShapesInPlace`](../tests/RmlUiSharp.Tests/DataSnapshotTests.cs), [`ReadsNativeShapesAndUpdatesWritableVariables`](../tests/RmlUiSharp.Tests/DataVariableTests.cs) · Inventory [Available](data-inventory.md?plain=1#L47)
 - [x] **Exact evidence linked** · `bool Set(const Variant& variant)` · line 28 · [`StructuredVariantWritesRejectMalformedTextWithoutReplacingIt`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`EnumFunctionBindingRendersAndRejectsOutOfRangeAssignmentsWithoutDirtying`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RmlEventAssignmentsDistinguishEnginePointersFromEmptyVariants`](../tests/RmlUiSharp.Tests/VariantFunctionTests.cs), [`NamedLuaScalarMaterializationKeepsRawValuesAndOnlyCreatesTheAddressedSlot`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`RejectedBatchPreservesRowsAndReadOnlyPolicySurvivesReplacement`](../tests/RmlUiSharp.Tests/DataMapRowsTests.cs), [`NamedLuaWritesUpdateOnlyTheMaterializedLeafOfTheAddressedRoot`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`NamedLuaLeafWritesFollowCachedAncestorReplacementAndPreserveDebugHooks`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`ReadsNativeShapesAndUpdatesWritableVariables`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`IntConstantsKeepTheirNativeTypeAndRejectWrites`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RejectsNonFiniteNumbersWithoutDirtyingTheRoot`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`PreservesExactIntegerVariantsAndChecksSignedAndUnsignedBounds`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`ConvertsFiniteFloatingInputsAndRejectsOverflowAndTrailingText`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`VectorsAndColorsRoundTripTheirExactVariants`](../tests/RmlUiSharp.Tests/RegisteredScalarVariantTests.cs), [`RegisteredMembersUseExactVariantsAndWriteTheCorrectNestedRow`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredMemberValidationAndCallbackFailuresLeaveTheBindingUsable`](../tests/RmlUiSharp.Tests/RegisteredScalarMemberTests.cs), [`RegisteredRootAndNestedCollectionsPreserveExactValuesAndObserveMembership`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`RegisteredCollectionWithoutDecoderReadsButRejectsItemWrites`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`JaggedListsExposeNativeSizesAndWriteOnlyMutableCells`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedRegisteredCellsPreserveExactVariantsAndWriteTheSelectedRow`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`JaggedRegisteredCellsRequireAContextCodecAndHonorReadOnlyRegistration`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`ValueStructureWritesReplaceTheLatestRecordAndPreserveOtherMembers`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`ValueStructureRejectsMissingReplacementAndGuardsCallbackLifetime`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`FailedRegisteredMemberWriteDiscardsDeferredEventsFromThatDispatch`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`PrivateModelsInRecordContainersBindAndReplaceNestedStructures`](../tests/RmlUiSharp.Tests/PrivateRecordBindingTests.cs), [`NestedValueStructuresResolveNativeMembersAndReplaceTheLatestParentValues`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NestedValueStructuresRequireCopyBackAlongTheFullPathForWrites`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NestedValueStructureWriteRejectsReplacementAfterAChangedArrayTarget`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedWritesReachLuaStorageAndDirtyNativeDataViews`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`NamedLuaWritePreservesTheUserDebugHookWithoutInvokingIt`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs), [`MixedModelWritesDispatchByTheResolvedVariableDefinition`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `bool Set(void* ptr, const Variant& variant) override` · lines 79, 87, 106, 174, 254 · No exact evidence · Inventory [Partial](data-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `bool Set(void* ptr, const Variant& variant) override` · lines 79, 87, 106, 174, 254 · [`VerifiesTypedRegistrationsAndMembers`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesCustomAndScalarDefinitions`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture), [`VerifiesFunctionAndMemberCallback`](../native/rmlui-rs/tests/data_binding_exact.cpp) (native fixture) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual bool Set(void* ptr, const Variant& variant)` · line 52 · [`NamedManagedVariantWritesRejectMalformedValuesWithoutDirtying`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`StructuredVariantsRenderExactTypesAndAcceptNativeWritesPerRow`](../tests/RmlUiSharp.Tests/StructureVariantTests.cs), [`MapMembersPreserveExactTypesAndUseCheckedNativeAssignments`](../tests/RmlUiSharp.Tests/TypedDataMapTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `int Size() const` · line 29 · [`RejectedBatchPreservesRowsAndReadOnlyPolicySurvivesReplacement`](../tests/RmlUiSharp.Tests/DataMapRowsTests.cs), [`ResolvesArrayPositionsAgainAfterCollectionChanges`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`RegisteredRootAndNestedCollectionsPreserveExactValuesAndObserveMembership`](../tests/RmlUiSharp.Tests/RegisteredScalarCollectionTests.cs), [`JaggedListsExposeNativeSizesAndWriteOnlyMutableCells`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedListsRefreshBothObservableLevelsAndDetachRemovedRows`](../tests/RmlUiSharp.Tests/JaggedScalarListTests.cs), [`JaggedRegisteredCellsPreserveExactVariantsAndWriteTheSelectedRow`](../tests/RmlUiSharp.Tests/JaggedRegisteredScalarTests.cs), [`ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs), [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`NamedReadOnlyDefinitionSnapshotsSurviveModelReplacementWithoutEvaluatingGetters`](../tests/RmlUiSharp.Tests/DataVariableTests.cs), [`ReadsCurrentLuaModelVariableByExactNameAcrossRemovalAndReplacement`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`NamedLuaProxyInspectionReadsExistingLeavesWithoutPopulatingTheCache`](../tests/RmlUiSharp.Extensions.Tests/LuaNamedVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `int Size(void* ptr) override` · lines 140, 175 · [`NamedReadOnlyAddressResolvesManagedCollectionNotifications`](../tests/RmlUiSharp.Tests/DataVariableTests.cs) · Inventory [Partial](data-inventory.md?plain=1#L46)
@@ -848,7 +849,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static bool InstanceElementText(Element* parent, const String& text)` · line 77 · [`TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment`](../tests/RmlUiSharp.Tests/FactoryTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L38)
 - [x] **Exact evidence linked** · `static EventPtr InstanceEvent(Element* target, EventId id, const String& type, const Dictionary& parameters, bool interruptible)` · line 148 · [`SyntheticEventsUseTheRegisteredSpecAndCustomInstancerLifetime`](../tests/RmlUiSharp.Tests/EventProjectionTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L43)
 - [x] **Exact evidence linked** · `static EventListener* InstanceEventListener(const String& value, Element* element)` · line 157 · [`ReplacingTheFactoryPreservesAttachedListenersAndChangesFutureInstancing`](../tests/RmlUiSharp.Tests/InlineEventInstancerTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L44)
-- [ ] **Needs exact evidence** · `static SharedPtr<StyleSheetContainer> InstanceStyleSheetFile(const String& file_name)` · line 127 · No exact evidence · Inventory [Partial](stylesheet-inventory.md?plain=1#L41)
+- [x] **Exact evidence linked** · `static SharedPtr<StyleSheetContainer> InstanceStyleSheetFile(const String& file_name)` · line 127 · [`FactoryLoadsStyleSheetViaFileInterface`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture) · Inventory [Partial](stylesheet-inventory.md?plain=1#L41)
 - [x] **Exact evidence linked** · `static SharedPtr<StyleSheetContainer> InstanceStyleSheetStream(Stream* stream)` · line 131 · [`ClearingStyleSheetCacheRefreshesLinkedVirtualRulesAndKeepsLiveSheets`](../tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L41)
 - [x] **Exact evidence linked** · `static SharedPtr<StyleSheetContainer> InstanceStyleSheetString(const String& string)` · line 123 · [`CombineAndMergePreserveCascadeAndDocumentOwnsAnIndependentCopy`](../tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs) · Inventory [Partial](stylesheet-inventory.md?plain=1#L41)
 - [x] **Exact evidence linked** · `static bool IsStructuralDataView(const String& type_name)` · line 181 · [`ProgrammaticDataForParsesTheRawTemplateAfterAttachingToTheModel`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs), [`CapturesOriginalMarkupAndRebindsRenderedChildren`](../tests/RmlUiSharp.Tests/StructuralDataViewTests.cs) · Inventory [Available](stylesheet-inventory.md?plain=1#L46)
@@ -991,9 +992,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Matrix4.h) · [value-inventory.md](value-inventory.md)
 
 - [x] **Exact evidence linked** · `static ThisType Compose(const Vector3<Component>& translation, const Vector3<Component>& scale, const Vector3<Component>& skew, const Vector4<Component>& perspective, const Vector4<Component>& quaternion) noexcept` · line 455 · [`CompositionUsesRawSkewAndAppliesPerspectiveAfterTranslation`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`CompositionAccumulatesTranslationFromTheOriginalPerspectiveW`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`CompositionUsesQuaternionComponentsWithoutNormalizing`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`CompositionReusesTheYzShearWhenTheXzShearIsZero`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L53)
-- [ ] **Needs exact evidence** · `inline ConstPackedAccess(const VectorsType& vectors) noexcept : vectors(vectors)` · line 100 · No exact evidence
-- [ ] **Needs exact evidence** · `inline ConstStrideAccess(const VectorsType& vectors) noexcept : vectors(vectors)` · line 55 · No exact evidence
-- [ ] **Needs exact evidence** · `inline ConstStrideVector(const VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)` · line 47 · No exact evidence
+- [x] **Exact evidence linked** · `inline ConstPackedAccess(const VectorsType& vectors) noexcept : vectors(vectors)` · line 100 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `inline ConstStrideAccess(const VectorsType& vectors) noexcept : vectors(vectors)` · line 55 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `inline ConstStrideVector(const VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)` · line 47 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `float Determinant() const noexcept` · line 283 · [`PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L55)
 - [x] **Exact evidence linked** · `static ThisType Diag(Component a, Component b, Component c, Component d = 1) noexcept` · line 403 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L47)
 - [x] **Exact evidence linked** · `static const ThisType FromColumnMajor(const ComponentType* components) noexcept` · line 225 · [`MatrixLayoutFactoriesAndCopiesPreserveNativeRowsAndColumns`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L56)
@@ -1006,8 +1007,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `inline Row GetRow(int i) noexcept` · line 232 · [`MatrixRowAndColumnReplacementsPreserveTheOriginalValue`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L57)
 - [x] **Exact evidence linked** · `inline static const ThisType& Identity() noexcept` · line 400 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs) · Inventory [Partial](value-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `bool Invert() noexcept` · line 279 · [`PinnedCofactorOrderPreservesMixedScaleDeterminantAndInverse`](../tests/RmlUiSharp.Tests/MatrixTests.cs), [`PinnedInversionPreservesSingularInputAndPropagatesNonfiniteValues`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L55)
-- [ ] **Needs exact evidence** · `inline PackedAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 92 · No exact evidence
-- [ ] **Needs exact evidence** · `inline PackedVector(VectorType& vector) noexcept : vector(vector)` · line 63 · No exact evidence
+- [x] **Exact evidence linked** · `inline PackedAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 92 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `inline PackedVector(VectorType& vector) noexcept : vector(vector)` · line 63 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `static ThisType Perspective(Component d) noexcept` · line 425 · [`NativeProjectionDepthAndCssPerspectiveMatchThePinnedMatrices`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L48)
 - [x] **Exact evidence linked** · `static ThisType ProjectOrtho(Component l, Component r, Component b, Component t, Component n, Component f) noexcept` · line 413 · [`NativeProjectionDepthAndCssPerspectiveMatchThePinnedMatrices`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L48)
 - [x] **Exact evidence linked** · `static ThisType ProjectPerspective(Component l, Component r, Component b, Component t, Component n, Component f) noexcept` · line 422 · [`NativeProjectionDepthAndCssPerspectiveMatchThePinnedMatrices`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L48)
@@ -1026,15 +1027,15 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static ThisType Skew(Component angle_x, Component angle_y) noexcept` · line 451 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `static ThisType SkewX(Component angle) noexcept` · line 452 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `static ThisType SkewY(Component angle) noexcept` · line 453 · [`RotationNormalizesAxesAndSkewUsesTheOriginalCoordinates`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L52)
-- [ ] **Needs exact evidence** · `inline StrideAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 39 · No exact evidence
-- [ ] **Needs exact evidence** · `inline StrideVector(VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)` · line 23 · No exact evidence
+- [x] **Exact evidence linked** · `inline StrideAccess(VectorsType& vectors) noexcept : vectors(vectors)` · line 39 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `inline StrideVector(VectorsType& vectors, int idx) noexcept : vectors(vectors), idx(idx)` · line 23 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `static ThisType Translate(Component x, Component y, Component z) noexcept` · line 430 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `static ThisType Translate(const Vector3<Component>& v) noexcept` · line 429 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `static ThisType TranslateX(Component x) noexcept` · line 431 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `static ThisType TranslateY(Component y) noexcept` · line 432 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
 - [x] **Exact evidence linked** · `static ThisType TranslateZ(Component z) noexcept` · line 433 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
-- [ ] **Needs exact evidence** · `inline const TransposeType& Transpose() const noexcept` · line 275 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L54)
-- [ ] **Needs exact evidence** · `inline Component* data() noexcept` · line 228 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L58)
+- [x] **Exact evidence linked** · `inline const TransposeType& Transpose() const noexcept` · line 275 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture) · Inventory [Partial](value-inventory.md?plain=1#L54)
+- [x] **Exact evidence linked** · `inline Component* data() noexcept` · line 228 · [`MatrixProxiesAndTranspose`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture) · Inventory [Partial](value-inventory.md?plain=1#L58)
 - [x] **Exact evidence linked** · `inline const Component* data() const noexcept` · line 229 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs) · Inventory [Partial](value-inventory.md?plain=1#L58)
 
 ### `Core/MeshUtilities.h`
@@ -1053,7 +1054,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `ObserverPtr<T> GetObserverPtr()` · line 115 · [`LivenessFollowsTheNativeElementThroughDetachReleaseAndDocumentClose`](../tests/RmlUiSharp.Tests/TreeTests.cs)
 - [x] **Exact evidence linked** · `T* get() const noexcept` · line 84 · [`LivenessFollowsTheNativeElementThroughDetachReleaseAndDocumentClose`](../tests/RmlUiSharp.Tests/TreeTests.cs)
-- [ ] **Needs exact evidence** · `void reset() noexcept` · line 90 · No exact evidence
+- [x] **Exact evidence linked** · `void reset() noexcept` · line 90 · [`ObserverReset`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 
 ### `Core/Plugin.h`
 
@@ -1133,7 +1134,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `inline PropertyIdSetIterator Erase(PropertyIdSetIterator it)` · line 78 · [`RuleChangesTransitionBothPropertiesWithoutSkippingEither`](../tests/RmlUiSharp.Tests/AnimationTests.cs)
 - [x] **Exact evidence linked** · `void Erase(PropertyId id)` · line 34 · [`RuleChangesTransitionBothPropertiesWithoutSkippingEither`](../tests/RmlUiSharp.Tests/AnimationTests.cs)
 - [x] **Exact evidence linked** · `void Insert(PropertyId id)` · line 27 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
-- [ ] **Needs exact evidence** · `size_t Size() const` · line 43 · No exact evidence
+- [x] **Exact evidence linked** · `size_t Size() const` · line 43 · [`PropertySetSize`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `inline PropertyIdSetIterator begin() const` · line 73 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
 - [x] **Exact evidence linked** · `inline PropertyIdSetIterator end() const` · line 74 · [`NativePropertySetsPreserveRegisteredIdsAndDeduplicateNestedShorthands`](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs)
 
@@ -1304,7 +1305,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 - [x] **Exact evidence linked** · `T* begin() const` · line 33 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `T* data() const` · line 29 · [`CompiledDrawReceivesTheTextureAndTranslation`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs)
-- [ ] **Needs exact evidence** · `bool empty() const` · line 31 · No exact evidence
+- [x] **Exact evidence linked** · `bool empty() const` · line 31 · [`EmptySpanDistinguishesZeroLengthStorage`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `T* end() const` · line 34 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [x] **Exact evidence linked** · `size_t size() const` · line 30 · [`CompiledDrawReceivesTheTextureAndTranslation`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs)
 
@@ -1323,19 +1324,19 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StableVector.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Needs exact evidence** · `void clear()` · line 46 · No exact evidence
-- [ ] **Needs exact evidence** · `bool empty() const` · line 41 · No exact evidence
+- [x] **Exact evidence linked** · `void clear()` · line 46 · [`StableVectorSlotAndReserveBehavior`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `bool empty() const` · line 41 · [`StableVectorSlotAndReserveBehavior`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `T erase(StableVectorIndex index)` · line 51 · [`ReplacingMeshPreservesSharedGeometryAndReleasesOnlyItsOldCompilation`](../tests/RmlUiSharp.Tests/ManagerGeometryTests.cs)
 - [x] **Exact evidence linked** · `void for_each(Func&& func)` · line 71 · [`ReleasingAllCompiledGeometryRebuildsBothManagersWithoutEvictingFileTextures`](../tests/RmlUiSharp.Tests/CompiledGeometryRendererTests.cs)
 - [x] **Exact evidence linked** · `StableVectorIndex insert(T value)` · line 23 · [`ReplacingMeshPreservesSharedGeometryAndReleasesOnlyItsOldCompilation`](../tests/RmlUiSharp.Tests/ManagerGeometryTests.cs)
-- [ ] **Needs exact evidence** · `void reserve(size_t reserve_size)` · line 44 · No exact evidence
-- [ ] **Needs exact evidence** · `size_t size() const` · line 42 · No exact evidence
+- [x] **Exact evidence linked** · `void reserve(size_t reserve_size)` · line 44 · [`StableVectorSlotAndReserveBehavior`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `size_t size() const` · line 42 · [`StableVectorSlotAndReserveBehavior`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 
 ### `Core/Stream.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Stream.h) · [factory-inventory.md](factory-inventory.md)
 
-- [ ] **Needs exact evidence** · `virtual void Close()` · line 32 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L92)
+- [x] **Exact evidence linked** · `virtual void Close()` · line 32 · [`StreamClose`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture) · Inventory [Available](factory-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `const URL& GetSourceURL() const` · line 38 · [`DocumentReadsFromCurrentPositionAndResolvesAssetsUsingTheSelectedSource`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L93)
 - [x] **Exact evidence linked** · `int GetStreamMode() const` · line 35 · [`ReadWriteModeAndReadinessFollowTheCursor`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L93)
 - [x] **Exact evidence linked** · `virtual bool IsEOS() const` · line 41 · [`ReadWriteModeAndReadinessFollowTheCursor`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L93)
@@ -1352,10 +1353,10 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `virtual size_t Read(void* buffer, size_t bytes) const = 0` · line 52 · [`ReadWriteModeAndReadinessFollowTheCursor`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `virtual bool Seek(long offset, int origin) const = 0` · line 49 · [`TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment`](../tests/RmlUiSharp.Tests/FactoryTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L92)
 - [x] **Exact evidence linked** · `virtual size_t Tell() const = 0` · line 47 · [`ReadWriteModeAndReadinessFollowTheCursor`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L92)
-- [ ] **Needs exact evidence** · `virtual size_t Truncate(size_t bytes) = 0` · line 70 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L94)
+- [x] **Exact evidence linked** · `virtual size_t Truncate(size_t bytes) = 0` · line 70 · [`StreamTruncate`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture) · Inventory [Available](factory-inventory.md?plain=1#L94)
 - [x] **Exact evidence linked** · `virtual size_t Write(const Stream* stream, size_t bytes)` · line 63 · [`BoundedTransfersAdvanceBothStreamsAndKeepTheirOwnership`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L94)
 - [x] **Exact evidence linked** · `virtual size_t Write(const String& string)` · line 67 · [`TextFactoryRewindsNativeMarkupStreamAndParsesTheCompleteUtf8Fragment`](../tests/RmlUiSharp.Tests/FactoryTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L94)
-- [ ] **Needs exact evidence** · `virtual size_t Write(const char* string)` · line 65 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L94)
+- [x] **Exact evidence linked** · `virtual size_t Write(const char* string)` · line 65 · [`StreamWriteCString`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture) · Inventory [Available](factory-inventory.md?plain=1#L94)
 - [x] **Exact evidence linked** · `virtual size_t Write(const void* buffer, size_t bytes) = 0` · line 61 · [`ReadWriteModeAndReadinessFollowTheCursor`](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L94)
 
 ### `Core/StreamMemory.h`
@@ -1383,7 +1384,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StringUtilities.h) · [extension-inventory.md](extension-inventory.md)
 
-- [ ] **Needs exact evidence** · `RMLUICORE_API size_t BytesUTF8(Character character)` · line 88 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API size_t BytesUTF8(Character character)` · line 88 · [`Utf8ByteCount`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `RMLUICORE_API int ConvertByteOffsetToCharacterOffset(StringView string, int byte_offset)` · line 118 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `RMLUICORE_API int ConvertCharacterOffsetToByteOffset(StringView string, int character_offset)` · line 115 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L54)
 - [x] **Exact evidence linked** · `RMLUICORE_API String CreateString(const char* format, ...) RMLUI_ATTRIBUTE_FORMAT_PRINTF(1, 2)` · line 15 · [`DispatcherSummaryReflectsOnlyCurrentlyAttachedNativeListeners`](../tests/RmlUiSharp.Tests/DispatcherSummaryTests.cs)
@@ -1397,7 +1398,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API void JoinString(String& string, const StringList& string_list, const char delimiter = ',')` · line 42 · [`JoinUsesASeparateValueForEachItemAndSupportsConcatenation`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L51)
 - [x] **Exact evidence linked** · `RMLUICORE_API size_t LengthUTF8(StringView string_view)` · line 97 · [`Utf8ScalarCountMatchesNativeOffsetsAcrossEveryEncodingWidth`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API String Replace(String subject, char search, char replace)` · line 58 · [`InspectsAndChangesRealElementTree`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API String Replace(String subject, const String& search, const String& replace)` · line 56 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API String Replace(String subject, const String& search, const String& replace)` · line 56 · [`StringReplace`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `inline const char* SeekBackwardUTF8(const char* p, const char* p_begin)` · line 107 · [`Utf8SeekSnapsInteriorOffsetsAndPreservesBothEnds`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L55)
 - [x] **Exact evidence linked** · `inline const char* SeekForwardUTF8(const char* p, const char* p_end)` · line 100 · [`Utf8SeekSnapsInteriorOffsetsAndPreservesBothEnds`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L55)
 - [x] **Exact evidence linked** · `RMLUICORE_API bool StartsWith(StringView string, StringView start)` · line 77 · [`VariablesKeepTheirSourceExpressionAndResolveOnUpdate`](../tests/RmlUiSharp.Tests/ElementStyleTests.cs)
@@ -1411,7 +1412,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API String ToUpper(String string)` · line 47 · [`AsciiCaseAndComparisonMatchNativeByteRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L52)
 - [x] **Exact evidence linked** · `RMLUICORE_API void TrimTrailingDotZeros(String& string)` · line 74 · [`DecimalTrimmingPreservesTheNativeSuffixRules`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L53)
 - [x] **Exact evidence linked** · `inline const char* begin() const` · line 146 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
-- [ ] **Needs exact evidence** · `inline bool empty() const` · line 149 · No exact evidence
+- [x] **Exact evidence linked** · `inline bool empty() const` · line 149 · [`StringViewEmpty`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `inline const char* end() const` · line 147 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
 - [x] **Exact evidence linked** · `inline const char* get() const` · line 190 · [`CustomFontOverflowRemeasuresWholeScalarsAndDrawsOnlyTheAbbreviatedRun`](../tests/RmlUiSharp.Tests/FontTests.cs)
 - [x] **Exact evidence linked** · `std::ptrdiff_t offset() const` · line 193 · [`OffsetConversionsUseUnicodeScalarsAndRejectPartialCodePoints`](../tests/RmlUiSharp.Tests/StringUtilitiesTests.cs)
@@ -1522,14 +1523,14 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Rml::ClassId GetClassIdentifier() const override` · line 84 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `virtual Rml::ClassId GetClassIdentifier() const` · line 75 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs), [`NativeClassComparisonGuardsBothElementLifetimes`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `static Rml::ClassId GetStaticClassIdentifier()` · lines 74, 83 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
-- [ ] **Needs exact evidence** · `static FamilyId Id()` · line 60 · No exact evidence
+- [x] **Exact evidence linked** · `static FamilyId Id()` · line 60 · [`NativeTypeIdentityAndNames`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 - [x] **Exact evidence linked** · `bool IsClass(Rml::ClassId type_identifier) const override` · line 85 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `virtual bool IsClass(Rml::ClassId type_identifier) const` · line 76 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `Derived rmlui_dynamic_cast(Base base_instance)` · line 110 · [`EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs)
 - [x] **Exact evidence linked** · `Derived rmlui_static_cast(Base base_instance)` · line 124 · [`EmptyAndParsedDocumentsUseTheRegisteredRootTag`](../tests/RmlUiSharp.Tests/DocumentRootTagTests.cs)
-- [ ] **Needs exact evidence** · `const char* rmlui_type_name()` · lines 141, 154 · No exact evidence
-- [ ] **Needs exact evidence** · `const char* rmlui_type_name(const T& )` · line 149 · No exact evidence
-- [ ] **Needs exact evidence** · `const char* rmlui_type_name(const T& var)` · line 136 · No exact evidence
+- [x] **Exact evidence linked** · `const char* rmlui_type_name()` · lines 141, 154 · [`NativeTypeIdentityAndNames`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `const char* rmlui_type_name(const T& )` · line 149 · [`NativeTypeIdentityAndNames`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
+- [x] **Exact evidence linked** · `const char* rmlui_type_name(const T& var)` · line 136 · [`NativeTypeIdentityAndNames`](../native/rmlui-rs/tests/core_value_exact.cpp) (native fixture)
 
 ### `Core/Transform.h`
 
@@ -1547,14 +1548,14 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Tween.h) · [style-inventory.md](style-inventory.md)
 
-- [ ] **Needs exact evidence** · `void reverse()` · line 22 · No exact evidence · Inventory [Available](style-inventory.md?plain=1#L33)
+- [x] **Exact evidence linked** · `void reverse()` · line 22 · [`TweenReverse`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture) · Inventory [Available](style-inventory.md?plain=1#L33)
 - [x] **Exact evidence linked** · `String to_string() const` · line 27 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs) · Inventory [Available](style-inventory.md?plain=1#L33)
 
 ### `Core/TypeConverter.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TypeConverter.h) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const AnimationList& src, AnimationList& dest)` · line 88 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const AnimationList& src, AnimationList& dest)` · line 88 · [`AnimationListConversion`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const AnimationList& src, String& dest)` · line 93 · [`ConstructedAnimationsUseNormalStyleApplicationAndRetainPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const BoxShadowList& src, BoxShadowList& dest)` · line 142 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const BoxShadowList& src, String& dest)` · line 147 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`OwnedDecorationEventValuesFormatDuringDispatchAndAfterShutdown`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
@@ -1571,7 +1572,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransformPtr& src, String& dest)` · line 71 · [`DefinitionFormattingCanonicalizesTransformPrimitivesAndTypedNone`](../tests/RmlUiSharp.Tests/StyleSpecificationTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransformPtr& src, TransformPtr& dest)` · line 65 · [`EditingAComputedCopyPreservesSharedNativeTransformsAndOperandOrder`](../tests/RmlUiSharp.Tests/TransformAuthoringTests.cs)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransitionList& src, String& dest)` · line 82 · [`ConstructedTransitionsUseNormalStyleApplicationAndNativeFormatting`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
-- [ ] **Needs exact evidence** · `RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)` · line 77 · No exact evidence
+- [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const TransitionList& src, TransitionList& dest)` · line 77 · [`TransitionListConversion`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `RMLUICORE_API static bool Convert(const Unit& src, String& dest)` · line 49 · [`DecorationFormattingRestoresStraightColorsAndRespectsOptionalUnits`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`UnitFormattingDistinguishesTheEmptyNumericSuffixFromFallback`](../tests/RmlUiSharp.Tests/NumericFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const SourceType& src, DestType& dest)` · line 25 · [`TypedDecorationAttributesCopyNativeListsBeforeReplacementAndShutdown`](../tests/RmlUiSharp.Tests/VariantDecorationTests.cs)
 - [x] **Exact evidence linked** · `inline T FromString(const String& string, T default_value = T())` · line 37 · [`ValueStructureVariantMemberPreservesExactWritesAndSiblingFields`](../tests/RmlUiSharp.Tests/ValueStructureTests.cs)
@@ -1581,9 +1582,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TypeConverter.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Needs exact evidence** · `static bool Convert(ScriptInterface* const& src, String& dest)` · line 368 · No exact evidence
-- [ ] **Needs exact evidence** · `static bool Convert(char* const& src, String& dest)` · line 352 · No exact evidence
-- [ ] **Needs exact evidence** · `static bool Convert(const SourceType& , String& )` · line 421 · No exact evidence
+- [x] **Exact evidence linked** · `static bool Convert(ScriptInterface* const& src, String& dest)` · line 368 · [`ScriptPointerConversion`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
+- [x] **Exact evidence linked** · `static bool Convert(char* const& src, String& dest)` · line 352 · [`MutableCStringConversion`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
+- [x] **Exact evidence linked** · `static bool Convert(const SourceType& , String& )` · line 421 · [`RejectsUnsupportedTypeToString`](../native/rmlui-rs/tests/unsupported_type_converter.cpp) (native compile rejection)
 - [x] **Exact evidence linked** · `static bool Convert(const SourceType& src, String& dest)` · line 380 · [`VectorAndColorFormattingUsesNativeSeparatorsAndHexAlphaRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const String& src, DestType& dest)` · line 245 · [`VectorAndColorConversionChecksOnlyTheConsumedNativeFields`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const String& src, bool& dest)` · line 225 · [`BooleanConversionDistinguishesFalseFromFailureWithoutTrimming`](../tests/RmlUiSharp.Tests/VariantParsingTests.cs)
@@ -1605,7 +1606,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static bool Convert(const unsigned int& src, String& dest)` · line 306 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const unsigned long long& src, String& dest)` · line 330 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
 - [x] **Exact evidence linked** · `static bool Convert(const unsigned long& src, String& dest)` · line 318 · [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs)
-- [ ] **Needs exact evidence** · `static bool Convert(void* const& src, String& dest)` · line 362 · No exact evidence
+- [x] **Exact evidence linked** · `static bool Convert(void* const& src, String& dest)` · line 362 · [`VoidPointerConversion`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 
 ### `Core/URL.h`
 
@@ -1643,7 +1644,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/UniqueRenderResource.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Needs exact evidence** · `static constexpr Handle InvalidHandle()` · line 16 · No exact evidence
+- [x] **Exact evidence linked** · `static constexpr Handle InvalidHandle()` · line 16 · [`InvalidRenderHandle`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 
 ### `Core/Unit.h`
 
@@ -1661,7 +1662,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.h) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Needs exact evidence** · `void Clear()` · line 65 · No exact evidence
+- [x] **Exact evidence linked** · `void Clear()` · line 65 · [`VariantClear`](../native/rmlui-rs/tests/foundation_parity.cpp) (native fixture)
 - [x] **Exact evidence linked** · `T Get(T default_value = T()) const` · line 74 · [`NativeConversionsAndFallbacksArePreserved`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs)
 - [x] **Exact evidence linked** · `bool GetInto(T& value) const` · line 82 · [`StandaloneEnumReadsRespectEveryUnderlyingIntegerWidth`](../tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs), [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`EventConversionsMatchNativeTextRulesDuringDispatchAndAfterShutdown`](../tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs)
 - [x] **Exact evidence linked** · `const T& GetReference() const` · line 87 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
@@ -1742,9 +1743,9 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/Interpreter.h) · [extension-inventory.md](extension-inventory.md)
 
-- [ ] **Needs exact evidence** · `RMLUILUA_API void BeginCall(int funRef)` · line 37 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
+- [x] **Exact evidence linked** · `RMLUILUA_API void BeginCall(int funRef)` · line 37 · [`BeginAndEndInterpreterCall`](../native/rmlui-rs/tests/lua_interpreter_calls.cpp) (native fixture) · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool DoString(const String& code, const String& name = "")` · line 27 · [`TryExecuteLuaReturnsInterpreterStatusAndPreservesManagedErrors`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaRuntimeErrorDeliversEventsAlreadyRaisedByTheScript`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L132)
-- [ ] **Needs exact evidence** · `RMLUILUA_API void EndCall(int res = 0)` · line 49 · No exact evidence · Inventory [Partial](extension-inventory.md?plain=1#L134)
+- [x] **Exact evidence linked** · `RMLUILUA_API void EndCall(int res = 0)` · line 49 · [`BeginAndEndInterpreterCall`](../native/rmlui-rs/tests/lua_interpreter_calls.cpp) (native fixture) · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool ExecuteCall(int params = 0, int res = 0)` · line 46 · [`InlineListenerRegistrationCannotReplaceLua`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L134)
 - [x] **Exact evidence linked** · `RMLUILUA_API lua_State* GetLuaState()` · line 17 · [`BuiltInLuaStateViewTracksTheSessionAndProtectedStack`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`HostLuaStateViewVerifiesIdentityAndRejectsDisposedHandles`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs), [`LuaStateQueriesRequireLuaAndTheCreatingThread`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Partial](extension-inventory.md?plain=1#L133)
 - [x] **Exact evidence linked** · `RMLUILUA_API bool LoadFile(const String& file)` · line 23 · [`TryExecuteLuaFileClosesEmptyAndIncompleteStreamsBeforeReturning`](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · Inventory [Available](extension-inventory.md?plain=1#L132)
@@ -1802,25 +1803,25 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Config/Config.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L7)
 
 ### `Core.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L8)
 
 ### `Core/Animation.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Animation.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L9)
 
 ### `Core/Colour.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Colour.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L10)
 
 ### `Core/Containers/itlib/flat_map.hpp`
 
@@ -1844,166 +1845,166 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DataTypes.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L11)
 
 ### `Core/DecorationTypes.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/DecorationTypes.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L12)
 
 ### `Core/Element.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Element.inl) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L13)
 
 ### `Core/FontMetrics.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontMetrics.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L14)
 
 ### `Core/Header.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Header.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L15)
 
 ### `Core/ID.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ID.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L16)
 
 ### `Core/Input.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Input.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L17)
 
 ### `Core/Matrix4.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Matrix4.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L18)
 
 ### `Core/Mesh.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Mesh.h) · [graphics-inventory.md](graphics-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L19)
 
 ### `Core/NumericValue.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/NumericValue.h) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L20)
 
 ### `Core/Platform.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Platform.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L21)
 
 ### `Core/Profiling.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Profiling.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L22)
 
 ### `Core/ScrollTypes.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ScrollTypes.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L23)
 
 ### `Core/StyleSheetTypes.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetTypes.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L24)
 
 ### `Core/TextShapingContext.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TextShapingContext.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L25)
 
 ### `Core/TransformPrimitive.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/TransformPrimitive.h) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L26)
 
 ### `Core/Types.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Types.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L27)
 
 ### `Core/Variant.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L28)
 
 ### `Core/Vector2.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector2.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L29)
 
 ### `Core/Vector3.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector3.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L30)
 
 ### `Core/Vector4.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vector4.inl) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L31)
 
 ### `Core/Vertex.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Vertex.h) · [value-inventory.md](value-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L32)
 
 ### `Debugger.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Debugger.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L33)
 
 ### `Debugger/Header.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Debugger/Header.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L34)
 
 ### `Lua.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L35)
 
 ### `Lua/Header.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/Header.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L36)
 
 ### `Lua/IncludeLua.h`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/IncludeLua.h) · [extension-inventory.md](extension-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L37)
 
 ### `Lua/LuaType.inl`
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Lua/LuaType.inl) · [extension-inventory.md](extension-inventory.md)
 
-- [ ] **Manual review** · Review the header and its inventory section for declarations the name check cannot extract · No exact evidence
+- [x] **Reviewed manually** · [Source review and managed coverage](manual-header-review.md?plain=1#L38)

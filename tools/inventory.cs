@@ -203,7 +203,7 @@ report.AppendLine("Run `dotnet run --file tools/inventory.cs` to verify the inve
 report.AppendLine("Run `dotnet run --file tools/inventory.cs -- --write-declaration-manifest` to export `artifacts/upstream-parity/header-declarations.json`. It records the scope and inventory pages for each header, and the function name, normalized signature text and one-based source lines for each detected spelling. Multiline parameter lists and trailing qualifiers are retained. Within a header, identical normalized spellings share a row with every occurrence recorded. For exact matching, use the header path and the signature text together. `unresolvedNames` lists detected names without a captured signature.").AppendLine();
 report.AppendLine("Each detected spelling can link to matching inventory entries by repository path and line. `familyStatus` reports a table row's explicit Available, Partial, Gap or Internal label for the whole family. A null status links to a name reference without a classified row. Multiple references retain their own labels and context. Use the referenced rows and the exact behavioral evidence to assess individual overloads.").AppendLine();
 report.AppendLine("Declaration extraction starts from the same name detector used in CI. It follows balanced function parameters through a declaration or inline body opening. It preserves parameter names, default arguments and qualifiers as written. C++ namespaces, class scopes, preprocessing, equivalent type spellings, constructors, operators, enums and fields still need manual review.").AppendLine();
-report.AppendLine("The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed and authored transforms, native instancers, XML and document headers, scalar data models, text utilities, URL editing, byte colors, property dictionaries, sprite sheets and manual layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records the tested source revision and platform qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
+report.AppendLine("The [behavioral test catalog](header-test-evidence.json) records the cases asserted in managed and native tests and the exact header signatures they exercise. The inventory check verifies that each cited signature and test case still exists. The catalog records the tested source revision and platform qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
 report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
 report.AppendLine($"**{evidenceIndex.Count} spellings** have at least one linked behavioral test. **{signatureCount - evidenceIndex.Count} spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.").AppendLine();
 report.AppendLine("In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. Native evidence identifies its test kind separately. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.").AppendLine();
@@ -318,18 +318,24 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
     const string linked = "Exact evidence linked";
     const string needs = "Needs exact evidence";
     const string gap = "Gap";
-    const string manual = "Manual review";
+    const string manual = "Needs manual review";
+    const string reviewed = "Reviewed manually";
     const string internalState = "Internal";
     const string excluded = "Excluded dependency";
     var counts = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        [linked] = 0, [needs] = 0, [gap] = 0, [manual] = 0, [internalState] = 0, [excluded] = 0
+        [linked] = 0, [needs] = 0, [gap] = 0, [manual] = 0, [reviewed] = 0, [internalState] = 0, [excluded] = 0
     };
     var declarations = new StringBuilder("## Declarations\n\n");
     var reviews = new StringBuilder("## Manual header reviews and exclusions\n\n");
     var headers = new HashSet<string>(StringComparer.Ordinal);
     var keys = new HashSet<(string Header, string Signature)>();
     var inventoryLines = new Dictionary<string, string[]>(StringComparer.Ordinal);
+    const string reviewFile = "manual-header-review.md";
+    var reviewRows = File.ReadLines(Path.Combine(root, "docs", reviewFile))
+        .Select((line, index) => (Match: Regex.Match(line, @"^\| `([^`]+)` \| (.+) \|$"), Line: index + 1))
+        .Where(row => row.Match.Success)
+        .ToDictionary(row => row.Match.Groups[1].Value, row => row.Line, StringComparer.Ordinal);
     int exact = 0;
     string upstream = $"https://github.com/mikke89/RmlUi/blob/{manifest.PinnedVersion}/Include/RmlUi";
 
@@ -345,6 +351,8 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
         {
             if (header.Scope == "excluded-dependency")
                 Item(section, excluded, "Vendored container disabled by `RMLUI_NO_THIRDPARTY_CONTAINERS` · No exact evidence");
+            else if (reviewRows.Remove(header.Path, out int reviewLine))
+                Item(section, reviewed, $"[Source review and managed coverage]({reviewFile}?plain=1#L{reviewLine})");
             else
                 Item(section, manual, "Review the header and its inventory section for declarations the name check cannot extract · No exact evidence");
         }
@@ -363,6 +371,7 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
             var links = cases.Length == 0 ? "No exact evidence" : string.Join(", ", cases.Select(test => test.TestKind switch
             {
                 "nativeFixture" => $"[`{test.TestMethod}`](../{test.TestFile}) (native fixture)",
+                "nativeCompileFailure" => $"[`{test.TestMethod}`](../{test.TestFile}) (native compile rejection)",
                 "upstreamUnit" => $"[`{test.TestMethod}`](https://github.com/mikke89/RmlUi/blob/{manifest.PinnedVersion}/{test.TestFile}) (upstream native test)",
                 _ => $"[`{test.TestMethod}`](../{test.TestFile})"
             }));
@@ -387,6 +396,8 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
         section.AppendLine();
     }
 
+    if (reviewRows.Count != 0)
+        throw new InvalidDataException($"Unexpected manual header reviews: {string.Join(", ", reviewRows.Keys)}.");
     if (keys.Count != signatureCount || exact != evidenceCount)
         throw new InvalidDataException("Checklist signature and evidence totals differ from the header coverage report.");
 
@@ -406,14 +417,14 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
         .AppendLine("dotnet run --file tools/inventory.cs -- --write-header-coverage --write-declaration-manifest --write-parity-checklist")
         .AppendLine("dotnet run --file tools/inventory.cs -- --check-parity-checklist")
         .AppendLine("```").AppendLine()
-        .AppendLine("Inventory labels apply to function families. A documented gap takes precedence over evidence. Other public spellings stay open until the exact header and signature pair has evidence. Manual reviews and exclusions remain unchecked.")
+        .AppendLine("Inventory labels apply to function families. A documented gap takes precedence over evidence. Other public spellings stay open until the exact header and signature pair has evidence. Manual review marks record a source audit. Excluded dependencies remain unchecked.")
         .AppendLine().Append(declarations).Append(reviews);
     return result.ToString().ReplaceLineEndings("\n").TrimEnd() + "\n";
 
     void Item(StringBuilder section, string state, string description)
     {
         counts[state]++;
-        section.AppendLine($"- [{(state == linked ? "x" : " ")}] **{state}** · {description}");
+        section.AppendLine($"- [{(state == linked || state == reviewed ? "x" : " ")}] **{state}** · {description}");
     }
 
     static string CodeSpan(string value)
@@ -521,7 +532,7 @@ static bool HasEvidenceTest(string root, string pinnedRoot, BehavioralTestEviden
     var pattern = entry.TestKind switch
     {
         null => @"\Atests/(?:[A-Za-z0-9_][\w.-]*/)+[A-Za-z0-9_][\w.-]*\.cs\z",
-        "nativeFixture" => @"\Anative/rmlui-rs/tests/[A-Za-z0-9_][\w.-]*\.cpp\z",
+        "nativeFixture" or "nativeCompileFailure" => @"\Anative/rmlui-rs/tests/[A-Za-z0-9_][\w.-]*\.cpp\z",
         "upstreamUnit" => @"\ATests/Source/UnitTests/[A-Za-z0-9_][\w.-]*\.cpp\z",
         _ => null
     };
@@ -533,7 +544,7 @@ static bool HasEvidenceTest(string root, string pinnedRoot, BehavioralTestEviden
     var source = File.ReadAllText(testPath);
     return entry.TestKind switch
     {
-        "nativeFixture" => IsNativeFixtureCase(source, entry.TestMethod),
+        "nativeFixture" or "nativeCompileFailure" => IsNativeFixtureCase(source, entry.TestMethod),
         "upstreamUnit" => IsUpstreamUnitCase(source, entry.TestMethod),
         _ => IsTestMethod(source, entry.TestMethod)
     };
@@ -549,8 +560,8 @@ static bool IsNativeFixtureCase(string source, string method)
     var name = Regex.Escape(method);
     var entryPoint = Regex.Match(source, @"(?m)^\s*int\s+main\s*\([^)]*\)\s*\{", options);
     return Regex.IsMatch(method, @"\A[A-Za-z_]\w*\z", options) && entryPoint.Success &&
-        Regex.IsMatch(source[..entryPoint.Index], $@"\bvoid\s+{name}\s*\(\s*\)\s*\{{", options) &&
-        Regex.IsMatch(source[(entryPoint.Index + entryPoint.Length)..], $@"\b{name}\s*\(\s*\)\s*;", options);
+        Regex.IsMatch(source[..entryPoint.Index], $@"\b(?:void|bool)\s+{name}\s*\([^()]*\)\s*\{{", options) &&
+        Regex.IsMatch(source[(entryPoint.Index + entryPoint.Length)..], $@"\b{name}\s*\([^()]*\)", options);
 }
 
 static bool IsUpstreamUnitCase(string source, string name) => Regex.IsMatch(source,

@@ -128,6 +128,21 @@ jobs:
           native_build="${caches[0]%/CMakeCache.txt}"
           cmake --build "$native_build" --config Release --target sharp_texture_source_lifetime --parallel 2
           echo "build_dir=$native_build" >> "$GITHUB_OUTPUT"
+      - name: Test native declaration parity fixtures
+        shell: bash
+        env:
+          native_build: ${{ steps.texture_lifetime.outputs.build_dir }}
+        run: |
+          cmake --build "$native_build" --config Release --target sharp_native_parity --parallel 2
+          log="$native_build/unsupported-type-converter.log"
+          if cmake --build "$native_build" --config Release --target sharp_unsupported_type_converter > "$log" 2>&1; then
+            echo '::error::Upstream unexpectedly accepted a type without a string converter.'
+            exit 1
+          fi
+          if ! grep -F 'The type converter was invoked on a type without a string converter' "$log"; then
+            cat "$log"
+            exit 1
+          fi
       - name: Test native SDL GPU pixels on Mesa Vulkan
         if: runner.os == 'Linux'
         shell: bash

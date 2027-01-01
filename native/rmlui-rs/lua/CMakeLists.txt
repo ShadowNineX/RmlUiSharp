@@ -78,6 +78,16 @@ foreach(source IN LISTS lua_context_sources)
     list(REMOVE_ITEM binding_sources "${original}")
     list(APPEND binding_sources "${guarded}")
 endforeach()
+
+# The exported plugin keeps the stack helpers private. Exercise the same guarded
+# interpreter source with a fixture-owned Lua 5.4 VM.
+sharp_add_parity_fixture(sharp_lua_interpreter_calls ../tests/lua_interpreter_calls.cpp
+    "${guarded_lua_dir}/Interpreter.cpp")
+target_compile_definitions(sharp_lua_interpreter_calls PRIVATE RMLUI_STATIC_LIB)
+target_include_directories(sharp_lua_interpreter_calls BEFORE PRIVATE
+    "${lua_type_overlay}" "${lua_source_dir}" "${CMAKE_CURRENT_SOURCE_DIR}/../include")
+target_link_libraries(sharp_lua_interpreter_calls PRIVATE lua_static)
+
 set(entry "${CMAKE_CURRENT_BINARY_DIR}/lua_entry.cpp")
 file(GENERATE OUTPUT "${entry}" CONTENT "#define rmlui_lua_entry\n#include \"extensions.hpp\"\n")
 

@@ -364,6 +364,34 @@ set_target_properties(sharp_texture_source_lifetime_test PROPERTIES
 add_custom_target(sharp_texture_source_lifetime
     COMMAND "$<TARGET_FILE:sharp_texture_source_lifetime_test>"
     DEPENDS sharp_texture_source_lifetime_test VERBATIM)
+
+add_custom_target(sharp_native_parity)
+function(sharp_add_parity_fixture target source)
+    add_executable(${target} EXCLUDE_FROM_ALL "${source}" ${ARGN})
+    target_compile_features(${target} PRIVATE cxx_std_17)
+    target_link_libraries(${target} PRIVATE rmlui_core)
+    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
+    add_custom_target(${target}_run
+        COMMAND "$<TARGET_FILE:${target}>"
+        DEPENDS ${target} VERBATIM)
+    add_dependencies(sharp_native_parity ${target}_run)
+endfunction()
+
+sharp_add_parity_fixture(sharp_foundation_parity tests/foundation_parity.cpp)
+sharp_add_parity_fixture(sharp_data_binding_exact tests/data_binding_exact.cpp)
+sharp_add_parity_fixture(sharp_core_value_exact tests/core_value_exact.cpp)
+sharp_add_parity_fixture(sharp_core_value_no_rtti tests/core_value_exact.cpp)
+if(MSVC)
+    target_compile_options(sharp_core_value_no_rtti PRIVATE /GR-)
+else()
+    target_compile_options(sharp_core_value_no_rtti PRIVATE -fno-rtti)
+endif()
+
+# The verification workflow checks that this target is rejected by the compiler.
+add_executable(sharp_unsupported_type_converter EXCLUDE_FROM_ALL tests/unsupported_type_converter.cpp)
+target_compile_features(sharp_unsupported_type_converter PRIVATE cxx_std_17)
+target_link_libraries(sharp_unsupported_type_converter PRIVATE rmlui_core)
+
 file(WRITE "${CMAKE_BINARY_DIR}/include-path.txt" "${rmlui_SOURCE_DIR}/Include")
 if(SHARP_RENDERERS)
     add_subdirectory(renderers)
