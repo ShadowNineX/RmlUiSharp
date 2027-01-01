@@ -227,6 +227,23 @@ jobs:
           if-no-files-found: error
       - name: Stage native libraries
         run: dotnet run tools/verify.cs -- stage
+      - name: Test pinned RmlUi native units
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        env:
+          native_build: ${{ steps.texture_lifetime.outputs.build_dir }}
+        run: |
+          bash tools/verify-upstream-native-tests.sh "$native_build" artifacts/runtimes/linux-x64/native artifacts/upstream-native-tests
+      - name: Upload pinned RmlUi native unit reports
+        if: ${{ !cancelled() && matrix.rid == 'linux-x64' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rmlui-native-unit-tests-linux-x64
+          path: |
+            artifacts/upstream-native-tests/*.xml
+            artifacts/upstream-native-tests/*.txt
+            artifacts/upstream-native-tests/*.log
+          if-no-files-found: warn
       - name: Verify managed imports against staged native exports
         shell: pwsh
         run: |
