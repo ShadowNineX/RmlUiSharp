@@ -3,8 +3,35 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
+/// <summary>Exposes a caller-owned scalar inside a live data tree.</summary>
+public sealed class RmlDataTreeLeaf
+{
+    private readonly Func<object?> _get;
+
+    /// <summary>Creates a live leaf with an optional setter.</summary>
+    /// <param name="get">Returns a supported variant, including null for an empty variant.</param>
+    /// <param name="trySet">Receives an owned variant. Return false to decline the assignment without changing the source.</param>
+    /// <remarks>Callbacks run on the session thread and must avoid RmlUi re-entry. Omit the setter for read-only access.</remarks>
+    public RmlDataTreeLeaf(Func<object?> get, Func<object?, bool>? trySet = null)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        _get = get;
+        TrySet = trySet;
+    }
+
+    internal Func<object?, bool>? TrySet { get; }
+
+    internal object? Read()
+    {
+        var value = _get();
+        return value is string text ? RmlUi.Utf8Text(text) : value;
+    }
+}
+
 public sealed partial class RmlDataModel
 {
+    private readonly Dictionary<string, List<long>> _liveDataTreeSlots = new(StringComparer.Ordinal);
+
     /// <summary>Binds a read-only snapshot of a nested map or list to an RML variable.</summary>
     /// <param name="name">Name of the RML variable.</param>
     /// <param name="root">A dictionary of string keys and object values, or a read-only list of object values.</param>
@@ -24,6 +51,16 @@ public sealed partial class RmlDataModel
     /// Writes affect the model's copy of the input.</remarks>
     public RmlDataModel BindWritableDataTree(string name, object root) => PublishDataTree(name, root, replace: false, writable: true);
 
+    /// <summary>Binds a nested map or list containing live scalar leaves.</summary>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="root">A dictionary of string keys and object values, or a read-only list of object values.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>The input follows the constraints of <see cref="BindDataTree"/>. A <see cref="RmlDataTreeLeaf"/>
+    /// reads from and optionally writes to its source. Ordinary leaves are copied and read-only.
+    /// After changing an external value, call <see cref="DirtyVariable"/> to refresh RML views.
+    /// Use <see cref="ReplaceDataTree"/> to update keys, lengths or leaf descriptors.</remarks>
+    public RmlDataModel BindLiveDataTree(string name, object root) => PublishDataTree(name, root, replace: false, live: true);
+
     /// <summary>Replaces a bound data tree and marks the root dirty.</summary>
     /// <param name="name">Name of the bound RML variable.</param>
     /// <param name="root">The complete replacement snapshot. Its root must have the same kind as the bound tree.</param>
@@ -32,18 +69,80 @@ public sealed partial class RmlDataModel
     /// policy. A rejected snapshot preserves the previous tree and its dirty state.</remarks>
     public RmlDataModel ReplaceDataTree(string name, object root) => PublishDataTree(name, root, replace: true);
 
-    private RmlDataModel PublishDataTree(string name, object root, bool replace, bool writable = false)
+    private RmlDataModel PublishDataTree(string name, object root, bool replace, bool writable = false, bool live = false)
     {
         Guard();
         name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
-        var snapshot = DataSnapshot.Create(root);
+        live |= replace && _liveDataTreeSlots.ContainsKey(name);
+        var snapshot = DataSnapshot.Create(root, live);
         Guard();
+        if (live)
+        {
+            PublishLiveDataTree(name, snapshot, replace);
+            return this;
+        }
         using var transfer = new GCHandle<List<DataSnapshot.Node>>(snapshot);
         var source = (nuint)GCHandle<List<DataSnapshot.Node>>.ToIntPtr(transfer);
         _context.Ui.Check(writable
             ? Native.ModelBindWritableDataTree(_id, name, source, Callbacks.ReadDataSnapshotCallback)
             : Native.ModelPublishDataTree(_id, name, source, Callbacks.ReadDataSnapshotCallback, replace));
         return this;
+    }
+
+    private void PublishLiveDataTree(string name, List<DataSnapshot.Node> snapshot, bool replace)
+    {
+        var ui = _context.Ui;
+        var tokens = new List<long>();
+        var previous = replace ? _liveDataTreeSlots[name] : null;
+        if (!replace && !_liveDataTreeSlots.TryAdd(name, tokens))
+            throw new RmlException($"Data variable is already bound: {name}");
+
+        long result;
+        bool published = false;
+        try
+        {
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var node = snapshot[i];
+                if (node.Value is not RmlDataTreeLeaf leaf) continue;
+                long token = ui.NextFunctionToken();
+                tokens.Add(token);
+                ui.ScalarSlots.Add(token, new(leaf.Read, leaf.TrySet));
+                snapshot[i] = node with { Slot = token };
+            }
+
+            using var transfer = new GCHandle<List<DataSnapshot.Node>>(snapshot);
+            var source = (nuint)GCHandle<List<DataSnapshot.Node>>.ToIntPtr(transfer);
+            result = Native.ModelPublishLiveDataTree(_id, name, source, Callbacks.ReadLiveDataSnapshotCallback,
+                Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, replace);
+            published = result >= 0;
+            // Native has either committed or rolled back before Check can surface a deferred callback error.
+            if (published && previous is not null)
+            {
+                _liveDataTreeSlots[name] = tokens;
+                ReleaseLiveDataTreeSlots(previous);
+            }
+        }
+        finally
+        {
+            if (!published)
+            {
+                if (!replace) _liveDataTreeSlots.Remove(name);
+                ReleaseLiveDataTreeSlots(tokens);
+            }
+        }
+        ui.Check(result);
+    }
+
+    private void ReleaseLiveDataTreeSlots(List<long> tokens)
+    {
+        foreach (long token in tokens) _context.Ui.ScalarSlots.Remove(token);
+    }
+
+    private void DetachLiveDataTreeSlots()
+    {
+        foreach (var tokens in _liveDataTreeSlots.Values) ReleaseLiveDataTreeSlots(tokens);
+        _liveDataTreeSlots.Clear();
     }
 }
 
@@ -52,9 +151,9 @@ internal static class DataSnapshot
     private const int MaxDepth = 64;
     private const int MaxNodes = 65_536;
 
-    internal readonly record struct Node(int Parent, RmlDataVariableKind Kind, string? Name, object? Value = null);
+    internal readonly record struct Node(int Parent, RmlDataVariableKind Kind, string? Name, object? Value = null, long Slot = 0);
 
-    internal static List<Node> Create(object root)
+    internal static List<Node> Create(object root, bool live)
     {
         ArgumentNullException.ThrowIfNull(root);
         if (root is not IReadOnlyDictionary<string, object?> and not IReadOnlyList<object?>)
@@ -92,6 +191,8 @@ internal static class DataSnapshot
                         Copy(child, index, null, depth + 1);
                     ancestors.Remove(list);
                     break;
+                case RmlDataTreeLeaf when !live:
+                    throw new ArgumentException("Live leaves require a live data tree.", nameof(root));
                 default:
                     snapshot.Add(new(parent, RmlDataVariableKind.Scalar, name, value is string text ? RmlUi.Utf8Text(text) : value));
                     break;

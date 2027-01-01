@@ -988,6 +988,12 @@ public:
     void model_bind_writable_data_tree(int64_t id, rust::Str name, size_t source, size_t read) {
         model(id).publish_data_tree(str(name), source, read, false, true);
     }
+
+    void model_publish_live_data_tree(int64_t id, rust::Str name, size_t source, size_t read,
+                                      size_t read_scalar, size_t write_scalar, bool replace) {
+        if (!read_scalar || !write_scalar) throw std::invalid_argument("Missing live data tree scalar callbacks.");
+        model(id).publish_data_tree(str(name), source, read, replace, false, read_scalar, write_scalar);
+    }
     static DataListMapDefinition::Members read_data_list_map(size_t source, size_t read) {
         using Insert = int (*)(void*, const char*, const double*, size_t) noexcept;
         using Read = int (*)(size_t, void*, Insert);
@@ -2959,7 +2965,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 70)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 71)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

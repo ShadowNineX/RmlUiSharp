@@ -202,11 +202,14 @@ struct DataModel {
         entry->second->replace(prepared);
     }
 
-    void publish_data_tree(const std::string& name, size_t source, size_t read, bool replace, bool writable = false) {
+    void publish_data_tree(const std::string& name, size_t source, size_t read, bool replace, bool writable = false,
+                           size_t read_scalar = 0, size_t write_scalar = 0) {
         if (replace) {
             const auto existing = snapshots.find(name);
             if (existing == snapshots.end()) throw std::runtime_error("Unknown data tree snapshot: " + name);
-            auto snapshot = DataSnapshotNode::read(source, read, existing->second->is_writable());
+            if (existing->second->is_live() != bool(read_scalar))
+                throw std::invalid_argument("The data tree binding mode cannot change.");
+            auto snapshot = DataSnapshotNode::read(source, read, existing->second->is_writable(), read_scalar, write_scalar);
             if (existing->second->Type() != snapshot->Type())
                 throw std::invalid_argument("The data tree root kind cannot change.");
             // Dirtying may allocate. Keep the bound root address and publish by nonthrowing swap.
@@ -216,7 +219,7 @@ struct DataModel {
         }
 
         if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
-        const auto entry = snapshots.emplace(name, DataSnapshotNode::read(source, read, writable)).first;
+        const auto entry = snapshots.emplace(name, DataSnapshotNode::read(source, read, writable, read_scalar, write_scalar)).first;
         try {
             if (!constructor.BindCustomDataVariable(name, entry->second->variable()))
                 throw std::runtime_error("Could not bind data tree snapshot: " + name);
