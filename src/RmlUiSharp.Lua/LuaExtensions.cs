@@ -79,10 +79,18 @@ public sealed class RmlLuaChunk : IDisposable
 
     internal RmlLuaChunk(RmlUi ui, string name, int reference) => (_ui, _name, _reference) = (ui, name, reference);
 
+    internal int GetArgumentReference(RmlUi ui)
+    {
+        ObjectDisposedException.ThrowIf(_reference == 0 || _ui.IsDisposed, this);
+        if (!ReferenceEquals(ui, _ui)) throw new ArgumentException("The Lua function belongs to another RmlUi session.");
+        return _reference;
+    }
+
     /// <summary>Runs this compiled chunk with an isolated Lua stack frame.</summary>
     /// <param name="arguments">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, <see cref="double"/>,
     /// <see cref="Vector2"/>, <c>(int X, int Y)</c>, <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
-    /// Each vector and color is copied into independently owned Lua userdata.</param>
+    /// Each vector and color is copied into independently owned Lua userdata. A live <see cref="RmlLuaFunction"/>
+    /// or <see cref="RmlLuaChunk"/> from the same session passes the original Lua function, which Lua can retain.</param>
     /// <param name="resultCount">The number of results to return, from zero to 250. Lua pads missing results with nil and discards extra results.</param>
     /// <returns>Owned nil, Boolean, string, number, <see cref="Vector2"/>, <c>(int X, int Y)</c>, <see cref="RmlColor"/> or <see cref="RmlColorF"/> values.
     /// Lua 5.3 and later return numbers tagged as integers as <see cref="long"/>.</returns>
@@ -91,7 +99,7 @@ public sealed class RmlLuaChunk : IDisposable
         TryInvoke(arguments, out var results, resultCount) ? results : throw LuaExtensions.ExecutionFailure(_name);
 
     /// <summary>Attempts to run this compiled chunk with an isolated Lua stack frame.</summary>
-    /// <param name="arguments">The supported scalar, vector and color values to pass to Lua.</param>
+    /// <param name="arguments">Supported scalars, vectors, colors and live Lua functions or chunks from this session.</param>
     /// <param name="results">The owned results on success, or null if execution or value transfer fails.</param>
     /// <param name="resultCount">The number of results to return, from zero to 250.</param>
     /// <returns>True when Lua ran the chunk and all requested results were copied.</returns>
@@ -121,6 +129,7 @@ public sealed class RmlLuaFunction : IDisposable
     private readonly RmlLuaChunk _call;
 
     internal RmlLuaFunction(RmlUi ui, string name, int reference) => _call = new(ui, name, reference);
+    internal int GetArgumentReference(RmlUi ui) => _call.GetArgumentReference(ui);
 
     /// <inheritdoc cref="RmlLuaChunk.Invoke"/>
     public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0) => _call.Invoke(arguments, resultCount);
@@ -561,7 +570,7 @@ public static partial class LuaExtensions
     {
         results = null;
         EnsureLua(ui);
-        if (!TryComplete(ui, LuaChunkInterop.InvokeChunk(reference, arguments, resultCount, out var values)))
+        if (!TryComplete(ui, LuaChunkInterop.InvokeChunk(ui, reference, arguments, resultCount, out var values)))
             return false;
         results = values;
         return true;
@@ -614,7 +623,8 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     internal enum GlobalRead : byte { Variant, Index, Scalar }
 
-    private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2 }
+    // Matches sharp_lua::Kind. Only Invoke accepts FunctionReference in the integer field.
+    private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2, FunctionReference = 10 }
 
     private enum HostOperation { Read, Write, Call, Collect, Shutdown }
 
@@ -800,7 +810,7 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         }
     }
 
-    internal static int InvokeChunk(int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)
+    internal static int InvokeChunk(RmlUi ui, int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(resultCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(resultCount, MaxResultCount);
@@ -809,7 +819,13 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         using var destination = new GCHandle<object?[]>(values);
         try
         {
-            for (int i = 0; i < arguments.Length; i++) wire[i] = MakeValueForLua(arguments[i]);
+            for (int i = 0; i < arguments.Length; i++)
+                wire[i] = arguments[i] switch
+                {
+                    RmlLuaFunction function => new() { Kind = LuaValueKind.FunctionReference, Integer = function.GetArgumentReference(ui) },
+                    RmlLuaChunk chunk => new() { Kind = LuaValueKind.FunctionReference, Integer = chunk.GetArgumentReference(ui) },
+                    var value => MakeValueForLua(value)
+                };
             int status;
             fixed (LuaWireValue* input = wire)
                 status = CallChunk(reference, input, wire.Length, resultCount, GCHandle<object?[]>.ToIntPtr(destination), &WriteResult);

@@ -133,7 +133,7 @@ public sealed partial class RmlUi
     public RmlStyleSheetContainer LoadStyleSheet(string path)
     {
         Guard();
-        return FinishStyleSheet(Native.LoadStyleSheet(Name(path)));
+        return FinishStyleSheet(Native.LoadStyleSheet(Utf8Name(path)));
     }
 
     /// <summary>Loads an RCSS file using its absolute path through the configured file interface.</summary>

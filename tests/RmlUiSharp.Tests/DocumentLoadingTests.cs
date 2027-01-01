@@ -202,6 +202,63 @@ public sealed class DocumentLoadingTests
     }
 
     [Fact]
+    public void VirtualResourcePathsRejectMalformedUtf16WithoutAliasingUnicode()
+    {
+        const string directory = "views/航路/\ufffd";
+        const string malformedDirectory = "views/航路/\ud800";
+        const string documentPath = directory + "/panel.rml";
+        const string stylePath = directory + "/theme.rcss";
+        const string relativeStylePath = directory + "/relative.rcss";
+        const string scriptPath = directory + "/boot.rmlscript";
+        const string memorySource = directory + "/memory.rml";
+        const string sheetText = "#probe { display: block; width: 48px; }";
+        const string linkedMarkup = """
+            <rml><head><link type="text/rcss" href="relative.rcss"/></head>
+            <body><div id="probe"/></body></rml>
+            """;
+        var paths = new List<string>();
+        var scripts = new List<RmlDocumentScript>();
+        using var ui = RmlUi.CreateBuilder().WithFileInterface(path =>
+        {
+            paths.Add(path);
+            return path switch
+            {
+                documentPath => new MemoryStream(Encoding.UTF8.GetBytes(Markup)),
+                stylePath or relativeStylePath => new MemoryStream(Encoding.UTF8.GetBytes(sheetText)),
+                _ => null
+            };
+        }).WithDocumentScriptLoader(script =>
+        {
+            scripts.Add(script);
+            return true;
+        }).Build();
+        using var context = ui.CreateContext("resource-path-identity", 200, 150);
+        using var document = context.LoadDocumentFromMemory("<rml><body/></rml>");
+
+        Assert.Throws<EncoderFallbackException>(() => context.LoadDocument(malformedDirectory + "/panel.rml"));
+        Assert.Throws<EncoderFallbackException>(() => ui.LoadStyleSheet(malformedDirectory + "/theme.rcss"));
+        Assert.Throws<EncoderFallbackException>(() => document.LoadExternalScript(malformedDirectory + "/boot.rmlscript"));
+        Assert.Throws<EncoderFallbackException>(() => context.LoadDocumentFromMemory(linkedMarkup, malformedDirectory + "/memory.rml"));
+        Assert.Throws<EncoderFallbackException>(() => ui.LoadStyleSheetFromMemory(sheetText, malformedDirectory + "/memory.rcss"));
+        Assert.Empty(paths);
+        Assert.Empty(scripts);
+        Assert.Equal(1, context.DocumentCount);
+
+        using var file = context.LoadDocument(documentPath);
+        Assert.Equal(documentPath, file.SourceUrl);
+        Assert.Equal("飛行機", file.Title);
+        using var sheet = ui.LoadStyleSheet(stylePath);
+        document.LoadExternalScript(scriptPath);
+        Assert.Equal(scriptPath, Assert.Single(scripts).SourcePath);
+
+        using var memory = context.LoadDocumentFromMemory(linkedMarkup, memorySource).Show();
+        context.Update();
+        Assert.Equal(memorySource, memory.SourceUrl);
+        Assert.Equal(48f, memory["probe"].Bounds.Width);
+        Assert.Equal([documentPath, stylePath, relativeStylePath], paths);
+    }
+
+    [Fact]
     public void FilesMemoryAndForwardOnlyStreamsLoadTheSameDocument()
     {
         using var ui = RmlUi.Create();

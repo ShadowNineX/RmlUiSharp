@@ -94,7 +94,12 @@ FetchContent_Declare(rmlui
 FetchContent_MakeAvailable(rmlui)
 include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiMediaQueries.cmake)
-sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+include(patches/GuardRmlUiTextureSource.cmake)
+include(patches/GuardRmlUiTextareaImport.cmake)
+sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source"
+    ${sharp_texture_source_files} ${sharp_rmlui_textarea_import_headers})
+sharp_stage_rmlui_texture_source("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+sharp_stage_rmlui_textarea_import("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 set(rmlui_SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 add_subdirectory("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-build")
 set_target_properties(rmlui_core PROPERTIES OUTPUT_NAME rmlui_engine)
@@ -150,6 +155,9 @@ else()
     sharp_write_guarded_rmlui_source("${rmlui_guarded_core}/Factory.cpp" "${factory_source}"
         "c0c0e266d5d332a0b516aa6a4e5abaff78deceb11521cd447a83530a1d3ef719")
 endif()
+include(patches/GuardRmlUiDocumentRootAliases.cmake)
+set(document_root_guarded_core "${rmlui_guarded_core}/document-roots")
+sharp_guard_rmlui_document_root_aliases("${rmlui_guarded_core}" "${document_root_guarded_core}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/DataViewDefault.h" "${rmlui_source_core}/FontEffect.cpp")
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
                Context.cpp EventDispatcher.cpp Elements/ElementForm.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp PropertyParserColour.cpp PropertyParserAnimation.cpp PropertySpecification.cpp
@@ -158,10 +166,18 @@ foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp D
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     get_filename_component(original_source_dir "${rmlui_source_core}/${source}" DIRECTORY)
-    set_source_files_properties("${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${original_source_dir}")
-    target_sources(rmlui_core PRIVATE "${rmlui_guarded_core}/${source}")
+    if(source STREQUAL "Context.cpp" OR source STREQUAL "Factory.cpp")
+        set(guarded_source "${document_root_guarded_core}/${source}")
+        # Preserve the guarded private headers seen by these translation units before the overlay.
+        list(PREPEND original_source_dir "${rmlui_guarded_core}")
+        list(APPEND original_source_dir "${CMAKE_CURRENT_SOURCE_DIR}/include")
+    else()
+        set(guarded_source "${rmlui_guarded_core}/${source}")
+    endif()
+    set_source_files_properties("${guarded_source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${original_source_dir}")
+    target_sources(rmlui_core PRIVATE "${guarded_source}")
 endforeach()
-foreach(source Context.cpp EventDispatcher.cpp Element.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp Factory.cpp RenderManager.cpp XMLParser.cpp)
+foreach(source EventDispatcher.cpp Element.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp RenderManager.cpp XMLParser.cpp)
     set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endforeach()
@@ -170,6 +186,11 @@ set(document_scripting_source "${CMAKE_CURRENT_SOURCE_DIR}/patches/document_scri
 set_source_files_properties("${document_scripting_source}" TARGET_DIRECTORY rmlui_core PROPERTIES
     INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(rmlui_core PRIVATE "${document_scripting_source}")
+
+set(document_roots_source "${CMAKE_CURRENT_SOURCE_DIR}/patches/document_root_aliases.cpp")
+set_source_files_properties("${document_roots_source}" TARGET_DIRECTORY rmlui_core PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_sources(rmlui_core PRIVATE "${document_roots_source}")
 
 set(layer_scope_source "${CMAKE_CURRENT_SOURCE_DIR}/patches/render_layer_scope.cpp")
 set_source_files_properties("${layer_scope_source}" TARGET_DIRECTORY rmlui_core PROPERTIES
@@ -312,6 +333,13 @@ set_target_properties(${modules} PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib"
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
 add_custom_target(sharp_modules DEPENDS ${modules})
+add_executable(sharp_texture_source_lifetime_test EXCLUDE_FROM_ALL tests/texture_source_lifetime.cpp)
+target_link_libraries(sharp_texture_source_lifetime_test PRIVATE rmlui_core)
+set_target_properties(sharp_texture_source_lifetime_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/lib")
+add_custom_target(sharp_texture_source_lifetime
+    COMMAND "$<TARGET_FILE:sharp_texture_source_lifetime_test>"
+    DEPENDS sharp_texture_source_lifetime_test VERBATIM)
 file(WRITE "${CMAKE_BINARY_DIR}/include-path.txt" "${rmlui_SOURCE_DIR}/Include")
 if(SHARP_RENDERERS)
     add_subdirectory(renderers)

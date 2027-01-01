@@ -118,6 +118,7 @@ mod ffi {
         fn unload_all(self: Pin<&mut Engine>, name: &str) -> Result<()>;
         fn documents_base_tag(self: Pin<&mut Engine>, name: &str) -> Result<String>;
         fn set_documents_base_tag(self: Pin<&mut Engine>, name: &str, tag: &str) -> Result<()>;
+        fn register_document_root_tag(self: Pin<&mut Engine>, tag: &str) -> Result<()>;
         fn source_url(self: Pin<&mut Engine>, id: i64) -> Result<String>;
         fn parse_resource_url(
             self: Pin<&mut Engine>,
@@ -2937,6 +2938,7 @@ export!(document_at(name: str, index: i32));
 export!(unload_all(name: str));
 export!(documents_base_tag(name: str));
 export!(set_documents_base_tag(name: str, tag: str));
+export!(register_document_root_tag(tag: str));
 export!(source_url(id: i64));
 export!(parse_resource_url(source: str, destination: usize, parts: usize, parameter: usize));
 export!(report_assertion(message: str, file_name: str, line_number: i32));

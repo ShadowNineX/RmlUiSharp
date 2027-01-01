@@ -19,7 +19,8 @@ namespace sharp_lua {
 // Lua 5.5 limits fixed-result calls to 250 results. Use the same limit for every supported ABI.
 constexpr int max_result_count = 250;
 
-enum Kind : int { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2 };
+// Matches LuaChunkInterop.LuaValueKind. FunctionReference is valid only for Invoke arguments.
+enum Kind : int { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2, FunctionReference = 10 };
 
 struct Value {
     const char* text = nullptr;
@@ -372,9 +373,18 @@ inline int dispatch(lua_State* state) {
         return luaL_error(state, "The Lua call exceeds the available stack capacity.");
     lua_rawgeti(state, 2, request.reference);
     if (!lua_isfunction(state, -1)) return luaL_error(state, "The compiled Lua chunk no longer exists.");
-    for (int i = 0; i < request.argument_count; ++i)
-        if (!push_managed_value(state, request.arguments[i], *request.variant))
+    for (int i = 0; i < request.argument_count; ++i) {
+        const auto& argument = request.arguments[i];
+        if (argument.kind == FunctionReference) {
+            // Stack slot 2 holds this interpreter's private chunk registry. Push the original
+            // closure as one argument without creating or transferring another registry reference.
+            if (argument.integer <= 0 || argument.integer > (std::numeric_limits<int>::max)())
+                return luaL_error(state, "Invalid Lua function argument.");
+            lua_rawgeti(state, 2, static_cast<int>(argument.integer));
+            if (!lua_isfunction(state, -1)) return luaL_error(state, "The Lua function argument no longer exists.");
+        } else if (!push_managed_value(state, argument, *request.variant))
             return luaL_error(state, "The Lua argument is not representable by this interpreter.");
+    }
     lua_call(state, request.argument_count, request.result_count); // Protected by the outer call in run().
     for (int i = 0; i < request.result_count; ++i) {
         Value snapshot;

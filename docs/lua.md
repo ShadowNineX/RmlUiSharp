@@ -104,6 +104,15 @@ Console.WriteLine(greet.Invoke(["Miles"], resultCount: 1)[0]);
 
 Captured functions use the same typed invocation, stack restoration, and session ownership as compiled chunks. Dispose them on the session thread.
 
+Pass a live `RmlLuaFunction` or `RmlLuaChunk` from the same session as an argument to `Invoke` or `TryInvoke`. Lua receives the original closure with its current upvalues.
+
+```csharp
+using var apply = ui.CompileLua("local callback, name = ...; return callback(name)");
+Console.WriteLine(apply.Invoke([greet, "Miles"], resultCount: 1)[0]);
+```
+
+Lua can save that function for later. Disposing the managed wrapper releases its registry reference while any Lua references keep the closure alive. Function arguments are specific to these calls. The global variant API, managed object methods and call results still use their existing value types.
+
 To capture a function in a module table, pass the global name and the exact keys to follow.
 
 ```csharp

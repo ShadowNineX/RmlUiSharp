@@ -38,6 +38,7 @@
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
 #include "document_header.hpp"
+#include "document_root_aliases.hpp"
 #include "document_scripting.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
@@ -367,6 +368,7 @@ public:
     void shutdown() {
         shutting_down = true;
         set_document_script_loader(nullptr);
+        clear_document_root_tags();
         sheets.compiled.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
@@ -1198,10 +1200,14 @@ public:
                 const int result = visit_event(event, [&](const EventData* data) {
                     return cb.data_event(token, data, args.data(), args.size());
                 });
-                // DataEventResult: 0 is failure, 1 is ordinary completion, 2 requests native invalidation.
+                // DataEventResult: 0 is failure, 1 is completion, 2 requests invalidation. Stop flags are additive.
                 constexpr int dirty_all_variables = 2;
+                constexpr int stop = 4;
+                constexpr int stop_immediate = 8;
+                if (result & stop_immediate) event.StopImmediatePropagation();
+                else if (result & stop) event.StopPropagation();
                 // Managed refresh failures are already captured for the caller. Finish native dispatch normally.
-                if (result == dirty_all_variables) model(id).try_dirty_all();
+                if (result & dirty_all_variables) model(id).try_dirty_all();
             });
         if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
     }
@@ -2393,6 +2399,10 @@ public:
     void unload_all(rust::Str name) { context(name).UnloadAllDocuments(); }
     rust::String documents_base_tag(rust::Str name) { return context(name).GetDocumentsBaseTag(); }
     void set_documents_base_tag(rust::Str name, rust::Str tag) { context(name).SetDocumentsBaseTag(str(tag)); }
+    void register_document_root_tag(rust::Str tag) {
+        if (shutting_down) throw std::runtime_error("The UI is shutting down.");
+        sharp::register_document_root_tag(str(tag));
+    }
     rust::String source_url(int64_t id) { return document(id).GetSourceURL(); }
     bool parse_resource_url(rust::Str source, size_t destination, size_t parts, size_t parameter) {
         return transfer_resource_url(source, destination, parts, parameter);
@@ -2980,7 +2990,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 73)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 74)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }
