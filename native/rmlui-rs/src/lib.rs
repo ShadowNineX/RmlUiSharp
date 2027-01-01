@@ -1342,6 +1342,12 @@ mod ffi {
             text: &str,
             destination: usize,
         ) -> Result<i64>;
+        fn parsed_property_font_effects(
+            self: Pin<&mut Engine>,
+            handle: i64,
+            destination: usize,
+            writer: usize,
+        ) -> Result<bool>;
         fn parsed_property_transform(
             self: Pin<&mut Engine>,
             handle: i64,
@@ -3829,6 +3835,7 @@ export!(
 export!(parse_property(id: i32, text: str, destination: usize));
 export!(property_definition_value(handle: i64, converted: out_int));
 export!(parsed_property_transform(handle: i64, destination: usize, writer: usize));
+export!(parsed_property_font_effects(handle: i64, destination: usize, writer: usize));
 export!(release_property(handle: i64));
 export!(set_parsed_property(id: i64, handle: i64));
 export!(instance_element_decorators(id: i64, declaration: i64));

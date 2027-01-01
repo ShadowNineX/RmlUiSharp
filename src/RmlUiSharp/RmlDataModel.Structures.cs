@@ -286,6 +286,54 @@ public sealed class RmlStructure<T> where T : class
     /// <summary>Adds a nested object collection using the context-wide schema registered for its item type.</summary>
     public RmlStructure<T> CollectionOfStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get) where TChild : class =>
         Collection(name, get, static schema => schema.UseRegisteredSchema());
+
+    /// <summary>Adds a nested array of value-type structures with a shared item schema.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the list from its containing object. A null list appears empty.</param>
+    /// <param name="configure">Declares the members exposed for each item.</param>
+    /// <returns>This structure schema.</returns>
+    /// <remarks>A writable member computes a whole replacement from the current item in an array or writable list.
+    /// Accessors must leave the list and the containing object unchanged during a write. Report list replacements
+    /// and other external changes through observable notifications or <see cref="RmlDataModel.DirtyVariable"/>.</remarks>
+    public RmlStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
+        Action<RmlValueStructure<TChild>> configure) where TChild : struct =>
+        CollectionOfValueStructures(name, get, configure, parentIsCurrent: null);
+
+    internal RmlStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
+        Action<RmlValueStructure<TChild>> configure, Func<T, bool>? parentIsCurrent) where TChild : struct
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        Name(name);
+        var child = new RmlStructure<RmlValueStructure<TChild>.Source>(_tree);
+        RmlValueStructure<TChild>.Configure(child, configure, canReplace: true);
+        child.Validate();
+        var layout = new TreeArrayLayout<T, TChild>(get);
+        _tree.OnDispose(layout.Clear);
+        var node = layout.CreateDefinition();
+        node.Children.Add(("", child.Definition));
+        Definition.Children.Add((name, node));
+        _refresh.Add((items, refresh) =>
+        {
+            var entries = layout.Stage(items, refresh);
+            var next = new RmlValueStructure<TChild>.Source[entries.Count];
+            for (int i = 0; i < next.Length; i++)
+            {
+                var entry = entries[i];
+                var parent = items[entry.ParentIndex];
+                bool OwnsList() => parentIsCurrent?.Invoke(parent) != false && ReferenceEquals(get(parent), entry.Items);
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(_tree, OwnsList),
+                    () => OwnsList() && entry.IsInBounds);
+            }
+            child.Stage(next, refresh);
+        });
+        return this;
+    }
+
+    /// <summary>Adds a nested value-type array using the registered structure schema for its items.</summary>
+    public RmlStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get)
+        where TChild : struct => CollectionOfValueStructures(name, get, static schema => schema.UseRegisteredSchema());
+
     private void Name(string name)
     {
         _tree.RequireConfiguring();
@@ -460,7 +508,7 @@ internal sealed partial class RmlProperty
             for (int i = 0; i < next.Length; i++)
             {
                 var entry = entries[i];
-                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree));
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree), () => entry.IsInBounds);
             }
             schema.Stage(next, refresh);
         });
@@ -706,9 +754,10 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
         return node;
     }
 
-    internal readonly record struct Entry(IReadOnlyList<TItem> Items, int Index)
+    internal readonly record struct Entry(IReadOnlyList<TItem> Items, int Index, int ParentIndex)
     {
         internal TItem Value => Items[Index];
+        internal bool IsInBounds => (uint)Index < (uint)Items.Count;
         internal IList<TItem>? WritableList =>
             Items is IList<TItem> list && (!list.IsReadOnly || list is TItem[]) ? list : null;
         internal bool Write(TItem value)
@@ -718,16 +767,16 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             return true;
         }
 
-        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree)
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree, Func<bool>? ownsList = null)
         {
-            if (WritableList is not { } list) return null;
+            if (WritableList is not { } list || ownsList?.Invoke() == false) return null;
             int index = Index;
             int count = list.Count;
             if ((uint)index >= (uint)count) return null;
             long version = tree.CollectionVersion;
             TItem original = list[index];
 
-            bool IsCurrent() => tree.CollectionVersion == version && list.Count == count &&
+            bool IsCurrent() => ownsList?.Invoke() != false && tree.CollectionVersion == version && list.Count == count &&
                 EqualityComparer<TItem>.Default.Equals(original, list[index]) &&
                 tree.CollectionVersion == version && list.Count == count;
 
@@ -750,7 +799,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             refresh.Observe(items);
             int count = items.Count;
             ranges[i] = (entries.Count, count);
-            for (int j = 0; j < count; j++) entries.Add(new(items, j));
+            for (int j = 0; j < count; j++) entries.Add(new(items, j, i));
         }
         refresh.Publish.Add(() => (_ranges, _entries) = (ranges, entries));
         return entries;

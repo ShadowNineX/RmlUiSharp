@@ -1,6 +1,6 @@
 namespace RmlUiSharp;
 
-/// <summary>Defines scalar and nested value members of a structure bound to an RML model.</summary>
+/// <summary>Defines scalar, nested value and array members of a structure bound to an RML model.</summary>
 /// <typeparam name="T">The value type stored by the application.</typeparam>
 /// <remarks>Each write computes a replacement from the current structure value.
 /// Configure the schema when binding the model or register it with
@@ -116,7 +116,7 @@ public sealed class RmlValueStructure<T> where T : struct
                 });
             }
 
-            return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate);
+            return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate, source.IsCurrent);
         }, child => RmlValueStructure<TChild>.Configure(child, configure, update is not null));
         return this;
     }
@@ -124,6 +124,28 @@ public sealed class RmlValueStructure<T> where T : struct
     /// <summary>Adds a read-only child value using its registered context-wide structure schema.</summary>
     public RmlValueStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get) where TChild : struct =>
         ValueStructure(name, get, static schema => schema.UseRegisteredSchema());
+
+    /// <summary>Adds a nested array of value-type structures held by the current parent value.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Reads the list from the current parent value. A null list appears empty.</param>
+    /// <param name="configure">Declares the members exposed for each item.</param>
+    /// <returns>This structure schema.</returns>
+    /// <remarks>Item writes replace the current item in a writable list and do not require replacing the parent.
+    /// Accessors must leave the list and the containing value unchanged during a write. Report list replacements
+    /// and other external changes through observable notifications or <see cref="RmlDataModel.DirtyVariable"/>.</remarks>
+    public RmlValueStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
+        Action<RmlValueStructure<TChild>> configure) where TChild : struct
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        Schema.CollectionOfValueStructures(name, source => get(source.Get()), configure,
+            static source => source.IsCurrent?.Invoke() != false);
+        return this;
+    }
+
+    /// <summary>Adds a nested value-type array using the registered structure schema for its items.</summary>
+    public RmlValueStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get)
+        where TChild : struct => CollectionOfValueStructures(name, get, static schema => schema.UseRegisteredSchema());
 
     /// <summary>Applies this value type's reusable context-wide schema to this structure.</summary>
     public RmlValueStructure<T> UseRegisteredSchema()
@@ -157,7 +179,8 @@ public sealed class RmlValueStructure<T> where T : struct
         finally { valueSchema._schema = null; }
     }
 
-    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate)
+    // A descendant can use a mutable list even when the current value itself cannot be replaced.
+    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate, Func<bool>? IsCurrent = null)
     {
         internal static Source FromAccessors(Func<T> get, Action<T>? replace)
         {

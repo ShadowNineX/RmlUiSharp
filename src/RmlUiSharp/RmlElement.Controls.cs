@@ -30,7 +30,7 @@ public sealed partial class RmlElement
     /// <summary>Gets the name of a form control.</summary>
     public string ControlName => Ui.Read(Native.ControlName(Id));
     /// <summary>Sets the name of a form control.</summary>
-    public RmlElement SetControlName(string name) => ControlSet(0, text: RmlUi.Text(name));
+    public RmlElement SetControlName(string name) => ControlSet(0, text: RmlUi.Utf8Text(name));
     /// <summary>Gets whether a form control is disabled.</summary>
     public bool IsDisabled => ControlInt(0) != 0;
     /// <summary>Enables or disables a form control.</summary>
@@ -65,7 +65,7 @@ public sealed partial class RmlElement
     }
 
     /// <summary>Submits a form with optional submitter name and value.</summary>
-    public RmlElement SubmitForm(string name = "", string value = "") => ControlSet(2, text: RmlUi.Text(name), extra: RmlUi.Text(value));
+    public RmlElement SubmitForm(string name = "", string value = "") => ControlSet(2, text: RmlUi.Utf8Text(name), extra: RmlUi.Text(value));
 
     /// <summary>Copies the fields RmlUi would collect for this form without dispatching a submit event.</summary>
     /// <param name="name">Optional submitter name. An empty name uses the native <c>submit</c> key.</param>
@@ -75,7 +75,7 @@ public sealed partial class RmlElement
     {
         var transfer = new AttributeTransfer();
         using var handle = new GCHandle<AttributeTransfer>(transfer);
-        Ui.Check(Native.SnapshotFormSubmission(Id, RmlUi.Text(name), RmlUi.Text(value),
+        Ui.Check(Native.SnapshotFormSubmission(Id, RmlUi.Utf8Text(name), RmlUi.Text(value),
             (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle)));
         return transfer.Values!.ToDictionary(pair => pair.Key, pair => (string)pair.Value!, StringComparer.Ordinal).AsReadOnly();
     }

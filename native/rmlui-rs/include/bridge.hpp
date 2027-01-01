@@ -1193,14 +1193,15 @@ public:
     void model_row_cancel(int64_t id, int64_t token) { model(id).pending_rows.erase(token); }
     void model_bind_event(int64_t id, rust::Str name, int64_t token) {
         bool bound = model(id).constructor.BindEventCallback(str(name),
-            [this, token](Rml::DataModelHandle handle, Rml::Event& event, const Rml::VariantList& arguments) {
+            [this, id, token](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& arguments) {
                 auto args = data_arguments(arguments);
                 const int result = visit_event(event, [&](const EventData* data) {
                     return cb.data_event(token, data, args.data(), args.size());
                 });
                 // DataEventResult: 0 is failure, 1 is ordinary completion, 2 requests native invalidation.
                 constexpr int dirty_all_variables = 2;
-                if (result == dirty_all_variables) handle.DirtyAllVariables();
+                // Managed refresh failures are already captured for the caller. Finish native dispatch normally.
+                if (result == dirty_all_variables) model(id).try_dirty_all();
             });
         if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
     }
@@ -1254,10 +1255,7 @@ public:
         return m.handle.IsVariableDirty(str(name));
     }
     void model_dirty_all(int64_t id) {
-        auto& m = model(id);
-        for (auto& pair : m.arrays) pair.second->refresh();
-        for (auto& pair : m.trees) pair.second->refresh();
-        m.handle.DirtyAllVariables();
+        if (!model(id).try_dirty_all()) throw std::runtime_error("Could not refresh the bound data model.");
     }
     int64_t debugger_init(rust::Str name) {
         if (debugger_active)
@@ -1887,6 +1885,18 @@ public:
         const auto transform = property.Get<Rml::TransformPtr>();
         if (!transform) return false;
         send_transform(*transform, destination, writer);
+        return true;
+    }
+    bool parsed_property_font_effects(int64_t handle, size_t destination, size_t writer) {
+        const auto& property = parsed_properties.value(handle);
+        if (property.unit != Rml::Unit::FONTEFFECT) return false;
+        const auto effects = property.Get<Rml::FontEffectsPtr>();
+        if (!effects) return false;
+        if (!destination || !writer) throw std::invalid_argument("Font effect inspection requires a destination and writer.");
+        using Write = int (*)(uintptr_t, const Effect*, size_t);
+        const auto snapshot = describe_font_effects(effects->list);
+        if (!reinterpret_cast<Write>(writer)(destination, snapshot.data(), snapshot.size()))
+            throw std::runtime_error("Could not return font effect summaries.");
         return true;
     }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
@@ -2970,7 +2980,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 72)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 73)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }
