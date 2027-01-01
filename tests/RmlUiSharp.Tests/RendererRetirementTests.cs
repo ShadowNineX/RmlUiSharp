@@ -173,7 +173,11 @@ public sealed class RendererRetirementTests
         public List<nuint> Releases { get; } = [];
         public List<nuint> Draws { get; } = [];
         public IOException? ReleaseFailure { get; set; }
-        internal RmlTexture Upload() => new((nuint)++Uploads, 8, 8);
+        internal RmlTexture Upload()
+        {
+            Uploads++;
+            return new((nuint)Uploads, 8, 8);
+        }
         public RmlTexture LoadTexture(string source) => Upload();
         public nuint GenerateTexture(ReadOnlySpan<byte> pixels, int width, int height) => Upload().Handle;
         public void ReleaseTexture(nuint handle)
