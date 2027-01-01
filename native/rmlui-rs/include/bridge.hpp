@@ -1600,6 +1600,8 @@ public:
         return sheets.load(data.data(), data.size(), str(source), line);
     }
     int64_t load_style_sheet_text(rust::Str text, rust::Str source, int line) {
+        if (source.empty() && line == 1)
+            return sheets.store(Rml::Factory::InstanceStyleSheetString(str(text)));
         return sheets.load(reinterpret_cast<const uint8_t*>(text.data()), text.size(), str(source), line);
     }
     void clear_style_sheet_cache() { Rml::Factory::ClearStyleSheetCache(); }
