@@ -224,15 +224,24 @@ public sealed class FontTests
         using var context = ui.CreateContext("font-shaping", 300, 160);
         using var doc = context.LoadDocumentFromMemory("""
             <rml><head><style>
-              body { font-family: demo; font-size: 16px; font-kerning: none; font-effect: shadow(1px 1px #ff0000); }
+              body {
+                font-family: demo;
+                font-size: 16px;
+                font-kerning: none;
+                font-effect: shadow(1px 1px #ff0000), shadow(1.0px 1px #FF0000), shadow(2px 1px #ff0000);
+              }
             </style></head><body><div>Airship</div></body></rml>
             """).Show();
         context.Update().Render();
         Assert.Contains(RmlKerning.None, engine.Kernings);
-        var effect = Assert.Single(engine.Effects);
-        Assert.NotEqual((nuint)0, effect.Fingerprint);
-        Assert.Equal(new RmlColor(255, 0, 0), effect.Color);
-        Assert.Equal(RmlEffectLayer.Back, effect.Layer);
+        Assert.Equal(3, engine.Effects.Count);
+        Assert.All(engine.Effects, effect =>
+        {
+            Assert.Equal(new RmlColor(255, 0, 0), effect.Color);
+            Assert.Equal(RmlEffectLayer.Back, effect.Layer);
+        });
+        Assert.Equal(engine.Effects[0].Fingerprint, engine.Effects[1].Fingerprint);
+        Assert.NotEqual(engine.Effects[0].Fingerprint, engine.Effects[2].Fingerprint);
     }
 
     [Fact]
