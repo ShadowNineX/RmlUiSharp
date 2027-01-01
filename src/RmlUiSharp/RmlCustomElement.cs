@@ -95,12 +95,28 @@ public interface IRmlDefaultActionPolicy : IRmlCustomElement
     bool ShouldRunBaseDefaultAction(RmlEvent value);
 }
 
+/// <summary>Lets a custom element provide or consume its own inner markup.</summary>
+/// <remarks>Callbacks are synchronous on the session thread and must avoid re-entering RmlUi.
+/// A callback exception is reported by the calling operation.</remarks>
+public interface IRmlCustomElementMarkup : IRmlCustomElement
+{
+    /// <summary>Returns the inner RML, or null to serialize the native DOM children.</summary>
+    /// <remarks>An empty string overrides the native markup with empty content. When serializing an ancestor,
+    /// RmlUi emits a self-closing tag for elements without DOM children.</remarks>
+    string? GetInnerRml() => null;
+
+    /// <summary>Returns true after consuming the supplied markup, or false to let RmlUi parse it into DOM children.</summary>
+    /// <remarks>Handled writes and callback exceptions leave the native DOM children intact.</remarks>
+    bool TrySetInnerRml(string markup) => false;
+}
+
 [Flags]
 internal enum CustomElementFeatures
 {
     None = 0,
     ScriptObject = 1,
-    DefaultActionPolicy = 2
+    DefaultActionPolicy = 2,
+    InnerMarkup = 4
 }
 
 /// <summary>Immutable indexed triangles that a custom element can draw across multiple frames.</summary>
@@ -421,6 +437,7 @@ public sealed partial class RmlUi
             _customElements.Add(token, new(behavior, scriptObject));
             if (scriptObject is not null) features |= CustomElementFeatures.ScriptObject;
             if (behavior is IRmlDefaultActionPolicy) features |= CustomElementFeatures.DefaultActionPolicy;
+            if (behavior is IRmlCustomElementMarkup) features |= CustomElementFeatures.InnerMarkup;
             return token;
         }
         catch (Exception error)

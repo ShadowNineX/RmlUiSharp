@@ -2833,7 +2833,9 @@ public:
             return;
         }
         auto& doc = tree.owner(el);
-        el.SetInnerRML("");
+        // Plain text replacement edits the DOM rather than the custom markup store.
+        if (dynamic_cast<ManagedElement*>(&el)) el.Rml::Element::SetInnerRML("");
+        else el.SetInnerRML("");
         if (!text.empty())
             el.AppendChild(doc.CreateTextNode(str(text)));
     }

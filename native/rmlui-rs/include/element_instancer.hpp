@@ -876,10 +876,21 @@ struct ElementCallbacks {
 
 enum class ElementNotification : int32_t {
     Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged,
-    PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy
+    PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy, GetInnerMarkup, SetInnerMarkup
 };
 
-enum class CustomElementFeatures : int32_t { ScriptObject = 1, DefaultActionPolicy = 2 };
+enum class CustomElementFeatures : int32_t { ScriptObject = 1, DefaultActionPolicy = 2, InnerMarkup = 4 };
+enum class ElementMarkupResult : int32_t { Failed = -1, UseNative, Handled };
+struct ElementMarkupRead {
+    void* destination;
+    int (*write)(void*, const char*, size_t);
+    ElementMarkupResult* result;
+};
+struct ElementMarkupWrite {
+    const char* text;
+    size_t length;
+    ElementMarkupResult* result;
+};
 struct ElementDefaultActionData { const EventData* event; int32_t* run_base; };
 struct ElementPseudoClassData { const char* name; int32_t enabled; };
 struct ElementChildData { const char* tag; const char* id; int32_t depth; };
@@ -966,6 +977,31 @@ public:
         dimensions = {width, height};
         ratio = aspect;
         return true;
+    }
+
+    void GetInnerRML(Rml::String& content) const override {
+        if (features & int32_t(CustomElementFeatures::InnerMarkup)) {
+            ElementMarkupResult result = ElementMarkupResult::Failed;
+            const ElementMarkupRead data{&content, [](void* destination, const char* text, size_t length) noexcept {
+                try {
+                    if (length) static_cast<Rml::String*>(destination)->append(text, length);
+                    return 1;
+                } catch (...) { return 0; }
+            }, &result};
+            notify(ElementNotification::GetInnerMarkup, &data, 1);
+            if (result != ElementMarkupResult::UseNative) return;
+        }
+        Rml::Element::GetInnerRML(content);
+    }
+
+    void SetInnerRML(const Rml::String& content) override {
+        if (features & int32_t(CustomElementFeatures::InnerMarkup)) {
+            ElementMarkupResult result = ElementMarkupResult::Failed;
+            const ElementMarkupWrite data{content.data(), content.size(), &result};
+            notify(ElementNotification::SetInnerMarkup, &data, 1);
+            if (result != ElementMarkupResult::UseNative) return;
+        }
+        Rml::Element::SetInnerRML(content);
     }
 
     void ProcessDefaultAction(Rml::Event& event) override {

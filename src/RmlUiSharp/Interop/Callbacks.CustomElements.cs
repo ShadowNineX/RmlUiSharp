@@ -97,7 +97,25 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private enum ElementNotification
     {
         Update, Layout, Resize, DpRatioChange, StyleSheetChange, AttributesChanged,
-        PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy
+        PropertiesChanged, PseudoClassChanged, ChildAdded, ChildRemoved, DefaultActionPolicy, GetInnerMarkup, SetInnerMarkup
+    }
+
+    private enum ElementMarkupResult { UseNative, Handled }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ElementMarkupRead
+    {
+        internal nint Destination;
+        internal delegate* unmanaged[Cdecl]<nint, byte*, nuint, int> Write;
+        internal ElementMarkupResult* Result;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ElementMarkupWrite
+    {
+        internal byte* Text;
+        internal nuint Length;
+        internal ElementMarkupResult* Result;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -201,10 +219,35 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                     if (element is IRmlDefaultActionPolicy policy && !policy.ShouldRunBaseDefaultAction(Snapshot(decision->Event)))
                         *decision->RunBase = 0;
                     break;
+                case ElementNotification.GetInnerMarkup:
+                    ReadElementInnerMarkup((IRmlCustomElementMarkup)element, (ElementMarkupRead*)values);
+                    break;
+                case ElementNotification.SetInnerMarkup:
+                    var write = (ElementMarkupWrite*)values;
+                    *write->Result = ((IRmlCustomElementMarkup)element).TrySetInnerRml(DecodeXml(write->Text, write->Length))
+                        ? ElementMarkupResult.Handled : ElementMarkupResult.UseNative;
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
         catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    private static void ReadElementInnerMarkup(IRmlCustomElementMarkup element, ElementMarkupRead* read)
+    {
+        if (element.GetInnerRml() is not { } markup)
+        {
+            *read->Result = ElementMarkupResult.UseNative;
+            return;
+        }
+
+        var buffer = XmlUtf8.GetBytes(RmlUi.Text(markup));
+        fixed (byte* bytes = buffer)
+        {
+            if (read->Write(read->Destination, bytes, (nuint)buffer.Length) == 0)
+                throw new RmlException("Could not copy the custom element's inner markup.");
+        }
+        *read->Result = ElementMarkupResult.Handled;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

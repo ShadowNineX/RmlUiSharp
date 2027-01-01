@@ -73,6 +73,97 @@ public sealed class CustomElementTests
         public bool? IsPointWithinElement(RmlElementHitTest hit) => Test?.Invoke(hit);
     }
 
+    private sealed class MarkupElement : IRmlCustomElementMarkup
+    {
+        public Func<string?>? Read { get; set; }
+        public Func<string, bool>? Write { get; set; }
+        public int Releases { get; private set; }
+        public string? GetInnerRml() => Read?.Invoke();
+        public bool TrySetInnerRml(string markup) => Write?.Invoke(markup) ?? false;
+        public void OnRelease() => Releases++;
+    }
+
+    [Fact]
+    public void CustomMarkupHandlesItsOwnContentAndCanDelegateToTheNativeDom()
+    {
+        using var ui = RmlUi.Create();
+        var instances = new List<MarkupElement>();
+        ui.RegisterElementInstancer("custom-markup", _ =>
+        {
+            var behavior = new MarkupElement();
+            instances.Add(behavior);
+            return behavior;
+        });
+        using var context = ui.CreateContext("custom-markup", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><div id="parent">
+              <custom-markup id="element"><span id="original"/></custom-markup>
+              <custom-markup id="leaf"/>
+            </div></body></rml>
+            """);
+        var element = document["element"];
+        var leaf = document["leaf"];
+        var parent = document["parent"];
+        string? stored = null;
+        instances[0].Read = () => stored;
+        instances[1].Read = () => "<leaf-private/>";
+
+        element.SetInnerRml("<span id='native'/>");
+        Assert.Equal("native", element.FirstChild?.ElementId);
+        Assert.Contains("native", element.InnerRml, StringComparison.Ordinal);
+        Assert.Equal("<leaf-private/>", leaf.InnerRml);
+        Assert.DoesNotContain("leaf-private", parent.InnerRml, StringComparison.Ordinal);
+
+        instances[0].Write = markup => { stored = markup; return true; };
+        const string custom = "<em>飛行</em>";
+        Assert.Same(element, element.SetInnerRml(custom));
+        Assert.Equal(custom, element.InnerRml);
+        Assert.Equal("native", element.FirstChild?.ElementId);
+        Assert.Contains(custom, parent.InnerRml, StringComparison.Ordinal);
+        element.SetInnerRml("");
+        Assert.Equal("", element.InnerRml);
+        Assert.Equal("native", element.FirstChild?.ElementId);
+
+        instances[0].Write = _ => throw new InvalidOperationException("SetText should only edit the DOM.");
+        element.SetText("<plain>");
+        Assert.Equal("", stored);
+        stored = null;
+        Assert.Equal("&lt;plain&gt;", element.InnerRml);
+        document.Dispose();
+        context.Update();
+        Assert.All(instances, instance => Assert.Equal(1, instance.Releases));
+        Assert.Throws<ObjectDisposedException>(() => element.SetInnerRml(custom));
+    }
+
+    [Fact]
+    public void FailedCustomMarkupCallbacksPreserveChildrenAndAllowAValidRetry()
+    {
+        using var ui = RmlUi.Create();
+        var behavior = new MarkupElement();
+        ui.RegisterElementInstancer("custom-markup", _ => behavior);
+        using var context = ui.CreateContext("failed-custom-markup", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><custom-markup id="element"><span id="existing"/></custom-markup></body></rml>
+            """);
+        var element = document["element"];
+        var error = new InvalidOperationException("Markup rejected.");
+        behavior.Write = _ => throw error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => element.SetInnerRml("<div/>")));
+        behavior.Write = markup => { _ = element.InnerRml; return false; };
+        Assert.Throws<InvalidOperationException>(() => element.SetInnerRml("<div/>"));
+        Assert.Equal("existing", element.FirstChild?.ElementId);
+
+        behavior.Read = () => throw error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => _ = element.InnerRml));
+        behavior.Read = () => "\ud800";
+        Assert.Throws<EncoderFallbackException>(() => _ = element.InnerRml);
+        behavior.Read = null;
+        behavior.Write = null;
+        Assert.Contains("existing", element.InnerRml, StringComparison.Ordinal);
+        element.SetInnerRml("<div id='recovered'/>");
+        Assert.Equal("recovered", element.FirstChild?.ElementId);
+    }
+
     [Fact]
     public void CustomHitTestReceivesProjectedBorderCoordinatesAndUsesNativePointerRules()
     {
