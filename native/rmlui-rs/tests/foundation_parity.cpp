@@ -1,7 +1,11 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Animation.h>
+#include <RmlUi/Core/Factory.h>
+#include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/StreamMemory.h>
 #include <RmlUi/Core/StringUtilities.h>
+#include <RmlUi/Core/StyleSheet.h>
+#include <RmlUi/Core/StyleSheetContainer.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +19,102 @@ void Require(bool condition, const char* message)
         std::fprintf(stderr, "foundation parity: %s\n", message);
         std::exit(1);
     }
+}
+
+constexpr char StylePath[] = "virtual/foundation.rcss";
+constexpr char StyleContents[] = "@keyframes pulse { from { opacity: 0.25; } to { opacity: 0.75; } }";
+
+class FixtureFileInterface final : public Rml::FileInterface {
+public:
+    Rml::FileHandle Open(const Rml::String& path) override
+    {
+        Require(path == StylePath && !is_open, "Factory opens the expected stylesheet once");
+        Require(stream.Seek(0, SEEK_SET), "rewind stylesheet data upon Open");
+        is_open = true;
+        ++open_count;
+        return handle;
+    }
+
+    void Close(Rml::FileHandle file) override
+    {
+        CheckHandle(file);
+        is_open = false;
+        ++close_count;
+    }
+
+    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
+    {
+        CheckHandle(file);
+        const size_t count = stream.Read(buffer, size);
+        bytes_read += count;
+        return count;
+    }
+
+    bool Seek(Rml::FileHandle file, long offset, int origin) override
+    {
+        CheckHandle(file);
+        return stream.Seek(offset, origin);
+    }
+
+    size_t Tell(Rml::FileHandle file) override
+    {
+        CheckHandle(file);
+        return stream.Tell();
+    }
+
+    unsigned open_count = 0;
+    unsigned close_count = 0;
+    size_t bytes_read = 0;
+
+private:
+    void CheckHandle(Rml::FileHandle file) const
+    {
+        Require(file == handle && is_open, "file callbacks receive the active stylesheet handle");
+    }
+
+    static constexpr Rml::FileHandle handle = 1;
+    Rml::StreamMemory stream{reinterpret_cast<const Rml::byte*>(StyleContents), sizeof(StyleContents) - 1};
+    bool is_open = false;
+};
+
+FixtureFileInterface& StyleFile()
+{
+    static FixtureFileInterface file;
+    return file;
+}
+
+class FixtureRenderInterface final : public Rml::RenderInterface {
+public:
+    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return {}; }
+    void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
+    void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
+    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String&) override { return {}; }
+    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return {}; }
+    void ReleaseTexture(Rml::TextureHandle) override {}
+    void EnableScissorRegion(bool) override {}
+    void SetScissorRegion(Rml::Rectanglei) override {}
+};
+
+void FactoryLoadsStyleSheetViaFileInterface()
+{
+    const auto stylesheet = Rml::Factory::InstanceStyleSheetFile(StylePath);
+    Require(stylesheet != nullptr, "Factory loads a stylesheet through the file interface");
+    const auto& file = StyleFile();
+    Require(file.open_count == 1 && file.close_count == 1, "Factory balances exactly one Open and Close");
+    Require(file.bytes_read == sizeof(StyleContents) - 1, "Factory reads the virtual stylesheet bytes");
+
+    auto* context = Rml::CreateContext("foundation-stylesheet", {160, 120});
+    Require(context != nullptr, "create a context to compile the loaded stylesheet");
+    Require(stylesheet->UpdateCompiledStyleSheet(context), "compile the stylesheet from the virtual file");
+    const auto* compiled = stylesheet->GetCompiledStyleSheet();
+    Require(compiled != nullptr, "retrieve the compiled stylesheet");
+    const auto* keyframes = compiled->GetKeyframes("pulse");
+    Require(keyframes && keyframes->blocks.size() == 2, "the named animation has two parsed keyframes");
+    const auto* start = keyframes->blocks[0].properties.GetProperty(Rml::PropertyId::Opacity);
+    const auto* end = keyframes->blocks[1].properties.GetProperty(Rml::PropertyId::Opacity);
+    Require(start && start->unit == Rml::Unit::NUMBER && start->Get<float>() == 0.25f, "the first parsed keyframe has the expected opacity");
+    Require(end && end->unit == Rml::Unit::NUMBER && end->Get<float>() == 0.75f, "the last parsed keyframe has the expected opacity");
+    Require(Rml::RemoveContext("foundation-stylesheet"), "remove the stylesheet compilation context");
 }
 
 void StreamClose()
@@ -198,7 +298,11 @@ void InvalidRenderHandle()
 
 int main()
 {
+    FixtureRenderInterface renderer;
+    Rml::SetRenderInterface(&renderer);
+    Rml::SetFileInterface(&StyleFile());
     Require(Rml::Initialise(), "RmlUi initialization");
+    FactoryLoadsStyleSheetViaFileInterface();
     StreamClose();
     StreamWriteCString();
     StreamTruncate();
