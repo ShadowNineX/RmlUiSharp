@@ -275,9 +275,11 @@ public sealed class StyleSheetContainerTests
             @media (min-width: 200px) {
                 #box { width: 52px; }
                 @keyframes reveal { from { opacity: 0.25; } to { opacity: 0.75; } }
+                @decorator shine : horizontal-gradient { start-color: #ff0000; stop-color: #0000ff; }
+                @spritesheet icons { src: /assets/icons.tga; pilot: 16px 32px 24px 12px; }
             }
             @media not (min-width: 140px) { #box { width: 31px; } }
-            """);
+            """, "ui/blocks.rcss");
 
         var parsed = sheet.GetMediaBlocks();
         Assert.False(parsed.IsCompiled);
@@ -302,6 +304,8 @@ public sealed class StyleSheetContainerTests
         Assert.Equal(new RmlNumericValue(31, RmlUnit.Px), Assert.Single(compact.GetElementProperties(element)).NumericValue);
         Assert.NotNull(wide.GetKeyframes("reveal"));
         Assert.Null(compact.GetKeyframes("reveal"));
+        Assert.Null(compact.GetNamedDecorator("shine"));
+        Assert.Null(compact.GetSprite("pilot"));
         Assert.Null(sheet.GetCompiledStyleSheet());
 
         Assert.True(sheet.UpdateCompiledStyleSheet(context));
@@ -314,6 +318,9 @@ public sealed class StyleSheetContainerTests
         sheet.Dispose();
 
         Assert.NotNull(wide.GetKeyframes("reveal"));
+        Assert.Equal("horizontal-gradient", wide.GetNamedDecorator("shine")!.Type);
+        Assert.Equal("ui/blocks.rcss", wide.GetSprite("pilot")!.DefinitionSource);
+        Assert.Equal(new RmlBounds(16, 32, 24, 12), wide.GetSprite("pilot")!.Rectangle);
         Assert.Equal(new RmlNumericValue(52, RmlUnit.Px), Assert.Single(wide.GetElementProperties(element)).NumericValue);
         wide.Dispose();
         Assert.Throws<ObjectDisposedException>(() => wide.GetKeyframes("reveal"));
@@ -343,7 +350,14 @@ public sealed class StyleSheetContainerTests
         Assert.False(wide.IsActive);
         Assert.Throws<ArgumentOutOfRangeException>(() => document.OpenMediaBlockStyleSheet(-1));
         Assert.Throws<ArgumentOutOfRangeException>(() => document.OpenMediaBlockStyleSheet(blocks.Blocks.Count));
+        context.Resize(320, 100).Update();
+        Assert.True(document.GetMediaBlocks().Blocks[wide.Index].IsActive);
+        using var first = document.OpenMediaBlockStyleSheet(wide.Index);
         using var retained = document.OpenMediaBlockStyleSheet(wide.Index);
+        first.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.GetKeyframes("reveal"));
+        Assert.NotNull(retained.GetKeyframes("reveal"));
+        Assert.NotNull(document.GetStyleSheet()!.GetKeyframes("reveal"));
         document.ClearStyleSheetContainer();
         document.Dispose();
         sheet.Dispose();

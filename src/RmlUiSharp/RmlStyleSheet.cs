@@ -166,16 +166,19 @@ public class RmlStyleSheet
     internal void ReleaseOwned()
     {
         if (_ownedHandle == 0) return;
-        if (!_ui.IsDisposed)
+        if (_ui.IsDisposed)
         {
-            _ui.Guard();
-            _ui.Check(Native.ReleaseStyleSheet(_ownedHandle));
+            _ownedHandle = 0;
+            return;
         }
-        _ownedHandle = 0;
+        _ui.Guard();
+        var result = Native.ReleaseStyleSheet(_ownedHandle);
+        if (result >= 0) _ownedHandle = 0;
+        _ui.Check(result);
     }
 }
 
-/// <summary>An owned, read-only view of the rules parsed into one block of a stylesheet.</summary>
+/// <summary>An owned, read-only copy of the rules parsed into one block of a stylesheet.</summary>
 /// <remarks>The block's contents remain available if the source container is recompiled, replaced, or disposed.
 /// Dispose this view on the creating RmlUi thread. Session disposal also releases any remaining views.</remarks>
 public sealed class RmlMediaBlockStyleSheet : RmlStyleSheet, IDisposable

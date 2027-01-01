@@ -1740,7 +1740,7 @@ public:
         const auto* container = media_query_container(id, document_owned);
         using Inspector = Rml::SharpMediaQueryInspector;
         if (!container || index < 0 || size_t(index) >= Inspector::count(*container)) return 0;
-        return sheets.retain_media_block(Inspector::block(*container, size_t(index)).stylesheet);
+        return sheets.store_media_block(Inspector::copy_style_sheet(Inspector::block(*container, size_t(index))));
     }
     // A media change can replace the compiled sheet. Resolve borrowed views on every call.
     const Rml::StyleSheet* find_sheet(int kind, int64_t id) {

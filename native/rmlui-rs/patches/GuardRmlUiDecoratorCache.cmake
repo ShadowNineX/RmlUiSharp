@@ -40,7 +40,10 @@ function(sharp_stage_rmlui_decorator_cache original staged)
 		UniquePtr<UnorderedMap<RenderManager*, RendererDecoratorCache>> renderer_decorators;
 	};
 	mutable UnorderedMap<String, DecoratorCacheEntry> decorator_cache;]=] header "${header}")
-    sharp_write_guarded_rmlui_source("${staged}/${sheet_header}" "${header}" "e1d3aaec1ee86d8ebdf5a5f92a888c3d5bb47c88271594846b41939f374ff1dd")
+    # Allow the inspector to copy parsed media blocks into independent stylesheet views.
+    string(REPLACE [[	friend Rml::StyleSheetContainer;]] [=[	friend Rml::StyleSheetContainer;
+	friend class SharpMediaQueryInspector;]=] header "${header}")
+    sharp_write_guarded_rmlui_source("${staged}/${sheet_header}" "${header}" "bf133c621bf86148d3563f3344bdf799936c23d5358301aab4a994e93fc55f54")
 
     set(sheet_source Source/Core/StyleSheet.cpp)
     sharp_read_pinned_rmlui_source("${original}/${sheet_source}"

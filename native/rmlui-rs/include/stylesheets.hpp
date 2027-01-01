@@ -9,7 +9,7 @@ namespace sharp {
 struct StyleSheets {
     std::unordered_map<int64_t, SheetContainer> containers;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StyleSheet>> compiled;
-    std::unordered_map<int64_t, Rml::SharedPtr<const Rml::StyleSheet>> media_blocks;
+    std::unordered_map<int64_t, Rml::UniquePtr<const Rml::StyleSheet>> media_blocks;
     int64_t next = 0;
 
     int64_t store(SheetContainer container) {
@@ -36,10 +36,8 @@ struct StyleSheets {
         return next;
     }
 
-    int64_t retain_media_block(const Rml::SharedPtr<Rml::StyleSheet>& sheet) {
-        // Upstream only indexes active/combined sheets. Index the raw block for selector lookup.
-        sheet->BuildNodeIndex();
-        media_blocks.emplace(++next, sheet);
+    int64_t store_media_block(Rml::UniquePtr<Rml::StyleSheet> sheet) {
+        media_blocks.emplace(++next, std::move(sheet));
         return next;
     }
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <RmlUi/Core/StyleSheet.h>
 #include <RmlUi/Core/StyleSheetContainer.h>
 #include <algorithm>
 #include <stdexcept>
@@ -15,6 +16,12 @@ public:
     static bool active(const StyleSheetContainer& container, int index) {
         const auto& indices = container.active_media_block_indices;
         return std::binary_search(indices.begin(), indices.end(), index);
+    }
+    static UniquePtr<StyleSheet> copy_style_sheet(const MediaBlock& block) {
+        // Adding an empty sheet makes an upstream copy without introducing any rules or resources.
+        auto copy = block.stylesheet->CombineStyleSheet(StyleSheet{});
+        copy->BuildNodeIndex();
+        return copy;
     }
 };
 } // namespace Rml
