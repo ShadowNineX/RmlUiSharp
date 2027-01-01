@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Globalization;
 using System.ComponentModel;
 using System.Runtime.ExceptionServices;
 using RmlUiSharp.Interop;
@@ -99,6 +100,49 @@ public sealed class RmlStructure<T> where T : class
         Func<int, object?, bool>? write = set is null ? null : (index, value) => set(_items[index], value);
         Definition.Children.Add((name, TreeDefinition.Variant(new(Read, write))));
         return this;
+    }
+
+    /// <summary>Adds an enum member with an optional setter and checked numeric assignments.</summary>
+    /// <remarks>Reads use Int64, or UInt64 for an enum backed by ulong. Writes accept in-range whole numbers,
+    /// Booleans and decimal integer text. Values need not name a declared enum member.</remarks>
+    public RmlStructure<T> MemberEnum<TEnum>(string name, Func<T, TEnum> get, Action<T, TEnum>? set = null)
+        where TEnum : struct, Enum =>
+        MemberEnumWithWriteResult(name, get, WrapWrite(set));
+
+    internal RmlStructure<T> MemberEnumWithWriteResult<TEnum>(string name, Func<T, TEnum> get, Func<T, TEnum, bool>? set)
+        where TEnum : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        var type = typeof(TEnum);
+        bool unsigned = Enum.GetUnderlyingType(type) == typeof(ulong);
+
+        object Read(T item) => unsigned ? (object)Convert.ToUInt64(get(item)) : Convert.ToInt64(get(item));
+
+        bool Write(T item, object? value)
+        {
+            if (value is string text)
+            {
+                const NumberStyles style = NumberStyles.AllowLeadingSign;
+                if (unsigned)
+                    value = ulong.TryParse(text, style, CultureInfo.InvariantCulture, out ulong u) ? u : null;
+                else
+                    value = long.TryParse(text, style, CultureInfo.InvariantCulture, out long i) ? i : null;
+            }
+            if ((value is float single && MathF.Truncate(single) != single) ||
+                (value is double number && Math.Truncate(number) != number)) return false;
+
+            value = value switch
+            {
+                byte b => (int)b,
+                sbyte b => (int)b,
+                _ => value
+            };
+            if (unsigned)
+                return RmlVariant.TryConvert(value, out ulong wide) && set!(item, (TEnum)Enum.ToObject(type, wide));
+            return RmlVariant.TryConvert(value, out TEnum converted) && set!(item, converted);
+        }
+
+        return MemberVariantWithWriteResult(name, Read, set is null ? null : Write);
     }
 
     private static Func<T, TValue, bool>? WrapWrite<TValue>(Action<T, TValue>? set) =>

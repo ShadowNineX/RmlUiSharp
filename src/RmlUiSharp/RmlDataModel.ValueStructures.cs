@@ -55,6 +55,19 @@ public sealed class RmlValueStructure<T> where T : struct
         return this;
     }
 
+    /// <summary>Adds an enum member with checked numeric assignments and an optional whole-structure update.</summary>
+    /// <remarks>Reads use Int64, or UInt64 for an enum backed by ulong. Writes accept in-range whole numbers,
+    /// Booleans and decimal integer text. Values need not name a declared enum member.</remarks>
+    public RmlValueStructure<T> MemberEnum<TEnum>(string name, Func<T, TEnum> get, Func<T, TEnum, T>? update = null)
+        where TEnum : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        var beginWrite = Setter(update);
+        Schema.MemberEnumWithWriteResult(name, source => get(source.Get()),
+            beginWrite is null ? null : (source, value) => beginWrite(source)?.Invoke(value) == true);
+        return this;
+    }
+
     /// <summary>Adds a nested value-type structure as a named RML member.</summary>
     /// <param name="name">RML member name.</param>
     /// <param name="get">Reads the child from the current parent value.</param>
