@@ -35,7 +35,27 @@ public sealed class RmlValueStructure<T> where T : struct
     public RmlValueStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Func<T, TValue, T>? update = null)
     {
         ArgumentNullException.ThrowIfNull(get);
-        Schema.MemberScalarWithWriteResult(name, source => get(source.Get()), Setter(update));
+        var plainWrite = Setter(update);
+
+        bool Write(Source source, RegisteredScalar<TValue> definition, object? value)
+        {
+            if (!definition.ReadsCurrentOnWrite)
+                return plainWrite!(source) is { } apply && definition.Decode!(value, () => get(source.Get()), apply);
+
+            if (source.BeginUpdate() is not { } write) return false;
+            return write((T parent, out T replacement) =>
+            {
+                if (!definition.TryDecode(value, () => get(parent), out var member))
+                {
+                    replacement = default;
+                    return false;
+                }
+                replacement = update!(parent, member);
+                return true;
+            });
+        }
+
+        Schema.MemberScalarCore<TValue>(name, source => get(source.Get()), plainWrite is null ? null : Write);
         return this;
     }
 
@@ -84,7 +104,16 @@ public sealed class RmlValueStructure<T> where T : struct
             ReplaceTreeValue<TChild>? BeginUpdate()
             {
                 if (update is null || source.BeginUpdate() is not { } write) return null;
-                return apply => write(parent => update(parent, apply(get(parent))));
+                return apply => write((T parent, out T replacement) =>
+                {
+                    if (!apply(get(parent), out var child))
+                    {
+                        replacement = default;
+                        return false;
+                    }
+                    replacement = update(parent, child);
+                    return true;
+                });
             }
 
             return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate);
@@ -110,7 +139,9 @@ public sealed class RmlValueStructure<T> where T : struct
     {
         if (update is null) return null;
         ValidateUpdate(update);
-        return source => source.BeginUpdate() is { } write ? value => write(current => update(current, value)) : null;
+        return source => source.BeginUpdate() is { } write
+            ? value => write((T current, out T replacement) => { replacement = update(current, value); return true; })
+            : null;
     }
 
     private void ValidateUpdate(Delegate? update)
@@ -130,9 +161,10 @@ public sealed class RmlValueStructure<T> where T : struct
     {
         internal static Source FromAccessors(Func<T> get, Action<T>? replace)
         {
-            bool Update(Func<T, T> update)
+            bool Update(TryUpdateTreeValue<T> update)
             {
-                replace!(update(get()));
+                if (!update(get(), out var replacement)) return false;
+                replace!(replacement);
                 return true;
             }
 
