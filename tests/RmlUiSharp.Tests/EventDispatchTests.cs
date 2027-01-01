@@ -55,6 +55,45 @@ public sealed class EventDispatchTests
         Assert.Equal(-8, received[0].Parameters["count"]);
     }
 
+    [Fact]
+    public void RemovingANamedContextCaptureListenerDuringDeliveryKeepsBubbleAndNestedDeliveries()
+    {
+        using var ui = RmlUi.Create();
+        const string eventType = "selection";
+        ui.RegisterEventType(eventType, interruptible: true, bubbles: true);
+        using var context = ui.CreateContext("named-context-listeners", 400, 200);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        var target = document["launch"];
+        var delivered = new List<(RmlEventPhase Phase, string Value)>();
+        IDisposable? capture = null;
+        using var captureSubscription = context.Subscribe(eventType, Observe, capture: true);
+        capture = captureSubscription;
+        using var bubble = context.Subscribe(eventType, Observe);
+
+        Assert.True(target.DispatchEvent(eventType, "outer"));
+        Assert.Equal([
+            (RmlEventPhase.Capture, "outer"),
+            (RmlEventPhase.Bubble, "outer"),
+            (RmlEventPhase.Bubble, "nested")
+        ], delivered);
+
+        captureSubscription.Dispose();
+        delivered.Clear();
+        Assert.True(target.DispatchEvent(eventType, "later"));
+        Assert.Equal((RmlEventPhase.Bubble, "later"), Assert.Single(delivered));
+        context.Dispose();
+        bubble.Dispose();
+
+        void Observe(RmlEvent value)
+        {
+            delivered.Add((value.Phase, value.Value));
+            if (value.Phase != RmlEventPhase.Capture || value.Value != "outer")
+                return;
+            capture!.Dispose();
+            Assert.True(target.DispatchEvent(eventType, "nested"));
+        }
+    }
+
     [Theory]
     [InlineData(RmlEventPropagation.Stop, true, false, 1)]
     [InlineData(RmlEventPropagation.StopImmediate, true, false, 0)]

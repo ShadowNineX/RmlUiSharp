@@ -69,11 +69,13 @@ class Listener final : public Rml::EventListener {
                           const char** id) noexcept;
 public:
     Rml::Element* element;
+    // Destroying the context also destroys its root, which detaches this listener.
+    Rml::Context* context_owner;
     std::string type;
     bool capture;
     Listener(const Callbacks& cb, uint64_t id, Engine& engine, Rml::Element* element, std::string type,
-             bool capture, Rml::Element* endpoint_root_element)
-        : cb(cb), id(id), engine(engine), element(element), type(std::move(type)), capture(capture) {
+             bool capture, Rml::Element* endpoint_root_element, Rml::Context* context_owner)
+        : cb(cb), id(id), engine(engine), element(element), context_owner(context_owner), type(std::move(type)), capture(capture) {
         if (endpoint_root_element) endpoint_root.emplace(endpoint_root_element->GetObserverPtr());
     }
     void ProcessEvent(Rml::Event& e) override;
@@ -81,6 +83,7 @@ public:
     void rebind_endpoint_root(Rml::ObserverPtr<Rml::Element>&& root) noexcept { *endpoint_root = std::move(root); }
     void OnDetach(Rml::Element*) override {
         element = nullptr;
+        context_owner = nullptr;
         cb.event(id, nullptr);
     }
 };
@@ -2844,12 +2847,17 @@ private:
         return remember(element);
     }
     void add_listener(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture, bool with_elements) {
-        auto* root = (!id || with_elements) ? context(owner).GetRootElement() : nullptr;
+        auto* ctx = (!id || with_elements) ? &context(owner) : nullptr;
+        auto* root = ctx ? ctx->GetRootElement() : nullptr;
         auto& el = id ? node(id) : *root;
+        auto* context_owner = id ? nullptr : ctx;
         auto& listener = listeners[token];
         listener = std::make_unique<Listener>(cb, token, *this, &el, str(type), capture,
-            with_elements ? root : nullptr);
-        el.AddEventListener(listener->type, listener.get(), capture);
+            with_elements ? root : nullptr, context_owner);
+        if (context_owner)
+            context_owner->AddEventListener(listener->type, listener.get(), capture);
+        else
+            el.AddEventListener(listener->type, listener.get(), capture);
     }
 public:
     void listen(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
@@ -2863,7 +2871,9 @@ public:
         if (it == listeners.end())
             return;
         auto& listener = *it->second;
-        if (listener.element)
+        if (listener.context_owner)
+            listener.context_owner->RemoveEventListener(listener.type, &listener, listener.capture);
+        else if (listener.element)
             listener.element->RemoveEventListener(listener.type, &listener, listener.capture);
         listeners.erase(it);
     }
