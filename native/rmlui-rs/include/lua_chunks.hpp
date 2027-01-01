@@ -271,6 +271,13 @@ inline int access_global(lua_State* state, Request& request) {
 
     lua_rawget(state, -2);
     if (request.action == Action::CaptureGlobal) {
+        for (int i = 0; i < request.argument_count; ++i) {
+            const auto& member = request.arguments[i];
+            if (!lua_istable(state, -1) || member.kind != String || !member.text) return 0;
+            lua_pushlstring(state, member.text, member.length);
+            lua_rawget(state, -2);
+            lua_remove(state, -2);
+        }
         if (!lua_isfunction(state, -1)) return 0;
         push_registry(state, true);
         lua_pushvalue(state, -2);
@@ -469,6 +476,16 @@ extern "C" SHARP_EXPORT int rmlui_lua_capture_global_function(const char* name) 
         request.name = name;
         return sharp_lua::create_chunk_reference(Rml::Lua::Interpreter::GetLuaState(), request);
     } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_capture_table_function(const char* name, const sharp_lua::Value* members,
+    int member_count) noexcept {
+    if (!name || !members || member_count <= 0) return 0;
+    sharp_lua::Request request{sharp_lua::Action::CaptureGlobal};
+    request.name = name;
+    request.arguments = members;
+    request.argument_count = member_count;
+    return sharp_lua::create_chunk_reference(Rml::Lua::Interpreter::GetLuaState(), request);
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_call_chunk(int reference, const sharp_lua::Value* arguments, int argument_count,

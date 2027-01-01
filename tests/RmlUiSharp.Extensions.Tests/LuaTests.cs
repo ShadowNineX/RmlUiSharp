@@ -2534,7 +2534,72 @@ public sealed class LuaTests
     }
 
     [Fact]
-    public void LuaReferenceMutationsSurviveErrorsInProtectedReturnHooks()
+    public void LuaTableFunctionCaptureFollowsLiteralKeysWithoutRunningMetamethods()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.ExecuteLua("""
+            table_lookup_calls = 0
+            local function missing()
+                table_lookup_calls = table_lookup_calls + 1
+                return function() return 'synthetic function' end
+            end
+            local meta = { __index = missing }
+            local count = 0
+            local call = function(increment)
+                count = count + increment
+                return tostring(count)
+            end
+            member_weak = setmetatable({ call }, { __mode = 'v' })
+            local api = setmetatable({
+                ['call:東京'] = call,
+                ['replacement:�'] = function() return 'replacement character key' end,
+                [''] = function() return 'empty key' end
+            }, meta)
+            _G['module.v1'] = setmetatable({ ['api.core'] = api, value = 12 }, meta)
+            literal_function = function() return 'literal global' end
+            setmetatable(_G, meta)
+            """);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        Assert.False(ui.TryCaptureLuaFunction("missing_module", ["call"], out var missingGlobal));
+        Assert.Null(missingGlobal);
+        Assert.False(ui.TryCaptureLuaFunction("module.v1", ["missing", "call"], out var missingTable));
+        Assert.Null(missingTable);
+        Assert.False(ui.TryCaptureLuaFunction("module.v1", ["api.core", "missing"], out var missingFunction));
+        Assert.Null(missingFunction);
+        Assert.False(ui.TryCaptureLuaFunction("module.v1", ["value", "call"], out _));
+        Assert.False(ui.TryCaptureLuaFunction("module.v1", ["api.core"], out _));
+        Assert.Throws<RmlException>(() => ui.CaptureLuaFunction("module.v1", ["api", "core", "call:東京"]));
+        Assert.Throws<System.Text.EncoderFallbackException>(() =>
+            ui.TryCaptureLuaFunction("module.v1", ["api.core", "replacement:\uD800"], out _));
+        ui.ExecuteLua("assert(table_lookup_calls == 0)");
+        Assert.Equal(depth, state.StackDepth);
+
+        using var emptyKey = ui.CaptureLuaFunction("module.v1", ["api.core", ""]);
+        using var unicode = ui.CaptureLuaFunction("module.v1", ["api.core", "replacement:�"]);
+        using var literal = ui.CaptureLuaFunction("literal_function", []);
+        Assert.Equal("empty key", Assert.Single(emptyKey.Invoke([], 1)));
+        Assert.Equal("replacement character key", Assert.Single(unicode.Invoke([], 1)));
+        Assert.Equal("literal global", Assert.Single(literal.Invoke([], 1)));
+        using var original = ui.CaptureLuaFunction("module.v1", ["api.core", "call:東京"]);
+        Assert.Equal("2", Assert.Single(original.Invoke([2], 1)));
+        ui.ExecuteLua("""
+            _G['module.v1'] = { ['api.core'] = { ['call:東京'] = function() return 'new function' end } }
+            collectgarbage()
+            assert(member_weak[1] ~= nil)
+            """);
+        using var replacement = ui.CaptureLuaFunction("module.v1", ["api.core", "call:東京"]);
+        Assert.Equal("5", Assert.Single(original.Invoke([3], 1)));
+        original.Dispose();
+        ui.ExecuteLua("collectgarbage(); assert(member_weak[1] == nil)");
+        Assert.Equal("new function", Assert.Single(replacement.Invoke([], 1)));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LuaReferenceMutationsSurviveErrorsInProtectedReturnHooks(bool fromTable)
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
         var state = ui.GetLuaState();
@@ -2543,6 +2608,7 @@ public sealed class LuaTests
             blocked = function() return 'blocked' end
             blocked_weak = setmetatable({ blocked }, { __mode = 'v' })
             second = function() return 'second' end
+            capture_members = { blocked = blocked, second = second }
             harmless_hook = function() end
             return_hook_failed = false
             failing_hook = function()
@@ -2574,7 +2640,9 @@ public sealed class LuaTests
         {
             // Some interpreters do not dispatch a return hook from a C function
             // passed directly to the C API's protected call.
-            captureSucceeded = ui.TryCaptureLuaFunction("blocked", out var captured);
+            captureSucceeded = fromTable
+                ? ui.TryCaptureLuaFunction("capture_members", ["blocked"], out var captured)
+                : ui.TryCaptureLuaFunction("blocked", out captured);
             if (captureSucceeded)
             {
                 Assert.IsType<RmlLuaFunction>(captured).Dispose();
@@ -2595,8 +2663,10 @@ public sealed class LuaTests
         }
 
         Assert.Equal(!captureSucceeded, ui.GetLuaGlobalScalar("return_hook_failed"));
-        ui.ExecuteLua("blocked = nil; collectgarbage(); assert(blocked_weak[1] == nil)");
-        using var second = ui.CaptureLuaFunction("second");
+        ui.ExecuteLua("blocked = nil; capture_members.blocked = nil; collectgarbage(); assert(blocked_weak[1] == nil)");
+        using var second = fromTable
+            ? ui.CaptureLuaFunction("capture_members", ["second"])
+            : ui.CaptureLuaFunction("second");
         Assert.Equal("second", Assert.Single(second.Invoke([], 1)));
         Assert.Equal("compiled", Assert.Single(compiled.Invoke([], 1)));
         first.Dispose();

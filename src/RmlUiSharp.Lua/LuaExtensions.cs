@@ -365,18 +365,34 @@ public static partial class LuaExtensions
             function = null;
             EnsureLua(ui);
             int reference = LuaChunkInterop.CaptureGlobalFunction(RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)));
-            try
-            {
-                if (ui.Check(reference) == 0)
-                    return false;
-                function = new(ui, name, reference);
-                return true;
-            }
-            catch
-            {
-                if (reference > 0) LuaChunkInterop.DiscardChunk(reference);
-                throw;
-            }
+            return CompleteFunctionCapture(ui, name, reference, out function);
+        }
+
+        /// <summary>Captures a Lua function through exact string keys in a global table.</summary>
+        /// <param name="globalName">The literal global name.</param>
+        /// <param name="memberPath">The table keys to follow in order. An empty path refers to the global itself.</param>
+        /// <returns>A reusable function reference tied to this session.</returns>
+        public RmlLuaFunction CaptureLuaFunction(string globalName, ReadOnlySpan<string> memberPath) =>
+            ui.TryCaptureLuaFunction(globalName, memberPath, out var function)
+                ? function
+                : throw new RmlException($"Lua could not capture a function at the supplied path in global '{globalName}'.");
+
+        /// <summary>Attempts to capture a Lua function through exact string keys in a global table.</summary>
+        /// <param name="globalName">The literal global name.</param>
+        /// <param name="memberPath">The table keys to follow in order. An empty path refers to the global itself.</param>
+        /// <param name="function">The captured function on success. Dispose it on the session thread.</param>
+        /// <returns>True when a function was captured. A missing key, non-table intermediate value, or non-function final value returns false.</returns>
+        /// <remarks>Each lookup bypasses Lua metamethods and leaves the caller's Lua stack intact. Calls use only the supplied arguments.</remarks>
+        public bool TryCaptureLuaFunction(string globalName, ReadOnlySpan<string> memberPath,
+            [NotNullWhen(true)] out RmlLuaFunction? function)
+        {
+            function = null;
+            EnsureLua(ui);
+            var name = RmlUi.Utf8Text(RmlUi.Name(globalName), nameof(globalName));
+            int reference = memberPath.IsEmpty
+                ? LuaChunkInterop.CaptureGlobalFunction(name)
+                : LuaChunkInterop.CaptureTableFunction(name, memberPath);
+            return CompleteFunctionCapture(ui, name, reference, out function);
         }
 
         /// <summary>Writes a scalar, vector, or color to a named global in this session's Lua interpreter.</summary>
@@ -516,6 +532,24 @@ public static partial class LuaExtensions
     private static int RequireInterpreter(int result) =>
         result >= 0 ? result : throw new RmlException("RmlUi has no active Lua interpreter.");
 
+    private static bool CompleteFunctionCapture(RmlUi ui, string name, int reference,
+        [NotNullWhen(true)] out RmlLuaFunction? function)
+    {
+        function = null;
+        try
+        {
+            if (ui.Check(reference) == 0)
+                return false;
+            function = new(ui, name, reference);
+            return true;
+        }
+        catch
+        {
+            if (reference > 0) LuaChunkInterop.DiscardChunk(reference);
+            throw;
+        }
+    }
+
     private static void CheckGlobal(RmlUi ui, int status, string name)
     {
         if (ui.Check(status) == 0)
@@ -563,6 +597,8 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     internal static partial int CompileChunk(string code, string name);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_capture_global_function", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int CaptureGlobalFunction(string name);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_capture_table_function", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int CaptureTableFunction(string name, LuaWireValue* members, int count);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_call_chunk")]
     private static partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
         delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
@@ -746,6 +782,22 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         value = result[0];
         // Earlier native modules interpreted every nonzero mode as a zero-based index.
         return mode == GlobalRead.Scalar && value is int ? 0 : status;
+    }
+
+    internal static int CaptureTableFunction(string name, ReadOnlySpan<string> memberPath)
+    {
+        var wire = new LuaWireValue[memberPath.Length];
+        try
+        {
+            for (int i = 0; i < memberPath.Length; i++)
+                wire[i] = MakeArgument(RmlUi.Utf8Text(memberPath[i], nameof(memberPath)));
+            fixed (LuaWireValue* input = wire)
+                return CaptureTableFunction(name, input, wire.Length);
+        }
+        finally
+        {
+            foreach (var value in wire) if (value.Text != 0) Marshal.FreeCoTaskMem(value.Text);
+        }
     }
 
     internal static int InvokeChunk(int reference, ReadOnlySpan<object?> arguments, int resultCount, out object?[] values)

@@ -9,6 +9,7 @@
     rmlui_lua_load_file;
     rmlui_lua_compile_chunk;
     rmlui_lua_capture_global_function;
+    rmlui_lua_capture_table_function;
     rmlui_lua_call_chunk;
     rmlui_lua_release_chunk;
     rmlui_lua_discard_chunk;

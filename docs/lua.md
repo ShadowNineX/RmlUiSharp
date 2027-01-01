@@ -104,6 +104,15 @@ Console.WriteLine(greet.Invoke(["Miles"], resultCount: 1)[0]);
 
 Captured functions use the same typed invocation, stack restoration, and session ownership as compiled chunks. Dispose them on the session thread.
 
+To capture a function in a module table, pass the global name and the exact keys to follow.
+
+```csharp
+ui.ExecuteLua("ui_module = { messages = { greet = function(name) return 'Ready, ' .. name end } }");
+using var greet = ui.CaptureLuaFunction("ui_module", ["messages", "greet"]);
+```
+
+Each key is a literal string, so a single key may contain dots. Use valid Unicode without embedded NUL. Lookup bypasses `__index` at each step. An empty path refers to the global itself. Captured functions receive the arguments supplied by the caller. For a method declared with Lua's colon syntax, bind the receiver in a Lua closure before capturing it.
+
 ## Exchange globals
 
 The session can copy scalar, vector and color entries into and out of the selected interpreter's global table. Global names are exact strings and reads and writes bypass table metamethods.
