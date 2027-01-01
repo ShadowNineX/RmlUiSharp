@@ -46,16 +46,16 @@ To build the packages in a fresh checkout with only the staged native assets, ru
 
 ## Install preview packages
 
-Current CI artifacts have a unique prerelease version based on the workflow run ID and attempt. Some earlier artifacts reused `0.1.0` across different native ABIs. When using one of those artifacts, set a separate `NUGET_PACKAGES` folder for that snapshot and keep it set when restoring, building, or running your application. NuGet checks its package cache before consulting package sources. [NuGet package installation directories](https://learn.microsoft.com/en-us/nuget/concepts/package-installation-directories)
+CI artifacts use a clean package version such as `0.1.1-preview` or `0.1.1`, without workflow run or attempt numbers. Because different revisions can share the same version, set a separate `NUGET_PACKAGES` folder for each downloaded snapshot and keep it set when restoring, building, or running your application. NuGet checks its package cache before consulting package sources. [NuGet package installation directories](https://learn.microsoft.com/en-us/nuget/concepts/package-installation-directories)
 
-Replace `run-123456-attempt-1` with your workflow run ID and attempt number or another identifier unique to the extracted artifact.
+Replace `ed3b199` with a short commit identifier or another label unique to the extracted artifact.
 
 ```powershell
-$env:NUGET_PACKAGES = Join-Path $HOME '.nuget/rmlui/run-123456-attempt-1'
+$env:NUGET_PACKAGES = Join-Path $HOME '.nuget/rmlui/ed3b199'
 ```
 
 ```bash
-export NUGET_PACKAGES="$HOME/.nuget/rmlui/run-123456-attempt-1"
+export NUGET_PACKAGES="$HOME/.nuget/rmlui/ed3b199"
 ```
 
 Restore the core and every RmlUiSharp extension from the same extracted artifact. Switch the feed path, version and cache together when moving to another snapshot. Reference exactly one [Lua interpreter](lua.md#choose-one-interpreter) if you use scripting.
@@ -81,28 +81,28 @@ Put a `NuGet.Config` like this beside your application project. Replace the feed
 </configuration>
 ```
 
-With a single snapshot in your local feed, use `dotnet package add RmlUiSharp --version 0.1.1-preview.123456.1` from the application directory, replacing the example with the version in the artifact. NuGet.org remains available for third-party dependencies such as SkiaSharp.
+With a single snapshot in your local feed, use `dotnet package add RmlUiSharp --version 0.1.1-preview` from the application directory, replacing the example with the version in the artifact. NuGet.org remains available for third-party dependencies such as SkiaSharp.
 
 If your application shares a feed containing multiple snapshots, use exact ranges for the core package and each renderer or extension. NuGet treats the version without brackets as a minimum, including the core dependency declared by extensions. Use the same exact range in central package management if your project stores versions in `Directory.Packages.props`.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="RmlUiSharp" Version="[0.1.1-preview.123456.1]" />
-  <PackageReference Include="RmlUiSharp.SkiaSharp" Version="[0.1.1-preview.123456.1]" />
+  <PackageReference Include="RmlUiSharp" Version="[0.1.1-preview]" />
+  <PackageReference Include="RmlUiSharp.SkiaSharp" Version="[0.1.1-preview]" />
 </ItemGroup>
 ```
 
 ## Pack a versioned local preview
 
-After staging the native assets, pack with the same version property across the solution. Give each distinct build a unique prerelease version and output directory. Replace the example run and attempt numbers with identifiers for your build.
+After staging the native assets, pack with the same version property across the solution. Use a plain version or a `-preview` version, such as `0.1.1` or `0.1.1-preview`, without appended run or attempt numbers. NuGet versions are immutable, so choose a new version before publishing another build. Output each build to its own folder.
 
 ```sh
-dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.1-preview.123456.1 -o artifacts/packages/preview-123456-1
+dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.1-preview -o artifacts/packages/0.1.1-preview
 ```
 
-Set your application's local feed to the resulting folder and reference `0.1.1-preview.123456.1` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
+Set your application's local feed to the resulting folder and reference `0.1.1-preview` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
 
-Run `dotnet run tools/verify.cs -- smoke artifacts/packages/preview-123456-1` to verify the local feed. The verification commands read the version from the core package filename and require one core version per folder.
+Run `dotnet run tools/verify.cs -- smoke artifacts/packages/0.1.1-preview` to verify the local feed. The verification commands read the version from the core package filename and require one core version per folder.
 
 ## Quality gate
 

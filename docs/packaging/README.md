@@ -22,7 +22,7 @@ Run this in your application project directory. Replace `VERSION` with the versi
 dotnet package add RmlUiSharp --version VERSION --source "path/to/packages"
 ```
 
-For a feed containing several previews, pin the same exact version for core and each optional package. For example, use `Version="[0.1.1-preview.123456.1]"` in the package reference and replace the example with the version you downloaded.
+For a feed containing several builds, pin the same exact version for core and each optional package. For example, use `Version="[0.1.1-preview]"` in the package reference and replace the example with the version you downloaded.
 
 ## Start a session
 

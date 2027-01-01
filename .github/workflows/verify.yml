@@ -4,11 +4,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-    inputs:
-      public_preview:
-        description: Build every NuGet preview package with its public version
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -191,11 +186,11 @@ jobs:
           name: rmlui-header-declarations
           path: artifacts/upstream-parity/header-declarations.json
           if-no-files-found: error
-      - name: Set the NuGet preview version
+      - name: Set the NuGet package version
         shell: pwsh
         run: |
           $base = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
-          "RMLUI_PREVIEW_VERSION=$base-preview.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
+          "RMLUI_PREVIEW_VERSION=$base-preview" >> $env:GITHUB_ENV
       - name: Build managed projects
         shell: pwsh
         run: dotnet build RmlUiSharp.slnx -c Release "-p:Version=$env:RMLUI_PREVIEW_VERSION"
@@ -327,14 +322,9 @@ jobs:
           path: artifacts/runtimes/osx-arm64/native
       - name: Build and pack libraries with prebuilt native assets
         shell: pwsh
-        env:
-          PUBLIC_PREVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.public_preview }}
         run: |
           $base = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
-          $preview = "$base-preview.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
-          if ($env:PUBLIC_PREVIEW -eq 'true') {
-            $preview = "$base-preview"
-          }
+          $preview = "$base-preview"
           dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true "-p:Version=$preview" -o artifacts/packages
       - name: Verify clean Windows consumers and package layouts
         run: dotnet run tools/verify.cs -- smoke artifacts/packages

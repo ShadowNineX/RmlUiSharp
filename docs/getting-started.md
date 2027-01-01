@@ -23,7 +23,7 @@ If startup reports `DllNotFoundException`, check the process architecture, the p
 After completing the console example, [configure your local feed and NuGet.org](building.md#install-preview-packages). Add `RmlUiSharp.SkiaSharp` using the same preview version as your core package.
 
 ```sh
-dotnet package add RmlUiSharp.SkiaSharp --version 0.1.1-preview.123456.1
+dotnet package add RmlUiSharp.SkiaSharp --version 0.1.1-preview
 ```
 
 Replace `Program.cs` with the following code and run `dotnet run`. This draws a blue panel into `preview.png` in the working directory. Load a font with `ui.LoadFont` before rendering text in your own document. See the [SkiaSharp guide](skiasharp.md) for canvas and snapshot ownership.

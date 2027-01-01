@@ -26,7 +26,7 @@ cd RmlUiDemo
 [Configure your local feed](docs/building.md#install-preview-packages), then add the core package. Replace the example preview version with the one in your artifact's `.nupkg` filenames.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.1-preview.123456.1
+dotnet package add RmlUiSharp --version 0.1.1-preview
 ```
 
 Replace `Program.cs` with this example. It loads a document and dispatches a click in a headless session.

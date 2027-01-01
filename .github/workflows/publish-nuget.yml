@@ -77,7 +77,10 @@ jobs:
           match = re.search(r'<Version>([^<]+)</Version>', props)
           if not match:
               raise SystemExit('Could not read the base version from Directory.Build.props.')
-          expected_version = f"{match.group(1)}-preview"
+          base_version = match.group(1)
+          if not re.fullmatch(r'\d+\.\d+\.\d+', base_version):
+              raise SystemExit(f'Unexpected base version in Directory.Build.props: {base_version}.')
+          allowed_versions = {base_version, f"{base_version}-preview"}
           expected_ids = {
               'RmlUiSharp', 'RmlUiSharp.Direct3D11', 'RmlUiSharp.Direct3D12',
               'RmlUiSharp.Lottie', 'RmlUiSharp.Lua', 'RmlUiSharp.Lua51',
@@ -88,6 +91,7 @@ jobs:
           }
           files = sorted(Path('artifacts/packages').glob('*.nupkg'))
           found = {}
+          versions = set()
           for file in files:
               with ZipFile(file) as package:
                   names = package.namelist()
@@ -105,15 +109,19 @@ jobs:
               license = metadata.find('n:license', ns)
               repo = metadata.find('n:repository', ns)
               if (package_id not in expected_ids or package_id in found
-                  or version != expected_version
+                  or version not in allowed_versions
                   or file.name != f'{package_id}.{version}.nupkg'
                   or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
                   or not (repo is not None and repo.get('commit') == source)):
-                  raise SystemExit(f'Package metadata did not match the verified preview: {file.name}.')
+                  raise SystemExit(f'Package metadata did not match the verified packages: {file.name}.')
               found[package_id] = file
+              versions.add(version)
           missing = expected_ids - found.keys()
           if missing:
               raise SystemExit(f'Missing packages: {", ".join(sorted(missing))}.')
+          if len(versions) != 1:
+              raise SystemExit(f'Expected one package version, found {", ".join(sorted(versions))}.')
+          expected_version = versions.pop()
           print(f'Verified {len(found)} NuGet packages at {expected_version}.')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               print(f'version={expected_version}', file=output)
