@@ -9,7 +9,7 @@ internal static class Program
             try
             {
                 SdlGpuRendererTests.QualifyMetal();
-                Console.WriteLine("Managed SDL GPU Metal swapchain submission and offscreen stencil pixels passed.");
+                Console.WriteLine("Managed SDL GPU Metal swapchain submission and six offscreen pixel checks passed.");
                 return 0;
             }
             catch (Exception error)

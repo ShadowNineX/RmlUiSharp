@@ -128,6 +128,23 @@ jobs:
           native_build="${caches[0]%/CMakeCache.txt}"
           cmake --build "$native_build" --config Release --target sharp_texture_source_lifetime --parallel 2
           echo "build_dir=$native_build" >> "$GITHUB_OUTPUT"
+      - name: Test native SDL GPU pixels on Mesa Vulkan
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          native_build: ${{ steps.texture_lifetime.outputs.build_dir }}
+          SDL_VIDEO_DRIVER: x11
+          SDL_GPU_DRIVER: vulkan
+        run: |
+          shopt -s nullglob
+          icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          if [[ "${#icds[@]}" -ne 1 ]]; then
+            echo "::error::Expected one Mesa Lavapipe ICD manifest, found ${#icds[@]}."
+            exit 1
+          fi
+          cmake --build "$native_build" --config Release --target rmlui_sdlgpu_tests --parallel 2
+          VK_DRIVER_FILES="${icds[0]}" xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" "$native_build/lib/rmlui_sdlgpu_tests" vulkan
+          echo "SDL GPU native pixel checks passed on Mesa software Vulkan." >> "$GITHUB_STEP_SUMMARY"
       - name: Test native SDL GPU pixels on Metal
         if: runner.os == 'macOS'
         shell: bash
@@ -158,13 +175,15 @@ jobs:
         run: dotnet build RmlUiSharp.slnx -c Release
       - name: Test managed SDL GPU presentation and pixels on Metal
         if: matrix.rid == 'osx-arm64'
-        timeout-minutes: 2
+        timeout-minutes: 5
         env:
           SDL_VIDEO_DRIVER: cocoa
           SDL_GPU_DRIVER: metal
         run: |
-          dotnet tests/RmlUiSharp.SdlGpu.Tests/bin/Release/net11.0/RmlUiSharp.SdlGpu.Tests.dll --sdlgpu-metal
-          echo "Managed SDL GPU Metal swapchain submission and offscreen stencil pixels passed." >> "$GITHUB_STEP_SUMMARY"
+          for framework in net10.0 net11.0; do
+            dotnet "tests/RmlUiSharp.SdlGpu.Tests/bin/Release/$framework/RmlUiSharp.SdlGpu.Tests.dll" --sdlgpu-metal
+            echo "Managed SDL GPU Metal swapchain and six offscreen checks passed on $framework." >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Test managed projects under Xvfb
         if: runner.os == 'Linux'
         env:

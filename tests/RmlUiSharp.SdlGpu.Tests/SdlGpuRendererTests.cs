@@ -43,6 +43,11 @@ public sealed partial class SdlGpuRendererTests
             Assert.Equal("metal", Marshal.PtrToStringUTF8(Sdl.GetGpuDriver(device)));
             Assert.True((Sdl.GetGpuShaderFormats(device) & MetalSource) != 0, "The Metal device does not report MSL support.");
             CheckStencilPixels(device, window);
+            CheckLayerBoxShadowPixels(device, window);
+            CheckLayerOpacityAndMaskPixels(device, window);
+            CheckGradientPixels(device, window);
+            CheckCreationClockPixels(device, window, withLayers: false);
+            CheckCreationClockPixels(device, window, withLayers: true);
             Sdl.PumpEvents();
             CheckSwapchainFrame(device, window);
         }, MetalSource);

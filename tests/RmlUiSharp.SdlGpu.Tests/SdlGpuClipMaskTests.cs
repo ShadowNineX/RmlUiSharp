@@ -42,7 +42,9 @@ public sealed partial class SdlGpuRendererTests
     }
 
     [Fact]
-    public void LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize() => WithGpuWindow((device, window) =>
+    public void LayersCaptureRmlBoxShadowAndPreserveHostPixelsAfterResize() => WithGpuWindow(CheckLayerBoxShadowPixels);
+
+    private static void CheckLayerBoxShadowPixels(nint device, nint window)
     {
         var renderer = SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.ClipMask));
@@ -67,10 +69,12 @@ public sealed partial class SdlGpuRendererTests
         AssertPixel(leftShadow, 5, 9, Black);
         AssertPixel(leftShadow, 2, 9, Green);
         AssertPixel(leftShadow, 17, 9, Magenta);
-    });
+    }
 
     [Fact]
-    public void LayersApplyRmlOpacityAndAlphaMasksOverHostPixels() => WithGpuWindow((device, window) =>
+    public void LayersApplyRmlOpacityAndAlphaMasksOverHostPixels() => WithGpuWindow(CheckLayerOpacityAndMaskPixels);
+
+    private static void CheckLayerOpacityAndMaskPixels(nint device, nint window)
     {
         var renderer = SdlGpuRenderer.CreateWithLayers(device, window);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Layers | RmlRendererCapabilities.Filters));
@@ -107,10 +111,12 @@ public sealed partial class SdlGpuRendererTests
             Assert.InRange((int)filtered[offset + 2], 253 - green, 257 - green);
             Assert.Equal(255, filtered[offset + 3]);
         }
-    });
+    }
 
     [Fact]
-    public void GradientsRenderWithTheDefaultRenderer() => WithGpuWindow((device, window) =>
+    public void GradientsRenderWithTheDefaultRenderer() => WithGpuWindow(CheckGradientPixels);
+
+    private static void CheckGradientPixels(nint device, nint window)
     {
         var renderer = new SdlGpuRenderer(device, window);
         Assert.True(renderer.Capabilities.HasFlag(RmlRendererCapabilities.Shaders));
@@ -128,12 +134,15 @@ public sealed partial class SdlGpuRendererTests
         Assert.InRange((int)pixels[9 * ReadbackPitch + 6 * 4 + 1], 38, 42);
         Assert.InRange((int)pixels[9 * ReadbackPitch + 11 * 4 + 1], 213, 217);
         AssertPixel(pixels, 3, 9, Magenta);
-    });
+    }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CreationUsesTheManagedClockWhenQueued(bool withLayers) => WithGpuWindow((device, window) =>
+    public void CreationUsesTheManagedClockWhenQueued(bool withLayers) =>
+        WithGpuWindow((device, window) => CheckCreationClockPixels(device, window, withLayers));
+
+    private static void CheckCreationClockPixels(nint device, nint window, bool withLayers)
     {
         var clock = new CreationClock();
         var renderer = withLayers ? SdlGpuRenderer.CreateWithLayers(device, window, enableStencilClipMask: true)
@@ -162,7 +171,7 @@ public sealed partial class SdlGpuRendererTests
         Assert.True(first[green] > later[green]);
         AssertPixel(later, 28, 16, Magenta);
         if (withLayers) AssertPixel(later, 5, 5, Magenta);
-    });
+    }
 
     private sealed class CreationClock : IRmlSystemInterface
     {
