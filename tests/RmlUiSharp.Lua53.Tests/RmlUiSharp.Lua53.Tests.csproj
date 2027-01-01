@@ -8,6 +8,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/RmlUiSharp.Lua53/RmlUiSharp.Lua53.csproj" />
     <Compile Include="../RmlUiSharp.Extensions.Tests/LuaTests.cs" Link="LuaTests.cs" />
+    <ProjectReference Include="../../src/RmlUiSharp.Generators/RmlUiSharp.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Compile Include="../RmlUiSharp.Extensions.Tests/LuaAttributeTests.cs" Link="LuaAttributeTests.cs" />
     <Compile Include="../RmlUiSharp.Extensions.Tests/DragEventLuaTests.cs" Link="DragEventLuaTests.cs" />
     <Compile Include="../RmlUiSharp.Extensions.Tests/LuaFunctionArgumentTests.cs" Link="LuaFunctionArgumentTests.cs" />
     <Compile Include="../RmlUiSharp.Extensions.Tests/LuaReferenceEqualityTests.cs" Link="LuaReferenceEqualityTests.cs" />

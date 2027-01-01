@@ -8,6 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <Compile Include="../RmlUiSharp.Lua/LuaExtensions.cs" Link="LuaExtensions.cs" />
+    <Compile Include="../RmlUiSharp.Lua/LuaAttributes.cs" Link="LuaAttributes.cs" />
     <RmlNative Include="rmlui_luajit" />
     <None Include="../../licenses/optional/luajit.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>

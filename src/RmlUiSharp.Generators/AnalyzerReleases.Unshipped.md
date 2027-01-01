@@ -8,3 +8,6 @@ RML003 | RmlUiSharp | Error | Incompatible base class
 RML004 | RmlUiSharp | Error | Conflicting change notification event
 RML005 | RmlUiSharp | Error | Unsupported generated nested binding graph
 RML006 | RmlUiSharp | Error | Unsupported closed generic binding schema
+RML007 | RmlUiSharp | Error | Invalid Lua object declaration
+RML008 | RmlUiSharp | Error | Unsupported Lua member
+RML009 | RmlUiSharp | Error | Duplicate Lua member name

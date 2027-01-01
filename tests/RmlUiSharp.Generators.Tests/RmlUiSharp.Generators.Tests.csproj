@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/RmlUiSharp.Generators/RmlUiSharp.Generators.csproj" />
     <ProjectReference Include="../../src/RmlUiSharp/RmlUiSharp.csproj" />
+    <ProjectReference Include="../../src/RmlUiSharp.Lua/RmlUiSharp.Lua.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <Using Include="Xunit" />

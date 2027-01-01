@@ -148,7 +148,36 @@ var offset = (System.Numerics.Vector2)ui.GetLuaGlobalVariant("offset")!;
 
 ## Expose a managed object
 
-Define the members scripts can use, then publish an object as a Lua global.
+Use attributes to select which properties and methods RmlUi document scripts can access. The source generator in the core package creates an ordinary `RmlLuaObject<T>` schema at compile time. Bind the object before loading the document.
+
+```csharp
+[RmlLuaObject]
+public sealed partial class Menu
+{
+    [RmlLuaProperty] public string PageTitle { get; set; } = "Settings";
+    [RmlLuaProperty("selection", Writable = true)] public int? SelectedItem { get; set; }
+    [RmlLuaMethod("open")] public string OpenPage(int item) => $"{PageTitle} {item}";
+    public string InternalNote { get; set; } = "";
+}
+```
+
+```csharp
+ui.BindLuaObject("menu", new Menu());
+using var document = context.LoadDocumentFromMemory("""
+    <rml>
+      <head><script>menu.selection = 2</script></head>
+      <body><button onclick="document.title = menu:open(menu.selection)">Open</button></body>
+    </rml>
+    """).Show();
+```
+
+Only annotated public instance members declared on the partial class are exposed. Names default to lower snake case, so Lua reads `menu.page_title` and sees `nil` for `menu.internal_note`. Properties are read-only unless `Writable = true` selects a public setter. Methods use colon syntax and require exactly their declared arguments, up to 32. A `void` method returns Lua `nil`.
+
+Use `bool`, `string`, `int`, `long`, `double`, `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor`, `RmlColorF` or nullable forms. Lua `nil` requires a nullable input. Vector and color inputs enable the same owned copies as the fluent schema. Integer inputs require whole values in range. For `long`, floating-point inputs must also be within ±2⁵³. Lua 5.3 and later can pass the full signed 64-bit range as integers. Conversion from a Lua integer to `double` must be exact. Invalid arguments fail before the setter or method runs.
+
+### Define the schema fluently
+
+To select members separately for each binding, pass a schema explicitly.
 
 ```csharp
 var schema = new RmlLuaObject<Player>()

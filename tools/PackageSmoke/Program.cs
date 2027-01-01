@@ -134,6 +134,10 @@ ui.BindLuaObject("counter", counter, new RmlLuaObject<LuaSmokeCounter>()
 ui.ExecuteLua("counter.value = 41; assert(counter:next() == 42); assert(counter:sum(offset) == -0.5)");
 if (counter.Value != 42 || luaState.StackDepth != stackDepth)
     throw new InvalidOperationException("The packaged managed Lua object lost its callbacks or changed the stack depth.");
+var luaMenu = new LuaSmokeMenu();
+ui.BindLuaObject("lua_menu", luaMenu).ExecuteLua("lua_menu.selection = 4; assert(lua_menu:next_item(2) == 6 and lua_menu.hidden == nil)");
+if (luaMenu.Selection != 6 || luaState.StackDepth != stackDepth)
+    throw new InvalidOperationException("The packaged Lua generator did not bind the annotated menu.");
 #endif
 ui.RegisterStyleParser("smoke-parser", (value, parameters) =>
     parameters.TryGetValue(value, out var number) ? RmlParserValue.FromNumber(number, RmlUnit.Px) : null);
@@ -1149,6 +1153,14 @@ sealed class SmokeFontEffect : IRmlCustomFontEffect
 sealed class LuaSmokeCounter
 {
     public long Value { get; set; }
+}
+
+[RmlLuaObject]
+sealed partial class LuaSmokeMenu
+{
+    [RmlLuaProperty(Writable = true)] public int Selection { get; set; }
+    [RmlLuaMethod] public int NextItem(int step) => Selection += step;
+    public string Hidden => "private";
 }
 #endif
 
