@@ -38,6 +38,7 @@
 #include "resource_url.hpp"
 #include "rml_xml_parser.hpp"
 #include "document_header.hpp"
+#include "document_root_aliases.hpp"
 #include "document_scripting.hpp"
 #include "xml_node_handler.hpp"
 #include <RmlUi/Debugger.h>
@@ -367,6 +368,7 @@ public:
     void shutdown() {
         shutting_down = true;
         set_document_script_loader(nullptr);
+        clear_document_root_tags();
         sheets.compiled.clear();
         sheets.containers.clear();
         property_dictionaries.clear();
@@ -2397,6 +2399,10 @@ public:
     void unload_all(rust::Str name) { context(name).UnloadAllDocuments(); }
     rust::String documents_base_tag(rust::Str name) { return context(name).GetDocumentsBaseTag(); }
     void set_documents_base_tag(rust::Str name, rust::Str tag) { context(name).SetDocumentsBaseTag(str(tag)); }
+    void register_document_root_tag(rust::Str tag) {
+        if (shutting_down) throw std::runtime_error("The UI is shutting down.");
+        sharp::register_document_root_tag(str(tag));
+    }
     rust::String source_url(int64_t id) { return document(id).GetSourceURL(); }
     bool parse_resource_url(rust::Str source, size_t destination, size_t parts, size_t parameter) {
         return transfer_resource_url(source, destination, parts, parameter);

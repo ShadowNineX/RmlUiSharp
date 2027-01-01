@@ -22,6 +22,9 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_set_documents_base_tag", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial long SetDocumentsBaseTag(string name, string tag);
 
+    [LibraryImport(Library, EntryPoint = "rml_register_document_root_tag", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial long RegisterDocumentRootTag(string tag);
+
     [LibraryImport(Library, EntryPoint = "rml_source_url")]
     internal static partial long SourceUrl(long id);
 

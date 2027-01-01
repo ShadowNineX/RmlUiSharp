@@ -164,6 +164,7 @@ public sealed partial class RmlContext
     }
 
     /// <summary>Gets or sets the base element tag used when parsing subsequent documents.</summary>
+    /// <seealso cref="RmlUi.RegisterDocumentRootTag(string)"/>
     public string DocumentsBaseTag
     {
         get { Guard(); return Ui.Read(Native.DocumentsBaseTag(Name)); }

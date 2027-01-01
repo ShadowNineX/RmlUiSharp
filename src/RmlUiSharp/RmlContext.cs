@@ -155,7 +155,7 @@ public sealed partial class RmlContext : IDisposable
     /// <summary>Gets whether the mouse is interacting with the context.</summary>
     public bool IsMouseInteracting { get { Guard(); return Ui.Check(Native.MouseInteracting(Name)) != 0; } }
 
-    /// <summary>Creates an empty document using the named upstream document instancer.</summary>
+    /// <summary>Creates an empty document using a native document instancer or a <see cref="RmlUi.RegisterDocumentRootTag(string)">registered root tag</see>.</summary>
     public RmlDocument CreateDocument(string instancer = "body")
     {
         Guard();

@@ -6,6 +6,45 @@ namespace RmlUiSharp.Extensions.Tests;
 public sealed class LuaTests
 {
     [Fact]
+    public void NamedDocumentRootsRetainLuaDocumentCreationAndScriptLoading()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().WithFileInterface(path => path switch
+        {
+            "views/alias.rml" => new MemoryStream("""
+                <rml><head>
+                  <script>alias_scripts = 'inline'</script>
+                  <script src="alias.lua"/>
+                </head><body id="lua-loaded"><lua-shell id="regular"/></body></rml>
+                """u8.ToArray()),
+            "views/alias.lua" => new MemoryStream("alias_scripts = alias_scripts .. '+external'"u8.ToArray()),
+            _ => null
+        }).WithDocumentScriptLoader(_ => false).Build()
+            .RegisterDocumentRootTag("lua-shell");
+        using var context = ui.CreateContext("lua-root-aliases", 200, 80);
+        context.DocumentsBaseTag = "lua-shell";
+        using var otherContext = ui.CreateContext("lua-default-roots", 200, 80);
+        using var standard = otherContext.LoadDocumentFromMemory("<rml><body/></rml>");
+        Assert.Equal("body", standard.Root.TagName);
+
+        ui.ExecuteLua("""
+            local ctx = rmlui.contexts['lua-root-aliases']
+            local empty = assert(ctx:CreateDocument('lua-shell'))
+            empty.title = 'Created in Lua'
+            empty.id = 'lua-empty'
+            assert(empty.tag_name == 'lua-shell')
+            local loaded = assert(ctx:LoadDocument('views/alias.rml'))
+            assert(loaded.tag_name == 'lua-shell' and loaded.id == 'lua-loaded')
+            assert(alias_scripts == 'inline+external')
+            """);
+
+        Assert.Equal(2, context.DocumentCount);
+        Assert.Equal("Created in Lua", context.GetDocument("lua-empty")?.Title);
+        var loaded = Assert.IsType<RmlDocument>(context.GetDocument("lua-loaded"));
+        Assert.Equal("lua-shell", loaded.Root.TagName);
+        standard.ImportElement(loaded["regular"]).ReleaseDetached();
+    }
+
+    [Fact]
     public void ManagedInstancerReplacementLeavesActiveLuaTagSlotsAlone()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
