@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1199 spellings** have at least one linked behavioral test. **78 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1200 spellings** have at least one linked behavioral test. **77 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -132,7 +132,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/URL.h` | 27 checked · [extension-inventory.md](extension-inventory.md) | 27 / 27 |
 | `Core/UniqueRenderResource.h` | 1 checked · [foundation-inventory.md](foundation-inventory.md) | 0 / 1 |
 | `Core/Unit.h` | 1 checked · [value-inventory.md](value-inventory.md) | 1 / 1 |
-| `Core/Utilities.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 0 / 1 |
+| `Core/Utilities.h` | 1 checked · [extension-inventory.md](extension-inventory.md) | 1 / 1 |
 | `Core/Variant.h` | 5 checked · [value-inventory.md](value-inventory.md) | 4 / 5 |
 | `Core/Variant.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Vector2.h` | 6 checked · [value-inventory.md](value-inventory.md) | 6 / 6 |

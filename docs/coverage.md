@@ -80,6 +80,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Writable arrays and lists of value-type rows, including registered scalar members and full-row replacement.
 - [x] Detached, programmatically constructed structural binding hosts for native `data-for` and managed structural views.
 - [x] Read-only named model addresses for typed native structures and arrays, including scalar reads from Lua-created models.
+- [x] Owned recursive data snapshots with writable scalar leaves, reusable value-type schema recipes, and scalar updates that preserve fields from the caller's current value.
+- [x] Live scalar leaves in runtime-shaped trees, with exact variant reads and writes to caller storage. Replacing the shape releases the old leaf callbacks after native publication.
 - [ ] Remaining native data-definition types, schema scopes and broader variants.
 - [x] Managed custom element instancers with native ownership, retained and immediate geometry, clipping, textures, and lifecycle, attribute, property, pseudo-class, child and default-action callbacks.
 - [x] Managed custom elements can supply baseline offsets for native inline layout.
@@ -88,6 +90,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Remaining custom element hooks and native subclass extension points.
 - [x] Managed custom decorator registration, native parsed properties, retained per-element geometry, stylesheet-relative textures and sprite lookup.
 - [x] Custom decorators can retain and release managed data with each native paint box and read it during frame rendering.
+- [x] Retained decorator draws can borrow callback textures and same-manager compiled shaders for a single frame operation.
 - [x] Ordered native parser chains for custom decorator, filter and font-effect properties.
 - [x] Managed native filter instancers, native length resolution, overflow extension and renderer-owned compiled handles, including typed named filter parameters for opt-in managed renderers.
 - [x] Managed native font effect registration, shared and unique glyph textures, metrics and bounded atlas rows; verified FreeType and Skia outline pixels.
@@ -99,8 +102,9 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
 - [x] Typed authoring for RmlUi's transform primitives and native property application.
+- [x] Owned parsed transform snapshots preserve primitive order and units before property application.
 - [x] Independent mutable property specifications with ordered parser chains and local property and shorthand IDs. The [effect inventory](effect-inventory.md#propertyspecificationh) tracks remaining native registration overloads and dictionary operations.
-- [ ] Remaining native style operations, including post-registration definition changes and the raw global specification object. Audit property IDs, custom values and shorthand expansion against upstream semantics.
+- [x] Append parsers and change relative targets on registered custom properties and independent property specifications. Existing parsed defaults and concrete declarations retain their values.
 - [x] Native XML event parsing, persistent CDATA tags and custom tag handlers. Native text measurement and line layout, projected bounds, rectangular clipping and typed color-stop and box-shadow variants.
 - [x] Native manual formatting and anchored positioning and owned managed memory streams.
 - [x] Managed access to native data variable addresses, including current array indices, scalar definitions and writable leaves. See [data binding](data-binding.md) for conversion and lifetime behavior.
@@ -153,6 +157,8 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Native quad, line, rounded background and border generation with owned mesh data.
 - [x] Cross-document import of native progress elements recreates each fill and preserves the source's value, maximum and direction.
 - [x] Cross-document import of native forms preserves supported controls and rebuilds submission fields from the destination tree.
+- [x] Managed XML handlers can be removed or reconfigured between parses, including validation of child dependencies and preservation of the active registration on failure.
+- [x] Captured Lua functions preserve closure identity. Element liveness follows native observer ownership, and ordinary subscriptions can request an exactly-once detach notification.
 - [ ] Remaining native XML handlers, scripting, geometry, layout and lifetime operations. Preserve stream and handle ownership and distinguish engine-owned internals from a useful managed equivalent.
 - [x] MonoGame advanced effects and pixel tests on Windows x64 with DesktopGL and WindowsDX HiDef. Earlier DesktopGL pixel checks also passed on macOS arm64. See [MonoGame support](monogame.md#offscreen-layers-and-filters).
 - [x] Opt-in SDL GPU stencil clip masks, layers, texture and mask capture, filters, gradients and the creation shader. Windows device tests cover both SDL Direct3D 12 and Vulkan. Direct3D 11 built-in filter and host-state pixel tests pass on WARP.

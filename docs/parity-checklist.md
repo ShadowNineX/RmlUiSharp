@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1199 spellings have exact linked evidence. 78 have no exact link, including 8 classified internal.
+1200 spellings have exact linked evidence. 77 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1199 |
-| Needs exact evidence | 70 |
+| Exact evidence linked | 1200 |
+| Needs exact evidence | 69 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1655,7 +1655,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Utilities.h) · [extension-inventory.md](extension-inventory.md)
 
-- [ ] **Needs exact evidence** · `inline void HashCombine(size_t& seed, const T& v)` · line 10 · No exact evidence
+- [x] **Exact evidence linked** · `inline void HashCombine(size_t& seed, const T& v)` · line 10 · [`CustomFontReceivesKerningAndEffectFingerprintFromRml`](../tests/RmlUiSharp.Tests/FontTests.cs)
 
 ### `Core/Variant.h`
 
