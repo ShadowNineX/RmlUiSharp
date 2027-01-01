@@ -64,6 +64,14 @@ public sealed class RmlParsedProperty : IDisposable
         return (text, converted != 0);
     }
 
+    /// <summary>Copies the transform primitives stored by this property in native order.</summary>
+    /// <param name="transform">The owned snapshot, or null when the property has no concrete transform.</param>
+    /// <returns>Whether the property contains a native transform list.</returns>
+    /// <remarks>Operands retain the units stored by RmlUi, including layout-dependent units.
+    /// The snapshot remains readable after the property and its session are disposed.</remarks>
+    public bool TryGetTransform([NotNullWhen(true)] out IReadOnlyList<RmlComputedTransformPrimitive>? transform) =>
+        Callbacks.TrySnapshotParsedTransform(_owner, GetHandle(_owner), out transform);
+
     internal long GetHandle(RmlUi ui)
     {
         ObjectDisposedException.ThrowIf(_handle == 0 || _owner.IsDisposed, this);

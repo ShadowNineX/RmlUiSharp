@@ -107,7 +107,7 @@ public enum RmlTransformPrimitiveKind
 /// <param name="Skew">Skew components.</param>
 public readonly record struct RmlDecomposedTransform(Vector4 Perspective, Quaternion Rotation, Vector3 Translation, Vector3 Scale, Vector3 Skew);
 
-/// <summary>Owned snapshot of one primitive from a computed local transform.</summary>
+/// <summary>Owned snapshot of one primitive from a parsed or computed transform.</summary>
 public sealed class RmlComputedTransformPrimitive
 {
     internal RmlComputedTransformPrimitive(RmlTransformPrimitiveKind kind, IReadOnlyList<RmlNumericValue> operands,

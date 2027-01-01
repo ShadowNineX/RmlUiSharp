@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -6,11 +7,15 @@ namespace RmlUiSharp.Interop;
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // RmlUi sends borrowed UTF-8 strings and operands only during these synchronous transfers.
-    private sealed class ComputedMotionTransfer
+    private class TransformTransfer
+    {
+        internal List<RmlComputedTransformPrimitive> Transform { get; } = [];
+    }
+
+    private sealed class ComputedMotionTransfer : TransformTransfer
     {
         internal List<RmlComputedAnimation> Animations { get; } = [];
         internal List<RmlComputedTransition> Transitions { get; } = [];
-        internal List<RmlComputedTransformPrimitive> Transform { get; } = [];
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -33,12 +38,26 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         SnapshotComputedMotion(RmlUi ui, long element)
     {
         var transfer = new ComputedMotionTransfer();
-        using var handle = new GCHandle<ComputedMotionTransfer>(transfer);
-        var mode = (RmlComputedTransitionMode)ui.Check(Native.ComputedStyleMotion(element, (nuint)GCHandle<ComputedMotionTransfer>.ToIntPtr(handle),
+        using var handle = new GCHandle<TransformTransfer>(transfer);
+        var mode = (RmlComputedTransitionMode)ui.Check(Native.ComputedStyleMotion(element, (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle),
             (nuint)(delegate* unmanaged[Cdecl]<nint, ComputedAnimationData*, int>)&WriteComputedAnimation,
             (nuint)(delegate* unmanaged[Cdecl]<nint, ComputedTransitionData*, int>)&WriteComputedTransition,
-            (nuint)(delegate* unmanaged[Cdecl]<nint, RmlTransformPrimitiveKind, RmlNumericValue*, int, int>)&WriteComputedTransform));
+            WriteTransformCallback));
         return (transfer.Animations.AsReadOnly(), new(mode, transfer.Transitions.AsReadOnly()), transfer.Transform.AsReadOnly());
+    }
+
+    private static nuint WriteTransformCallback =>
+        (nuint)(delegate* unmanaged[Cdecl]<nint, RmlTransformPrimitiveKind, RmlNumericValue*, int, int>)&WriteTransform;
+
+    internal static bool TrySnapshotParsedTransform(RmlUi ui, long property,
+        [NotNullWhen(true)] out IReadOnlyList<RmlComputedTransformPrimitive>? transform)
+    {
+        var transfer = new TransformTransfer();
+        using var handle = new GCHandle<TransformTransfer>(transfer);
+        var result = ui.Check(Native.ParsedPropertyTransform(property, (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle),
+            WriteTransformCallback));
+        transform = result == 0 ? null : transfer.Transform.AsReadOnly();
+        return transform is not null;
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -47,7 +66,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = GCHandle<ComputedMotionTransfer>.FromIntPtr(destination).Target!;
+            var transfer = (ComputedMotionTransfer)GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
             transfer.Animations.Add(new(Utf8(data->Name), data->Duration, data->Delay, ReadComputedTween(Utf8(data->Tween)),
                 data->Iterations, data->Alternate != 0, data->Paused != 0));
             return 1;
@@ -61,7 +80,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = GCHandle<ComputedMotionTransfer>.FromIntPtr(destination).Target!;
+            var transfer = (ComputedMotionTransfer)GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
             transfer.Transitions.Add(new((RmlPropertyId)data->Id, data->Duration, data->Delay, ReadComputedTween(Utf8(data->Tween)),
                 data->ReverseAdjustmentFactor));
             return 1;
@@ -70,12 +89,12 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-    private static int WriteComputedTransform(nint destination, RmlTransformPrimitiveKind kind, RmlNumericValue* values, int count)
+    private static int WriteTransform(nint destination, RmlTransformPrimitiveKind kind, RmlNumericValue* values, int count)
     {
         using var scope = Host.EnterCallback();
         try
         {
-            var transfer = GCHandle<ComputedMotionTransfer>.FromIntPtr(destination).Target!;
+            var transfer = GCHandle<TransformTransfer>.FromIntPtr(destination).Target!;
             var operands = new ReadOnlySpan<RmlNumericValue>(values, count);
             transfer.Transform.Add(kind == RmlTransformPrimitiveKind.DecomposedMatrix4
                 ? new(kind, [], Decompose(operands))

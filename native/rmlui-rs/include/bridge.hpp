@@ -1870,6 +1870,14 @@ public:
         converted = property.definition->GetValue(text, property);
         return text;
     }
+    bool parsed_property_transform(int64_t handle, size_t destination, size_t writer) {
+        const auto& property = parsed_properties.value(handle);
+        if (property.unit != Rml::Unit::TRANSFORM) return false;
+        const auto transform = property.Get<Rml::TransformPtr>();
+        if (!transform) return false;
+        send_transform(*transform, destination, writer);
+        return true;
+    }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
     void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
     int64_t instance_element_decorators(int64_t id, int64_t declaration) {

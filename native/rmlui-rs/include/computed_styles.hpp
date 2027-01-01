@@ -7,6 +7,7 @@
 namespace sharp {
 RMLUICORE_API void send_computed_style(Rml::Element& element, WriteProperty write, uintptr_t destination);
 RMLUICORE_API int64_t send_computed_motion(Rml::Element& element, uintptr_t destination, uintptr_t animation, uintptr_t transition, uintptr_t transform);
+RMLUICORE_API void send_transform(const Rml::Transform& transform, uintptr_t destination, uintptr_t writer);
 #ifdef SHARP_COMPUTED_STYLE_IMPLEMENTATION
 inline Rml::Property computed_length(Rml::Style::LengthPercentageAuto value) {
     if (value.type == Rml::Style::LengthPercentageAuto::Auto) return Rml::Property(Rml::String("auto"), Rml::Unit::KEYWORD);
@@ -169,16 +170,27 @@ int copy_transform_operands(TransformOperands& result, const Rml::TransformPrimi
     case Primitive::PERSPECTIVE: return copy_operands(result, p.perspective.values);
     case Primitive::DECOMPOSEDMATRIX4: return copy_decomposed_transform(result, p.decomposed_matrix_4);
     }
-    throw std::logic_error("Unknown computed transform primitive.");
+    throw std::logic_error("Unknown transform primitive.");
 }
 } // namespace
+
+void send_transform(const Rml::Transform& transform, uintptr_t destination, uintptr_t writer) {
+    if (!destination || !writer)
+        throw std::invalid_argument("Transform inspection requires a destination and writer.");
+    const auto write = reinterpret_cast<WriteComputedTransform>(writer);
+    for (const auto& primitive : transform.GetPrimitives()) {
+        TransformOperands operands;
+        const int count = copy_transform_operands(operands, primitive);
+        if (!write(destination, int(primitive.type), operands.data(), count))
+            throw std::runtime_error("Could not return a transform primitive.");
+    }
+}
 
 int64_t send_computed_motion(Rml::Element& element, uintptr_t destination, uintptr_t animation, uintptr_t transition, uintptr_t transform) {
     if (!destination || !animation || !transition || !transform)
         throw std::invalid_argument("Computed style motion requires a destination and writers.");
     const auto write_animation = reinterpret_cast<WriteComputedMotion<ComputedAnimationData>>(animation);
     const auto write_transition = reinterpret_cast<WriteComputedMotion<ComputedTransitionData>>(transition);
-    const auto write_transform = reinterpret_cast<WriteComputedTransform>(transform);
     const auto& values = element.GetComputedValues();
     if (const auto* animations = values.animation()) {
         for (const auto& entry : *animations) {
@@ -188,14 +200,8 @@ int64_t send_computed_motion(Rml::Element& element, uintptr_t destination, uintp
             if (!write_animation(destination, &data)) throw std::runtime_error("Could not return a computed animation.");
         }
     }
-    if (const auto transform_value = values.transform()) {
-        for (const auto& primitive : transform_value->GetPrimitives()) {
-            TransformOperands operands;
-            const int count = copy_transform_operands(operands, primitive);
-            if (!write_transform(destination, int(primitive.type), operands.data(), count))
-                throw std::runtime_error("Could not return a computed transform primitive.");
-        }
-    }
+    if (const auto transform_value = values.transform())
+        send_transform(*transform_value, destination, transform);
     const auto* transitions = values.transition();
     if (!transitions || transitions->none) return 0;
     for (const auto& entry : transitions->transitions) {
