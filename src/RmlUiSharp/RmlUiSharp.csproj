@@ -4,7 +4,6 @@
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Description>Fluent .NET bindings for RmlUi with a Rust bridge and pluggable rendering and font engines.</Description>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
     <NativeDir>$(MSBuildThisFileDirectory)../../native/rmlui-rs</NativeDir>
     <CargoExe Condition="'$(CargoExe)' == '' and Exists('$(USERPROFILE)/.cargo/bin/cargo.exe')">$(USERPROFILE)/.cargo/bin/cargo.exe</CargoExe>
     <CargoExe Condition="'$(CargoExe)' == ''">cargo</CargoExe>
@@ -15,7 +14,6 @@
                       ReferenceOutputAssembly="false" OutputItemType="Analyzer" PrivateAssets="all" PackAnalyzer="true" />
     <RmlNative Include="rmlui_rs;rmlui_engine;rmlui_debugger" />
     <InternalsVisibleTo Include="RmlUiSharp.Svg;RmlUiSharp.Lottie;RmlUiSharp.Lua;RmlUiSharp.Lua51;RmlUiSharp.Lua52;RmlUiSharp.Lua53;RmlUiSharp.Lua55;RmlUiSharp.LuaJit;RmlUiSharp.OpenGL;RmlUiSharp.Direct3D11;RmlUiSharp.SdlGpu;RmlUiSharp.Vulkan;RmlUiSharp.Direct3D12" />
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../licenses/*.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 

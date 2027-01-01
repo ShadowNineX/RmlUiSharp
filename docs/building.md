@@ -81,7 +81,16 @@ Put a `NuGet.Config` like this beside your application project. Replace the feed
 </configuration>
 ```
 
-With this configuration, use `dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1` from the application directory, replacing the example with the version in the artifact. Use the same version for an optional renderer or extension. NuGet.org remains available for third-party dependencies such as SkiaSharp. To make restore reject any other version, put that version in brackets in your `PackageReference` or central package version entry, for example `Version="[0.1.0-preview.123456.1]"`.
+With a single snapshot in your local feed, use `dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1` from the application directory, replacing the example with the version in the artifact. NuGet.org remains available for third-party dependencies such as SkiaSharp.
+
+If your application shares a feed containing multiple snapshots, use exact ranges for the core package and each renderer or extension. NuGet treats the version without brackets as a minimum, including the core dependency declared by extensions. Use the same exact range in central package management if your project stores versions in `Directory.Packages.props`.
+
+```xml
+<ItemGroup>
+  <PackageReference Include="RmlUiSharp" Version="[0.1.0-preview.123456.1]" />
+  <PackageReference Include="RmlUiSharp.SkiaSharp" Version="[0.1.0-preview.123456.1]" />
+</ItemGroup>
+```
 
 ## Pack a versioned local preview
 

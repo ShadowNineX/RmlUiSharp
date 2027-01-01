@@ -1,0 +1,31 @@
+# RmlUiSharp packages
+
+RmlUiSharp brings RmlUi 6.3 to C# applications and games targeting .NET 10 or .NET 11. Use RML for views, RCSS for style, and C# for UI behavior, data binding, and host integration. The core package runs headless or receives a renderer from the application.
+
+## Install a preview
+
+Extract the `packages` artifact from a successful [Verify and package run](https://github.com/ShadowNineX/RmlUiSharp/actions/workflows/verify.yml). Add the extracted directory as a local NuGet feed, then reference the version shown in the package filenames. Reference core, renderers, and extensions at the same version from the same feed. The combined artifact includes Windows x64, Linux x64 and arm64, and macOS x64 and arm64. A package built on your machine normally includes only that machine's native assets. [Configure a local feed](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/building.md#install-preview-packages)
+
+For a feed containing several previews, pin the same exact version for core and each optional package. For example, use `Version="[0.1.0-preview.123456.1]"` in the package reference and replace the example with the version you downloaded.
+
+## Start a session
+
+```csharp
+using RmlUiSharp;
+
+using var ui = RmlUi.Create();
+using var context = ui.CreateContext("main", 800, 600);
+using var document = context.LoadDocumentFromMemory("<rml><body><p id='status'>Waiting</p></body></rml>").Show();
+document["status"].SetText("Ready");
+context.Update();
+```
+
+Call `Update` on the session's creating thread. For onscreen output, configure the renderer before creating contexts and call `Render` within the host's frame loop. Windows x64 requires the x64 Microsoft Visual C++ v14 runtime. Follow the [getting-started guide](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/getting-started.md) and [renderer selection guide](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/rendering.md).
+
+- [Data binding and generated C# models](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/data-binding.md)
+- [Lua scripting and interpreter selection](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/lua.md)
+- [RmlUi 6.3 coverage inventory](https://github.com/ShadowNineX/RmlUiSharp/blob/main/docs/coverage.md)
+- [Repository and samples](https://github.com/ShadowNineX/RmlUiSharp)
+- [Issue tracker](https://github.com/ShadowNineX/RmlUiSharp/issues)
+
+The repository and packages include the applicable [third-party notices](https://github.com/ShadowNineX/RmlUiSharp/tree/main/licenses). A first-party license for RmlUiSharp has yet to be declared.
