@@ -178,9 +178,8 @@ public sealed class ElementMaskDrawingTests
                 {
                     scope.WithDrawingState(inner =>
                     {
-                        inner.DisableClipMask();
-                        inner.SetScissor(null);
-                        inner.SetTransform(Matrix4x4.Identity);
+                        inner.ResetDrawingState();
+                        Assert.Equal(new RmlElementRenderState(new(40, 30), null, Matrix4x4.Identity, false), inner.State);
                         throw error;
                     });
                     throw new InvalidOperationException("The nested draw exception was swallowed.");
@@ -206,6 +205,99 @@ public sealed class ElementMaskDrawingTests
             renderer.Masks.Select(call => call.Transform));
         Assert.False(renderer.MaskEnabled);
         Assert.Null(renderer.Scissor);
+    }
+
+    [Fact]
+    public void ResetDrawingStateKeepsTheLayerAndCheckpointWithoutReplayingTheMask()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        ui.RegisterElementInstancer("mask-draw", _ => new Behavior(draw =>
+        {
+            var inherited = draw.State;
+            Assert.True(draw.TryDrawLayer(layer =>
+            {
+                layer.SetScissor(new(1, 2, 8, 9));
+                layer.SetTransform(Matrix4x4.CreateTranslation(3, 5, 0));
+                layer.ApplyClipMask(RmlClipMaskOperation.SetInverse, Triangle, [0, 1, 2]);
+                var checkpoint = layer.State;
+                Assert.False(checkpoint.TopLayer.IsBaseLayer);
+                layer.WithDrawingState(scope =>
+                {
+                    scope.ResetDrawingState();
+                    Assert.Equal(checkpoint with { Scissor = null, HasClipMask = false, Transform = Matrix4x4.Identity }, scope.State);
+                    Assert.Empty(scope.GetActiveClipMasks());
+                    Assert.False(renderer.MaskEnabled);
+                    Assert.Null(renderer.Scissor);
+                    Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+                    Assert.Single(renderer.Masks);
+                    var calls = renderer.StateCalls;
+                    scope.ResetDrawingState();
+                    Assert.Equal(calls, renderer.StateCalls);
+
+                    scope.RestoreDrawingState();
+                    Assert.Equal(checkpoint, scope.State);
+                    Assert.Equal(RmlClipMaskOperation.SetInverse, Assert.Single(scope.GetActiveClipMasks()).Operation);
+                });
+                Assert.Equal(checkpoint, layer.State);
+            }));
+            Assert.Equal(inherited, draw.State);
+        }));
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render();
+        Assert.Equal(1, renderer.LayerPushes);
+        Assert.Equal(1, renderer.Composites);
+        Assert.Equal(2, renderer.Masks.Count);
+        Assert.False(renderer.LayerActive);
+    }
+
+    [Theory]
+    [InlineData("mask")]
+    [InlineData("scissor")]
+    [InlineData("transform")]
+    public void ResetDrawingStateFailureDiscardsTheLayerAndRestoresItsParent(string stage)
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        bool completed = false;
+        bool restored = false;
+        string? failure = stage;
+        ui.RegisterElementInstancer("mask-draw", _ => new Behavior(draw =>
+        {
+            draw.SetScissor(new(1, 2, 8, 9));
+            draw.SetTransform(Matrix4x4.CreateTranslation(3, 5, 0));
+            draw.ApplyClipMask(RmlClipMaskOperation.Set, Triangle, [0, 1, 2]);
+            var parent = draw.State;
+            try
+            {
+                draw.TryDrawLayer(layer =>
+                {
+                    renderer.FailNextChange = failure;
+                    layer.ResetDrawingState();
+                    completed = true;
+                });
+            }
+            finally
+            {
+                restored = draw.State == parent && renderer.MaskEnabled &&
+                    renderer.Scissor == parent.Scissor && renderer.Transform == parent.Transform;
+            }
+        }));
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        Assert.Same(renderer.ExpectedFailure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.False(completed);
+        Assert.True(restored);
+        Assert.False(renderer.LayerActive);
+        Assert.Equal(0, renderer.Composites);
+        failure = null;
+        context.Render();
+        Assert.True(completed);
+        Assert.True(restored);
+        Assert.Equal(1, renderer.Composites);
+        Assert.False(renderer.LayerActive);
     }
 
     [Fact]
@@ -360,7 +452,8 @@ public sealed class ElementMaskDrawingTests
 
     private sealed class Recorder : IRmlRenderer
     {
-        private Matrix4x4 _transform = Matrix4x4.Identity;
+        public Matrix4x4 Transform { get; private set; } = Matrix4x4.Identity;
+        public string? FailNextChange { get; set; }
         public RmlClip? Scissor { get; private set; }
         public bool MaskEnabled { get; private set; }
         public bool LayerActive { get; private set; }
@@ -368,25 +461,33 @@ public sealed class ElementMaskDrawingTests
         public int LayerPushes { get; private set; }
         public int StateCalls { get; private set; }
         public bool FailOnMask { get; set; }
-        public InvalidOperationException ExpectedFailure { get; } = new("The mask upload failed.");
+        public InvalidOperationException ExpectedFailure { get; } = new("The renderer rejected a state update.");
         public List<(RmlClipMaskOperation Operation, RmlVertex[] Vertices, int[] Indices,
             Vector2 Translation, Matrix4x4 Transform)> Masks { get; } = [];
 
-        public void SetScissor(RmlClip? region)
+        private void RecordChange(string stage)
         {
             StateCalls++;
+            if (FailNextChange != stage) return;
+            FailNextChange = null;
+            throw ExpectedFailure;
+        }
+
+        public void SetScissor(RmlClip? region)
+        {
+            RecordChange("scissor");
             Scissor = region;
         }
 
         public void SetTransform(Matrix4x4 transform)
         {
-            StateCalls++;
-            _transform = transform;
+            RecordChange("transform");
+            Transform = transform;
         }
 
         public void EnableClipMask(bool enable)
         {
-            StateCalls++;
+            RecordChange("mask");
             MaskEnabled = enable;
         }
 
@@ -404,7 +505,7 @@ public sealed class ElementMaskDrawingTests
         {
             Assert.True(MaskEnabled);
             if (FailOnMask) throw ExpectedFailure;
-            Masks.Add((operation, vertices.ToArray(), indices.ToArray(), translation, _transform));
+            Masks.Add((operation, vertices.ToArray(), indices.ToArray(), translation, Transform));
         }
 
         public void Draw(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices, Vector2 translation, nuint texture) { }
