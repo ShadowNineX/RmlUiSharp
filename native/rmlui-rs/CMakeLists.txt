@@ -134,6 +134,7 @@ include(patches/GuardRmlUiLuaEventBorrows.cmake)
 include(patches/GuardRmlUiLuaElementBorrows.cmake)
 include(patches/GuardRmlUiLuaTags.cmake)
 include(patches/GuardRmlUiFormSubmission.cmake)
+include(patches/GuardRmlUiSelectMarkup.cmake)
 include(patches/GuardRmlUiFlexShorthand.cmake)
 include(patches/GuardRmlUiVariableFontMetrics.cmake)
 include(patches/GuardRmlUiRenderLayers.cmake)
@@ -151,6 +152,7 @@ sharp_guard_rmlui_event_dispatch("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_drag_source("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_font_effects("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_form_submission("${rmlui_source_core}" "${rmlui_guarded_core}")
+sharp_guard_rmlui_select_markup("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_flex_shorthand("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_variable_font_metrics("${rmlui_source_core}" "${rmlui_guarded_core}")
 sharp_guard_rmlui_render_layers("${rmlui_source_core}" "${rmlui_guarded_core}")
@@ -180,7 +182,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_c
 foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp DataTypeRegister.cpp TransformUtilities.cpp Element.cpp DataView.cpp ElementUtilities.cpp DataModel.cpp
                Context.cpp EventDispatcher.cpp Elements/ElementForm.cpp FontEngineDefault/FontFaceHandleDefault.cpp StyleSheetParser.cpp PropertyParserColour.cpp PropertyParserAnimation.cpp PropertySpecification.cpp
                DataViewDefault.cpp ElementText.cpp PropertyParserFontEffect.cpp ElementStyle.cpp Factory.cpp RenderManager.cpp RenderInterfaceCompatibility.cpp
-               XMLParser.cpp Core.cpp ${lua_borrow_sources})
+               XMLParser.cpp Core.cpp Elements/WidgetDropDown.cpp ${lua_borrow_sources})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${rmlui_source_core}/${source}")
     set_source_files_properties("${rmlui_source_core}/${source}" TARGET_DIRECTORY rmlui_core PROPERTIES HEADER_FILE_ONLY TRUE)
     get_filename_component(original_source_dir "${rmlui_source_core}/${source}" DIRECTORY)
@@ -195,7 +197,7 @@ foreach(source PropertyParserNumber.cpp ElementEffects.cpp ElementDocument.cpp D
     set_source_files_properties("${guarded_source}" TARGET_DIRECTORY rmlui_core PROPERTIES INCLUDE_DIRECTORIES "${original_source_dir}")
     target_sources(rmlui_core PRIVATE "${guarded_source}")
 endforeach()
-foreach(source Core.cpp EventDispatcher.cpp Element.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp DataViewDefault.cpp ElementText.cpp Elements/ElementForm.cpp PropertySpecification.cpp RenderManager.cpp XMLParser.cpp)
+foreach(source Core.cpp EventDispatcher.cpp Element.cpp ElementDocument.cpp ElementUtilities.cpp DataModel.cpp DataViewDefault.cpp ElementText.cpp Elements/ElementForm.cpp Elements/WidgetDropDown.cpp PropertySpecification.cpp RenderManager.cpp XMLParser.cpp)
     set_property(SOURCE "${rmlui_guarded_core}/${source}" TARGET_DIRECTORY rmlui_core APPEND PROPERTY
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include")
 endforeach()

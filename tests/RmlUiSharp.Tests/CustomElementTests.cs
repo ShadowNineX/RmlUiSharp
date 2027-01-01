@@ -77,9 +77,14 @@ public sealed class CustomElementTests
     {
         public Func<string?>? Read { get; set; }
         public Func<string, bool>? Write { get; set; }
+        public string? Title { get; private set; }
         public int Releases { get; private set; }
         public string? GetInnerRml() => Read?.Invoke();
         public bool TrySetInnerRml(string markup) => Write?.Invoke(markup) ?? false;
+        public void OnAttributesChanged(IReadOnlyDictionary<string, object?> attributes)
+        {
+            if (attributes.TryGetValue("title", out var value)) Title = (string?)value;
+        }
         public void OnRelease() => Releases++;
     }
 
@@ -259,6 +264,62 @@ public sealed class CustomElementTests
         Assert.Single(clone.QueryAll(".original"));
         clone.ReleaseDetached();
         Assert.Equal(1, instances[1].Releases);
+    }
+
+    [Fact]
+    public void SelectKeepsItsPreviousDisplayAndRetriesAfterAnOptionMarkupGetterFails()
+    {
+        using var ui = RmlUi.Create();
+        var display = new List<MarkupElement>();
+        var error = new InvalidOperationException("Option serialization failed.");
+        var reject = false;
+        var secondReads = 0;
+        ui.RegisterElementInstancer("custom-markup", args =>
+        {
+            var behavior = new MarkupElement();
+            if (args.ParentTag == "selectvalue") display.Add(behavior);
+            if (args.ParentTag == "option" && Equals(args.Attributes.GetValueOrDefault("id"), "second-label"))
+                behavior.Read = () =>
+                {
+                    secondReads++;
+                    if (reject) throw error;
+                    return "<b>Second</b>";
+                };
+            return behavior;
+        });
+        using var context = ui.CreateContext("select-markup-retry", 160, 100);
+        using var model = context.CreateDataModel("model").Bind("first", "first caption").Bind("second", "second caption");
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><select id="options">
+              <option value="first" selected data-alias-label="first">
+                <custom-markup data-attr-title="label"><b>First</b></custom-markup>
+              </option>
+              <option value="second" data-alias-label="second">
+                <custom-markup id="second-label" data-attr-title="label"><b>Second</b></custom-markup>
+              </option>
+            </select></body></rml>
+            """).Show();
+        context.Update();
+        var firstDisplay = Assert.Single(display);
+        Assert.Equal("first caption", firstDisplay.Title);
+        var select = document["options"];
+        int readsBeforeSelection = secondReads;
+        reject = true;
+        select.SetSelectedOption(1);
+
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Update()));
+        Assert.Equal(1, select.SelectedOptionIndex);
+        Assert.Same(firstDisplay, Assert.Single(display));
+        Assert.Equal(0, firstDisplay.Releases);
+        Assert.Equal("first caption", firstDisplay.Title);
+        Assert.Equal(readsBeforeSelection + 1, secondReads);
+
+        reject = false;
+        context.Update();
+        Assert.Equal(2, display.Count);
+        Assert.Equal(1, firstDisplay.Releases);
+        Assert.Equal("second caption", display[1].Title);
+        Assert.Equal(readsBeforeSelection + 2, secondReads);
     }
 
     [Fact]
