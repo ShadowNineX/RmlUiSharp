@@ -10,11 +10,14 @@ public sealed class LegacyRendererAdapterTests
         """;
     private static readonly int[] Indices = [0, 3, 1, 1, 3, 2];
 
-    [Fact]
-    public void RetainedMeshCompilesPerTextureAndEvictsVariantsBeforeRecyclingTheHostTexture()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetainedMeshCompilesPerTextureAndEvictsVariantsBeforeRecyclingTheHostTexture(bool native)
     {
         var host = new Recorder();
-        var renderer = new RmlLegacyRendererAdapter(host);
+        var owner = new RmlLegacyRendererAdapter(host);
+        var renderer = native ? owner.GetAdaptedInterface(compileGeometry: true) : owner;
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("legacy-cache", 8, 8);
         var manager = context.GetRenderManager();
@@ -59,11 +62,14 @@ public sealed class LegacyRendererAdapterTests
         Assert.Equal(new[] { "texture:7", "texture:8" }, host.Events.TakeLast(2).Order());
     }
 
-    [Fact]
-    public void TextureEvictionReleasesAllDependentMeshesEvenWhenTheHostThrows()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TextureEvictionReleasesAllDependentMeshesEvenWhenTheHostThrows(bool native)
     {
         var host = new Recorder { DeclineFirstCompile = false };
-        var renderer = new RmlLegacyRendererAdapter(host);
+        var owner = new RmlLegacyRendererAdapter(host);
+        var renderer = native ? owner.GetAdaptedInterface(compileGeometry: true) : owner;
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("legacy-texture-eviction", 8, 8);
         using var document = context.LoadDocumentFromMemory("""
@@ -86,6 +92,87 @@ public sealed class LegacyRendererAdapterTests
         Assert.Equal([7u, 7u, 7u, 7u], host.CompileAttempts);
         Assert.Equal([11u, 12u, 13u, 14u], host.CompiledDraws);
         Assert.Equal(["?first", "?first"], host.Loads);
+    }
+
+    [Fact]
+    public void NativeCompiledBackendReleasesEachAcquisitionEvenWithIdenticalHostHandles()
+    {
+        var host = new Recorder { DeclineFirstCompile = false, SharedGeometry = 42 };
+        var owner = new RmlLegacyRendererAdapter(host);
+        var backend = owner.GetAdaptedInterface(compileGeometry: true);
+        Assert.Same(owner.GetAdaptedInterface(), owner.GetAdaptedInterface(false));
+        Assert.NotSame(owner.GetAdaptedInterface(), backend);
+        Assert.Same(backend, owner.GetAdaptedInterface(true));
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("native-compiled", 8, 8, backend);
+        using var shared = ui.CreateContext("native-compiled-shared", 8, 8, owner.GetAdaptedInterface(true));
+        using var immediate = ui.CreateContext("native-immediate", 8, 8, owner.GetAdaptedInterface());
+        using var managed = ui.CreateContext("managed-compiled", 8, 8, owner);
+        var manager = context.GetRenderManager();
+        Assert.Same(backend, manager.Renderer);
+        Assert.True(manager.SharesResourcesWith(shared.GetRenderManager()));
+        Assert.False(manager.SharesResourcesWith(immediate.GetRenderManager()));
+        Assert.False(manager.SharesResourcesWith(managed.GetRenderManager()));
+
+        using var geometry = manager.MakeGeometry(new(Quad(new(64, 32, 16, 128)), Indices));
+        using var first = manager.MakeCallbackTexture(renderer =>
+        {
+            Assert.Same(backend, renderer);
+            return owner.LoadTexture("?first");
+        });
+        using var second = manager.MakeCallbackTexture(_ => owner.LoadTexture("?first"));
+        bool drawFirst = true;
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw =>
+        {
+            if (drawFirst) Assert.True(draw.DrawAt(geometry, new(1, 2), texture: first));
+            Assert.True(draw.DrawAt(geometry, new(3, 4), texture: second));
+        }));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update().Render().Render();
+        Assert.Equal([7u, 7u], host.CompileAttempts);
+        Assert.Equal([42u, 42u, 42u, 42u], host.CompiledDraws);
+        Assert.Equal([new Vector2(1, 2), new(3, 4), new(1, 2), new(3, 4)], host.Translations);
+        Assert.Empty(host.ImmediateTextures);
+
+        drawFirst = false;
+        first.Dispose();
+        Assert.Equal(["geometry:42", "texture:7"], host.Events);
+        context.Render();
+        Assert.Equal([7u, 7u], host.CompileAttempts);
+        ui.ReleaseCompiledGeometry(backend);
+        Assert.Equal(["geometry:42", "texture:7", "geometry:42"], host.Events);
+        context.Render();
+        Assert.Equal([7u, 7u, 7u], host.CompileAttempts);
+        Assert.Equal(["?first", "?first"], host.Loads);
+        geometry.Dispose();
+        second.Dispose();
+        Assert.Equal(["geometry:42", "texture:7", "geometry:42", "geometry:42", "texture:7"], host.Events);
+    }
+
+    [Fact]
+    public void NativeCompileExceptionSkipsFallbackAndCompiledDrawFailureKeepsTheAcquisition()
+    {
+        var compileError = new InvalidOperationException("Failed native compilation.");
+        var drawError = new InvalidOperationException("Failed native compiled draw.");
+        var host = new Recorder { DeclineFirstCompile = false, CompileError = compileError, CompiledDrawError = drawError };
+        var backend = new RmlLegacyRendererAdapter(host).GetAdaptedInterface(compileGeometry: true);
+        using var ui = RmlUi.CreateBuilder().WithRenderer(backend).Build();
+        using var context = ui.CreateContext("native-compiled-failure", 8, 8);
+        using var geometry = context.GetRenderManager().MakeGeometry(new(Quad(new(255, 255, 255)), Indices));
+        ui.RegisterElementInstancer("legacy-paint", _ => new Painter(draw => draw.Draw(geometry)));
+        using var document = context.LoadDocumentFromMemory(Markup).Show();
+        context.Update();
+        Assert.Same(compileError, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Empty(host.ImmediateTextures);
+        Assert.Empty(host.CompiledDraws);
+        Assert.Empty(host.Events);
+        Assert.Same(drawError, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        context.Render();
+        Assert.Equal([0u, 0u], host.CompileAttempts);
+        Assert.Equal([11u, 11u], host.CompiledDraws);
+        Assert.Empty(host.ImmediateTextures);
+        geometry.Dispose();
+        Assert.Equal(["geometry:11"], host.Events);
     }
 
     [Fact]
@@ -332,6 +419,7 @@ public sealed class LegacyRendererAdapterTests
         private nuint _nextGeometry = 10;
         public List<nuint> CompileAttempts { get; } = [];
         public List<nuint> CompiledDraws { get; } = [];
+        public List<Vector2> Translations { get; } = [];
         public List<nuint> ImmediateTextures { get; } = [];
         public List<RmlClip?> DrawScissors { get; } = [];
         public List<string> Loads { get; } = [];
@@ -340,6 +428,9 @@ public sealed class LegacyRendererAdapterTests
         public int[]? LastIndices { get; private set; }
         public Exception? ReleaseError { get; set; }
         public Exception? DrawError { get; set; }
+        public Exception? CompileError { get; set; }
+        public Exception? CompiledDrawError { get; set; }
+        public nuint? SharedGeometry { get; init; }
         public bool DeclineFirstCompile { get; init; } = true;
         public RmlClip? Scissor { get; private set; }
 
@@ -348,13 +439,24 @@ public sealed class LegacyRendererAdapterTests
             CompileAttempts.Add(texture);
             LastVertices = vertices.ToArray();
             LastIndices = indices.ToArray();
-            return DeclineFirstCompile && CompileAttempts.Count == 1 ? 0 : ++_nextGeometry;
+            if (CompileError is { } error)
+            {
+                CompileError = null;
+                throw error;
+            }
+            return DeclineFirstCompile && CompileAttempts.Count == 1 ? 0 : SharedGeometry ?? ++_nextGeometry;
         }
 
         public void DrawCompiledGeometry(nuint geometry, Vector2 translation)
         {
             CompiledDraws.Add(geometry);
+            Translations.Add(translation);
             DrawScissors.Add(Scissor);
+            if (CompiledDrawError is { } error)
+            {
+                CompiledDrawError = null;
+                throw error;
+            }
         }
 
         public void ReleaseCompiledGeometry(nuint geometry)

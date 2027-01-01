@@ -112,8 +112,8 @@ class Engine {
         Backend(const Callbacks& cb, int id) {
             if (!cb.create_renderer(id, &interface_ptr, &capabilities))
                 throw std::runtime_error("Could not initialize the host renderer.");
-            if (capabilities & int(RendererCapability::LegacyImmediate)) {
-                legacy = std::make_unique<LegacyRenderer>(cb, id);
+            if (capabilities & int(RendererCapability::Legacy)) {
+                legacy = std::make_unique<LegacyRenderer>(cb, id, (capabilities & int(RendererCapability::Compile)) != 0);
                 interface_ptr = legacy->GetAdaptedInterface();
             } else if (!interface_ptr) {
                 managed = std::make_unique<Renderer>(cb, id, capabilities);

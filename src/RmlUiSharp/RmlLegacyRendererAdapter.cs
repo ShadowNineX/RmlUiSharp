@@ -78,6 +78,7 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     private readonly Dictionary<nuint, AdaptedTexture> _textures = [];
     private readonly AdaptedTexture _untextured = new(0);
     private NativeInterface? _nativeInterface;
+    private NativeInterface? _compiledNativeInterface;
     private nuint _nextGeometryId;
     private bool _normalScissorEnabled;
     private bool _effectiveScissorEnabled;
@@ -92,14 +93,30 @@ public sealed class RmlLegacyRendererAdapter(IRmlLegacyRenderer host) : IRmlComp
     /// The session owns the native adapter. It converts vertices and uploads to straight alpha and calls
     /// <see cref="IRmlLegacyRenderer.Draw"/> directly, without invoking host geometry compilation.
     /// For callback texture factories, obtain handles from this adapter's load or upload methods.
-    /// Register this adapter itself to use host compilation and managed conversion.</remarks>
-    public IRmlRenderBackend GetAdaptedInterface() => _nativeInterface ??= new(this);
+    /// Use <see cref="GetAdaptedInterface(bool)"/> to opt into host compilation with native conversion.</remarks>
+    public IRmlRenderBackend GetAdaptedInterface() => GetAdaptedInterface(false);
+
+    /// <summary>Gets the native compatibility backend for the selected geometry mode.</summary>
+    /// <param name="compileGeometry">True to compile straight-alpha geometry for each texture on first use.
+    /// False to draw immediately, as with <see cref="GetAdaptedInterface()"/>.</param>
+    /// <remarks>Each mode has a distinct, stable backend. Contexts registered with the same backend share
+    /// a render manager. A zero result from <see cref="IRmlLegacyRenderer.CompileGeometry"/> draws immediately
+    /// and retries compilation on the next draw. An exception skips that draw and propagates through Render.
+    /// Each compiled acquisition is released before its geometry or texture is discarded.</remarks>
+    public IRmlRenderBackend GetAdaptedInterface(bool compileGeometry)
+    {
+        if (compileGeometry) return _compiledNativeInterface ??= new(this, true);
+        return _nativeInterface ??= new(this, false);
+    }
 
     // Keep the straight-alpha receiver private to the callback path. A caller of
     // IRmlRenderer.Draw or GenerateTexture always supplies premultiplied input.
-    internal sealed class NativeInterface(RmlLegacyRendererAdapter owner) : IRmlRenderBackend
+    internal sealed class NativeInterface(RmlLegacyRendererAdapter owner, bool compileGeometry) : IRmlRenderBackend
     {
         public RmlRendererCapabilities Capabilities => owner.Capabilities;
+        internal bool CompileGeometry { get; } = compileGeometry;
+        internal IRmlLegacyRenderer Host => owner._host;
+        internal nuint ResolveTexture(nuint texture) => owner.ResolveTexture(texture).HostHandle;
         internal IRmlRenderer Receiver { get; } = new NativeReceiver(owner);
     }
 
