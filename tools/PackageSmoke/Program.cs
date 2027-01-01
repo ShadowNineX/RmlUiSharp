@@ -101,6 +101,15 @@ using (var chunk = ui.CompileLua("local value = ...; return value.x + value.y", 
 }
 var luaState = ui.GetLuaState();
 var stackDepth = luaState.StackDepth;
+ui.ExecuteLua("local prefix = 'hello '; _G['smoke.greet'] = function(name) return prefix .. name end");
+using (var greeting = ui.CaptureLuaFunction("smoke.greet"))
+{
+    ui.ExecuteLua("_G['smoke.greet'] = function() return 'replacement' end; collectgarbage()");
+    using var replacement = ui.CaptureLuaFunction("smoke.greet");
+    if (greeting.Invoke(["Lua"], resultCount: 1) is not ["hello Lua"] ||
+        replacement.Invoke([], resultCount: 1) is not ["replacement"])
+        throw new InvalidOperationException("The packaged Lua module lost a captured closure after global reassignment.");
+}
 ui.SetLuaGlobalVariant("caption", "A\0B");
 if (ui.GetLuaGlobalScalar("caption") is not "A\0B" || ui.GetLuaGlobalVariant("caption") is not "A")
     throw new InvalidOperationException("The packaged Lua scalar and variant readers lost their distinct string conversions.");
