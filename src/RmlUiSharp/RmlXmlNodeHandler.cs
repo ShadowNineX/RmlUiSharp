@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
@@ -78,7 +79,7 @@ public sealed record RmlXmlHeaderResource(string Path, string? Content, int Sour
 /// <summary>Selects which handler the native XML parser uses for unregistered child tags.</summary>
 public readonly struct RmlXmlChildHandlerSelection
 {
-    // The length-delimited native writer reserves a NUL prefix for built-ins. Name() rejects NUL in user tags.
+    // The length-delimited native writer reserves a NUL prefix for built-ins. XmlName rejects NUL in user tags.
     private const string HeadTag = "\0head";
     private const string TextAreaTag = "\0textarea";
     internal bool UsesHead => Tag == HeadTag;
@@ -107,7 +108,7 @@ public readonly struct RmlXmlChildHandlerSelection
     /// <summary>Selects an existing managed node handler for this element's children.</summary>
     /// <param name="tag">The registered tag name, compared without ASCII case distinctions.</param>
     /// <returns>A selection that the session validates when the opening callback returns.</returns>
-    public static RmlXmlChildHandlerSelection UseManaged(string tag) => new(RmlUi.Name(tag));
+    public static RmlXmlChildHandlerSelection UseManaged(string tag) => new(RmlUi.XmlName(tag));
 }
 
 /// <summary>Managed callbacks for a native, tag-specific XML node handler.</summary>
@@ -147,6 +148,10 @@ public sealed partial class RmlUi
     private readonly Dictionary<nuint, RmlXmlNodeHandler> _xmlNodeHandlers = [];
     private nuint _nextXmlNodeHandler;
 
+    // Managed dependency checks and the native registry must see the same tag.
+    internal static string XmlName(string value, [CallerArgumentExpression(nameof(value))] string? param = null) =>
+        Utf8Text(Name(value, param), param);
+
     /// <summary>Registers a managed XML node handler for a custom tag in subsequent native document parses.</summary>
     /// <param name="tag">An available custom tag name, compared without ASCII case distinctions.</param>
     /// <param name="handler">The session-owned callbacks for the tag.</param>
@@ -158,9 +163,9 @@ public sealed partial class RmlUi
     public RmlUi RegisterXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
         Guard();
-        Name(tag);
+        XmlName(tag);
         ArgumentNullException.ThrowIfNull(handler);
-        if (handler.ChildHandler is { } childHandler) Name(childHandler);
+        if (handler.ChildHandler is { } childHandler) XmlName(childHandler);
         nuint token = checked(++_nextXmlNodeHandler);
         _xmlNodeHandlers.Add(token, handler);
         try { Check(Callbacks.RegisterXmlNodeHandler(tag, token, handler)); }
@@ -183,8 +188,9 @@ public sealed partial class RmlUi
     public RmlUi ReplaceXmlNodeHandler(string tag, RmlXmlNodeHandler handler)
     {
         Guard();
-        Name(tag);
+        XmlName(tag);
         ArgumentNullException.ThrowIfNull(handler);
+        if (handler.ChildHandler is { } childHandler) XmlName(childHandler);
         Check(Native.GetXmlNodeHandler(tag, out nuint token));
         if (token == 0 || !_xmlNodeHandlers.TryGetValue(token, out var current))
             throw new RmlException("The tag has no managed XML node handler registration.");
@@ -208,7 +214,7 @@ public sealed partial class RmlUi
     public bool TryUnregisterXmlNodeHandler(string tag)
     {
         Guard();
-        Check(Native.GetXmlNodeHandler(Name(tag), out nuint token));
+        Check(Native.GetXmlNodeHandler(XmlName(tag), out nuint token));
         if (token == 0 || !_xmlNodeHandlers.ContainsKey(token))
             return false;
 
@@ -240,7 +246,7 @@ public sealed partial class RmlUi
     public bool TryGetXmlNodeHandler(string tag, out RmlXmlNodeHandler? managedHandler)
     {
         Guard();
-        bool found = Check(Native.GetXmlNodeHandler(Name(tag), out nuint token)) != 0;
+        bool found = Check(Native.GetXmlNodeHandler(XmlName(tag), out nuint token)) != 0;
         managedHandler = token == 0 ? null : _xmlNodeHandlers[token];
         return found;
     }

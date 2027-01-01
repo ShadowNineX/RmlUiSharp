@@ -661,6 +661,47 @@ public sealed class XmlNodeHandlerTests
     }
 
     [Fact]
+    public void MalformedUtf16CannotAliasALiteralReplacementCharacterHandler()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("xml-handler-utf8-keys", 100, 100);
+        const string literalTag = "child-\uFFFD";
+        const string malformedTag = "child-\uD800";
+        var handled = new List<string>();
+        var childHandler = new RmlXmlNodeHandler(OnStart: start =>
+        {
+            handled.Add(start.Name);
+            return RmlXmlNodeCreation.CreateElement;
+        });
+
+        Assert.Throws<EncoderFallbackException>(() => ui.RegisterXmlNodeHandler(malformedTag, childHandler));
+        ui.RegisterXmlNodeHandler(literalTag, childHandler);
+        Assert.Throws<EncoderFallbackException>(() =>
+            ui.RegisterXmlNodeHandler("invalid-child", new() { ChildHandler = malformedTag }));
+        Assert.False(ui.TryGetXmlNodeHandler("invalid-child", out _));
+        Assert.Throws<EncoderFallbackException>(() => RmlXmlChildHandlerSelection.UseManaged(malformedTag));
+
+        var selection = RmlXmlChildHandlerSelection.UseManaged(literalTag);
+        var parentHandler = new RmlXmlNodeHandler { ChildHandler = literalTag, SelectChildHandler = _ => selection };
+        ui.RegisterXmlNodeHandler("parent-handler", parentHandler);
+        Assert.Throws<EncoderFallbackException>(() => ui.TryGetXmlNodeHandler(malformedTag, out _));
+        Assert.Throws<EncoderFallbackException>(() => ui.ReplaceXmlNodeHandler(malformedTag, new()));
+        Assert.Throws<EncoderFallbackException>(() =>
+            ui.ReplaceXmlNodeHandler("parent-handler", parentHandler with { ChildHandler = malformedTag }));
+        Assert.Throws<EncoderFallbackException>(() => ui.TryUnregisterXmlNodeHandler(malformedTag));
+        Assert.Throws<RmlException>(() => ui.TryUnregisterXmlNodeHandler(literalTag));
+        Assert.True(ui.TryGetXmlNodeHandler(literalTag, out var retained));
+        Assert.Same(childHandler, retained);
+
+        using var document = context.LoadDocumentFromMemory(
+            "<rml><body><parent-handler><ordinary id='item'/></parent-handler></body></rml>");
+        Assert.Equal("ordinary", Assert.Single(handled));
+        Assert.Equal("ordinary", document["item"].TagName);
+        Assert.True(ui.TryUnregisterXmlNodeHandler("parent-handler"));
+        Assert.True(ui.TryUnregisterXmlNodeHandler(literalTag));
+    }
+
+    [Fact]
     public void VisitorFailurePreservesExceptionAndDiscardsIncompleteDocument()
     {
         var failure = new InvalidOperationException("XML handler failure.");

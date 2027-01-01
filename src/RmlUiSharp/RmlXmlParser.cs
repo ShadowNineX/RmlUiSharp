@@ -124,7 +124,7 @@ public sealed class RmlXmlParser
 
     private static string ValidateName(string name, string parameter)
     {
-        RmlUi.Name(name, parameter);
+        RmlUi.XmlName(name, parameter);
         if (name.Contains('\n')) throw new ArgumentException("A markup name cannot contain a newline.", parameter);
         return name;
     }
@@ -152,7 +152,7 @@ public sealed partial class RmlUi
     public RmlUi RegisterPersistentXmlCDataTag(string tag)
     {
         Guard();
-        Check(Native.RegisterXmlCDataTag(Name(tag)));
+        Check(Native.RegisterXmlCDataTag(XmlName(tag)));
         return this;
     }
 }
