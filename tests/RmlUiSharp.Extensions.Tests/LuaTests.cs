@@ -2499,6 +2499,90 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaFunctionCaptureRejectsMalformedUtf16WithoutResolvingAReplacementCharacter()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.ExecuteLua("_G['lookup:�'] = function() return 'real global' end");
+        Assert.Throws<System.Text.EncoderFallbackException>(() => ui.TryCaptureLuaFunction("lookup:\uD800", out _));
+        using var found = ui.CaptureLuaFunction("lookup:�");
+        Assert.Equal("real global", Assert.Single(found.Invoke([], 1)));
+    }
+
+    [Fact]
+    public void LuaReferenceMutationsSurviveErrorsInProtectedReturnHooks()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        ui.ExecuteLua("""
+            first = function() return 'first' end
+            blocked = function() return 'blocked' end
+            blocked_weak = setmetatable({ blocked }, { __mode = 'v' })
+            second = function() return 'second' end
+            harmless_hook = function() end
+            return_hook_failed = false
+            failing_hook = function()
+                local frame = debug.getinfo(2, 'S')
+                if frame and frame.what == 'C' and not debug.getinfo(3, 'S') then
+                    return_hook_failed = true
+                    error('reference return hook failed')
+                end
+            end
+            """);
+        using var first = ui.CaptureLuaFunction("first");
+        using var compiled = ui.CompileLua("return 'compiled'");
+        int depth = state.StackDepth;
+        ui.ExecuteLua("debug.sethook(harmless_hook, 'r')");
+        try
+        {
+            using var hooked = ui.CaptureLuaFunction("second");
+            using var hookedChunk = ui.CompileLua("return 'hooked'");
+            Assert.Equal("second", Assert.Single(hooked.Invoke([], 1)));
+        }
+        finally
+        {
+            ui.ExecuteLua("local hook = debug.gethook(); debug.sethook(); assert(hook == harmless_hook)");
+        }
+
+        bool captureSucceeded;
+        ui.ExecuteLua("debug.sethook(failing_hook, 'r')");
+        try
+        {
+            // Some interpreters do not dispatch a return hook from a C function
+            // passed directly to the C API's protected call.
+            captureSucceeded = ui.TryCaptureLuaFunction("blocked", out var captured);
+            if (captureSucceeded)
+            {
+                Assert.IsType<RmlLuaFunction>(captured).Dispose();
+            }
+            else
+            {
+                Assert.Null(captured);
+                Assert.False(ui.TryCompileLua("return 'blocked'", out var rejectedChunk));
+                Assert.Null(rejectedChunk);
+                Assert.Throws<RmlException>(first.Dispose);
+                Assert.Throws<ObjectDisposedException>(() => first.Invoke([], 1));
+            }
+            Assert.Equal(depth, state.StackDepth);
+        }
+        finally
+        {
+            ui.ExecuteLua("local hook = debug.gethook(); debug.sethook(); assert(hook == failing_hook)");
+        }
+
+        Assert.Equal(!captureSucceeded, ui.GetLuaGlobalScalar("return_hook_failed"));
+        ui.ExecuteLua("blocked = nil; collectgarbage(); assert(blocked_weak[1] == nil)");
+        using var second = ui.CaptureLuaFunction("second");
+        Assert.Equal("second", Assert.Single(second.Invoke([], 1)));
+        Assert.Equal("compiled", Assert.Single(compiled.Invoke([], 1)));
+        first.Dispose();
+        compiled.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => first.Invoke([], 1));
+        Assert.Throws<ObjectDisposedException>(() => compiled.Invoke([], 1));
+        Assert.Equal("second", Assert.Single(second.Invoke([], 1)));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void CapturedLuaFunctionReleasesItsRegistryReferenceBeforeTheHostStateCloses()
     {
         using var state = RmlLuaState.Create();

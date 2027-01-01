@@ -11,6 +11,7 @@
     rmlui_lua_capture_global_function;
     rmlui_lua_call_chunk;
     rmlui_lua_release_chunk;
+    rmlui_lua_discard_chunk;
     rmlui_lua_set_global;
     rmlui_lua_get_global;
     rmlui_lua_get_global_length;

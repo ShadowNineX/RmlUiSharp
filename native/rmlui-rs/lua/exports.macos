@@ -9,6 +9,7 @@ _rmlui_lua_compile_chunk
 _rmlui_lua_capture_global_function
 _rmlui_lua_call_chunk
 _rmlui_lua_release_chunk
+_rmlui_lua_discard_chunk
 _rmlui_lua_set_global
 _rmlui_lua_get_global
 _rmlui_lua_get_global_length
