@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) records the cases asser
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1269 spellings** have at least one linked behavioral test. **8 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1269 spellings** have at least one linked test. **8 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. Native evidence identifies its test kind separately. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 

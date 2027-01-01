@@ -12,7 +12,7 @@ The header audit lists how many distinct signatures in each header have linked t
 
 ## Managed equivalents and native boundaries
 
-The source audit covers the public spellings awaiting exact evidence and the 32 manual header entries. The linked tests exercise the managed routes described here. The generated checklist records exact declaration evidence. [Public parity checklist](parity-checklist.md) · [Evidence manifest](header-test-evidence.json)
+The source audit covers the pinned public spellings and the 32 manual header entries. The generated checklist distinguishes managed, native runtime and native compile evidence. [Public parity checklist](parity-checklist.md) · [Evidence manifest](header-test-evidence.json)
 
 - Managed wheel deltas and scroll alignment reach the native vector and options overloads. The upstream Lua context's wheel method exercises the scalar overload, and autofocus with document scrolling exercises Boolean trailing alignment. File stylesheet loading checks the stream open before calling the native stream factory. `RmlMemoryStream` handles closure, truncation and length-delimited writes through .NET. [Scrolling tests](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · [Document focus tests](../tests/RmlUiSharp.Tests/DocumentFocusTests.cs) · [Lua tests](../tests/RmlUiSharp.Extensions.Tests/LuaTests.cs) · [Stylesheet tests](../tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs) · [Stream tests](../tests/RmlUiSharp.Tests/RmlMemoryStreamTests.cs)
 - Typed style and attribute reads use supported owned values and checked conversions with fallback. Property-set cardinality is available as `RmlPropertyIdSet.Count`, and `RmlTween.Reverse()` returns an immutable reversed value. For valid managed text, ordinal `string.Replace` with a nonempty search and `Rune.Utf8SequenceLength` supply the corresponding text operations. Those contracts leave the native empty-search and raw character-code behavior outside the managed text API. [Element style tests](../tests/RmlUiSharp.Tests/ElementStyleTests.cs) · [Property-set tests](../tests/RmlUiSharp.Tests/PropertyIdSetTests.cs) · [Animation tests](../tests/RmlUiSharp.Tests/AnimationTests.cs) · [String utility inventory](extension-inventory.md#stringutilitiesh)
@@ -93,9 +93,11 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Read-only named model addresses for typed native structures and arrays, including scalar reads from Lua-created models.
 - [x] Owned recursive data snapshots with writable scalar leaves, reusable value-type schema recipes, and scalar updates that preserve fields from the caller's current value.
 - [x] Live scalar leaves in runtime-shaped trees, with exact variant reads and writes to caller storage. Replacing the shape releases the old leaf callbacks after native publication.
+- [x] Caller-owned dynamic array lengths, member lookup, reflection and writable scalar leaves with `BindDynamicDataTree`.
 - [ ] Remaining native data-definition types, schema scopes and broader variants.
 - [x] Managed custom element instancers with native ownership, retained and immediate geometry, clipping, textures, and lifecycle, attribute, property, pseudo-class, child and default-action callbacks.
 - [x] Managed custom elements can supply baseline offsets for native inline layout.
+- [x] Managed custom elements can supply or consume inner markup through the native element hooks.
 - [x] [Explicit custom layout invalidation](layout.md#boxes-and-offsets) reflows the owning document after managed intrinsic dimensions or baseline change.
 - [x] Managed listener instancing for inline event attributes, with synchronous propagation control and attach/detach observations.
 - [x] Managed event and context instancers with native ownership and lifecycle notifications. Event instancing can replace typed custom parameters.
@@ -103,6 +105,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Managed custom decorator registration, native parsed properties, retained per-element geometry, stylesheet-relative textures and sprite lookup.
 - [x] Custom decorators can retain and release managed data with each native paint box and read it during frame rendering.
 - [x] Retained decorator draws can borrow callback textures and same-manager compiled shaders for a single frame operation.
+- [x] Retained decorator draws can combine an explicit file or callback texture with a same-manager compiled shader, including failure recovery and replay of the retained mesh.
 - [x] Ordered native parser chains for custom decorator, filter and font-effect properties.
 - [x] Managed native filter instancers, native length resolution, overflow extension and renderer-owned compiled handles, including typed named filter parameters for opt-in managed renderers.
 - [x] Managed native font effect registration, shared and unique glyph textures, metrics and bounded atlas rows; verified FreeType and Skia outline pixels.

@@ -14,6 +14,35 @@
   },
   "entries": [
     {
+      "header": "Core/XMLNodeHandler.h",
+      "signatures": [
+        "virtual Element* ElementStart(XMLParser* parser, const String& name, const XMLAttributes& attributes) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/XmlNodeHandlerTests.cs",
+      "testMethod": "OpeningAttributeTransformInitializesANativeCheckboxAndKeepsTheMarkupSnapshot",
+      "scope": "Exercises the native start handler with a managed factory attribute transform. A native checkbox receives typed replacement attributes while callback snapshots keep the original markup attributes."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual void GetInnerRML(String& content) const",
+        "virtual void SetInnerRML(const String& rml)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "CustomMarkupHandlesItsOwnContentAndCanDelegateToTheNativeDom",
+      "scope": "Exercises both native virtual hooks on a managed subclass through the public element APIs. Verifies independent custom markup, native fallback, and plain-text DOM replacement."
+    },
+    {
+      "header": "Core/Element.h",
+      "signatures": [
+        "virtual void GetInnerRML(String& content) const",
+        "virtual void SetInnerRML(const String& rml)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/CustomElementTests.cs",
+      "testMethod": "FailedCustomMarkupCallbacksPreserveChildrenAndAllowAValidRetry",
+      "scope": "Exercises callback exceptions and re-entry errors on the managed subclass. The existing DOM survives and a subsequent valid call succeeds."
+    },
+    {
       "header": "Core/DataModelHandle.h",
       "signatures": [
         "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
