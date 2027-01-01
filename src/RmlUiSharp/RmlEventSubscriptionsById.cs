@@ -21,6 +21,11 @@ public sealed partial class RmlContext
     public IDisposable Subscribe(int eventId, Action<RmlEvent> handler, bool capture = false) =>
         Subscribe(Ui.GetRegisteredEventName(eventId), handler, capture);
 
+    /// <summary>Listens at the context root for a registered event ID and reports native detachment.</summary>
+    [OverloadResolutionPriority(-1)]
+    public IDisposable Subscribe(int eventId, Action<RmlEvent> handler, bool capture, Action onDetach) =>
+        Subscribe(Ui.GetRegisteredEventName(eventId), handler, capture, onDetach);
+
     /// <summary>Listens at the context root for a registered event ID with deferred endpoint references.</summary>
     [OverloadResolutionPriority(-1)]
     public IDisposable SubscribeWithElements(int eventId, Action<RmlEvent, RmlEventElements> handler, bool capture = false) =>
@@ -43,6 +48,11 @@ public sealed partial class RmlElement
     [OverloadResolutionPriority(-1)]
     public IDisposable Subscribe(int eventId, Action<RmlEvent> handler, bool capture = false) =>
         Subscribe(Ui.GetRegisteredEventName(eventId), handler, capture);
+
+    /// <summary>Listens for a registered event ID on this element and reports native detachment.</summary>
+    [OverloadResolutionPriority(-1)]
+    public IDisposable Subscribe(int eventId, Action<RmlEvent> handler, bool capture, Action onDetach) =>
+        Subscribe(Ui.GetRegisteredEventName(eventId), handler, capture, onDetach);
 
     /// <summary>Listens for a registered event ID on this element with deferred endpoint references.</summary>
     [OverloadResolutionPriority(-1)]

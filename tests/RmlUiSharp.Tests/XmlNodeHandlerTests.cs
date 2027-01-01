@@ -795,6 +795,7 @@ public sealed class XmlNodeHandlerTests
             start =>
             {
                 calls.Add($"old start {start.Name}");
+                Assert.Null(start.ParserContext);
                 if (start.Name == "mutable-node")
                     Assert.Throws<InvalidOperationException>(() => ui.ReplaceXmlNodeHandler("mutable-node", replacement));
                 return RmlXmlNodeCreation.CreateElement;
@@ -806,9 +807,7 @@ public sealed class XmlNodeHandlerTests
                 return RmlXmlNodeDataAction.Forward;
             })
         {
-            IncludeParserContext = true,
-            ChildHandler = "mutable-node",
-            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseConfigured
+            ChildHandler = "mutable-node"
         };
         ui.RegisterXmlNodeHandler("mutable-node", original);
 
@@ -829,21 +828,46 @@ public sealed class XmlNodeHandlerTests
     }
 
     [Fact]
-    public void RejectsChangesToNativeXmlHandlerSettingsAndKeepsTheCurrentCallbacks()
+    public void ReplacingNativeXmlHandlerSettingsPreservesDocumentsAndRollsBackOnFailure()
     {
         using var ui = RmlUi.Create();
-        var original = new RmlXmlNodeHandler { IncludeParserContext = true, ChildHandler = "replacement-probe" };
+        using var context = ui.CreateContext("replace-xml-settings", 100, 100);
+        const string markup = "<rml><body><replacement-probe id='field' type='text' value='ready'/></body></rml>";
+        ui.RegisterXmlNodeHandler("old-child", new());
+        ui.RegisterXmlNodeHandler("new-child", new());
+        var original = new RmlXmlNodeHandler { ChildHandler = "old-child" };
         ui.RegisterXmlNodeHandler("replacement-probe", original);
+        ui.RegisterXmlNodeHandler("dependent", new() { ChildHandler = "replacement-probe" });
+        using var first = context.LoadDocumentFromMemory(markup);
+        Assert.Equal("replacement-probe", first["field"].TagName);
 
-        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { IncludeParserContext = false }));
-        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { ChildHandler = null }));
-        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with { SelectElementTag = _ => "input" }));
-        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe", original with
+        var replacement = new RmlXmlNodeHandler
         {
-            SelectChildHandler = _ => RmlXmlChildHandlerSelection.UseConfigured
-        }));
+            IncludeParserContext = true,
+            ChildHandler = "new-child",
+            SelectElementTag = start =>
+            {
+                Assert.Equal("body", start.ParserContext?.Frame.TagName);
+                return "input";
+            }
+        };
+        Assert.Same(ui, ui.ReplaceXmlNodeHandler("REPLACEMENT-PROBE", replacement));
+        using var second = context.LoadDocumentFromMemory(markup);
+        Assert.Equal("input", second["field"].TagName);
+        Assert.Equal("ready", second["field"].Value);
+        Assert.Equal("replacement-probe", first["field"].TagName);
+
+        Assert.True(ui.TryUnregisterXmlNodeHandler("old-child"));
+        Assert.Throws<RmlException>(() => ui.TryUnregisterXmlNodeHandler("new-child"));
+        Assert.Throws<RmlException>(() => ui.TryUnregisterXmlNodeHandler("replacement-probe"));
+        Assert.Throws<RmlException>(() => ui.ReplaceXmlNodeHandler("replacement-probe",
+            new() { ChildHandler = "old-child" }));
         Assert.True(ui.TryGetXmlNodeHandler("replacement-probe", out var current));
-        Assert.Same(original, current);
+        Assert.Same(replacement, current);
+        Assert.Throws<RmlException>(() => ui.TryUnregisterXmlNodeHandler("new-child"));
+        using var afterFailure = context.LoadDocumentFromMemory(markup);
+        Assert.Equal("input", afterFailure["field"].TagName);
+        Assert.Equal("ready", afterFailure["field"].Value);
     }
 
     [Theory]

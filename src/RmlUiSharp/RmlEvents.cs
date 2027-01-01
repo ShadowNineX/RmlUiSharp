@@ -119,6 +119,20 @@ public sealed partial class RmlContext
         return Ui.Listen(0, Name, eventType, handler, capture);
     }
 
+    /// <summary>Listens at the context root and reports when the native listener detaches.</summary>
+    /// <param name="eventType">The event name.</param>
+    /// <param name="handler">The event handler to call after native event dispatch.</param>
+    /// <param name="capture">Whether to listen during capture.</param>
+    /// <param name="onDetach">A synchronous callback invoked once when the subscription is removed or the
+    /// context root is destroyed. Do not call RmlUi APIs from this callback.</param>
+    /// <returns>A subscription that can be disposed to detach early.</returns>
+    public IDisposable Subscribe(string eventType, Action<RmlEvent> handler, bool capture, Action onDetach)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(onDetach);
+        return Ui.Listen(0, Name, eventType, handler, capture, onDetach);
+    }
+
     /// <summary>Decides whether to continue an event during native dispatch at the context root.</summary>
     /// <remarks>Use capture to intercept the event before it reaches its target. Do not call RmlUi from the handler.</remarks>
     public IDisposable Intercept(string eventType, Func<RmlEvent, RmlEventPropagation> handler, bool capture = false)

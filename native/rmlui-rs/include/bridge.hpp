@@ -1870,6 +1870,14 @@ public:
         converted = property.definition->GetValue(text, property);
         return text;
     }
+    bool parsed_property_transform(int64_t handle, size_t destination, size_t writer) {
+        const auto& property = parsed_properties.value(handle);
+        if (property.unit != Rml::Unit::TRANSFORM) return false;
+        const auto transform = property.Get<Rml::TransformPtr>();
+        if (!transform) return false;
+        send_transform(*transform, destination, writer);
+        return true;
+    }
     void release_property(int64_t handle) { parsed_properties.release(handle); }
     void set_parsed_property(int64_t id, int64_t handle) { parsed_properties.apply(node(id), handle); }
     int64_t instance_element_decorators(int64_t id, int64_t declaration) {
@@ -2321,6 +2329,12 @@ public:
     }
     bool unregister_xml_node_handler(rust::Str tag, size_t token) {
         return unregister_managed_xml_node_handler(tag, token);
+    }
+    void replace_xml_node_handler(rust::Str tag, size_t expected_token, size_t token, size_t visitor,
+        size_t start_visitor, size_t element_start_visitor, bool include_context, rust::Str child_handler) {
+        if (!expected_token) throw std::invalid_argument("An existing managed XML node handler token is required.");
+        register_managed_xml_node_handler(tag, token, visitor, include_context, str(child_handler),
+            start_visitor, element_start_visitor, expected_token);
     }
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
@@ -2945,7 +2959,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 69)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 70)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

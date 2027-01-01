@@ -305,7 +305,7 @@ inline bool unregister_managed_xml_node_handler(rust::Str name, size_t token) {
 
 inline void register_managed_xml_node_handler(rust::Str name, size_t token, size_t visitor, bool include_context = false,
                                               Rml::String child_handler = {}, size_t start_visitor = 0,
-                                              size_t element_start_visitor = 0) {
+                                              size_t element_start_visitor = 0, size_t expected_token = 0) {
     if (!token || !visitor) throw std::invalid_argument("An XML node callback is required.");
     auto tag = Rml::StringUtilities::ToLower(Rml::String(name.data(), name.size()));
     if (tag.empty() || tag.find_first_of(" \t\r\n/<>=\"'") != Rml::String::npos)
@@ -314,8 +314,14 @@ inline void register_managed_xml_node_handler(rust::Str name, size_t token, size
     constexpr std::array<std::string_view, 26> reserved{"*", "rml", "head", "body", "template", "title", "meta", "link",
         "script", "style", "img", "handle", "form", "input", "label", "progress", "progressbar", "#text", "#selection",
         "tab", "tabs", "panel", "panels", "option", "svg", "lottie"};
-    if (std::find(reserved.begin(), reserved.end(), std::string_view(tag)) != reserved.end() || Rml::XMLParser::GetNodeHandler(tag))
+    const auto* existing = Rml::XMLParser::GetNodeHandler(tag);
+    if (std::find(reserved.begin(), reserved.end(), std::string_view(tag)) != reserved.end() || (!expected_token && existing))
         throw std::invalid_argument("This XML node name is reserved or already has a native handler.");
+    if (expected_token) {
+        const auto* managed = dynamic_cast<const ManagedXmlNodeHandler*>(existing);
+        if (!managed || managed->Token() != expected_token || token == expected_token)
+            throw std::invalid_argument("The XML node handler registration changed before replacement.");
+    }
 
     child_handler = Rml::StringUtilities::ToLower(child_handler);
     if (!child_handler.empty() && child_handler != tag &&

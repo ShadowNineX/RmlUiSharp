@@ -65,7 +65,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `ProcessEvent` | Partial through `IRmlInlineEventListener.ProcessEvent` and context, document and element interception delegates. Both receive synchronous event snapshots and return a propagation decision. `Subscribe` delivers deferred snapshots. |
-| `OnAttach`, `OnDetach` | Available on `IRmlInlineEventListener` for native inline handlers. The callbacks observe native lifecycle without a mutable element handle. Ordinary subscriptions use a disposable registration. |
+| `OnAttach`, `OnDetach` | Available on `IRmlInlineEventListener` for native inline handlers. Ordinary element and context subscriptions offer an opt-in synchronous `onDetach` callback for explicit removal and native target destruction. |
 
 ## TextInputHandler.h
 

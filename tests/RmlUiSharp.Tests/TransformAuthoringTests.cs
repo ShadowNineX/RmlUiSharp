@@ -6,6 +6,69 @@ namespace RmlUiSharp.Tests;
 public sealed class TransformAuthoringTests
 {
     [Fact]
+    public void ParsedTransformSnapshotsKeepNativeOrderAndUnitsBeforeAndAfterApplication()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("parsed-transform", 160, 100);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='box' style='display:block;width:40px'/></body></rml>").Show();
+        var box = document["box"];
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Transform, "translateX(25%) translateY(3em) rotate(90deg)", out var property));
+        using var parsed = property;
+        Assert.True(parsed.TryGetTransform(out var primitives));
+        Assert.Empty(box.GetComputedStyle().Transform);
+        box.SetStyle(parsed);
+        context.Update();
+
+        var computed = box.GetComputedStyle().Transform;
+        Assert.Equal(computed.Select(primitive => primitive.Kind), primitives.Select(primitive => primitive.Kind));
+        for (int i = 0; i < primitives.Count; i++)
+            Assert.Equal(computed[i].Operands.ToArray(), primitives[i].Operands.ToArray());
+
+        parsed.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => parsed.TryGetTransform(out _));
+        ui.Dispose();
+        Assert.Collection(primitives,
+            primitive =>
+            {
+                Assert.Equal(RmlTransformPrimitiveKind.TranslateX, primitive.Kind);
+                Assert.Equal(new RmlNumericValue(25, RmlUnit.Percent), Assert.Single(primitive.Operands));
+            },
+            primitive =>
+            {
+                Assert.Equal(RmlTransformPrimitiveKind.TranslateY, primitive.Kind);
+                Assert.Equal(new RmlNumericValue(3, RmlUnit.Em), Assert.Single(primitive.Operands));
+            },
+            primitive =>
+            {
+                Assert.Equal(RmlTransformPrimitiveKind.Rotate2D, primitive.Kind);
+                var angle = Assert.Single(primitive.Operands);
+                Assert.Equal(RmlUnit.Rad, angle.Unit);
+                Assert.Equal(MathF.PI / 2, angle.Number, tolerance: .000001f);
+            });
+    }
+
+    [Fact]
+    public void ParsedTransformReadbackDistinguishesAnEmptyListFromNoTransform()
+    {
+        using var ui = RmlUi.Create();
+        using var empty = new RmlTransformBuilder().Build(ui);
+        Assert.True(empty.TryGetTransform(out var primitives));
+        Assert.Empty(primitives);
+
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Transform, "none", out var noTransform));
+        using var none = noTransform;
+        Assert.False(none.TryGetTransform(out var unavailable));
+        Assert.Null(unavailable);
+
+        Assert.True(ui.TryParseProperty(RmlPropertyId.Width, "20px", out var parsedWidth));
+        using var width = parsedWidth;
+        Assert.False(width.TryGetTransform(out unavailable));
+        Assert.Null(unavailable);
+        ui.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => empty.TryGetTransform(out _));
+    }
+
+    [Fact]
     public void AuthoredTransformUsesNativeOrderAndResolvesPercentForRendering()
     {
         var renderer = new TransformRecorder();
