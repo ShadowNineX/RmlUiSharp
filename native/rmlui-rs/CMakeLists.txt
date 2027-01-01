@@ -97,14 +97,16 @@ include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiMediaQueries.cmake)
 include(patches/GuardRmlUiTextureSource.cmake)
 include(patches/GuardRmlUiTextareaImport.cmake)
+include(patches/GuardRmlUiImeMaxLength.cmake)
 include(patches/GuardRmlUiDecoratorCache.cmake)
 include(patches/GuardRmlUiLegacyRenderer.cmake)
 include(patches/GuardRmlUiRendererRetirement.cmake)
 sharp_stage_rmlui_media_query_access("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source"
-    ${sharp_texture_source_files} ${sharp_rmlui_textarea_import_headers}
+    ${sharp_texture_source_files} ${sharp_rmlui_textarea_import_headers} Source/Core/Elements/WidgetTextInput.cpp
     ${sharp_decorator_cache_files} ${sharp_legacy_renderer_header} ${sharp_rmlui_renderer_retirement_files})
 sharp_stage_rmlui_texture_source("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 sharp_stage_rmlui_textarea_import("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
+sharp_stage_rmlui_ime_max_length("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 sharp_stage_rmlui_decorator_cache("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 sharp_stage_rmlui_legacy_renderer("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")
 sharp_stage_rmlui_renderer_retirement("${rmlui_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sharp-rmlui-source")

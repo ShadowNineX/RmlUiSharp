@@ -280,6 +280,30 @@ public sealed class TextInputContextTests
         Assert.Equal("A界Z\nDeck", area.Value);
     }
 
+    [Theory]
+    [InlineData(2, "AB界")]
+    [InlineData(3, "AB界")]
+    [InlineData(4, "A🦊B界")]
+    [InlineData(5, "A🦊新B界")]
+    public void CompositionCommitFitsUnicodeReplacementWithinRemainingMaxLength(int maxLength, string expected)
+    {
+        var handler = new RecordingHandler();
+        using var ui = RmlUi.CreateBuilder().WithTextInputHandler(handler).Build();
+        using var context = ui.CreateContext("ime-composition-max-length", 320, 160);
+        using var document = context.LoadDocumentFromMemory(
+            $"<rml><body><textarea id='area' maxlength='{maxLength}'/></body></rml>").Show();
+        context.Update();
+        var area = document["area"];
+        Assert.True(area.TryFocus());
+        var input = Assert.Single(handler.Activated);
+
+        input.SetText("AéB界", 0, 0);
+        Assert.Equal("AéB界", area.Value);
+        input.SetCompositionRange(1, 2).CommitComposition("🦊新");
+
+        Assert.Equal(expected, area.Value);
+    }
+
     [Fact]
     public void InvalidRangesAndEmbeddedNulAreRejected()
     {
