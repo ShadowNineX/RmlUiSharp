@@ -31,7 +31,8 @@ public readonly record struct RmlTween
     /// <summary>Creates a custom tween from a managed easing function.</summary>
     /// <param name="easing">Maps progress from zero to one to a finite value. Overshoot is allowed.</param>
     /// <param name="direction">Direction applied by the native tween.</param>
-    /// <remarks>Animations retain the delegate until session disposal. Reuse delegates and avoid re-entering the UI from them.</remarks>
+    /// <remarks>Native animations and transitions retain the delegate until session disposal. Reuse delegates and avoid
+    /// re-entering the UI from them.</remarks>
     public RmlTween(Func<float, float> easing, RmlTweenDirection direction = RmlTweenDirection.In)
         : this(Callback, direction, easing ?? throw new ArgumentNullException(nameof(easing))) { }
 
@@ -115,11 +116,35 @@ public sealed partial class RmlUi
 {
     private readonly Dictionary<Func<float, float>, TweenCallback> _tweens = [];
 
-    internal nint RetainTween(Func<float, float>? easing)
+    internal nint RetainTween(Func<float, float>? easing) => easing is null ? 0 : GetOrAddTween(easing).Address;
+
+    private TweenCallback GetOrAddTween(Func<float, float> easing, List<Func<float, float>>? added = null)
     {
-        if (easing is null) return 0;
         if (!_tweens.TryGetValue(easing, out var callback))
-            _tweens.Add(easing, callback = new(easing, this));
-        return callback.Address;
+        {
+            callback = new(easing, this);
+            added?.Add(easing);
+            _tweens.Add(easing, callback);
+        }
+        return callback;
+    }
+
+    private sealed class TweenAuthoring(RmlUi ui, int count) : IDisposable
+    {
+        private readonly List<Func<float, float>> _added = [];
+
+        internal nuint[] Addresses { get; } = new nuint[count];
+
+        internal void Set(int index, Func<float, float> easing) =>
+            Addresses[index] = (nuint)ui.GetOrAddTween(easing, _added).Address;
+
+        // A successful property and its native copies can outlive every original property handle.
+        internal void Commit() => _added.Clear();
+
+        public void Dispose()
+        {
+            foreach (var easing in _added)
+                ui._tweens.Remove(easing);
+        }
     }
 }

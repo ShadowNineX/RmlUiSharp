@@ -1,7 +1,7 @@
 #pragma once
 
 // Included inside sharp_lua after the wire conversion helpers.
-enum class HostOperation { Read, Write, Call, Collect, Shutdown };
+enum class HostOperation { Read, Write, Call, Collect, Shutdown, Compare };
 using HostInvoke = int (*)(int64_t, HostOperation, const char*, size_t, const Value*, int, Value*);
 using HostFree = void (*)(const char*);
 
@@ -14,6 +14,7 @@ inline thread_local HostInvoke host_invoke = nullptr;
 inline thread_local HostFree host_free = nullptr;
 inline thread_local HostEmission* host_result = nullptr;
 inline char host_object_meta_key;
+inline char host_reference_meta_key;
 constexpr uint64_t host_object_tag = UINT64_C(0xb875ad16cc43b7b9);
 constexpr int host_argument_limit = 32;
 
@@ -30,14 +31,15 @@ struct HostBinding {
     int64_t id;
     HostInvoke invoke;
     HostFree free_result;
+    bool reference_equality;
 };
 
-inline void push_host_metatable(lua_State* state) {
-    lua_pushlightuserdata(state, &host_object_meta_key);
+inline void push_host_metatable(lua_State* state, bool reference_equality) {
+    lua_pushlightuserdata(state, reference_equality ? &host_reference_meta_key : &host_object_meta_key);
     lua_rawget(state, LUA_REGISTRYINDEX);
 }
 
-inline int64_t get_host_object(lua_State* state, int index) {
+inline int64_t get_host_object(lua_State* state, int index, bool require_reference_equality = false) {
     if (lua_type(state, index) != LUA_TUSERDATA) return 0;
 #if LUA_VERSION_NUM == 501
     if (lua_objlen(state, index) != sizeof(HostObject)) return 0;
@@ -45,13 +47,30 @@ inline int64_t get_host_object(lua_State* state, int index) {
     if (lua_rawlen(state, index) != sizeof(HostObject)) return 0;
 #endif
     if (!lua_getmetatable(state, index)) return 0;
-    push_host_metatable(state);
+    push_host_metatable(state, require_reference_equality);
+    if (!require_reference_equality && !lua_rawequal(state, -1, -2)) {
+        lua_pop(state, 1);
+        push_host_metatable(state, true);
+    }
     const bool matches = lua_rawequal(state, -1, -2) != 0;
     lua_pop(state, 2);
     if (!matches) return 0;
     HostObject object;
     std::memcpy(&object, lua_touserdata(state, index), sizeof(object));
     return object.tag == host_object_tag && object.id > 0 ? object.id : 0;
+}
+
+inline int compare_host_objects(lua_State* state) {
+    // Newer interpreters may select __eq from either operand. Require both views to opt in.
+    const auto left = get_host_object(state, 1, true);
+    const auto right = get_host_object(state, 2, true);
+    Value peer;
+    peer.kind = Integer;
+    peer.integer = right;
+    const bool equal = left && right && host_invoke &&
+        host_invoke(left, HostOperation::Compare, nullptr, 0, &peer, 1, nullptr) == 1;
+    lua_pushboolean(state, equal);
+    return 1;
 }
 
 inline int emit_host_value(lua_State* state) {
@@ -75,8 +94,11 @@ inline int call_host(lua_State* state, int64_t id, HostOperation operation, int 
 
     // Load the result emitter before calling managed code. lua_pcall protects all
     // potentially allocating Lua operations until the managed result has been freed.
-    push_host_metatable(state);
+    // The checked receiver in slot 1 carries the emitter for its own binding mode.
+    if (!lua_getmetatable(state, 1)) return luaL_error(state, "The managed Lua object is unavailable.");
     lua_rawgeti(state, -1, 1);
+    if (lua_tocfunction(state, -1) != emit_host_value)
+        return luaL_error(state, "The managed Lua result emitter is unavailable.");
     Value result;
     const int outcome = host_invoke(id, operation, name, name_length, arguments, count, &result);
     if (outcome == 1) {
@@ -116,8 +138,8 @@ inline int call_host(lua_State* state, int64_t id, HostOperation operation, int 
     return 1;
 }
 
-inline void ensure_host_metatable(lua_State* state) {
-    push_host_metatable(state);
+inline void ensure_host_metatable(lua_State* state, bool reference_equality) {
+    push_host_metatable(state, reference_equality);
     if (lua_istable(state, -1)) return;
     lua_pop(state, 1);
     lua_newtable(state);
@@ -125,6 +147,11 @@ inline void ensure_host_metatable(lua_State* state) {
     lua_setfield(state, -2, "__metatable");
     lua_pushcfunction(state, emit_host_value);
     lua_rawseti(state, -2, 1);
+    if (reference_equality) {
+        // Lua 5.1, 5.2 and LuaJIT require the same handler for both operands.
+        lua_pushcfunction(state, compare_host_objects);
+        lua_setfield(state, -2, "__eq");
+    }
     lua_pushcfunction(state, [](lua_State* index) -> int {
         const auto target = get_host_object(index, 1);
         if (!target) return luaL_error(index, "The managed Lua object is unavailable.");
@@ -156,14 +183,14 @@ inline void ensure_host_metatable(lua_State* state) {
         return 0;
     });
     lua_setfield(state, -2, "__gc");
-    lua_pushlightuserdata(state, &host_object_meta_key);
+    lua_pushlightuserdata(state, reference_equality ? &host_reference_meta_key : &host_object_meta_key);
     lua_pushvalue(state, -2);
     lua_rawset(state, LUA_REGISTRYINDEX);
 }
 
 inline int bind_host_object(lua_State* state, void* payload) {
     const auto& binding = *static_cast<const HostBinding*>(payload);
-    ensure_host_metatable(state);
+    ensure_host_metatable(state, binding.reference_equality);
 #if LUA_VERSION_NUM == 501
     lua_pushvalue(state, LUA_GLOBALSINDEX);
 #else

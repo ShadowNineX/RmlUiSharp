@@ -1329,12 +1329,31 @@ mod ffi {
             count: usize,
             destination: usize,
         ) -> Result<i64>;
+        fn create_transition_property_with_tweens(
+            self: Pin<&mut Engine>,
+            mode: i32,
+            input: usize,
+            count: usize,
+            callbacks: usize,
+            callback_count: usize,
+            destination: usize,
+        ) -> Result<i64>;
         fn create_animation_property(
             self: Pin<&mut Engine>,
             input: usize,
             count: usize,
             names: usize,
             names_size: usize,
+            destination: usize,
+        ) -> Result<i64>;
+        fn create_animation_property_with_tweens(
+            self: Pin<&mut Engine>,
+            input: usize,
+            count: usize,
+            names: usize,
+            names_size: usize,
+            callbacks: usize,
+            callback_count: usize,
             destination: usize,
         ) -> Result<i64>;
         fn parse_property(
@@ -3826,11 +3845,32 @@ export!(shorthand_name(id: i32));
 export!(create_transform_property(input: usize, count: usize, destination: usize));
 export!(create_transition_property(mode: i32, input: usize, count: usize, destination: usize));
 export!(
+    create_transition_property_with_tweens(
+        mode: i32,
+        input: usize,
+        count: usize,
+        callbacks: usize,
+        callback_count: usize,
+        destination: usize,
+    )
+);
+export!(
     create_animation_property(
         input: usize,
         count: usize,
         names: usize,
         names_size: usize,
+        destination: usize,
+    )
+);
+export!(
+    create_animation_property_with_tweens(
+        input: usize,
+        count: usize,
+        names: usize,
+        names_size: usize,
+        callbacks: usize,
+        callback_count: usize,
         destination: usize,
     )
 );

@@ -114,6 +114,43 @@ public sealed partial class DataFunctionTests
     }
 
     [Fact]
+    public void AttributedCommandCanRefreshAPlainListAfterNativeDispatch()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attributed-command-refresh", 320, 200);
+        using var view = context.LoadViewFromMemory("""
+            <rml><body data-model="flight">
+              <p class="item" data-for="item : items">{{item}}</p>
+              <button id="append" data-event-click="append_unsignalled()"/>
+              <button id="refresh" data-event-click="append_and_refresh()"/>
+            </body></rml>
+            """, new FlightCommands()).Show();
+        context.Update();
+        Assert.Equal("Fly", Assert.Single(view.Document.QueryAll(".item")).TextContent);
+
+        view.Document["append"].Click();
+        Assert.Equal(2, view.ViewModel.Items.Count);
+        context.Update();
+        Assert.Equal("Fly", Assert.Single(view.Document.QueryAll(".item")).TextContent);
+
+        view.Document["refresh"].Click();
+        context.Update();
+        Assert.Collection(view.Document.QueryAll(".item"),
+            item => Assert.Equal("Fly", item.TextContent),
+            item => Assert.Equal("Climb", item.TextContent),
+            item => Assert.Equal("Land", item.TextContent));
+    }
+
+    [RmlModel("flight")]
+    private sealed class FlightCommands
+    {
+        [RmlBind] public List<string> Items { get; } = ["Fly"];
+
+        [RmlCommand] public void AppendUnsignalled() => Items.Add("Climb");
+        [RmlCommand(DirtyAllVariables = true)] public void AppendAndRefresh() => Items.Add("Land");
+    }
+
+    [Fact]
     public void TransformsLiveForTheContextAndCommandsLiveForTheirModel()
     {
         using var ui = RmlUi.Create();

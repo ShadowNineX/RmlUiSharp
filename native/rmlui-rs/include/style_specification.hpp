@@ -27,7 +27,13 @@ inline const Rml::PropertyDefinition* property_definition(int id) {
     return Specification::GetProperty(Rml::PropertyId(id));
 }
 
-// Counted wire entries for built-in easing only. No tween callback address can cross here.
+// Callback declarations use a separate array so the wire entries keep their existing layout.
+inline const size_t* tween_addresses(size_t input, size_t count, size_t entry_count) {
+    if (count != entry_count || (count != 0 && (!input || input % alignof(size_t) != 0)))
+        throw std::invalid_argument("Expected one tween address per entry.");
+    return reinterpret_cast<const size_t*>(input);
+}
+
 struct TransitionAuthoringEntry {
     int32_t property_id;
     float duration, delay, reverse_adjustment_factor;
@@ -38,7 +44,8 @@ static_assert(sizeof(TransitionAuthoringEntry) == 24);
 
 enum class TransitionAuthoringMode : int32_t { None, All, ListedProperties };
 
-inline Rml::Property make_transition_property(TransitionAuthoringMode mode, const TransitionAuthoringEntry* entries, size_t count) {
+inline Rml::Property make_transition_property(TransitionAuthoringMode mode, const TransitionAuthoringEntry* entries, size_t count,
+    const size_t* callbacks = nullptr) {
     if (count != 0 && !entries) throw std::invalid_argument("Missing transition entries.");
     switch (mode) {
     case TransitionAuthoringMode::None:
@@ -65,9 +72,7 @@ inline Rml::Property make_transition_property(TransitionAuthoringMode mode, cons
             !std::isfinite(entry.reverse_adjustment_factor) || entry.reverse_adjustment_factor < 0 ||
             entry.reverse_adjustment_factor > 1)
             throw std::invalid_argument("Invalid transition timing or reversal factor.");
-        if (entry.incoming == Rml::Tween::Callback || entry.outgoing == Rml::Tween::Callback)
-            throw std::invalid_argument("Transition properties only accept built-in tweens.");
-        list.transitions.push_back({Rml::PropertyId(entry.property_id), make_tween(entry.incoming, entry.outgoing, 0),
+        list.transitions.push_back({Rml::PropertyId(entry.property_id), make_tween(entry.incoming, entry.outgoing, callbacks ? callbacks[i] : 0),
             entry.duration, entry.delay, entry.reverse_adjustment_factor});
     }
 
@@ -90,7 +95,7 @@ struct AnimationAuthoringEntry {
 static_assert(sizeof(AnimationAuthoringEntry) == 36);
 
 inline Rml::Property make_animation_property(const AnimationAuthoringEntry* entries, size_t count,
-    const char* names, size_t names_size) {
+    const char* names, size_t names_size, const size_t* callbacks = nullptr) {
     if (count != 0 && (!entries || !names)) throw std::invalid_argument("Missing animation entries or names.");
 
     Rml::AnimationList list;
@@ -109,8 +114,6 @@ inline Rml::Property make_animation_property(const AnimationAuthoringEntry* entr
         if (!std::all_of(name, name + entry.name_length, identifier_char))
             throw std::invalid_argument("Invalid @keyframes identifier.");
         check_animation(entry.duration, entry.delay, entry.iterations);
-        if (entry.incoming == Rml::Tween::Callback || entry.outgoing == Rml::Tween::Callback)
-            throw std::invalid_argument("Animation properties only accept built-in tweens.");
         if (entry.alternate < 0 || entry.alternate > 1 || entry.paused < 0 || entry.paused > 1)
             throw std::invalid_argument("Invalid animation playback flags.");
 
@@ -119,7 +122,7 @@ inline Rml::Property make_animation_property(const AnimationAuthoringEntry* entr
         animation.duration = entry.duration;
         animation.delay = entry.delay;
         animation.num_iterations = entry.iterations;
-        animation.tween = make_tween(entry.incoming, entry.outgoing, 0);
+        animation.tween = make_tween(entry.incoming, entry.outgoing, callbacks ? callbacks[i] : 0);
         animation.alternate = entry.alternate != 0;
         animation.paused = entry.paused != 0;
         list.push_back(std::move(animation));

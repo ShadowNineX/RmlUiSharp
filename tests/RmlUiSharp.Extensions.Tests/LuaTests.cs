@@ -313,6 +313,53 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaAndManagedDomAttributesRoundTripThroughTheSameNativeElement()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        using var context = ui.CreateContext("lua-dom-attributes", 200, 150);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>").Show();
+        var target = document["target"];
+        var vector = new Vector3(1, 2, 3);
+        target.SetAttribute("data-enabled", true).SetAttribute("data-count", 7).SetAttribute("data-ratio", 1.25)
+            .SetAttribute("data-title", "飛行🦊").SetAttribute("data-vector", vector).SetAttribute("data-remove", "old");
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+
+        ui.ExecuteLua("""
+            local doc = rmlui.contexts['lua-dom-attributes'].documents[1]
+            local target = assert(doc:GetElementById('target'))
+            local attrs = target.attributes
+            assert(target:GetAttribute('data-enabled') == true and attrs['data-enabled'] == true)
+            assert(target:GetAttribute('data-count') == 7 and attrs['data-count'] == 7)
+            assert(target:GetAttribute('data-ratio') == 1.25 and attrs['data-ratio'] == 1.25)
+            assert(target:GetAttribute('data-title') == '飛行🦊' and attrs['data-title'] == '飛行🦊')
+            assert(target:GetAttribute('data-vector') == nil and attrs['data-vector'] == nil)
+
+            assert(not pcall(function() target:SetAttribute('data-enabled', false) end))
+            assert(attrs['data-enabled'] == true)
+            target:SetAttribute('data-enabled', 'false')
+            target:SetAttribute('data-count', 42)
+            target:SetAttribute('data-ratio', '6.25')
+            target:SetAttribute('data-title', '着陸🛬')
+            target:RemoveAttribute('data-remove')
+            assert(target:GetAttribute('data-count') == '42' and attrs['data-count'] == '42')
+            assert(target:GetAttribute('data-remove') == nil)
+            """);
+
+        var stored = target.GetAttributes();
+        Assert.Equal("false", Assert.IsType<string>(stored["data-enabled"]));
+        Assert.Equal("42", Assert.IsType<string>(stored["data-count"]));
+        Assert.Equal("6.25", Assert.IsType<string>(stored["data-ratio"]));
+        Assert.False(target.GetAttribute("data-enabled", true));
+        Assert.Equal(42, target.GetAttribute("data-count", -1));
+        Assert.Equal(6.25, target.GetAttribute("data-ratio", -1d));
+        Assert.Equal("着陸🛬", target.GetAttribute("data-title", ""));
+        Assert.Equal("fallback", target.GetAttribute("data-remove", "fallback"));
+        Assert.Equal(vector, target.GetAttribute("data-vector", Vector3.Zero));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
     public void LuaDataCallbacksExpireTheirEventAndParameterIterator()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();

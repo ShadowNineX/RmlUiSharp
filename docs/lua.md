@@ -160,6 +160,18 @@ ui.ExecuteLua("pilot.name = 'Miles'; assert(pilot:greet() == 'Hello Miles')");
 
 Lua retains the object while its userdata or a bound method remains reachable. Replacing the global leaves existing references intact. Session shutdown releases all managed objects, including those referenced by a host-owned Lua state that outlives the session. A schema is copied when each object is bound. Callbacks cannot re-enter RmlUi. Methods accept up to 32 arguments and setters accept one value. By default, both accept only scalars.
 
+Each binding creates distinct Lua userdata. By default, two bindings of the same managed instance compare unequal. Call `UseReferenceEquality()` before binding both views to make Lua's `==` and `~=` compare the underlying CLR references.
+
+```csharp
+var reader = new RmlLuaObject<Player>().UseReferenceEquality().Property("name", value => value.Name);
+var editor = new RmlLuaObject<Player>().UseReferenceEquality().Method("rename",
+    (value, args) => value.Name = (string)args[0]!);
+ui.BindLuaObject("reader", player, reader).BindLuaObject("editor", player, editor);
+ui.ExecuteLua("assert(reader == editor and not rawequal(reader, editor) and reader.rename == nil)");
+```
+
+Both bindings must be live and opted in. Existing bindings keep their original settings. The comparison uses `ReferenceEquals` and never invokes the object's `Equals` or `GetHashCode`. Each view keeps its own members and lifetime. Lua table keys and saved method receivers still use the exact userdata, so `editor.rename(reader, 'Miles')` fails.
+
 Call `schema.AllowVectorAndColorArguments()` before `BindLuaObject` to also receive copies of owned Lua `Vector2f`, `Vector2i`, `Colourb` and `Colourf` values as `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor` and `RmlColorF`. This includes Lua constructors and values previously returned by managed members. Later edits to the Lua userdata leave the managed copy unchanged. The option applies to future bindings of this schema.
 
 Methods and getters can return a scalar, `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor` or `RmlColorF`. Each vector or color becomes a fresh Lua-owned `Vector2f`, `Vector2i`, `Colourb` or `Colourf`. A script can edit or retain that copy after releasing the managed object. A later property read or method call gets a new copy.

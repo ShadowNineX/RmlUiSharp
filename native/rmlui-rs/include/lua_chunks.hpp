@@ -455,18 +455,27 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
     }
 };
 
+inline int register_host_object(const char* name, int64_t id, HostInvoke invoke, HostFree free_result, bool reference_equality) noexcept {
+    try {
+        if (!name || !*name || id <= 0 || !invoke || !free_result) return 0;
+        HostBinding binding{name, id, invoke, free_result, reference_equality};
+        Request request{Action::BindHost};
+        request.host_binding = &binding;
+        return run(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
+
 inline ChunkRegistryPlugin registry_plugin;
 } // namespace sharp_lua
 
 extern "C" SHARP_EXPORT int rmlui_lua_bind_object(const char* name, int64_t id, sharp_lua::HostInvoke invoke,
     sharp_lua::HostFree free_result) noexcept {
-    try {
-        if (!name || !*name || id <= 0 || !invoke || !free_result) return 0;
-        sharp_lua::HostBinding binding{name, id, invoke, free_result};
-        sharp_lua::Request request{sharp_lua::Action::BindHost};
-        request.host_binding = &binding;
-        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
-    } catch (...) { return 0; }
+    return sharp_lua::register_host_object(name, id, invoke, free_result, false);
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_bind_object_with_reference_equality(const char* name, int64_t id, sharp_lua::HostInvoke invoke,
+    sharp_lua::HostFree free_result) noexcept {
+    return sharp_lua::register_host_object(name, id, invoke, free_result, true);
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char* name) noexcept {

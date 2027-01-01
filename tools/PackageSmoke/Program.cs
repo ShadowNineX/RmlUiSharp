@@ -18,7 +18,8 @@ if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.T
 if (!RmlVariant.TryConvert(DayOfWeek.Tuesday, out long weekdayNumber) || weekdayNumber != 2)
     throw new InvalidOperationException("The packaged owned variant converter did not accept a boxed enum operand.");
 var renderer = new SmokeRenderer();
-var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
+var clock = new SmokeClock();
+var builder = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock);
 #if SMOKE_EXTENSIONS
 var lottieImageOpened = false;
 builder.WithSvg().WithLottie(useFileInterfaceForExternalImages: true).WithFileInterface(path =>
@@ -588,7 +589,10 @@ using (fontEffectProperty)
 }
 if (fontEffect.Releases != 1) throw new InvalidOperationException("The packaged font effect did not release.");
 using (var view = context.LoadViewFromMemory("""
-    <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
+    <rml><body data-model="menu"><button id="ready"/><div style="display:none">
+      <p id="status">{{status}}</p><p id="score">{{players[0].score}}</p>
+      <p id="command_count">{{command_count}}</p><button id="increment" data-event-click="increment()"/>
+    </div></body></rml>
     """, new Menu()).Show(RmlModalFlag.None, RmlFocusFlag.None))
 {
     context.Update();
@@ -598,6 +602,10 @@ using (var view = context.LoadViewFromMemory("""
     context.Update();
     if (view.Document["score"].TextContent != "42") throw new InvalidOperationException("The generated row binding did not refresh.");
     if (view.Document["status"].TextContent != "Ready") throw new InvalidOperationException("The generated setter did not refresh the view.");
+    if (view.Document["command_count"].TextContent != "0") throw new InvalidOperationException("The attributed command counter lost its initial value.");
+    view.Document["increment"].Click();
+    context.Update();
+    if (view.Document["command_count"].TextContent != "1") throw new InvalidOperationException("The packaged attributed command did not refresh the view.");
     var button = view.Document["ready"].SetAttribute("count", 42).SetStyle("display", "block").SetStyle("width", "24px");
     context.Update();
     if (button.GetAttribute("count", 0) != 42 || button.GetStyleProperty("width")?.NumericValue != new RmlNumericValue(24, RmlUnit.Px))
@@ -643,6 +651,30 @@ using (var view = context.LoadViewFromMemory("""
         throw new InvalidOperationException("The packaged computed style did not report native width.");
     if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
         throw new InvalidOperationException("The package did not expose native layout and animation.");
+}
+using (var tweenDocument = context.LoadDocumentFromMemory("""
+    <rml><head><style>@keyframes SmokeEase { from { opacity: 0; } to { opacity: 1; } }</style></head>
+    <body><div id="probe"/></body></rml>
+    """).Show())
+{
+    var probe = tweenDocument["probe"];
+    var calls = 0;
+    var tween = new RmlTween(progress =>
+    {
+        ++calls;
+        return progress * progress;
+    });
+    using (var declaration = ui.CreateAnimationProperty([new("SmokeEase", 1, 0, tween)]))
+        probe.SetStyle(declaration);
+    context.Update();
+    for (var i = 0; i < 10; ++i)
+    {
+        clock.Time += .05;
+        context.Update();
+    }
+
+    if (calls == 0 || MathF.Abs(probe.GetComputedStyle().Opacity - .25f) is not <= .002f)
+        throw new InvalidOperationException("The packaged authored easing callback did not run during native playback.");
 }
 using (var constants = context.CreateDataModel("constants").BindIntConstant("limit", int.MinValue))
 {
@@ -960,7 +992,9 @@ sealed partial class Menu
 {
     [RmlBind] public partial string Status { get; private set; } = "Waiting";
     [RmlBind] public partial ObservableCollection<Player> Players { get; set; } = [new()];
+    [RmlBind] public int CommandCount { get; private set; }
     [RmlOn("click", "#ready")] public void Ready() => Status = "Ready";
+    [RmlCommand(DirtyAllVariables = true)] public void Increment() => CommandCount++;
 }
 
 sealed partial class Player
@@ -1128,6 +1162,12 @@ sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry m
             throw new InvalidOperationException("The packaged clip snapshot did not include its retained mask geometry.");
         context.DrawWithFileTexture(texture, mask, new(2.4f, -1.4f), shader);
     }
+}
+
+sealed class SmokeClock : IRmlSystemInterface
+{
+    public double Time { get; set; }
+    public double? GetElapsedTime() => Time;
 }
 
 sealed class SmokeRenderer : IRmlCompiledClipMaskRenderer, IRmlCompiledShaderRenderer
