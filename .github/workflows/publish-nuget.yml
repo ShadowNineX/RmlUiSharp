@@ -1,0 +1,121 @@
+name: Publish NuGet preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      verification_run:
+        description: Successful Verify and package run ID for the exact revision on main
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: nuget-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: nuget-release
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - name: Check the verification run
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.verification_run }}
+        run: |
+          if [[ ! "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo 'Enter a numeric Verify and package run ID.' >&2
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | python3 -c '
+          import json, os, sys
+          run = json.load(sys.stdin)
+          expected = {"path": ".github/workflows/verify.yml", "head_sha": os.environ["GITHUB_SHA"],
+                      "conclusion": "success"}
+          if (any(run[key] != value for key, value in expected.items())
+              or run["head_repository"]["full_name"] != os.environ["GITHUB_REPOSITORY"]
+              or run["event"] not in {"push", "workflow_dispatch"}):
+              sys.exit("Use a successful repository Verify and package run for this exact main revision.")
+          attempt = int(run["run_attempt"])
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"attempt={attempt}", file=output)
+          '
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '11.0.101'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: artifacts/packages
+          run-id: ${{ inputs.verification_run }}
+          github-token: ${{ github.token }}
+
+      - name: Check package versions, license, and source revision
+        shell: bash
+        env:
+          RUN_ID: ${{ inputs.verification_run }}
+          RUN_ATTEMPT: ${{ steps.verify.outputs.attempt }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          from xml.etree import ElementTree as ET
+          from zipfile import ZipFile
+
+          run_id, attempt = os.environ['RUN_ID'], os.environ['RUN_ATTEMPT']
+          source = os.environ['GITHUB_SHA']
+          ids = set()
+          versions = set()
+          ns = {'n': 'http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd'}
+          for file in sorted(Path('artifacts/packages').glob('*.nupkg')):
+              with ZipFile(file) as package:
+                  specs = [name for name in package.namelist() if name.endswith('.nuspec')]
+                  if len(specs) != 1 or 'LICENSE' not in package.namelist():
+                      raise SystemExit(f'Missing package manifest or license file in {file.name}.')
+                  root = ET.fromstring(package.read(specs[0]))
+              ns['n'] = root.tag.split('}')[0][1:]
+              metadata = root.find('n:metadata', ns)
+              package_id = metadata.findtext('n:id', namespaces=ns)
+              version = metadata.findtext('n:version', namespaces=ns)
+              license = metadata.find('n:license', ns)
+              repo = metadata.find('n:repository', ns)
+              if (not re.fullmatch(r'RmlUiSharp(?:\.[A-Za-z0-9]+)*', package_id or '')
+                  or not re.fullmatch(rf'\d+\.\d+\.\d+-preview\.{run_id}\.{attempt}', version or '')
+                  or file.name != f'{package_id}.{version}.nupkg'
+                  or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
+                  or not (repo is not None and repo.get('commit') == source)):
+                  raise SystemExit(f'Package metadata did not match the verified preview: {file.name}.')
+              ids.add(package_id)
+              versions.add(version)
+          if len(ids) != 16 or len(versions) != 1 or 'RmlUiSharp' not in ids:
+              raise SystemExit('Expected all 16 RmlUiSharp packages at one preview version.')
+          print(f'Verified {len(ids)} NuGet packages at {versions.pop()}.')
+          PY
+
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: nuget
+        with:
+          user: ShadowNineX
+
+      - name: Publish the checked preview packages
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: |
+          for package in artifacts/packages/*.nupkg; do
+            dotnet nuget push "$package" \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done
