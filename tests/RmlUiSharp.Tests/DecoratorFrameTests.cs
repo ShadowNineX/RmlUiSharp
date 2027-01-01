@@ -357,9 +357,20 @@ public sealed class DecoratorFrameTests
         var original = Assert.Single(renderer.Draws);
         Assert.Equal((nuint)81, original.Texture);
         missing = false;
+
+        var failure = new InvalidOperationException("The decorator shader draw with an explicit texture failed.");
+        renderer.Failure = failure;
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        var failedDraw = Assert.Single(renderer.ShaderDraws);
+        Assert.Single(renderer.Draws);
+        Assert.Null(renderer.Scissor);
+
+        renderer.Failure = null;
         context.Render();
 
-        var shaded = Assert.Single(renderer.ShaderDraws);
+        Assert.Equal(2, renderer.ShaderDraws.Count);
+        var shaded = renderer.ShaderDraws[1];
+        Assert.Equal(failedDraw, shaded);
         Assert.Equal((nuint)71, shaded.Shader);
         Assert.Equal(original.Handle, shaded.Geometry);
         Assert.Equal(new Vector2(5, 7), shaded.Translation);
