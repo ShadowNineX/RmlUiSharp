@@ -9,16 +9,19 @@ public sealed class BindingGeneratorTests
     [
         MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
         MetadataReference.CreateFromFile(typeof(System.ComponentModel.INotifyPropertyChanged).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Text.Json.JsonNamingPolicy).Assembly.Location),
         MetadataReference.CreateFromFile(System.Reflection.Assembly.Load("System.Runtime").Location),
         MetadataReference.CreateFromFile(typeof(RmlBindAttribute).Assembly.Location)
     ];
 
     private static GeneratorRunResult Generate(string body, bool verifyCompilation = false)
     {
-        var syntax = CSharpSyntaxTree.ParseText("using RmlUiSharp;\n" + body);
+        // Roslyn 4.14 exposes the field keyword in preview.
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Preview);
+        var syntax = CSharpSyntaxTree.ParseText("using RmlUiSharp;\n" + body, parseOptions);
         var compilation = CSharpCompilation.Create("Game", [syntax], References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new BindablePropertyGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create([new BindablePropertyGenerator().AsSourceGenerator()], parseOptions: parseOptions);
         var cancellation = TestContext.Current.CancellationToken;
         if (verifyCompilation)
         {
