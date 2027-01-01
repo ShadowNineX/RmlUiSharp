@@ -345,6 +345,73 @@ public sealed class ValueStructureTests
         Assert.Equal(original, plans[1]);
     }
 
+    [Fact]
+    public void ValueStructureVariantMemberPreservesExactWritesAndSiblingFields()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("value-structure-variants", 200, 80);
+        const ulong exact = (1UL << 53) + 1;
+        var rows = new List<VariantRow> { new("Scout", "ready"), new("Delta", "second") };
+        int updates = 0;
+        void Configure(RmlValueStructure<VariantRow> schema) => schema
+            .MemberVariant("selection", row => row.Selection, (row, value) =>
+            {
+                updates++;
+                if (value is "reorder") rows.Reverse();
+                return row with { Selection = value };
+            });
+
+        using var model = context.CreateDataModel("model")
+            .BindValueStructures("rows", rows, Configure)
+            .BindValueStructures("readonly_rows", rows.AsReadOnly(), Configure)
+            .RegisterTransform("format_selection", static values => values[0] switch
+            {
+                ulong number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                string text => text,
+                _ => "empty"
+            });
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model">
+              <p id="output">{{rows[0].selection | format_selection}}</p>
+              <div data-alias-selected="rows[0]">
+                <button id="write" data-event-click="selected.selection = ev.value"/>
+              </div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        var selection = model.Variable("rows").At(0).Member("selection");
+        Assert.Equal("ready", document["output"].TextContent);
+        Assert.False(selection.TrySetValue("\ud800"));
+        Assert.False(selection.TrySetValue(double.NaN));
+        Assert.False(model.Variable("readonly_rows").At(0).Member("selection").TrySetValue("rejected"));
+        Assert.Equal(0, updates);
+        Assert.False(model.IsDirty("rows"));
+        Assert.False(model.IsDirty("readonly_rows"));
+
+        Assert.True(document["write"].DispatchEvent("click", new Dictionary<string, object?> { ["value"] = exact }));
+        Assert.Equal(new VariantRow("Scout", exact), rows[0]);
+        Assert.Equal(new VariantRow("Delta", "second"), rows[1]);
+        Assert.True(model.IsDirty("rows"));
+        context.Update();
+        Assert.Equal("9007199254740993", document["output"].TextContent);
+
+        Assert.True(selection.TrySetValue(null));
+        Assert.Equal(new VariantRow("Scout", null), rows[0]);
+        Assert.True(selection.TryGetValue(out var empty));
+        Assert.Null(empty);
+        context.Update();
+        Assert.Equal("empty", document["output"].TextContent);
+
+        Assert.False(selection.TrySetValue("reorder"));
+        Assert.Equal(new VariantRow("Delta", "second"), rows[0]);
+        Assert.Equal(new VariantRow("Scout", null), rows[1]);
+        Assert.Equal(3, updates);
+        Assert.False(model.IsDirty("rows"));
+    }
+
+    private readonly record struct VariantRow(string Name, object? Selection);
+
     private static bool TryDecode(ulong value, out Quantity quantity)
     {
         quantity = new(value);

@@ -39,6 +39,22 @@ public sealed class RmlValueStructure<T> where T : struct
         return this;
     }
 
+    /// <summary>Adds a member whose RmlUi variant type can change between reads.</summary>
+    /// <param name="name">RML member name.</param>
+    /// <param name="get">Returns a supported variant, including null for an empty variant.</param>
+    /// <param name="update">Receives the exact assigned variant and returns the complete updated structure. Omit for read-only access.</param>
+    /// <returns>This schema.</returns>
+    /// <remarks>Uses the same supported values as <see cref="RmlDataModel.BindVariantFunc"/>.
+    /// Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
+    public RmlValueStructure<T> MemberVariant(string name, Func<T, object?> get, Func<T, object?, T>? update = null)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        var beginWrite = Setter(update);
+        Schema.MemberVariantWithWriteResult(name, source => get(source.Get()),
+            beginWrite is null ? null : (source, value) => beginWrite(source)?.Invoke(value) == true);
+        return this;
+    }
+
     /// <summary>Adds a nested value-type structure as a named RML member.</summary>
     /// <param name="name">RML member name.</param>
     /// <param name="get">Reads the child from the current parent value.</param>

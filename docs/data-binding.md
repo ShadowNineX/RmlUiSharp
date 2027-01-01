@@ -205,6 +205,8 @@ using var model = context.CreateDataModel("workspace")
 
 ## Value-type structures
 
+Use `MemberVariant` in a value-type schema when a member can change between supported variant types such as a label, an exact 64-bit identifier, and an empty variant. Its optional update callback receives the exact assigned value and returns the complete updated struct. The same replacement and writable collection rules apply as for other value-type members.
+
 Use `BindValueStructure` to expose members of a struct or record struct. Supply a getter for the current value. For each writable member, supply an update function that takes the current value and returns the complete replacement. The root replacement callback stores it.
 
 ```csharp

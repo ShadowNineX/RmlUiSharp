@@ -82,7 +82,10 @@ public sealed class RmlStructure<T> where T : class
     /// <returns>This schema.</returns>
     /// <remarks>Uses the same supported values as <see cref="RmlDataModel.BindVariantFunc"/>.
     /// Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
-    public RmlStructure<T> MemberVariant(string name, Func<T, object?> get, Action<T, object?>? set = null)
+    public RmlStructure<T> MemberVariant(string name, Func<T, object?> get, Action<T, object?>? set = null) =>
+        MemberVariantWithWriteResult(name, get, WrapWrite(set));
+
+    internal RmlStructure<T> MemberVariantWithWriteResult(string name, Func<T, object?> get, Func<T, object?, bool>? set)
     {
         ArgumentNullException.ThrowIfNull(get);
         name = RmlUi.Utf8Text(name, nameof(name));
@@ -93,13 +96,8 @@ public sealed class RmlStructure<T> where T : class
             return value is string text ? RmlUi.Utf8Text(text) : value;
         }
 
-        bool Write(int index, object? value)
-        {
-            set!(_items[index], value);
-            return true;
-        }
-
-        Definition.Children.Add((name, TreeDefinition.Variant(new(Read, set is null ? null : Write))));
+        Func<int, object?, bool>? write = set is null ? null : (index, value) => set(_items[index], value);
+        Definition.Children.Add((name, TreeDefinition.Variant(new(Read, write))));
         return this;
     }
 
