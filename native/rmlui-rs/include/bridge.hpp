@@ -443,6 +443,11 @@ public:
         const auto* managed = dynamic_cast<const ManagedElement*>(&node(id));
         return managed ? managed->script_object_token() : 0;
     }
+    void invalidate_custom_layout(int64_t id) {
+        auto* managed = dynamic_cast<ManagedElement*>(&node(id));
+        if (!managed) throw std::invalid_argument("Expected a managed custom element.");
+        managed->invalidate_layout();
+    }
     void register_element_instancer_impl(rust::Str tag, int64_t token, size_t create, size_t create_with_script,
         size_t release, size_t notify, size_t intrinsic, size_t default_action, size_t render, size_t baseline = 0, size_t hit_test = 0,
         bool replace = false) {

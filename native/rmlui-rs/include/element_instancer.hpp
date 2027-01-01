@@ -827,6 +827,8 @@ public:
         return GetScriptObject() == &script_marker ? token : 0;
     }
 
+    void invalidate_layout() { Rml::Element::DirtyLayout(); }
+
     void clear_geometry() {
         geometry.clear();
         geometry_manager = nullptr;

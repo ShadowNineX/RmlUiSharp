@@ -57,6 +57,16 @@ public sealed class CustomElementTests
         public float? GetBaseline() => Read?.Invoke();
     }
 
+    private sealed class LayoutProbe : IRmlCustomElement
+    {
+        public Vector2 Size { get; set; } = new(20, 16);
+        public float Baseline { get; set; } = 4;
+        public int Layouts { get; private set; }
+        public RmlIntrinsicDimensions? GetIntrinsicDimensions() => new RmlIntrinsicDimensions(Size);
+        public float? GetBaseline() => Baseline;
+        public void OnLayout() => Layouts++;
+    }
+
     private sealed class HitTestElement : IRmlCustomElement
     {
         public Func<RmlElementHitTest, bool?>? Test { get; set; }
@@ -189,6 +199,81 @@ public sealed class CustomElementTests
         Assert.Equal(0f, reference.Baseline);
         Assert.Equal(baseline, icon.Baseline);
         Assert.Equal(reference.Offset.Y + baseline - 2f, icon.Offset.Y);
+    }
+
+    [Fact]
+    public void InvalidatingCustomLayoutReflowsOnlyTheOwningDocument()
+    {
+        const string markup = """
+            <rml><head><style>
+                body { margin: 0; }
+                custom-metric, #sibling { display: inline-block; vertical-align: baseline; }
+                #sibling { width: 10px; height: 16px; }
+            </style></head><body><custom-metric id="metric"/><span id="sibling"/></body></rml>
+            """;
+        var first = new LayoutProbe();
+        var second = new LayoutProbe();
+        using var ui = RmlUi.Create();
+        int instances = 0;
+        ui.RegisterElementInstancer("custom-metric", _ => instances++ == 0 ? first : second);
+        using var context = ui.CreateContext("custom-layout", 200, 150);
+        using var document = context.LoadDocumentFromMemory(markup).Show();
+        using var otherDocument = context.LoadDocumentFromMemory(markup).Show();
+        context.Update();
+
+        Assert.Equal(2, instances);
+        var metric = document["metric"];
+        var sibling = document["sibling"];
+        var siblingBefore = sibling.Layout.Offset;
+        Assert.Equal(20f, metric.Layout.Offset.Width);
+        Assert.Equal(4f, metric.Layout.Offset.Y - siblingBefore.Y);
+
+        first.Size = new(36, 16);
+        first.Baseline = 10;
+        context.Update();
+        Assert.True(metric.TryGetIntrinsicDimensions(out var dimensions, out _));
+        Assert.Equal(first.Size, dimensions);
+        Assert.Equal(20f, metric.Layout.Offset.Width);
+        Assert.Equal(siblingBefore, sibling.Layout.Offset);
+        int firstLayouts = first.Layouts;
+        int secondLayouts = second.Layouts;
+
+        Assert.Same(metric, metric.InvalidateCustomLayout());
+        context.Update();
+
+        var siblingAfter = sibling.Layout.Offset;
+        Assert.Equal(36f, metric.Layout.Offset.Width);
+        Assert.Equal(siblingBefore.X + 16f, siblingAfter.X);
+        Assert.Equal(10f, metric.Layout.Offset.Y - siblingAfter.Y);
+        Assert.True(first.Layouts > firstLayouts);
+        Assert.Equal(secondLayouts, second.Layouts);
+    }
+
+    [Fact]
+    public void CustomLayoutInvalidationChecksTheElementAndCallbackScope()
+    {
+        using var ui = RmlUi.Create();
+        ui.RegisterElementInstancer("custom-metric", _ => new LayoutProbe());
+        using var context = ui.CreateContext("custom-layout-guards", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body><custom-metric id="metric"/><div id="ordinary"/></body></rml>
+            """).Show();
+        var ordinary = document["ordinary"];
+        Assert.Throws<RmlException>(() => ordinary.InvalidateCustomLayout());
+
+        var metric = document["metric"];
+        int intercepted = 0;
+        using var listener = metric.Intercept("click", _ =>
+        {
+            Assert.Throws<InvalidOperationException>(() => metric.InvalidateCustomLayout());
+            intercepted++;
+            return RmlEventPropagation.Continue;
+        });
+        metric.Click();
+        Assert.Equal(1, intercepted);
+
+        document.Close();
+        Assert.Throws<ObjectDisposedException>(() => metric.InvalidateCustomLayout());
     }
 
     [Fact]
