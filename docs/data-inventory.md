@@ -31,11 +31,11 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check dec
 
 | Upstream function names | Status and managed mapping |
 | --- | --- |
-| `Register` | Partial through `RmlDataModel.RegisterTransform`, which shares managed transforms within the model's selected registry and restricts values to supported managed variants. |
-| `Call` | Available through `RmlDataModel.TryInvokeTransform`. Calls the model's native registry, including built-ins. The return value distinguishes a missing transform from an existing transform that returns an empty variant. Results are owned managed snapshots using the supported variant types. |
+| `Register` | Partial through `RmlDataModel.RegisterTransform` and `RmlDataModelRegistry.RegisterTransform`. Both restrict values to supported managed variants. An explicit shared registry can register transforms before a context or model exists. |
+| `Call` | Available through `RmlDataModel.TryInvokeTransform` and `RmlDataModelRegistry.TryInvokeTransform`. Both call the selected native registry, including built-ins, and distinguish a missing transform from one that returns an empty variant. Results are owned managed snapshots. |
 | `RegisterDefinition` | Partial through `RegisterScalar<T, TValue>`, which registers a native definition for a managed scalar. Root bindings use `BindScalar`, `BindScalars` or `BindScalarLists`. Explicit structure schemas use `MemberScalar` or `CollectionOfScalars`. Caller-created C++ definitions and arbitrary native family IDs remain open. |
 | `GetDefinition` | Partial through `RmlContext.GetRegisteredScalarDefinition<T>` and `RmlDataModelRegistry.GetRegisteredScalarDefinition<T>`, which describe the scalar registered for a CLR type in the default or explicit registry. Lookup of arbitrary native C++ template types remains open. |
-| `GetTransformFuncRegister` | Partial through `RegisterTransform` and `TryInvokeTransform` on a model. These operations use the same registry as the model's data expressions. Direct access to the register object remains open. |
+| `GetTransformFuncRegister` | Partial through `RegisterTransform` and `TryInvokeTransform` on a model or explicit shared registry. These operations use the same native registry as the model's data expressions. |
 
 ## DataVariable.h
 
