@@ -83,6 +83,8 @@ Adoption accepts plain elements, text, and managed custom elements when the sour
 
 Use `ImportElement` to copy a supported subtree into the destination document. An eligible textarea or plain-text input gets a fresh native editor with its authored attributes and literal current value. A plain-text input may have `type="text"` or omit `type`. The source must be initialized, unfocused, and unscrolled, with default selection, no active composition, and only its supported native widget children. A plain-text input also needs its default caret position.
 
+A native `input` with `type="button"` or `type="submit"` can be imported with its default label. The destination factory regenerates that label from `value`. A copied submit input submits its destination form when clicked. Import the whole input with its label. An edited label or authored child makes the input ineligible.
+
 ### Raw text nodes
 
 Use `IsTextNode` to identify a native text node. `GetTextNodeText()` reads the node's own raw text, including whitespace and literal escape sequences. `SetTextNodeText(text)` changes that text in place and returns the node. Both methods throw `RmlException` for other elements. An empty string clears the raw text and keeps the node in the tree.

@@ -312,6 +312,51 @@ public sealed class DomImportTests
     }
 
     [Fact]
+    public void ImportRecreatesInputLabelsAndSubmitsOnlyThroughDestinationSubmitInputs()
+    {
+        using var ui = RmlUi.Create();
+        using var first = ui.CreateContext("submit-source", 150, 100);
+        using var second = ui.CreateContext("submit-destination", 150, 100);
+        using var source = first.LoadDocumentFromMemory("""
+            <rml><body><form id="actions">
+              <input id="route" type="checkbox" name="route" value="flight" checked="checked"/>
+              <input id="preview" type="button" name="action" value="Preview"/>
+              <input id="disabled" type="submit" name="action" value="Disabled" disabled="disabled"/>
+              <input id="submit" type="submit" name="action" value="Launch"/>
+              <input id="blank" type="button"/>
+            </form></body></rml>
+            """);
+        using var destination = second.LoadDocumentFromMemory("<rml><body/></rml>");
+        var sourceSubmissions = 0;
+        using var sourceListener = source["actions"].Subscribe("submit", _ => sourceSubmissions++);
+
+        var form = destination.ImportElement(source["actions"]);
+        Assert.True(form.IsDetached);
+        destination.Root.AppendChild(form);
+        var submit = destination["submit"];
+        Assert.Equal(1, submit.ChildCount);
+        Assert.Equal("Launch", submit.GetChild(0)!.GetTextNodeText());
+        Assert.Equal(0, destination["blank"].ChildCount);
+        Assert.Equal("Preview", destination["preview"].GetChild(0)!.GetTextNodeText());
+        submit.SetValue("Take off");
+        Assert.Equal("Take off", submit.GetChild(0)!.GetTextNodeText());
+        Assert.Equal("Launch", source["submit"].Value);
+
+        var submitted = new List<RmlEvent>();
+        using var listener = form.Subscribe("submit", submitted.Add);
+        destination["preview"].Click();
+        destination["disabled"].Click();
+        Assert.Empty(submitted);
+        submit.Click();
+
+        var payload = Assert.Single(submitted).Parameters;
+        Assert.Equal(2, payload.Count);
+        Assert.Equal("Take off", payload["action"]);
+        Assert.Equal("flight", payload["route"]);
+        Assert.Equal(0, sourceSubmissions);
+    }
+
+    [Fact]
     public void ImportRejectsCheckboxOverridesAndOtherInputTypes()
     {
         using var ui = RmlUi.Create();
@@ -319,7 +364,6 @@ public sealed class DomImportTests
         using var source = context.LoadDocumentFromMemory("""
             <rml><body>
               <input id="radio" type="radio" name="route" checked="checked"/>
-              <input id="button" type="button" value="Launch"/>
               <input id="password" type="password"/>
               <input id="changed" type="button" value="Generated label"/>
               <input id="overridden" type="checkbox" checked="checked"/>
@@ -332,7 +376,7 @@ public sealed class DomImportTests
         source["changed"].SetAttribute("type", "checkbox");
         Assert.NotEqual(0, source["changed"].ChildCount);
         source["overridden"].SetPseudoClass("checked", false);
-        foreach (var id in new[] { "radio", "button", "password" })
+        foreach (var id in new[] { "radio", "password" })
         {
             var input = source[id];
             Assert.Contains("supports only native", Assert.Throws<RmlException>(() => destination.ImportElement(input)).Message);
@@ -639,15 +683,16 @@ public sealed class DomImportTests
         var button = source["button"];
         var generatedLabel = Assert.IsType<RmlElement>(button.GetChild(0));
         Assert.Equal("Launch", generatedLabel.TextContent);
+        generatedLabel.SetTextNodeText("Custom label");
 
         Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(source["tab-wrapper"])).Message);
         Assert.Contains("tabset", Assert.Throws<RmlException>(() => destination.ImportElement(generatedContainer)).Message);
-        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
-        Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
+        Assert.Contains("default label", Assert.Throws<RmlException>(() => destination.ImportElement(source["input-wrapper"])).Message);
+        Assert.Contains("with its label", Assert.Throws<RmlException>(() => destination.ImportElement(generatedLabel)).Message);
         Assert.Contains("input", Assert.Throws<RmlException>(() => destination.ImportElement(source["password"])).Message);
         Assert.Equal(2, factoryCalls);
         Assert.Equal("Flight", generatedContainer.TextContent);
-        Assert.Equal("Launch", button.TextContent);
+        Assert.Equal("Custom label", button.TextContent);
         Assert.Equal(0, destination.Root.ChildCount);
     }
 

@@ -76,13 +76,33 @@ inline const Rml::String* dom_import_input_type(const Rml::Element& element) {
     return type->GetType() == Rml::Variant::STRING ? &type->GetReference<Rml::String>() : nullptr;
 }
 
+inline bool is_dom_import_action_input(const Rml::String& type) {
+    return type == "button" || type == "submit";
+}
+
+inline bool has_recreatable_dom_import_input_label(const Rml::ElementFormControlInput& input) {
+    const auto value = input.GetValue();
+    if (value.empty()) return input.GetNumChildren(true) == 0;
+    if (input.GetNumChildren() != 1 || input.GetNumChildren(true) != 1) return false;
+    auto* label = dynamic_cast<Rml::ElementText*>(input.GetChild(0));
+    return label && typeid(*label) == typeid(Rml::ElementText) && label->GetTagName().empty() &&
+        label->GetText() == value && label->GetNumChildren(true) == 0 && label->GetAttributes().empty() &&
+        label->GetClassNames().empty() && label->GetActivePseudoClasses().empty() &&
+        inline_style_dictionary(*label).GetProperties().empty();
+}
+
 inline void require_dom_import_input(const Rml::Element& element) {
     const auto* type = dom_import_input_type(element);
-    if (!type || (*type != "checkbox" && *type != "range" && *type != "text"))
-        throw std::invalid_argument("Import supports only native checkbox, range and plain-text inputs.");
+    if (!type || (*type != "checkbox" && *type != "range" && *type != "text" && !is_dom_import_action_input(*type)))
+        throw std::invalid_argument("Import supports only native checkbox, range, plain-text, button and submit inputs.");
     if (element.HasAttribute("disabled") != element.IsPseudoClassSet("disabled"))
         throw std::invalid_argument("Import requires an input without disabled pseudo-class overrides.");
 
+    if (is_dom_import_action_input(*type)) {
+        if (!has_recreatable_dom_import_input_label(static_cast<const Rml::ElementFormControlInput&>(element)))
+            throw std::invalid_argument("Import requires a button or submit input with only its default label.");
+        return;
+    }
     if (element.GetNumChildren() != 0)
         throw std::invalid_argument("Import requires a native input without authored DOM children.");
     if (*type == "checkbox" &&
@@ -229,7 +249,7 @@ inline Rml::String dom_import_instancer(const Rml::Element& element) {
         require_dom_import_input(element);
         return tag;
     }
-    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, selects, textareas, checkbox, range and plain-text inputs, and registered managed elements.");
+    throw std::invalid_argument("Import supports plain elements, plain text, native forms, progress, selects, textareas, supported inputs, and registered managed elements.");
 }
 
 inline void require_dom_import_source(const Rml::Element& element) {
@@ -240,6 +260,8 @@ inline void require_dom_import_source(const Rml::Element& element) {
         }
         if (dynamic_cast<Rml::ElementFormControlSelect*>(parent))
             throw std::invalid_argument("Import requires copying a select together with its options.");
+        if (const auto* input_type = dom_import_input_type(*parent); input_type && is_dom_import_action_input(*input_type))
+            throw std::invalid_argument("Import requires copying a button or submit input together with its label.");
         // A nested document can sit under a non-DOM child or native control of another document.
         // Exempt its type from classification and keep checking the edges above it.
         if (!dynamic_cast<const Rml::ElementDocument*>(parent))
@@ -292,12 +314,13 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
                 throw std::invalid_argument("Cannot import a runtime pointer in inline style.");
 
         const auto* text = dynamic_cast<const Rml::ElementText*>(&element);
+        const auto* input_type = dom_import_input_type(element);
         std::optional<Rml::String> range_value;
         std::optional<Rml::String> editor_value;
-        if (const auto* type = dom_import_input_type(element)) {
+        if (input_type) {
             auto& input = static_cast<Rml::ElementFormControlInput&>(element);
-            if (*type == "range") range_value = snapshot_dom_import_range(input);
-            if (*type == "text") editor_value = snapshot_dom_import_text_input(input);
+            if (*input_type == "range") range_value = snapshot_dom_import_range(input);
+            if (*input_type == "text") editor_value = snapshot_dom_import_text_input(input);
         }
         if (typeid(element) == typeid(Rml::ElementFormControlTextArea))
             editor_value = snapshot_dom_import_textarea(static_cast<Rml::ElementFormControlTextArea&>(element));
@@ -320,7 +343,8 @@ inline std::vector<DomImportNode> snapshot_dom_import(Rml::Element& root) {
                     throw std::invalid_argument("Import cannot restore multiple selected options in one select.");
                 pending.push_back({option, index, next.depth + 1, DomImportRoute::SelectOption});
             }
-        } else {
+        } else if (!input_type || !is_dom_import_action_input(*input_type)) {
+            // Button and submit labels are DOM children, but their instancers recreate them from value.
             const auto route = next.route == DomImportRoute::Dom ? DomImportRoute::Dom : DomImportRoute::OptionLabel;
             for (int i = element.GetNumChildren() - 1; i >= 0; --i)
                 pending.push_back({element.GetChild(i), index, next.depth + 1, route});
@@ -338,6 +362,9 @@ inline Rml::ElementPtr instance_dom_import(const std::vector<DomImportNode>& nod
         auto copy = Rml::Factory::InstanceElement(parent, entry.instancer_name, entry.tag, entry.attributes);
         if (!copy || std::type_index(typeid(*copy)) != entry.native_type)
             throw std::runtime_error("The factory could not recreate the imported element's native type.");
+        if (const auto* input_type = dom_import_input_type(*copy); input_type && is_dom_import_action_input(*input_type) &&
+            !has_recreatable_dom_import_input_label(static_cast<const Rml::ElementFormControlInput&>(*copy)))
+            throw std::runtime_error("The factory could not recreate the imported input label.");
         if (entry.range_value && static_cast<const Rml::ElementFormControlInput&>(*copy).GetValue() != *entry.range_value)
             throw std::invalid_argument("The destination range input could not restore the live source value.");
         if (entry.editor_value) {
