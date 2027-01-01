@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1183 spellings have exact linked evidence. 94 have no exact link, including 8 classified internal.
+1184 spellings have exact linked evidence. 93 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1183 |
-| Needs exact evidence | 86 |
+| Exact evidence linked | 1184 |
+| Needs exact evidence | 85 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -925,7 +925,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/FontGlyph.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Needs exact evidence** · `FontGlyph WeakCopy() const` · line 28 · No exact evidence
+- [x] **Exact evidence linked** · `FontGlyph WeakCopy() const` · line 28 · [`FreeTypeDrawsFallbackAndOutlineOnFirstUseAndAfterFontRelease`](../tests/RmlUiSharp.Tests/ManualTextDrawingTests.cs)
 
 ### `Core/Geometry.h`
 
