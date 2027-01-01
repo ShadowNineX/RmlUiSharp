@@ -336,15 +336,15 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
-    public void TransitionConstructionRejectsCallbacksAndInvalidNativeInputs()
+    public void TransitionConstructionRejectsInvalidNativeInputs()
     {
         using var ui = RmlUi.Create();
         var valid = new RmlTransition(RmlPropertyId.Opacity, 1, 0, new RmlTween());
         var callbackInvoked = false;
         var callback = new RmlTween(t => { callbackInvoked = true; return t; });
 
-        Assert.Throws<NotSupportedException>(() => ui.CreateTransitionProperty(
-            RmlComputedTransitionMode.ListedProperties, [valid with { Tween = callback }]));
+        Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(
+            RmlComputedTransitionMode.ListedProperties, [valid with { Tween = callback, DurationSeconds = 0 }]));
         Assert.False(callbackInvoked);
         Assert.Throws<ArgumentOutOfRangeException>(() => ui.CreateTransitionProperty((RmlComputedTransitionMode)99, []));
         Assert.Throws<RmlException>(() => ui.CreateTransitionProperty(RmlComputedTransitionMode.None, [valid]));
@@ -435,14 +435,14 @@ public sealed class ComputedStyleTests
     }
 
     [Fact]
-    public void AnimationConstructionRejectsCallbacksAndInvalidPlaybackSettings()
+    public void AnimationConstructionRejectsInvalidPlaybackSettings()
     {
         using var ui = RmlUi.Create();
         var valid = new RmlAnimation("Pulse", 1, 0, new RmlTween());
         var callbackInvoked = false;
         var callback = new RmlTween(t => { callbackInvoked = true; return t; });
 
-        Assert.Throws<NotSupportedException>(() => ui.CreateAnimationProperty([valid with { Tween = callback }]));
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { Tween = callback, Iterations = 0 }]));
         Assert.False(callbackInvoked);
         Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { DurationSeconds = 0 }]));
         Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([valid with { DurationSeconds = float.NaN }]));

@@ -11,4 +11,8 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_create_animation_property")]
     internal static partial long CreateAnimationProperty(ReadOnlySpan<AnimationAuthoringEntry> entries, nuint count,
         ReadOnlySpan<byte> names, nuint namesSize, nuint destination);
+
+    [LibraryImport(Library, EntryPoint = "rml_create_animation_property_with_tweens")]
+    internal static partial long CreateAnimationPropertyWithTweens(ReadOnlySpan<AnimationAuthoringEntry> entries, nuint count,
+        ReadOnlySpan<byte> names, nuint namesSize, ReadOnlySpan<nuint> callbacks, nuint callbackCount, nuint destination);
 }

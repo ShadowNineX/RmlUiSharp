@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace RmlUiSharp.Tests;
 
@@ -188,6 +189,109 @@ public sealed class AnimationTests
         fail = false;
         Advance(clock, context, 2);
         Assert.True(Opacity(box) > 0);
+    }
+
+    [Fact]
+    public void AuthoredCallbackTweensPlayAfterTheirSourcePropertiesAndDictionaryAreDisposed()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("authored-tweens", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            @keyframes Pulse { from { opacity: 0; } to { opacity: 1; } }
+            #transition { opacity: 0.25; }
+            #transition.expanded { opacity: 0.75; }
+            </style></head><body><div id="animation"/><div id="transition"/></body></rml>
+            """).Show();
+        context.Update();
+
+        var animated = document["animation"];
+        var transitioned = document["transition"];
+        var calls = new TweenCalls();
+        ApplyCallbackDeclarations(ui, animated, transitioned, calls);
+        Assert.Equal(0, calls.Animation + calls.Transition);
+        Assert.Equal(new RmlComputedTween("callback-in", null),
+            Assert.IsAssignableFrom<IReadOnlyList<RmlComputedAnimation>>(animated.GetLocalStyleProperty("animation")!.Value)[0].Tween);
+        Assert.Equal(new RmlComputedTween("callback-out", null),
+            Assert.IsType<RmlComputedTransitionList>(transitioned.GetLocalStyleProperty("transition")!.Value).Entries[1].Tween);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        transitioned.SetClass("expanded");
+        context.Update();
+        Advance(clock, context, 10);
+
+        Assert.Equal(.25, Opacity(animated), tolerance: .002);
+        Assert.Equal(.625, Opacity(transitioned), tolerance: .002);
+        Assert.True(calls.Animation > 0);
+        Assert.True(calls.Transition > 0);
+    }
+
+    [Fact]
+    public void AuthoredCallbackReportsExceptionsAndRejectsReentryDuringNativePlayback()
+    {
+        var clock = new Clock();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(clock).Build();
+        using var context = ui.CreateContext("authored-tween-errors", 100, 100);
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>@keyframes Pulse { from { opacity: 0; } to { opacity: 1; } }</style></head>
+            <body><div id="box"/></body></rml>
+            """).Show();
+        var box = document["box"];
+        var error = new FormatException("Invalid authored easing state");
+        var mode = 0;
+        var tween = new RmlTween(progress =>
+        {
+            if (mode == 0) throw error;
+            if (mode == 1) context.Update();
+            return mode == 2 ? float.NaN : progress * progress;
+        });
+        using (var property = ui.CreateAnimationProperty([new("Pulse", 1, 0, tween)]))
+            box.SetStyle(property);
+        context.Update();
+
+        Assert.Same(error, Assert.Throws<FormatException>(() => Advance(clock, context, 1)));
+        mode = 1;
+        Assert.Contains("re-enter", Assert.Throws<InvalidOperationException>(() => Advance(clock, context, 1)).Message);
+        mode = 2;
+        Assert.Contains("non-finite", Assert.Throws<InvalidOperationException>(() => Advance(clock, context, 1)).Message);
+        mode = 3;
+        Advance(clock, context, 1);
+        Assert.Equal(.04, Opacity(box), tolerance: .002);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ApplyCallbackDeclarations(RmlUi ui, RmlElement animated, RmlElement transitioned, TweenCalls calls)
+    {
+        var animation = new RmlTween(progress =>
+        {
+            ++calls.Animation;
+            return progress * progress;
+        });
+        using (var dictionary = ui.CreatePropertyDictionary())
+        {
+            using (var property = ui.CreateAnimationProperty([new("Pulse", 1, 0, animation)]))
+                dictionary.Set(property);
+            animated.SetStyles(dictionary);
+        }
+        Assert.Throws<RmlException>(() => ui.CreateAnimationProperty([new("Pulse", 0, 0, animation)]));
+
+        var transition = new RmlTween(progress =>
+        {
+            ++calls.Transition;
+            return progress * progress;
+        }, RmlTweenDirection.Out);
+        using var declaration = ui.CreateTransitionProperty(RmlComputedTransitionMode.ListedProperties,
+            [new(RmlPropertyId.Width, 1, 0, new RmlTween()), new(RmlPropertyId.Opacity, 1, 0, transition)]);
+        transitioned.SetStyle(declaration);
+    }
+
+    private sealed class TweenCalls
+    {
+        public int Animation { get; set; }
+        public int Transition { get; set; }
     }
 
     private static double Opacity(RmlElement element) => double.Parse(element.GetStyle("opacity"), CultureInfo.InvariantCulture);

@@ -1882,13 +1882,28 @@ public:
         return parsed_properties.retain(Rml::Transform::MakeProperty(std::move(primitives)), cb.write_style_property, destination);
     }
     int64_t create_transition_property(int32_t mode, size_t input, size_t count, size_t destination) {
+        return create_transition_property_impl(mode, input, count, destination, nullptr);
+    }
+    int64_t create_transition_property_with_tweens(int32_t mode, size_t input, size_t count, size_t callbacks,
+        size_t callback_count, size_t destination) {
+        return create_transition_property_impl(mode, input, count, destination, tween_addresses(callbacks, callback_count, count));
+    }
+    int64_t create_transition_property_impl(int32_t mode, size_t input, size_t count, size_t destination, const size_t* callbacks) {
         auto property = make_transition_property(static_cast<TransitionAuthoringMode>(mode),
-            reinterpret_cast<const TransitionAuthoringEntry*>(input), count);
+            reinterpret_cast<const TransitionAuthoringEntry*>(input), count, callbacks);
         return parsed_properties.retain(std::move(property), cb.write_style_property, destination);
     }
     int64_t create_animation_property(size_t input, size_t count, size_t names, size_t names_size, size_t destination) {
+        return create_animation_property_impl(input, count, names, names_size, destination, nullptr);
+    }
+    int64_t create_animation_property_with_tweens(size_t input, size_t count, size_t names, size_t names_size,
+        size_t callbacks, size_t callback_count, size_t destination) {
+        return create_animation_property_impl(input, count, names, names_size, destination, tween_addresses(callbacks, callback_count, count));
+    }
+    int64_t create_animation_property_impl(size_t input, size_t count, size_t names, size_t names_size, size_t destination,
+        const size_t* callbacks) {
         auto property = make_animation_property(reinterpret_cast<const AnimationAuthoringEntry*>(input), count,
-            reinterpret_cast<const char*>(names), names_size);
+            reinterpret_cast<const char*>(names), names_size, callbacks);
         return parsed_properties.retain(std::move(property), cb.write_style_property, destination);
     }
     int64_t parse_property(int id, rust::Str text, size_t destination) {

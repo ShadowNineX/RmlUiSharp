@@ -18,7 +18,8 @@ if (!RmlVariant.TryConvert("2", out DayOfWeek weekday) || weekday != DayOfWeek.T
 if (!RmlVariant.TryConvert(DayOfWeek.Tuesday, out long weekdayNumber) || weekdayNumber != 2)
     throw new InvalidOperationException("The packaged owned variant converter did not accept a boxed enum operand.");
 var renderer = new SmokeRenderer();
-var builder = RmlUi.CreateBuilder().WithRenderer(renderer);
+var clock = new SmokeClock();
+var builder = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(clock);
 #if SMOKE_EXTENSIONS
 var lottieImageOpened = false;
 builder.WithSvg().WithLottie(useFileInterfaceForExternalImages: true).WithFileInterface(path =>
@@ -644,6 +645,30 @@ using (var view = context.LoadViewFromMemory("""
     if (button.GetBox().Content.X != 32 || !button.Animate("opacity", "0.5", TimeSpan.FromSeconds(1), ease))
         throw new InvalidOperationException("The package did not expose native layout and animation.");
 }
+using (var tweenDocument = context.LoadDocumentFromMemory("""
+    <rml><head><style>@keyframes SmokeEase { from { opacity: 0; } to { opacity: 1; } }</style></head>
+    <body><div id="probe"/></body></rml>
+    """).Show())
+{
+    var probe = tweenDocument["probe"];
+    var calls = 0;
+    var tween = new RmlTween(progress =>
+    {
+        ++calls;
+        return progress * progress;
+    });
+    using (var declaration = ui.CreateAnimationProperty([new("SmokeEase", 1, 0, tween)]))
+        probe.SetStyle(declaration);
+    context.Update();
+    for (var i = 0; i < 10; ++i)
+    {
+        clock.Time += .05;
+        context.Update();
+    }
+
+    if (calls == 0 || MathF.Abs(probe.GetComputedStyle().Opacity - .25f) is not <= .002f)
+        throw new InvalidOperationException("The packaged authored easing callback did not run during native playback.");
+}
 using (var constants = context.CreateDataModel("constants").BindIntConstant("limit", int.MinValue))
 {
     if (!constants.Variable("limit").TryGetValue(out var limit) || limit is not int.MinValue ||
@@ -1128,6 +1153,12 @@ sealed class SmokeCompiledEffectsElement(RmlCompiledShader shader, RmlGeometry m
             throw new InvalidOperationException("The packaged clip snapshot did not include its retained mask geometry.");
         context.DrawWithFileTexture(texture, mask, new(2.4f, -1.4f), shader);
     }
+}
+
+sealed class SmokeClock : IRmlSystemInterface
+{
+    public double Time { get; set; }
+    public double? GetElapsedTime() => Time;
 }
 
 sealed class SmokeRenderer : IRmlCompiledClipMaskRenderer, IRmlCompiledShaderRenderer
