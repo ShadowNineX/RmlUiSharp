@@ -19,9 +19,9 @@ void main() {
         p -= 0.5;
         p.x *= data.control.y / data.control.z;
         float z = data.control.x + float(i) * 0.07;
-        l = max(length(p), 0.000001);
+        l = length(p);
         uv += p / l * (sin(z) + 1.0) * abs(sin(l * 9.0 - z - z));
-        c[i] = 0.01 / max(length(mod(uv, 1.0) - 0.5), 0.000001);
+        c[i] = 0.01 / length(mod(uv, 1.0) - 0.5);
     }
     finalColor = vec4(c / l, fragColor.a);
 }

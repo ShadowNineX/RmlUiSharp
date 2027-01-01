@@ -240,14 +240,14 @@ public sealed class VulkanTests
     {
         var p = uv - new Vector2(.5f);
         p.X *= dimensions.X / dimensions.Y;
-        var length = MathF.Max(p.Length(), .000001f);
+        var length = p.Length();
         var result = new byte[3];
         for (int i = 0; i < 3; i++)
         {
             float z = time + i * .07f;
             var sample = uv + p / length * ((MathF.Sin(z) + 1) * MathF.Abs(MathF.Sin(length * 9 - z - z)));
             sample = new(sample.X - MathF.Floor(sample.X) - .5f, sample.Y - MathF.Floor(sample.Y) - .5f);
-            var value = .01f / MathF.Max(sample.Length(), .000001f) / length;
+            var value = .01f / sample.Length() / length;
             result[i] = (byte)Math.Clamp((int)MathF.Round(value * 255), 0, 255);
         }
         return result;
