@@ -1,4 +1,4 @@
-name: Publish core NuGet preview
+name: Publish NuGet preview
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: nuget-release
     permissions:
       actions: read
@@ -56,12 +56,12 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: core-public-preview-${{ steps.verify.outputs.attempt }}
-          path: artifacts/core-preview
+          name: packages
+          path: artifacts/packages
           run-id: ${{ inputs.verification_run }}
           github-token: ${{ github.token }}
 
-      - name: Verify the core package for publication
+      - name: Verify the preview package set for publication
         id: package
         shell: bash
         run: |
@@ -73,50 +73,50 @@ jobs:
           from zipfile import ZipFile
 
           source = os.environ['GITHUB_SHA']
-          files = list(Path('artifacts/core-preview').glob('*.nupkg'))
-          if len(files) != 1 or not re.fullmatch(r'RmlUiSharp\.\d+\.\d+\.\d+-preview\.nupkg', files[0].name):
-              raise SystemExit('Expected exactly one RmlUiSharp core package with a public preview version.')
-          file = files[0]
-          modules = ('rmlui_rs', 'rmlui_engine', 'rmlui_debugger')
-          runtime_layouts = {
-              'win-x64': ('', '.dll'), 'linux-x64': ('lib', '.so'), 'linux-arm64': ('lib', '.so'),
-              'osx-x64': ('lib', '.dylib'), 'osx-arm64': ('lib', '.dylib'),
+          props = Path('Directory.Build.props').read_text(encoding='utf-8')
+          match = re.search(r'<Version>([^<]+)</Version>', props)
+          if not match:
+              raise SystemExit('Could not read the base version from Directory.Build.props.')
+          expected_version = f"{match.group(1)}-preview"
+          expected_ids = {
+              'RmlUiSharp', 'RmlUiSharp.Direct3D11', 'RmlUiSharp.Direct3D12',
+              'RmlUiSharp.Lottie', 'RmlUiSharp.Lua', 'RmlUiSharp.Lua51',
+              'RmlUiSharp.Lua52', 'RmlUiSharp.Lua53', 'RmlUiSharp.Lua55',
+              'RmlUiSharp.LuaJit', 'RmlUiSharp.MonoGame', 'RmlUiSharp.OpenGL',
+              'RmlUiSharp.SdlGpu', 'RmlUiSharp.SkiaSharp', 'RmlUiSharp.Svg',
+              'RmlUiSharp.Vulkan',
           }
-          expected_native = {
-              f'runtimes/{rid}/native/{prefix}{module}{suffix}'
-              for rid, (prefix, suffix) in runtime_layouts.items()
-              for module in modules
-          }
-          required = expected_native | {
-              'LICENSE', 'RmlUiSharp.nuspec', 'licenses/RmlUi.txt', 'licenses/RmlUi-Debugger-Fonts.txt',
-              'licenses/FreeType.txt', 'licenses/FreeType-BDF.txt', 'licenses/FreeType-PCF.txt',
-              'licenses/FreeType-zlib.txt', 'licenses/cxx.txt', 'licenses/foldhash.txt', 'licenses/link-cplusplus.txt',
-          }
-          with ZipFile(file) as package:
-              entries = package.infolist()
-              names = [entry.filename for entry in entries]
-              if (any(names.count(name) != 1 or package.getinfo(name).file_size == 0 for name in required)
-                  or {name for name in names if name.startswith('runtimes/')} != expected_native
-                  or [name for name in names if name.endswith('.nuspec')] != ['RmlUiSharp.nuspec']):
-                  raise SystemExit('The core package has unexpected runtime files or is missing required notices.')
-              root = ET.fromstring(package.read('RmlUiSharp.nuspec'))
-
-          namespace = {'n': root.tag.split('}')[0][1:]}
-          metadata = root.find('n:metadata', namespace)
-          package_id = metadata.findtext('n:id', namespaces=namespace)
-          version = metadata.findtext('n:version', namespaces=namespace)
-          license = metadata.find('n:license', namespace)
-          repo = metadata.find('n:repository', namespace)
-          dependencies = metadata.findall('n:dependencies//n:dependency', namespace)
-          if (package_id != 'RmlUiSharp' or file.name != f'{package_id}.{version}.nupkg'
-              or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
-              or not (repo is not None and repo.get('commit') == source)
-              or any(dep.get('id', '').lower().startswith('rmluisharp.') for dep in dependencies)):
-              raise SystemExit(f'Package metadata did not match the verified core preview: {file.name}.')
+          files = sorted(Path('artifacts/packages').glob('*.nupkg'))
+          found = {}
+          for file in files:
+              with ZipFile(file) as package:
+                  names = package.namelist()
+                  specs = [name for name in names if name.endswith('.nuspec')]
+                  if len(specs) != 1:
+                      raise SystemExit(f'Expected one manifest in {file.name}.')
+                  for required in ('LICENSE', 'README.md', 'licenses/RmlUi.txt'):
+                      if names.count(required) != 1 or package.getinfo(required).file_size == 0:
+                          raise SystemExit(f'Missing {required} in {file.name}.')
+                  root = ET.fromstring(package.read(specs[0]))
+              ns = {'n': root.tag.split('}')[0][1:]}
+              metadata = root.find('n:metadata', ns)
+              package_id = metadata.findtext('n:id', namespaces=ns)
+              version = metadata.findtext('n:version', namespaces=ns)
+              license = metadata.find('n:license', ns)
+              repo = metadata.find('n:repository', ns)
+              if (package_id not in expected_ids or package_id in found
+                  or version != expected_version
+                  or file.name != f'{package_id}.{version}.nupkg'
+                  or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
+                  or not (repo is not None and repo.get('commit') == source)):
+                  raise SystemExit(f'Package metadata did not match the verified preview: {file.name}.')
+              found[package_id] = file
+          missing = expected_ids - found.keys()
+          if missing:
+              raise SystemExit(f'Missing packages: {", ".join(sorted(missing))}.')
+          print(f'Verified {len(found)} NuGet packages at {expected_version}.')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-              print(f'file={file}', file=output)
-              print(f'version={version}', file=output)
-          print(f'Verified {package_id} {version}.')
+              print(f'version={expected_version}', file=output)
           PY
 
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
@@ -124,14 +124,16 @@ jobs:
         with:
           user: ShadowNineX
 
-      - name: Publish the verified core package
+      - name: Publish the verified preview packages
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-          CORE_PACKAGE: ${{ steps.package.outputs.file }}
-          CORE_VERSION: ${{ steps.package.outputs.version }}
+          PREVIEW_VERSION: ${{ steps.package.outputs.version }}
         run: |
-          dotnet nuget push "$CORE_PACKAGE" \
-            --source https://api.nuget.org/v3/index.json
-          printf 'Published [RmlUiSharp %s](https://www.nuget.org/packages/RmlUiSharp/%s).\n' \
-            "$CORE_VERSION" "$CORE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+          for package in artifacts/packages/*.nupkg; do
+            dotnet nuget push "$package" \
+              --source https://api.nuget.org/v3/index.json \
+              --skip-duplicate
+          done
+          printf 'Published the RmlUiSharp %s preview package set.\n' \
+            "$PREVIEW_VERSION" >> "$GITHUB_STEP_SUMMARY"

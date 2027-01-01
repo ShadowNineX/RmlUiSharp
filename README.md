@@ -26,7 +26,7 @@ cd RmlUiDemo
 [Configure your local feed](docs/building.md#install-preview-packages), then add the core package. Replace the example preview version with the one in your artifact's `.nupkg` filenames.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1
+dotnet package add RmlUiSharp --version 0.1.1-preview.123456.1
 ```
 
 Replace `Program.cs` with this example. It loads a document and dispatches a click in a headless session.
@@ -91,7 +91,7 @@ See [data binding](docs/data-binding.md) for two-way input, [observable collecti
 
 ## Choose packages
 
-The NuGet.org preview covers the core bindings. Install renderer and extension previews from the [combined CI artifact](docs/building.md#install-preview-packages) and use the exact same version for all RmlUiSharp packages. You can also implement `IRmlRenderBackend` in your application and register it with `WithRenderer`. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers).
+The NuGet.org preview includes the core bindings, renderers and extensions at one matching version. Install the core package and any optional packages you need with the exact same version. You can also implement `IRmlRenderBackend` in your application and register it with `WithRenderer`. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers). [Combined CI artifacts](docs/building.md#install-preview-packages) are also available for builds from a specific revision.
 
 | Package | What it provides |
 | --- | --- |

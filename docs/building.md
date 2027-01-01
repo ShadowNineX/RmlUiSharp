@@ -81,14 +81,14 @@ Put a `NuGet.Config` like this beside your application project. Replace the feed
 </configuration>
 ```
 
-With a single snapshot in your local feed, use `dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1` from the application directory, replacing the example with the version in the artifact. NuGet.org remains available for third-party dependencies such as SkiaSharp.
+With a single snapshot in your local feed, use `dotnet package add RmlUiSharp --version 0.1.1-preview.123456.1` from the application directory, replacing the example with the version in the artifact. NuGet.org remains available for third-party dependencies such as SkiaSharp.
 
 If your application shares a feed containing multiple snapshots, use exact ranges for the core package and each renderer or extension. NuGet treats the version without brackets as a minimum, including the core dependency declared by extensions. Use the same exact range in central package management if your project stores versions in `Directory.Packages.props`.
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="RmlUiSharp" Version="[0.1.0-preview.123456.1]" />
-  <PackageReference Include="RmlUiSharp.SkiaSharp" Version="[0.1.0-preview.123456.1]" />
+  <PackageReference Include="RmlUiSharp" Version="[0.1.1-preview.123456.1]" />
+  <PackageReference Include="RmlUiSharp.SkiaSharp" Version="[0.1.1-preview.123456.1]" />
 </ItemGroup>
 ```
 
@@ -97,10 +97,10 @@ If your application shares a feed containing multiple snapshots, use exact range
 After staging the native assets, pack with the same version property across the solution. Give each distinct build a unique prerelease version and output directory. Replace the example run and attempt numbers with identifiers for your build.
 
 ```sh
-dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.0-preview.123456.1 -o artifacts/packages/preview-123456-1
+dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.1-preview.123456.1 -o artifacts/packages/preview-123456-1
 ```
 
-Set your application's local feed to the resulting folder and reference `0.1.0-preview.123456.1` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
+Set your application's local feed to the resulting folder and reference `0.1.1-preview.123456.1` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
 
 Run `dotnet run tools/verify.cs -- smoke artifacts/packages/preview-123456-1` to verify the local feed. The verification commands read the version from the core package filename and require one core version per folder.
 
