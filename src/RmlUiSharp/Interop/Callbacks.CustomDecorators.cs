@@ -31,6 +31,7 @@ internal unsafe struct DecoratorRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, int, int, int, int, int> IntersectScissor;
     public delegate* unmanaged[Cdecl]<nint, int, float, float, int> Draw;
     public delegate* unmanaged[Cdecl]<nint, int, long, byte*, nuint, byte*, nuint, float, float, int> DrawFileTexture;
+    public delegate* unmanaged[Cdecl]<nint, int, long, long, float, float, int> DrawCallbackTexture;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

@@ -165,6 +165,75 @@ public sealed class DecoratorFrameTests
         Assert.Equal(1, renderer.Compiles);
     }
 
+    [Fact]
+    public void RetainedDecoratorMeshRetriesCallbackTextureUploadsAndKeepsItsOriginalTexture()
+    {
+        var renderer = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var sibling = ui.CreateContext("owner", 40, 30, renderer);
+        using var other = ui.CreateContext("other", 40, 30, new Recorder());
+        int foreignUploads = 0, attempts = 0;
+        using var foreign = other.GetRenderManager().MakeCallbackTexture(_ =>
+        {
+            foreignUploads++;
+            return new(101, 4, 4);
+        });
+        var failure = new InvalidOperationException("The decorator upload failed.");
+        using var selected = sibling.GetRenderManager().MakeCallbackTexture(backend =>
+        {
+            Assert.Same(renderer, backend);
+            Assert.Throws<InvalidOperationException>(() => context.Update());
+            return ++attempts switch
+            {
+                1 => throw failure,
+                2 => default,
+                _ => new((nuint)(100 + attempts), 4, 4)
+            };
+        });
+        var texture = foreign;
+        List<bool> drawn = [];
+        var quad = new Quad(Red, "?original");
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            drawn.Add(draw.DrawRetainedMeshWithTexture(0, texture, new(1.4f, 2.4f)));
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #frame { position: absolute; left: 4px; top: 5px; width: 10px; height: 8px;
+                     decorator: frame-quad(red) content-box; }
+            </style></head><body><div id="frame"/></body></rml>
+            """).Show();
+
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Equal(0, foreignUploads);
+        texture = selected;
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Empty(renderer.Draws);
+
+        context.Render().Render().Render();
+        Assert.Equal([false, true, true], drawn);
+        Assert.Equal(3, attempts);
+        Assert.Equal([(nuint)81, 103, 81, 103, 81], renderer.Draws.Select(call => call.Texture));
+        Assert.Equal(new Vector2(5, 7), renderer.Draws[1].Translation);
+        Assert.Equal(renderer.Draws[0], renderer.Draws[2]);
+
+        ui.ReleaseTextures(renderer);
+        Assert.Contains((nuint)103, renderer.ReleasedTextures);
+        context.Render();
+        Assert.Equal((nuint)104, renderer.Draws[^2].Texture);
+        Assert.Equal((nuint)82, renderer.Draws[^1].Texture);
+        Assert.Equal(1, renderer.Compiles);
+        Assert.All(renderer.Draws, call => Assert.Equal(renderer.Draws[0].Handle, call.Handle));
+        selected.Dispose();
+        Assert.Contains((nuint)104, renderer.ReleasedTextures);
+        Assert.Throws<ObjectDisposedException>(() => context.Render());
+        Assert.Equal(7, renderer.Draws.Count);
+    }
+
     private sealed class Paths : IRmlSystemInterface
     {
         public string? JoinPath(string document, string path) => $"{document}/{path}";
@@ -320,6 +389,7 @@ public sealed class DecoratorFrameTests
         public RmlClip? Scissor { get; private set; }
         public List<DrawCall> Draws { get; } = [];
         public List<string> Loads { get; } = [];
+        public List<nuint> ReleasedTextures { get; } = [];
 
         public RmlTexture LoadTexture(string source)
         {
@@ -327,6 +397,7 @@ public sealed class DecoratorFrameTests
             return source == "?missing" ? default : new((nuint)(80 + Loads.Count), 4, 4);
         }
 
+        public void ReleaseTexture(nuint texture) => ReleasedTextures.Add(texture);
         public void SetScissor(RmlClip? region) => Scissor = region;
         public void SetTransform(Matrix4x4 transform) => Transform = transform;
 

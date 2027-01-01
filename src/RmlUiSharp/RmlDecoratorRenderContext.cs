@@ -138,6 +138,28 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
         }
     }
 
+    /// <summary>Draws a retained mesh with a callback texture for this draw only.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="texture">A live callback texture from the same native render manager.</param>
+    /// <param name="offset">The offset from the generated paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <returns>False if the texture has no available upload and nothing was drawn.</returns>
+    /// <remarks>Obtain the texture before rendering. Use this method only during the decorator frame callback.
+    /// The texture factory may run synchronously inside the draw. Neither callback may re-enter the UI session.
+    /// The mesh keeps its original texture and does not retain this one.</remarks>
+    public bool DrawRetainedMeshWithTexture(int index, RmlCallbackTexture texture, Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ArgumentNullException.ThrowIfNull(texture);
+        ValidateOffset(offset);
+        var (manager, id) = texture.GetDrawingIdentity(_owner);
+        uint initialFailure = _owner.CallbackFailureVersion;
+        int status = _operations->DrawCallbackTexture(_writer, index, manager, id, offset.X, offset.Y);
+        if (status < 0 || initialFailure != _owner.CallbackFailureVersion)
+            throw new RmlException("RmlUi could not draw the retained decorator mesh with this callback texture.");
+        return status != 0;
+    }
+
     private void ValidateMeshIndex(int index)
     {
         if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));
