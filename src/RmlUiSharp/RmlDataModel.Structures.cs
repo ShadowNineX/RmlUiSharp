@@ -288,7 +288,7 @@ public sealed class RmlStructure<T> where T : class
     private void Name(string name)
     {
         _tree.RequireConfiguring();
-        RmlUi.Name(name);
+        RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         if (!_names.Add(name)) throw new ArgumentException($"Duplicate structure member '{name}'.", nameof(name));
     }
 
