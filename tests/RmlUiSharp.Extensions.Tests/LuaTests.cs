@@ -519,6 +519,25 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void LuaTypeGenericMetamethodsCompareAndFormatLiveContextCollectionProxies()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.ExecuteLua("""
+            local first = rmlui.contexts
+            local second = rmlui.contexts
+            local meta = getmetatable(first)
+            assert(meta == getmetatable(second))
+            assert(meta.__eq(first, first))
+            assert(not meta.__eq(first, second))
+            assert(first ~= second)
+            local description = tostring(first)
+            assert(description:match('^RmlUiContextsProxy %(.+%)$'))
+            assert(description == meta.__tostring(first))
+            assert(tostring(second) ~= description)
+            """);
+    }
+
+    [Fact]
     public void PackagedLuaRegistersNativeElementCastsAndInheritedMembers()
     {
         using var ui = RmlUi.CreateBuilder().WithLua().Build();
@@ -2475,7 +2494,11 @@ public sealed class LuaTests
                 return tostring(total)
             end
             callable_table = setmetatable({}, { __call = function() return true end })
-            setmetatable(_G, { __index = function() error('capture must use raw lookup') end })
+            capture_lookup_calls = 0
+            setmetatable(_G, { __index = function()
+                capture_lookup_calls = capture_lookup_calls + 1
+                return function() return 'synthetic global' end
+            end })
             """);
         var state = ui.GetLuaState();
         int depth = state.StackDepth;
@@ -2484,6 +2507,7 @@ public sealed class LuaTests
         Assert.False(ui.TryCaptureLuaFunction("callable_table", out var table));
         Assert.Null(table);
         Assert.Throws<RmlException>(() => ui.CaptureLuaFunction("missing"));
+        ui.ExecuteLua("assert(capture_lookup_calls == 0)");
         Assert.Equal(depth, state.StackDepth);
 
         using var original = ui.CaptureLuaFunction("counter:東京");
