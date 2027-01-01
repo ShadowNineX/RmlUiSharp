@@ -322,10 +322,12 @@ public sealed class TextInputContextTests
 
         input.SetCompositionRange(1, 2).CommitComposition("界");
 
-        Assert.True(string.Equals(password.Value, "A界B", StringComparison.Ordinal));
+        bool replacedOneScalar = string.Equals(password.Value, "A界B", StringComparison.Ordinal);
+        Assert.True(replacedOneScalar, "Composition must replace the selected Unicode scalar.");
         Assert.Equal((2, 2), input.SelectionRange);
         input.SetSelectionRange(0, 3);
-        Assert.True(string.Equals(password.TextSelection.Text, "***", StringComparison.Ordinal));
+        bool selectionIsMasked = string.Equals(password.TextSelection.Text, "***", StringComparison.Ordinal);
+        Assert.True(selectionIsMasked, "The selected password must remain masked.");
     }
 
     [Fact]
