@@ -48,6 +48,9 @@ internal unsafe struct ElementClipMaskData // sonda-ignore: cs/unsafe-code
             new ReadOnlySpan<int>(Indices, checked((int)IndexCount)).ToArray()));
 }
 
+// Matches ElementMeshWriter::DrawingStateFinish.
+internal enum DrawingStateFinish { Rollback, Commit, Reassert }
+
 // Borrowed native function table. Only held by the render callback's ref struct.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
@@ -86,7 +89,7 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
         delegate* unmanaged[Cdecl]<nint, ElementClipMaskData*, int>, int> QueryTargetClip;
     public delegate* unmanaged[Cdecl]<nint, long, int> CaptureDrawingState;
     public delegate* unmanaged[Cdecl]<nint, long, int> ApplyDrawingState;
-    public delegate* unmanaged[Cdecl]<nint, int, int> FinishDrawingStateApply;
+    public delegate* unmanaged[Cdecl]<nint, DrawingStateFinish, int> FinishDrawingStateApply;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
@@ -57,9 +58,11 @@ struct ElementMeshWriter : RenderLayerStack {
 
     struct Entry { Rml::Geometry geometry; bool used; };
     using Cache = std::unordered_map<uint64_t, Entry>;
+    using ReassertRendererState = std::function<bool(Rml::RenderManager&)>;
 
     Rml::Element& element;
     Cache& cache;
+    const ReassertRendererState& reassert_renderer_state;
     Rml::RenderState initial_state;
     struct DrawingStateCheckpoint {
         Rml::RenderState state;
@@ -93,8 +96,9 @@ struct ElementMeshWriter : RenderLayerStack {
     };
     static_assert(sizeof(RetainedMaskData) == 96);
 
-    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
-        : RenderLayerStack(manager, resources), element(element), cache(cache) {
+    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache,
+        const ReassertRendererState& reassert_renderer_state)
+        : RenderLayerStack(manager, resources), element(element), cache(cache), reassert_renderer_state(reassert_renderer_state) {
         // The native clip geometry and transform pointers remain valid while the
         // synchronous callback runs: no DOM mutation or context re-entry is permitted.
         if (manager) initial_state = manager->GetState();
@@ -176,15 +180,28 @@ struct ElementMeshWriter : RenderLayerStack {
         } catch (...) { return 0; }
     }
 
-    static int finish_drawing_state_apply(ElementMeshWriter* writer, int commit) noexcept {
-        if (!writer || writer->state_checkpoints.empty()) return 0;
-        if (commit) {
+    enum class DrawingStateFinish : int { Rollback, Commit, Reassert };
+
+    static int finish_drawing_state_apply(ElementMeshWriter* writer, DrawingStateFinish action) noexcept {
+        if (!writer || !writer->manager) return 0;
+        auto& manager = *writer->manager;
+        if (action == DrawingStateFinish::Reassert) {
+            // A managed exception during rollback still advances the native cache. Reassert
+            // its authoritative values once, without submitting any color or layer operations.
+            writer->state_dirty = true;
+            try {
+                if (!writer->reassert_renderer_state(manager)) return 0;
+                replay_mask(manager);
+                return 1;
+            } catch (...) { return 0; }
+        }
+        if (writer->state_checkpoints.empty()) return 0;
+        if (action == DrawingStateFinish::Commit) {
             writer->state_checkpoints.pop_back();
             return 1;
         }
         // A failed mask draw may leave the renderer on a temporary transform even
         // when RmlUi has cached the old matrix again. Force a transition in that case.
-        auto& manager = *writer->manager;
         const auto& before = writer->state_checkpoints.back().state;
         if (manager.GetState().transform == before.transform) {
             for (const auto& mask : manager.GetState().clip_mask_list) {
@@ -221,7 +238,7 @@ struct ElementMeshWriter : RenderLayerStack {
             set_state(manager, saved->state);
             return 1;
         } catch (...) {
-            finish_drawing_state_apply(writer, 0);
+            finish_drawing_state_apply(writer, DrawingStateFinish::Rollback);
             return -1;
         }
     }
@@ -854,6 +871,7 @@ struct ElementCallbacks {
     void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw), const ElementRenderOperations*);
     int (*baseline)(int64_t, float*);
     int (*hit_test)(int64_t, float, float, float, float);
+    ElementMeshWriter::ReassertRendererState reassert_renderer_state;
 };
 
 enum class ElementNotification : int32_t {
@@ -980,7 +998,7 @@ protected:
             geometry_manager = manager;
         }
         for (auto& entry : geometry) entry.second.used = false;
-        ElementMeshWriter writer{*this, manager, resources, geometry};
+        ElementMeshWriter writer{*this, manager, resources, geometry, cb.reassert_renderer_state};
         static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
             ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
             ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform,

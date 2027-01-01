@@ -1,4 +1,5 @@
 using System.Numerics;
+using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
@@ -46,7 +47,9 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
     /// <returns>False without changing state for an invalid or expired capture, a different target,
     /// or a scissor that exceeds the initialized area of an offscreen layer.</returns>
     /// <remarks>This leaves the layer stack, viewport and surrounding drawing-state checkpoints intact.
-    /// A parent layer's capture becomes usable again after its child layer is popped.</remarks>
+    /// A parent layer's capture becomes usable again after its child layer is popped.
+    /// If the renderer rejects rollback, the bridge attempts to resubmit the previous state once. A renderer that
+    /// also rejects that recovery must restore its own state before the next frame.</remarks>
     public bool TryApplyDrawingState(RmlElementDrawingState state)
     {
         Guard();
@@ -57,8 +60,16 @@ public readonly unsafe ref partial struct RmlElementRenderContext // sonda-ignor
         if (status == 0) return false;
         if (status > 0)
         {
-            bool commit = initialFailure == _owner.CallbackFailureVersion;
-            if (_operations->FinishDrawingStateApply(_writer, commit ? 1 : 0) != 0 && commit) return true;
+            uint beforeFinish = _owner.CallbackFailureVersion;
+            var action = initialFailure == beforeFinish ? DrawingStateFinish.Commit : DrawingStateFinish.Rollback;
+            int finished = _operations->FinishDrawingStateApply(_writer, action);
+            if (finished == 0) throw new RmlException("RmlUi could not finish the drawing-state change.");
+            if (action == DrawingStateFinish.Commit) return true;
+            uint afterRollback = _owner.CallbackFailureVersion;
+            if (beforeFinish != afterRollback &&
+                (_operations->FinishDrawingStateApply(_writer, DrawingStateFinish.Reassert) == 0 ||
+                 afterRollback != _owner.CallbackFailureVersion))
+                throw new RmlException("The renderer rejected drawing-state recovery. Its state may be inconsistent.");
         }
         throw new RmlException("RmlUi could not apply the custom element's drawing state.");
     }

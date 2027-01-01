@@ -112,8 +112,11 @@ public sealed class RetainedClipMaskListTests
         Assert.False(renderer.MaskEnabled);
     }
 
-    [Fact]
-    public void FailedDrawingStateReplayRestoresThePreviousMaskBeforeDiscardingTheLayer()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void FailedDrawingStateReplayRestoresThePreviousMaskBeforeDiscardingTheLayer(bool rejectMask, bool rejectScissor)
     {
         var renderer = new Recorder();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
@@ -134,11 +137,16 @@ public sealed class RetainedClipMaskListTests
                 layer.SetClipMask(first, inverse: true);
                 var previous = layer.State;
                 var previousMask = renderer.Masks[^1];
-                if (!retry) renderer.FailingMask = failing;
+                if (!retry)
+                {
+                    renderer.FailingMask = failing;
+                    if (rejectMask) renderer.RejectedRollbackMask = previousMask;
+                    if (rejectScissor) renderer.RejectedRollbackScissor = previous.Scissor;
+                }
                 try { Assert.True(layer.TryApplyDrawingState(saved)); }
                 catch (RmlException)
                 {
-                    rolledBack = previous == layer.State && renderer.Transform == previous.Transform &&
+                    rolledBack = previous == layer.State && renderer.Transform == previous.Transform && renderer.Scissor == previous.Scissor &&
                         renderer.MaskEnabled && renderer.Masks[^1] == previousMask;
                     throw;
                 }
@@ -148,6 +156,8 @@ public sealed class RetainedClipMaskListTests
         context.Update();
         Assert.Same(renderer.MaskError, Assert.Throws<InvalidOperationException>(() => context.Render()));
         Assert.True(rolledBack);
+        Assert.Null(renderer.RejectedRollbackMask);
+        Assert.Null(renderer.RejectedRollbackScissor);
         Assert.Equal(0, renderer.LayerDepth);
         Assert.Equal(0, renderer.Composites);
         Assert.False(renderer.MaskEnabled);
@@ -158,26 +168,40 @@ public sealed class RetainedClipMaskListTests
         Assert.Equal(2, renderer.Compiles);
     }
 
-    [Fact]
-    public void RejectedTransformAfterMaskReplayRestoresTheUnmaskedDrawingState()
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(int.MaxValue, false)]
+    public void RejectedTransformAfterMaskReplayRetriesRejectedRollbackOnce(int identityFailures, bool rejectMaskDisable)
     {
         var renderer = new Recorder();
-        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
-        using var context = ui.CreateContext("canvas", 40, 30);
+        var unrelated = new Recorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(unrelated).Build();
+        using var context = ui.CreateContext("canvas", 40, 30, renderer);
         using var geometry = context.GetRenderManager().MakeGeometry(new(Triangle, Indices));
+        RmlException? reported = null;
         ui.RegisterElementInstancer("retained-mask-list", _ => new Behavior(draw =>
         {
             draw.SetClipMasks([new(geometry, RmlClipMaskOperation.Set, Transform: Matrix4x4.CreateScale(2))]);
             var masked = draw.CaptureDrawingState();
             draw.DisableClipMask();
-            renderer.RejectNextIdentity = true;
-            draw.TryApplyDrawingState(masked);
+            renderer.IdentityFailuresRemaining = identityFailures;
+            renderer.RejectNextMaskDisable = rejectMaskDisable;
+            try { draw.TryApplyDrawingState(masked); }
+            catch (RmlException ex) { reported = ex; }
         }));
         using var document = context.LoadDocumentFromMemory(Markup).Show();
         context.Update();
         Assert.Same(renderer.TransformError, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.NotNull(reported);
+        Assert.Equal(Math.Min(3, identityFailures), renderer.RejectedIdentities);
+        Assert.False(renderer.RejectNextMaskDisable);
         Assert.False(renderer.MaskEnabled);
-        Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+        Assert.Equal(2, renderer.Masks.Count);
+        Assert.Equal(0, unrelated.TransformCalls);
+        if (identityFailures <= 2) Assert.Equal(Matrix4x4.Identity, renderer.Transform);
+        else Assert.Contains("inconsistent", reported.Message);
     }
 
     [Fact]
@@ -315,7 +339,13 @@ public sealed class RetainedClipMaskListTests
         public int LayerPops { get; private set; }
         public int Composites { get; private set; }
         public MaskDraw? FailingMask { get; set; }
-        public bool RejectNextIdentity { get; set; }
+        public MaskDraw? RejectedRollbackMask { get; set; }
+        public RmlClip? RejectedRollbackScissor { get; set; }
+        public RmlClip? Scissor { get; private set; }
+        public int IdentityFailuresRemaining { get; set; }
+        public int RejectedIdentities { get; private set; }
+        public int TransformCalls { get; private set; }
+        public bool RejectNextMaskDisable { get; set; }
         public InvalidOperationException TransformError { get; } = new("The renderer rejected the identity transform.");
         public InvalidOperationException MaskError { get; } = new("The second mask intersection could not draw.");
         public bool MaskEnabled { get; private set; }
@@ -324,13 +354,33 @@ public sealed class RetainedClipMaskListTests
         public List<nuint> Draws { get; } = [];
         public List<nuint> Released { get; } = [];
 
-        public void EnableClipMask(bool enable) => MaskEnabled = enable;
+        public void SetScissor(RmlClip? region)
+        {
+            if (region.HasValue && region == RejectedRollbackScissor)
+            {
+                RejectedRollbackScissor = null;
+                throw new InvalidOperationException("The renderer rejected the previous scissor.");
+            }
+            Scissor = region;
+        }
+
+        public void EnableClipMask(bool enable)
+        {
+            if (!enable && RejectNextMaskDisable)
+            {
+                RejectNextMaskDisable = false;
+                throw new InvalidOperationException("The renderer rejected the mask disable.");
+            }
+            MaskEnabled = enable;
+        }
         public void SetTransform(Matrix4x4 transform)
         {
-            if (RejectNextIdentity && transform == Matrix4x4.Identity)
+            TransformCalls++;
+            if (IdentityFailuresRemaining > 0 && transform == Matrix4x4.Identity)
             {
-                RejectNextIdentity = false;
-                throw TransformError;
+                IdentityFailuresRemaining--;
+                if (++RejectedIdentities == 1) throw TransformError;
+                throw new InvalidOperationException("The renderer rejected the rollback transform.");
             }
             Transform = transform;
         }
@@ -355,6 +405,11 @@ public sealed class RetainedClipMaskListTests
             Assert.True(MaskEnabled);
             Assert.Contains(geometry, _active);
             var draw = new MaskDraw(operation, geometry, translation, Transform);
+            if (RejectedRollbackMask == draw)
+            {
+                RejectedRollbackMask = null;
+                throw new InvalidOperationException("The renderer rejected the previous mask.");
+            }
             Masks.Add(draw);
             if (LayerDepth == 1 && FailingMask == draw) throw MaskError;
         }
