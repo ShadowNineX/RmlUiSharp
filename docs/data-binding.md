@@ -382,7 +382,9 @@ Use `BindMapRows("records", rows)` for a native array of maps whose member names
 
 Use `BindDataTree("snapshot", data)` for a read-only snapshot with nested dictionaries and lists supplied at runtime. Use `IReadOnlyDictionary<string, object?>` for a map or `IReadOnlyList<object?>` for a list. A nested leaf can contain any value supported by `BindVariantFunc`, including null. Map keys follow the `BindMap` rules. The model copies shared containers once per occurrence and rejects cycles. Each snapshot can contain up to 64 levels and 65,536 nodes, including the root.
 
-`ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
+Use `BindWritableDataTree("snapshot", data)` to allow C# and RML to replace the values of existing scalar leaves. Writes can change a leaf's variant type, including to or from null, and mark the root dirty. The model updates its own copy. Invalid values, missing addresses and writes to containers or their `.size` property leave the snapshot and dirty state intact.
+
+`ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind and preserves the bound tree's write policy. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
 
 Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition remains available for the lifetime of the model's registry. Register each exact name once per registry.
 

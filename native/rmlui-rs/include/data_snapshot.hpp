@@ -7,14 +7,16 @@ class DataSnapshotNode final : public Rml::VariableDefinition {
     using List = std::vector<Pointer>;
     using Map = std::map<Rml::String, Pointer>;
     std::variant<Rml::Variant, List, Map> contents;
+    const bool writable;
 
 public:
-    explicit DataSnapshotNode(Rml::Variant value)
-        : VariableDefinition(Kind::Scalar), contents(std::in_place_type<Rml::Variant>, std::move(value)) {}
-    explicit DataSnapshotNode(List list) : VariableDefinition(Kind::Array), contents(std::move(list)) {}
-    explicit DataSnapshotNode(Map map) : VariableDefinition(Kind::Struct), contents(std::move(map)) {}
+    DataSnapshotNode(Rml::Variant value, bool writable)
+        : VariableDefinition(Kind::Scalar), contents(std::in_place_type<Rml::Variant>, std::move(value)), writable(writable) {}
+    DataSnapshotNode(List list, bool writable) : VariableDefinition(Kind::Array), contents(std::move(list)), writable(writable) {}
+    DataSnapshotNode(Map map, bool writable) : VariableDefinition(Kind::Struct), contents(std::move(map)), writable(writable) {}
 
     Rml::DataVariable variable() { return {this, this}; }
+    bool is_writable() const { return writable; }
 
     bool Get(void* ptr, Rml::Variant& result) override {
         const auto* value = std::get_if<Rml::Variant>(&contents);
@@ -23,7 +25,13 @@ public:
         return true;
     }
 
-    bool Set(void*, const Rml::Variant&) override { return false; }
+    bool Set(void*, const Rml::Variant& input) override {
+        auto* value = std::get_if<Rml::Variant>(&contents);
+        return writable && value && RegisteredScalarDefinition::read_variant(*value, [&](Rml::Variant& copy) {
+            copy = input;
+            return true;
+        });
+    }
 
     int Size(void* ptr) override {
         if (const auto* items = std::get_if<List>(&contents)) return int(items->size());
@@ -59,10 +67,10 @@ public:
         else std::get<Map>(contents).swap(std::get<Map>(next.contents));
     }
 
-    static Pointer read(size_t source, size_t read) {
+    static Pointer read(size_t source, size_t read, bool writable) {
         using Append = int (*)(void*, int32_t, int32_t, const VariantData*) noexcept;
         using Read = int (*)(size_t, void*, Append);
-        Pending pending;
+        Pending pending{writable, {}, {}};
         if (!source || !read || !reinterpret_cast<Read>(read)(source, &pending, append) || !pending.root)
             throw std::invalid_argument("Invalid data tree snapshot.");
         return std::move(pending.root);
@@ -70,21 +78,22 @@ public:
 
 private:
     struct Pending {
+        bool writable;
         Pointer root;
         std::vector<std::pair<DataSnapshotNode*, int>> nodes;
     };
 
-    static Pointer make_node(int32_t kind, const VariantData& wire) {
+    static Pointer make_node(int32_t kind, const VariantData& wire, bool writable) {
         if (kind == int32_t(Kind::Scalar)) {
             Rml::Variant value;
             if (!RegisteredScalarDefinition::read_variant(value, [&](Rml::Variant& copy) {
                 return VariantData::assign(&copy, &wire) != 0;
             })) return {};
-            return std::make_unique<DataSnapshotNode>(std::move(value));
+            return std::make_unique<DataSnapshotNode>(std::move(value), writable);
         }
         if (wire.type != Rml::Variant::NONE) return {};
-        if (kind == int32_t(Kind::Array)) return std::make_unique<DataSnapshotNode>(List{});
-        if (kind == int32_t(Kind::Struct)) return std::make_unique<DataSnapshotNode>(Map{});
+        if (kind == int32_t(Kind::Array)) return std::make_unique<DataSnapshotNode>(List{}, writable);
+        if (kind == int32_t(Kind::Struct)) return std::make_unique<DataSnapshotNode>(Map{}, writable);
         return {};
     }
 
@@ -108,7 +117,7 @@ private:
         try {
             auto& pending = *static_cast<Pending*>(destination);
             if (pending.nodes.size() >= max_nodes) return 0;
-            auto node = make_node(kind, *wire);
+            auto node = make_node(kind, *wire, pending.writable);
             if (!node) return 0;
             auto* pointer = node.get();
             int depth = 1;
