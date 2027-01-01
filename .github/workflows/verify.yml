@@ -173,6 +173,18 @@ jobs:
           if-no-files-found: error
       - name: Build managed projects
         run: dotnet build RmlUiSharp.slnx -c Release
+      - name: Test managed OpenGL pixels on Cocoa
+        if: runner.os == 'macOS'
+        timeout-minutes: 5
+        shell: bash
+        env:
+          native_build: ${{ steps.texture_lifetime.outputs.build_dir }}
+        run: |
+          sdl_path="$(cd "$native_build/lib" && pwd)/libSDL3.dylib"
+          for tfm in net10.0 net11.0; do
+            dotnet "tests/RmlUiSharp.OpenGL.Tests/bin/Release/$tfm/RmlUiSharp.OpenGL.Tests.dll" --macos-opengl "$sdl_path"
+            echo "Cocoa OpenGL 2 and 3 pixel checks passed on $tfm." >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Test managed SDL GPU presentation and pixels on Metal
         if: matrix.rid == 'osx-arm64'
         timeout-minutes: 5
