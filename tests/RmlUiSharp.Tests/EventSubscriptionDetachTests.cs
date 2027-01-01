@@ -54,6 +54,64 @@ public sealed class EventSubscriptionDetachTests
     }
 
     [Fact]
+    public void DetachingASiblingDuringDeferredDeliverySkipsItsQueuedEvent()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("subscription-queued-sibling", 200, 150);
+        using var document = context.LoadDocumentFromMemory("<rml><body><span id='target'/></body></rml>");
+        var target = document["target"];
+        var eventId = ui.RegisterEventType("observe", interruptible: true, bubbles: true);
+        var siblingDeliveries = 0;
+        var siblingDetachments = 0;
+        var disposeSibling = false;
+        using var sibling = context.Subscribe(eventId, _ => siblingDeliveries++, capture: false,
+            onDetach: () => siblingDetachments++);
+        using var first = target.Subscribe(eventId, _ =>
+        {
+            if (disposeSibling) sibling.Dispose();
+        });
+
+        target.DispatchEvent("observe");
+        Assert.Equal(1, siblingDeliveries);
+        Assert.Equal(0, siblingDetachments);
+
+        disposeSibling = true;
+        target.DispatchEvent("observe");
+        sibling.Dispose();
+        Assert.Equal(1, siblingDeliveries);
+        Assert.Equal(1, siblingDetachments);
+    }
+
+    [Fact]
+    public void ShutdownDetachesRemainingSubscriptionsAfterACallbackThrows()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("subscription-shutdown", 200, 150);
+        using var document = context.LoadDocumentFromMemory("<rml><body><span id='target'/></body></rml>");
+        var failure = new IOException("shutdown detach failed");
+        var detachments = new List<string>();
+        using var root = context.Subscribe("observe", _ => { }, capture: false, onDetach: () => Detach("root"));
+        using var child = document["target"].Subscribe("observe", _ => { }, capture: false, onDetach: () => Detach("child"));
+
+        Assert.Same(failure, Assert.Throws<IOException>(ui.Dispose));
+        root.Dispose();
+        child.Dispose();
+        Assert.Equal(2, detachments.Count);
+        Assert.Contains("root", detachments);
+        Assert.Contains("child", detachments);
+
+        using var next = RmlUi.Create();
+        using var nextContext = next.CreateContext("subscription-shutdown", 200, 150);
+        Assert.Equal(0, nextContext.DocumentCount);
+
+        void Detach(string target)
+        {
+            detachments.Add(target);
+            if (detachments.Count == 1) throw failure;
+        }
+    }
+
+    [Fact]
     public void ADetachExceptionPropagatesWithoutLeavingTheSubscriptionRegistered()
     {
         using var ui = RmlUi.Create();
