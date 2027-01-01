@@ -479,8 +479,9 @@ public sealed class DecoratorFrameTests
         Assert.Null(renderer.Scissor);
     }
 
+    // RmlUi needs a document style sheet to instance even inline decorators.
     private static string FilterMarkup(bool nested) => $$"""
-        <rml><body style="margin:0">
+        <rml><head><style>body { margin: 0; }</style></head><body>
             <div style="width:40px;height:30px;{{(nested ? "filter:opacity(0.7)" : "")}}">
                 <div style="position:absolute;left:4px;top:5px;width:10px;height:8px;clip:none;
                             decorator:frame-quad(red) content-box;"/>
