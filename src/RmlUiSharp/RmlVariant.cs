@@ -93,7 +93,7 @@ public static class RmlVariant
     /// malformed Unicode, embedded NUL, and incompatible values fail. Character formatting supports nonzero ASCII.
     /// Enum operands are represented as signed 64-bit integers. Unsigned enum values above <see cref="long.MaxValue"/> fail.
     /// Enum destinations also check their underlying integer range. Values within range are valid even when the enum
-    /// defines no member for them. Decoration lists require the exact snapshot type.
+    /// defines no member for them. Decoration lists convert to native text or their exact snapshot type.
     /// Use <see cref="RmlUi.TryParseVariant{T}"/> for native RCSS byte-color parsing in a live session.
     /// </remarks>
     /// <exception cref="NotSupportedException">The destination is outside the supported types.</exception>
@@ -115,7 +115,7 @@ public static class RmlVariant
             string when kind is not ('h' or 'c' or 'C' or 'S') => Callbacks.ConvertOwnedVariant(source, kind),
             bool or int or uint or long or ulong or float or double => ConvertScalar(source, kind),
             Enum enumeration => ConvertEnum(enumeration, kind),
-            byte or Vector2 or Vector3 or Vector4 or RmlColorF or RmlColor when kind == 's' =>
+            byte or Vector2 or Vector3 or Vector4 or RmlColorF or RmlColor or RmlColorStopList or RmlBoxShadowList when kind == 's' =>
                 Callbacks.ConvertOwnedVariant(source, kind),
             sbyte character when kind == 's' && character > 0 => Callbacks.ConvertOwnedVariant(source, kind),
             _ => null

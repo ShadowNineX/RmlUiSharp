@@ -217,6 +217,7 @@ public sealed class ExplicitLayerCompositeTests
                 {
                     Assert.False(inner.TryCompositeLayers(current, root));
                     Assert.False(inner.TryCompositeLayers(root, parent));
+                    Assert.False(inner.TryApplyDrawingState(inner.CaptureDrawingState()));
                 }));
                 Assert.True(outer.TryCompositeLayers(current, root));
             }));
@@ -239,6 +240,7 @@ public sealed class ExplicitLayerCompositeTests
         ui.RegisterElementInstancer("composite-layer", _ => new Behavior(draw =>
         {
             Assert.False(draw.TryCompositeLayers(current, root));
+            Assert.False(draw.TryApplyDrawingState(draw.CaptureDrawingState()));
             Assert.True(draw.TryDrawOffscreenLayer(layer =>
             {
                 Assert.False(layer.TryCompositeLayers(current, parent, blendMode: RmlBlendMode.Replace));

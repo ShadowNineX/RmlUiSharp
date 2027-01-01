@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <unordered_map>
@@ -57,9 +58,11 @@ struct ElementMeshWriter : RenderLayerStack {
 
     struct Entry { Rml::Geometry geometry; bool used; };
     using Cache = std::unordered_map<uint64_t, Entry>;
+    using ReassertRendererState = std::function<bool(Rml::RenderManager&)>;
 
     Rml::Element& element;
     Cache& cache;
+    const ReassertRendererState& reassert_renderer_state;
     Rml::RenderState initial_state;
     struct DrawingStateCheckpoint {
         Rml::RenderState state;
@@ -67,6 +70,14 @@ struct ElementMeshWriter : RenderLayerStack {
         bool state_dirty;
     };
     std::vector<DrawingStateCheckpoint> state_checkpoints;
+    struct SavedDrawingState {
+        int64_t id;
+        size_t layer_depth;
+        Rml::LayerHandle target;
+        Rml::Vector2i viewport;
+        Rml::RenderState state;
+    };
+    std::vector<SavedDrawingState> saved_states;
     struct OwnedMask {
         Rml::Geometry geometry;
         std::optional<Rml::Matrix4f> transform;
@@ -85,8 +96,9 @@ struct ElementMeshWriter : RenderLayerStack {
     };
     static_assert(sizeof(RetainedMaskData) == 96);
 
-    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache)
-        : RenderLayerStack(manager, resources), element(element), cache(cache) {
+    ElementMeshWriter(Rml::Element& element, Rml::RenderManager* manager, RenderManagerIdentity& resources, Cache& cache,
+        const ReassertRendererState& reassert_renderer_state)
+        : RenderLayerStack(manager, resources), element(element), cache(cache), reassert_renderer_state(reassert_renderer_state) {
         // The native clip geometry and transform pointers remain valid while the
         // synchronous callback runs: no DOM mutation or context re-entry is permitted.
         if (manager) initial_state = manager->GetState();
@@ -145,6 +157,90 @@ struct ElementMeshWriter : RenderLayerStack {
         if (!restored) writer->state_dirty = true;
         writer->state_checkpoints.pop_back();
         return restored;
+    }
+
+    static int capture_drawing_state(ElementMeshWriter* writer, int64_t id) noexcept {
+        if (!writer || !writer->manager || id <= 0 ||
+            (!writer->saved_states.empty() && id <= writer->saved_states.back().id)) return 0;
+        try {
+            auto& manager = *writer->manager;
+            const auto& state = manager.GetState();
+            const auto finite = [](const Rml::Matrix4f& matrix) {
+                return std::all_of(matrix.data(), matrix.data() + 16, [](float value) { return std::isfinite(value); });
+            };
+            if (!finite(state.transform)) return 0;
+            for (const auto& mask : state.clip_mask_list) {
+                if (!mask.geometry || !*mask.geometry || !std::isfinite(mask.absolute_offset.x) ||
+                    !std::isfinite(mask.absolute_offset.y) || (mask.transform && !finite(*mask.transform))) return 0;
+            }
+            // Same borrowing rules as a checkpoint. Preserve geometry identity, transform
+            // pointers, and renderer-space offsets without copying vertices or rounding again.
+            writer->saved_states.push_back({id, writer->layers.size(), manager.GetTopLayer(), manager.GetViewport(), state});
+            return 1;
+        } catch (...) { return 0; }
+    }
+
+    enum class DrawingStateFinish : int { Rollback, Commit, Reassert };
+
+    static int finish_drawing_state_apply(ElementMeshWriter* writer, DrawingStateFinish action) noexcept {
+        if (!writer || !writer->manager) return 0;
+        auto& manager = *writer->manager;
+        if (action == DrawingStateFinish::Reassert) {
+            // A managed exception during rollback still advances the native cache. Reassert
+            // its authoritative values once, without submitting any color or layer operations.
+            writer->state_dirty = true;
+            try {
+                if (!writer->reassert_renderer_state(manager)) return 0;
+                replay_mask(manager);
+                return 1;
+            } catch (...) { return 0; }
+        }
+        if (writer->state_checkpoints.empty()) return 0;
+        if (action == DrawingStateFinish::Commit) {
+            writer->state_checkpoints.pop_back();
+            return 1;
+        }
+        // A failed mask draw may leave the renderer on a temporary transform even
+        // when RmlUi has cached the old matrix again. Force a transition in that case.
+        const auto& before = writer->state_checkpoints.back().state;
+        if (manager.GetState().transform == before.transform) {
+            for (const auto& mask : manager.GetState().clip_mask_list) {
+                if ((mask.transform ? *mask.transform : Rml::Matrix4f::Identity()) == before.transform) continue;
+                try { manager.SetTransform(mask.transform); }
+                catch (...) {}
+                break;
+            }
+        }
+        // Rebuild the previous stencil even if replay failed on an unchanged list.
+        try { manager.DisableClipMask(); }
+        catch (...) {}
+        return end_state_scope(writer);
+    }
+
+    static int apply_drawing_state(ElementMeshWriter* writer, int64_t id) noexcept {
+        if (!writer || !writer->manager || id <= 0) return 0;
+        const auto& states = writer->saved_states;
+        const auto saved = std::lower_bound(states.begin(), states.end(), id,
+            [](const SavedDrawingState& entry, int64_t value) { return entry.id < value; });
+        if (saved == states.end() || saved->id != id || saved->layer_depth != writer->layers.size()) return 0;
+        auto& manager = *writer->manager;
+        RenderLayerScope layer;
+        if (saved->viewport != manager.GetViewport() || saved->target != manager.GetTopLayer() ||
+            !resolve_layer_scope(manager, 0, layer) || layer.handle != saved->target) return 0;
+        const auto region = Rml::Rectanglei::FromSize(saved->viewport).IntersectIfValid(saved->state.scissor_region);
+        if (region.Width() > 0 && region.Height() > 0 && !layer_region_is_initialized(layer, region)) return 0;
+
+        // Managed renderer exceptions are captured by the trampoline. Keep the old
+        // state until the managed caller confirms all the renderer callbacks succeeded.
+        if (!begin_state_scope(writer)) return -1;
+        try {
+            writer->state_dirty = true;
+            set_state(manager, saved->state);
+            return 1;
+        } catch (...) {
+            finish_drawing_state_apply(writer, DrawingStateFinish::Rollback);
+            return -1;
+        }
     }
 
     static int replace_scissor(ElementMeshWriter* writer, int enabled, int x, int y, int width, int height) noexcept {
@@ -275,6 +371,11 @@ struct ElementMeshWriter : RenderLayerStack {
     }
 
     static int end_layer(ElementMeshWriter* writer, int composite) noexcept {
+        // Reopening a layer at the same depth can also recycle its renderer handle.
+        if (writer && !writer->layers.empty()) {
+            while (!writer->saved_states.empty() && writer->saved_states.back().layer_depth == writer->layers.size())
+                writer->saved_states.pop_back();
+        }
         return RenderLayerStack::end_layer(writer, composite);
     }
 
@@ -753,6 +854,9 @@ struct ElementRenderOperations {
     decltype(&ElementMeshWriter::apply_target_transform) apply_target_transform;
     decltype(&ElementMeshWriter::draw_text) draw_text;
     decltype(&ElementMeshWriter::query_target_clip) query_target_clip;
+    decltype(&ElementMeshWriter::capture_drawing_state) capture_drawing_state;
+    decltype(&ElementMeshWriter::apply_drawing_state) apply_drawing_state;
+    decltype(&ElementMeshWriter::finish_drawing_state_apply) finish_drawing_state_apply;
 };
 
 // All pointers are borrowed for a single call. The native instancer that
@@ -767,6 +871,7 @@ struct ElementCallbacks {
     void (*render)(int64_t, float, float, ElementMeshWriter*, decltype(&ElementMeshWriter::draw), const ElementRenderOperations*);
     int (*baseline)(int64_t, float*);
     int (*hit_test)(int64_t, float, float, float, float);
+    ElementMeshWriter::ReassertRendererState reassert_renderer_state;
 };
 
 enum class ElementNotification : int32_t {
@@ -893,7 +998,7 @@ protected:
             geometry_manager = manager;
         }
         for (auto& entry : geometry) entry.second.used = false;
-        ElementMeshWriter writer{*this, manager, resources, geometry};
+        ElementMeshWriter writer{*this, manager, resources, geometry, cb.reassert_renderer_state};
         static constexpr ElementRenderOperations operations{ElementMeshWriter::read_state, ElementMeshWriter::intersect_scissor,
             ElementMeshWriter::set_transform, ElementMeshWriter::reset_state,
             ElementMeshWriter::apply_element_clip, ElementMeshWriter::apply_element_transform,
@@ -906,7 +1011,8 @@ protected:
             ElementMeshWriter::filter_current_layer, ElementMeshWriter::begin_state_scope, ElementMeshWriter::end_state_scope,
             ElementMeshWriter::read_active_clip_mask, ElementMeshWriter::composite_layers,
             ElementMeshWriter::apply_target_clip, ElementMeshWriter::apply_target_transform, ElementMeshWriter::draw_text,
-            ElementMeshWriter::query_target_clip};
+            ElementMeshWriter::query_target_clip, ElementMeshWriter::capture_drawing_state,
+            ElementMeshWriter::apply_drawing_state, ElementMeshWriter::finish_drawing_state_apply};
         cb.render(token, size.x, size.y, &writer, ElementMeshWriter::draw, &operations);
         // The managed trampoline captures callback errors before returning across the ABI.
         while (!writer.layers.empty()) {

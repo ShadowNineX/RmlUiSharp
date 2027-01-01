@@ -199,12 +199,15 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     }
 
     private static int SendBoxShadows(RmlBoxShadowList list, VariantData item, nint destination,
-        delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
+        delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign) =>
+        SendVariantItems<BoxShadowData>(CopyBoxShadowData(list), item, destination, assign);
+
+    private static BoxShadowData[] CopyBoxShadowData(RmlBoxShadowList list)
     {
         var data = new BoxShadowData[list.Count];
         for (int i = 0; i < data.Length; ++i)
             data[i] = new(list[i]);
-        return SendVariantItems<BoxShadowData>(data, item, destination, assign);
+        return data;
     }
 
     private static int SendVariantItems<T>(ReadOnlySpan<T> span, VariantData item, nint destination,

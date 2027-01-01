@@ -301,6 +301,56 @@ public sealed class ElementMaskDrawingTests
     }
 
     [Fact]
+    public void SavedDrawingStateRejectsExpiredCallbacksAndReusedLayerHandlesWithoutMutating()
+    {
+        RmlElementDrawingState expired = default;
+        int callbacks = 0;
+        for (int session = 0; session < 2; session++)
+        {
+            var renderer = new Recorder();
+            using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+            ui.RegisterElementInstancer("mask-draw", _ => new Behavior(draw =>
+            {
+                var parent = draw.CaptureDrawingState();
+                if (callbacks++ == 0) expired = parent;
+                draw.SetScissor(new(0, 0, 10, 10));
+                int calls = renderer.StateCalls;
+                Assert.False(draw.TryApplyDrawingState(default));
+                if (callbacks > 1) Assert.False(draw.TryApplyDrawingState(expired));
+                Assert.Equal(calls, renderer.StateCalls);
+
+                RmlElementDrawingState child = default;
+                Assert.True(draw.TryDrawOffscreenLayer(layer =>
+                {
+                    child = layer.CaptureDrawingState();
+                    Assert.False(layer.TryApplyDrawingState(parent));
+                    layer.SetScissor(null);
+                    var outsideClear = layer.CaptureDrawingState();
+                    Assert.True(layer.TryApplyDrawingState(child));
+                    int before = renderer.StateCalls;
+                    Assert.False(layer.TryApplyDrawingState(outsideClear));
+                    Assert.Equal(before, renderer.StateCalls);
+                }));
+                Assert.False(draw.TryApplyDrawingState(child));
+                Assert.True(draw.TryDrawOffscreenLayer(replacement =>
+                {
+                    var current = replacement.CaptureDrawingState();
+                    Assert.False(replacement.TryApplyDrawingState(child));
+                    Assert.True(replacement.TryApplyDrawingState(current));
+                }));
+                Assert.True(draw.TryApplyDrawingState(parent));
+                Assert.Null(draw.State.Scissor);
+            }));
+            using var context = ui.CreateContext("canvas", 40, 30);
+            using var document = context.LoadDocumentFromMemory(Markup).Show();
+            context.Update().Render();
+            context.Render();
+            Assert.False(renderer.LayerActive);
+        }
+        Assert.Equal(4, callbacks);
+    }
+
+    [Fact]
     public void ActiveClipMaskSnapshotCopiesInheritedAndCustomMasksWithoutRendererCalls()
     {
         var renderer = new Recorder();
@@ -320,6 +370,7 @@ public sealed class ElementMaskDrawingTests
                 var state = draw.State;
                 var maskCalls = renderer.Masks.Count;
                 var stateCalls = renderer.StateCalls;
+                var saved = draw.CaptureDrawingState();
                 snapshots = draw.GetActiveClipMasks();
                 Assert.Equal(state, draw.State);
                 Assert.Equal(maskCalls, renderer.Masks.Count);
@@ -342,6 +393,9 @@ public sealed class ElementMaskDrawingTests
                     });
                 draw.DisableClipMask();
                 Assert.Empty(draw.GetActiveClipMasks());
+                Assert.True(draw.TryApplyDrawingState(saved));
+                Assert.Equal(state, draw.State);
+                Assert.Equal(snapshots.Select(mask => mask.Translation), draw.GetActiveClipMasks().Select(mask => mask.Translation));
             }));
             using var context = ui.CreateContext("canvas", 40, 30);
             using var document = context.LoadDocumentFromMemory("""

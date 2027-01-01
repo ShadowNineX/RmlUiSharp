@@ -470,7 +470,23 @@ public:
             reinterpret_cast<decltype(ElementCallbacks::default_action)>(default_action),
             reinterpret_cast<decltype(ElementCallbacks::render)>(render),
             baseline ? reinterpret_cast<decltype(ElementCallbacks::baseline)>(baseline) : nullptr,
-            hit_test ? reinterpret_cast<decltype(ElementCallbacks::hit_test)>(hit_test) : nullptr};
+            hit_test ? reinterpret_cast<decltype(ElementCallbacks::hit_test)>(hit_test) : nullptr,
+            [this](Rml::RenderManager& manager) {
+                // Only managed callbacks can report a rejected rollback through CallbackFailureVersion.
+                for (const auto& backend : renderers) {
+                    if (backend.manager != &manager || (!backend.managed && !backend.legacy)) continue;
+                    auto& renderer = *backend.interface_ptr;
+                    const auto& state = manager.GetState();
+                    if (state.clip_mask_list.empty()) renderer.EnableClipMask(false);
+                    // The modern adapter already cached the region before dispatch. The
+                    // compatibility adapter shares its scissor rectangle with the clip mask.
+                    if (backend.legacy && state.scissor_region.Valid()) renderer.SetScissorRegion(state.scissor_region);
+                    renderer.EnableScissorRegion(state.scissor_region.Valid());
+                    renderer.SetTransform(&state.transform);
+                    return true;
+                }
+                return false;
+            }};
         auto instancer = std::make_unique<ManagedElementInstancer>(name, token, callbacks, render_manager_identities);
         if (replace) {
             // Leave room for the previous owner before publishing. Existing elements still use it to clone and release.
@@ -2990,7 +3006,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 74)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 75)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -707,6 +707,18 @@ using (var treeDocument = context.LoadDocumentFromMemory("""
     if (!listedWidth.TryGetValue(out var currentWidth) || currentWidth is not 12d)
         throw new InvalidOperationException("The packaged context did not read its named model address.");
 
+    var nestedMeasurements = new List<(double Width, double Height)> { (30d, 40d) };
+    var board = (Group: (Rows: nestedMeasurements, Name: "survey"), Caption: "measurements");
+    tree.BindValueStructure("board", () => board, schema => schema
+        .ValueStructure("group", static value => value.Group, group => group
+            .CollectionOfValueStructures("rows", static value => value.Rows, row => row
+                .Member("width", static value => value.Width, static (value, next) => (next, value.Height)))));
+    var nestedWidth = tree.Variable("board").Member("group").Member("rows").At(0).Member("width");
+    if (!nestedWidth.TryGetValue(out var originalNestedWidth) || originalNestedWidth is not 30d ||
+        !nestedWidth.TrySetValue(32d) || nestedMeasurements[0] != (32d, 40d) ||
+        !nestedWidth.TryGetValue(out var currentNestedWidth) || currentNestedWidth is not 32d)
+        throw new InvalidOperationException("The packaged nested value collection did not update its row through the getter-only parent.");
+
     using var headerInput = new MemoryStream("<head><title>Package header</title></head>"u8.ToArray());
     if (ui.ParseDocumentHeader(headerInput)?.Title != "Package header" || !headerInput.CanRead)
         throw new InvalidOperationException("The packaged parser did not read the standalone RML header.");
