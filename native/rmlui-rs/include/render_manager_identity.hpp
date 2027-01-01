@@ -256,6 +256,8 @@ public:
         }
     }
 
+    void forget(Rml::RenderManager& manager) { managers.erase(&manager); }
+
     int64_t make_geometry(Rml::RenderManager& manager, int64_t id, Rml::Mesh mesh) {
         auto& geometries = require_manager(manager, id).geometries;
         if (next_geometry_id == (std::numeric_limits<int64_t>::max)())

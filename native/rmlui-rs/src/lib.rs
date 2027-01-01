@@ -275,6 +275,7 @@ mod ffi {
         fn release_texture(self: Pin<&mut Engine>, source: &str, id: i32) -> Result<bool>;
         fn release_compiled_geometry(self: Pin<&mut Engine>, id: i32) -> Result<()>;
         fn release_render_managers(self: Pin<&mut Engine>) -> Result<()>;
+        fn retire_renderer(self: Pin<&mut Engine>, id: i32) -> Result<bool>;
         fn render_manager_identity(self: Pin<&mut Engine>, name: &str, node_id: i64)
         -> Result<i64>;
         fn manager_viewport(
@@ -3051,6 +3052,7 @@ export!(release_textures(id: i32));
 export!(release_texture(source: str, id: i32));
 export!(release_compiled_geometry(id: i32));
 export!(release_render_managers());
+export!(retire_renderer(id: i32));
 export!(render_manager_identity(name: str, node_id: i64));
 export!(manager_viewport(name: str, id: i64, width: out_int, height: out_int));
 export!(
@@ -4342,6 +4344,7 @@ mod tests {
     #[test]
     fn renderer_calls_require_the_owning_session() {
         assert_eq!(unsafe { register_renderer(1) }, -1);
+        assert_eq!(unsafe { retire_renderer(1) }, -1);
         assert!(last_output().contains("Initialize RmlUi"));
         assert_eq!(unsafe { create(c"hud".as_ptr(), 80, 60, 1, 0) }, -1);
         assert_eq!(unsafe { release_textures(-1) }, -1);

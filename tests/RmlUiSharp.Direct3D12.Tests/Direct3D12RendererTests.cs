@@ -13,6 +13,43 @@ namespace RmlUiSharp.Direct3D12.Tests;
 public class Direct3D12RendererTests
 {
     [Fact]
+    public void SecondaryRendererCannotRetireWhileRecording()
+    {
+        if (OperatingSystem.IsWindows()) CheckRetirementWhileRecording();
+        else Assert.Skip("Direct3D 12 requires Windows.");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void CheckRetirementWhileRecording()
+    {
+        using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory4>();
+        using var adapter = factory.EnumWarpAdapter<IDXGIAdapter>();
+        using var device = D3D12.D3D12CreateDevice<ID3D12Device>(adapter, FeatureLevel.Level_11_0);
+        using var queue = device.CreateCommandQueue(new CommandQueueDescription(CommandListType.Direct));
+        using var allocator = device.CreateCommandAllocator(CommandListType.Direct);
+        using var list = device.CreateCommandList<ID3D12GraphicsCommandList>(CommandListType.Direct, allocator, null);
+        using var fence = device.CreateFence(0, FenceFlags.None);
+        using var renderer = new Direct3D12Renderer(device, Format.R8G8B8A8_UNorm);
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("d3d12-retirement", 32, 32, renderer);
+
+        renderer.BeginFrame(list, 32, 32, 1, 0);
+        context.Dispose();
+        var retiredDuringRecording = ui.TryReleaseRenderer(renderer);
+        renderer.EndFrame();
+        list.Close();
+        queue.ExecuteCommandList(list);
+        queue.Signal(fence, 1).CheckError();
+        using var ready = new AutoResetEvent(false);
+        fence.SetEventOnCompletion(1, ready).CheckError();
+        Assert.True(ready.WaitOne(TimeSpan.FromSeconds(15)), "WARP fence timed out.");
+        renderer.Collect(fence.CompletedValue);
+
+        Assert.False(retiredDuringRecording);
+        Assert.True(ui.TryReleaseRenderer(renderer));
+    }
+
+    [Fact]
     public void WarpRendersTexturedAndUntexturedTrianglesWithScissorAndTransform()
     {
         if (OperatingSystem.IsWindows()) RunWarp();

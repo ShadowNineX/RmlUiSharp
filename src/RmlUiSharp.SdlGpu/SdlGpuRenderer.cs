@@ -12,6 +12,7 @@ public sealed class SdlGpuRenderer(nint device, nint window) : RmlNativeRenderer
     private readonly bool _clipMasks;
     private readonly bool _layers;
     private bool _frame;
+    internal override bool IsReadyToRetire => !_frame;
 
     private SdlGpuRenderer(nint device, nint window, bool clipMasks, bool layers = false) : this(device, window)
     {

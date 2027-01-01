@@ -6,6 +6,7 @@ public sealed class Direct3D11Renderer : RmlNativeRenderer
 {
     private readonly nint _device;
     private bool _frame;
+    internal override bool IsReadyToRetire => !_frame;
 
     /// <summary>Creates a renderer configuration for the supplied ID3D11Device pointer.</summary>
     public Direct3D11Renderer(nint device)

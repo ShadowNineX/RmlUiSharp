@@ -29,6 +29,7 @@
 #include "filter_instancer.hpp"
 #include "font_effect_instancer.hpp"
 #include "computed_styles.hpp"
+#include <algorithm>
 #include <iterator>
 #include "variant_parsing.hpp"
 #include "attributes.hpp"
@@ -122,8 +123,13 @@ class Engine {
         }
     };
     std::vector<Backend> renderers;
+    Backend& registered_renderer(int id) {
+        auto& backend = renderers.at(id);
+        if (!backend.interface_ptr) throw std::invalid_argument("The renderer is no longer registered.");
+        return backend;
+    }
     Rml::RenderInterface* match_renderer(int id) {
-        return id == -1 ? nullptr : renderers.at(id).interface_ptr;
+        return id == -1 ? nullptr : registered_renderer(id).interface_ptr;
     }
     Fonts fonts;
     Files files{cb};
@@ -643,6 +649,26 @@ public:
     void release_textures(int id) { Rml::ReleaseTextures(match_renderer(id)); }
     bool release_texture(rust::Str source, int id) { return Rml::ReleaseTexture(str(source), match_renderer(id)); }
     void release_compiled_geometry(int id) { Rml::ReleaseCompiledGeometry(match_renderer(id)); }
+    bool retire_renderer(int id) {
+        if (id <= 0) throw std::invalid_argument("The default renderer cannot be retired.");
+        auto& backend = registered_renderer(id);
+        const auto* renderer = backend.interface_ptr;
+        if (std::any_of(renderers.begin(), renderers.end(), [&](const Backend& other) {
+                return &other != &backend && other.interface_ptr == renderer;
+            })) return false;
+        const auto visit = [](void* owner, Rml::RenderManager& manager, bool release) -> size_t {
+            auto& engine = *static_cast<Engine*>(owner);
+            const auto atlases = engine.fonts.visit_renderer_atlases(manager, release);
+            if (release) engine.render_manager_identities.forget(manager);
+            return atlases;
+        };
+        if (!retire_render_manager(backend.interface_ptr, this, visit)) return false;
+        backend.manager = nullptr;
+        backend.interface_ptr = nullptr;
+        backend.managed.reset();
+        backend.legacy.reset();
+        return true;
+    }
     void release_render_managers() {
         // A detached element can outlive the context and render manager it last drew to.
         for (const auto& instancer : element_instancers) instancer.second->release_orphaned_geometry();
@@ -845,14 +871,15 @@ public:
     }
 
     void create(rust::Str name, int width, int height, int renderer_id, bool custom_input) {
-        auto* render_interface = renderers.at(renderer_id).interface_ptr;
+        auto& backend = registered_renderer(renderer_id);
+        auto* render_interface = backend.interface_ptr;
         const bool custom_fonts = Rml::GetFontEngineInterface() == &fonts;
         if (custom_fonts) fonts.prepare_renderer(renderer_id);
         const auto context_name = str(name);
         inputs.create(context_name, {width, height}, render_interface, custom_input);
         auto& manager = Rml::GetContext(context_name)->GetRenderManager();
-        renderers.at(renderer_id).manager = &manager;
-        declare_layer_compositing(manager, (renderers.at(renderer_id).capabilities & int(RendererCapability::Layers)) != 0);
+        backend.manager = &manager;
+        declare_layer_compositing(manager, (backend.capabilities & int(RendererCapability::Layers)) != 0);
         if (custom_fonts) fonts.associate_renderer(renderer_id, manager, render_interface);
     }
     void set_text_input_handler(int32_t binding) { inputs.set_default(binding); }

@@ -28,6 +28,9 @@ internal static unsafe partial class Native
     [LibraryImport(Library, EntryPoint = "rml_release_render_managers")]
     internal static partial long ReleaseRenderManagers();
 
+    [LibraryImport(Library, EntryPoint = "rml_retire_renderer")]
+    internal static partial long RetireRenderer(int id);
+
     [LibraryImport(Library, EntryPoint = "rml_snapshot_textures")]
     internal static partial long SnapshotTextures();
 

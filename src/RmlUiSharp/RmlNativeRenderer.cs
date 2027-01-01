@@ -1,8 +1,10 @@
 namespace RmlUiSharp;
 
 /// <summary>A renderer supplied by an optional native backend. Its resources are owned by the active session.</summary>
-/// <remarks>Keep the host graphics device and context alive until after you dispose the UI session.</remarks>
-public abstract class RmlNativeRenderer : IRmlRenderBackend
+/// <remarks>Keep the host graphics device and context alive until session disposal or successful
+/// retirement through <see cref="RmlUi.TryReleaseRenderer"/> for a secondary backend.
+/// The host is responsible for GPU synchronization.</remarks>
+public abstract class RmlNativeRenderer : IRmlRenderBackend, IRmlRendererRetirementState
 {
     private nint _handle;
     private RmlUi? _session;
@@ -13,6 +15,8 @@ public abstract class RmlNativeRenderer : IRmlRenderBackend
 
     internal abstract nint CreateRenderer();
     internal abstract void DestroyRenderer(nint handle);
+    internal virtual bool IsReadyToRetire => false;
+    bool IRmlRendererRetirementState.IsReadyToRetire => IsReadyToRetire;
 
     internal nint Handle
     {

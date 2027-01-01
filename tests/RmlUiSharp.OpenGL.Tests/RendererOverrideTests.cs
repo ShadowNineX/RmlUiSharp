@@ -52,6 +52,33 @@ public sealed class RendererOverrideTests
         Assert.Throws<InvalidOperationException>(() => Begin(fallback));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetirementWaitsForTheSecondaryOpenGLFrameToEnd(bool modern)
+    {
+        using var graphics = TestGlContext.Create(modern);
+        var renderer = modern ? (RmlNativeRenderer)new OpenGL3Renderer() : new OpenGL2Renderer();
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("retirement-frame", 64, 64, renderer);
+        Begin(renderer);
+        try
+        {
+            context.Dispose();
+            Assert.False(ui.TryReleaseRenderer(renderer));
+        }
+        finally
+        {
+            End(renderer);
+        }
+
+        Assert.True(ui.TryReleaseRenderer(renderer));
+        Assert.Throws<InvalidOperationException>(() => Begin(renderer));
+        using var replacement = ui.CreateContext("retirement-reattached", 64, 64, renderer);
+        Begin(renderer);
+        End(renderer);
+    }
+
     private static RmlDocument ColorDocument(RmlContext context, string color)
     {
         var document = context.LoadDocumentFromMemory($"<rml><body style='margin:0;width:64px;height:64px;background-color:{color}'/></rml>").Show();
@@ -63,17 +90,19 @@ public sealed class RendererOverrideTests
     {
         Begin(renderer);
         try { context.Render(); }
-        finally
-        {
-            if (renderer is OpenGL3Renderer gl3) gl3.EndFrame();
-            else ((OpenGL2Renderer)renderer).EndFrame();
-        }
+        finally { End(renderer); }
     }
 
     private static void Begin(RmlNativeRenderer renderer)
     {
         if (renderer is OpenGL3Renderer gl3) gl3.BeginFrame(64, 64);
         else ((OpenGL2Renderer)renderer).BeginFrame(64, 64);
+    }
+
+    private static void End(RmlNativeRenderer renderer)
+    {
+        if (renderer is OpenGL3Renderer gl3) gl3.EndFrame();
+        else ((OpenGL2Renderer)renderer).EndFrame();
     }
 
     private static void AssertPixel(TestGlContext graphics, int red, int green, int blue)

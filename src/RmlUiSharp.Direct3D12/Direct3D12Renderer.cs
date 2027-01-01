@@ -13,7 +13,7 @@ namespace RmlUiSharp.Direct3D12;
 /// <remarks>The host must submit each recorded frame on the same queue and signal its promised fence value.
 /// All methods, including texture callbacks, must be called on the rendering thread.</remarks>
 [SupportedOSPlatform("windows")]
-public sealed partial class Direct3D12Renderer : IRmlRenderer, IDisposable
+public sealed partial class Direct3D12Renderer : IRmlRenderer, IRmlRendererRetirementState, IDisposable
 {
     private const string Shader = """
         cbuffer Constants : register(b0) { column_major float4x4 transform; float2 translation; float2 viewport; };
@@ -116,6 +116,7 @@ public sealed partial class Direct3D12Renderer : IRmlRenderer, IDisposable
     private readonly List<(ulong Fence, IDisposable Resource)> retired = [];
     private readonly Texture white;
     private ID3D12GraphicsCommandList? commands;
+    bool IRmlRendererRetirementState.IsReadyToRetire => commands is null;
     private Matrix4x4 transform = Matrix4x4.Identity;
     private RmlClip? scissor;
     private ulong currentFence, lastFence, completedFence;

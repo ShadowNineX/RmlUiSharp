@@ -3,6 +3,11 @@ using RmlUiSharp.Interop;
 
 namespace RmlUiSharp;
 
+internal interface IRmlRendererRetirementState
+{
+    bool IsReadyToRetire { get; }
+}
+
 public sealed partial class RmlUi
 {
     // Slot zero is the default, including sessions that only use the DOM.
@@ -62,6 +67,34 @@ public sealed partial class RmlUi
         if (renderer is null) return -1;
         var id = FindRenderer(renderer);
         return id >= 0 ? id : throw new ArgumentException("This session has not used the renderer.", nameof(renderer));
+    }
+
+    /// <summary>Releases a secondary renderer once its last context and retained resources are gone.</summary>
+    /// <returns>False while a shipped backend has an open frame, or native contexts, drawing layers or retained resources still use the renderer.</returns>
+    /// <remarks>Font atlases on other renderers remain valid. Complete any host GPU work before disposing the graphics device.</remarks>
+    /// <exception cref="ArgumentException">The renderer is the session default or is not registered in this session.</exception>
+    public bool TryReleaseRenderer(IRmlRenderBackend renderer)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(renderer);
+        var id = FindRenderer(renderer);
+        if (id <= 0) throw new ArgumentException("Specify a registered nondefault renderer.", nameof(renderer));
+        if (renderer is IRmlRendererRetirementState { IsReadyToRetire: false }) return false;
+        long status = Native.RetireRenderer(id);
+        if (status <= 0) return Check(status) != 0;
+
+        // Native retirement committed even if a resource-release callback reported an error.
+        _renderers[id] = null;
+        ExceptionDispatchInfo? failure = null;
+        try { Check(status); }
+        catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); }
+        if (renderer is RmlNativeRenderer native)
+        {
+            try { native.Detach(this); }
+            catch (Exception ex) { failure ??= ExceptionDispatchInfo.Capture(ex); }
+        }
+        failure?.Throw();
+        return true;
     }
 
     private void DetachRenderers()

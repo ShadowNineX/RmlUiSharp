@@ -12,6 +12,23 @@ public sealed class VulkanTests
         Assert.Throws<ArgumentException>(() => new VulkanRenderer(default, default, default, default));
 
     [Fact]
+    public void SecondaryRendererCannotRetireDuringFrameCapture()
+    {
+        using var host = new OffscreenHost();
+        using var renderer = new VulkanRenderer(host.Instance, host.Physical, host.Device, host.Pass);
+        using var frame = renderer.CreateFrame();
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("vulkan-retirement", 32, 32, renderer);
+
+        host.Submit(frame, () =>
+        {
+            context.Dispose();
+            Assert.False(ui.TryReleaseRenderer(renderer));
+        });
+        Assert.True(ui.TryReleaseRenderer(renderer));
+    }
+
+    [Fact]
     public void EnforcesFrameAndRendererLifetime()
     {
         using var host = new OffscreenHost();

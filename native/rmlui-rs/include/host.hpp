@@ -1,6 +1,7 @@
 #pragma once
 
 #include "plugin.hpp"
+#include "renderer_retirement.hpp"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/CallbackTexture.h>
@@ -567,6 +568,17 @@ public:
             }
             if (!used) renderer = {};
         }
+    }
+    size_t visit_renderer_atlases(Rml::RenderManager& manager, bool release) {
+        size_t count = 0;
+        for (auto& atlas : atlases)
+            count += Rml::SharpFontAtlasAccess::VisitSource(atlas.second, manager, release);
+        for (auto& texture : callback_textures)
+            count += Rml::SharpFontAtlasAccess::VisitSource(texture.second, manager, release);
+        if (release)
+            for (auto& renderer : renderer_managers)
+                if (renderer.manager == &manager) renderer = {};
+        return count;
     }
     void Initialize() override { cb.font_lifecycle(0); }
     void Shutdown() override {

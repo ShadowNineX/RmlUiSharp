@@ -5,6 +5,7 @@ namespace RmlUiSharp.OpenGL;
 public sealed class OpenGL3Renderer : RmlNativeRenderer
 {
     private bool _frame;
+    internal override bool IsReadyToRetire => !_frame;
     /// <inheritdoc />
     public override RmlRendererCapabilities Capabilities => RmlRendererCapabilities.Textures | RmlRendererCapabilities.Scissor |
         RmlRendererCapabilities.Transform | RmlRendererCapabilities.ClipMask | RmlRendererCapabilities.Layers |
