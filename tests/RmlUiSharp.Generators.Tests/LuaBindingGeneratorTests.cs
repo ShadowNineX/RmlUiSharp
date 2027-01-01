@@ -29,6 +29,57 @@ public sealed class LuaBindingGeneratorTests
     }
 
     [Fact]
+    public void OptInGeneratesInheritedSchemaAgainstTheConstructedBaseType()
+    {
+        var result = Generate("""
+            namespace Example;
+            class Model<T>
+            {
+                [RmlLuaProperty(Writable = true)] public T? Label { get; set; }
+                public int Hidden => 1;
+            }
+            [RmlLuaObject(IncludeInheritedMembers = true)]
+            sealed partial class Menu : Model<string>
+            {
+                public new int Label => 3;
+            }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("schema.Property(\"label\", static target => ((global::Example.Model<string>)target).@Label", source);
+        Assert.Contains("((global::Example.Model<string>)target).@Label =", source);
+        Assert.DoesNotContain("Hidden", source);
+    }
+
+    [Fact]
+    public void SchemaUsesTheNearestAnnotatedVirtualOverrideOnce()
+    {
+        var result = Generate("""
+            class Base
+            {
+                [RmlLuaMethod("original")] public virtual int Evaluate() => 1;
+            }
+            class Intermediate : Base
+            {
+                [RmlLuaMethod("effective")] public override int Evaluate() => 2;
+            }
+            [RmlLuaObject(IncludeInheritedMembers = true)]
+            sealed partial class Derived : Intermediate
+            {
+                public override int Evaluate() => 3;
+            }
+            """);
+
+        Assert.Empty(result.Diagnostics);
+        var source = Assert.Single(result.GeneratedSources).SourceText.ToString();
+        Assert.Contains("schema.Method(\"effective\"", source);
+        Assert.Contains("((global::Intermediate)target).@Evaluate()", source);
+        Assert.DoesNotContain("\"original\"", source);
+        Assert.Equal(1, source.Split("schema.Method(").Length - 1);
+    }
+
+    [Fact]
     public void GeneratesTypedSchemaOnlyForOptedInMembersAcrossPartialDeclarations()
     {
         var result = Generate("""
@@ -75,6 +126,8 @@ public sealed class LuaBindingGeneratorTests
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod] public void Reset(RmlLuaResults values) { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaMethod(\" \")] public void Reset() { } }", "RML008")]
     [InlineData("[RmlLuaObject] partial class A { [RmlLuaProperty] public int MaxHP => 0; [RmlLuaMethod(\"max_hp\")] public void Heal() { } }", "RML009")]
+    [InlineData("class Base { [RmlLuaProperty] public int Count => 1; } [RmlLuaObject] partial class A : Base { }", "RML007")]
+    [InlineData("class Base { [RmlLuaProperty] public int Count => 1; } [RmlLuaObject(IncludeInheritedMembers = true)] partial class A : Base { [RmlLuaMethod(\"count\")] public void Reset() { } }", "RML009")]
     public void ReportsUnsupportedSchemaAtSource(string source, string id)
     {
         var result = Generate(source);

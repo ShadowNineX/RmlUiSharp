@@ -25,11 +25,14 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
     {
         var objects = context.SyntaxProvider.ForAttributeWithMetadataName("RmlUiSharp.RmlLuaObjectAttribute",
             static (node, _) => node is TypeDeclarationSyntax,
-            static (ctx, _) => (Owner: (INamedTypeSymbol)ctx.TargetSymbol, Syntax: (TypeDeclarationSyntax)ctx.TargetNode));
-        context.RegisterSourceOutput(objects, static (ctx, item) => Generate(ctx, item.Owner, item.Syntax));
+            static (ctx, _) => (Owner: (INamedTypeSymbol)ctx.TargetSymbol, Syntax: (TypeDeclarationSyntax)ctx.TargetNode,
+                IncludeInheritedMembers: ctx.Attributes[0].NamedArguments.Any(pair =>
+                    pair.Key == "IncludeInheritedMembers" && pair.Value.Value is true)));
+        context.RegisterSourceOutput(objects, static (ctx, item) => Generate(ctx, item.Owner, item.Syntax, item.IncludeInheritedMembers));
     }
 
-    private static void Generate(SourceProductionContext context, INamedTypeSymbol owner, TypeDeclarationSyntax syntax)
+    private static void Generate(SourceProductionContext context, INamedTypeSymbol owner, TypeDeclarationSyntax syntax,
+        bool includeInheritedMembers)
     {
         var declarations = syntax.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().Reverse().ToArray();
         if (owner.IsStatic || owner.TypeKind != TypeKind.Class ||
@@ -40,15 +43,19 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
         }
 
         var names = new HashSet<string>(StringComparer.Ordinal);
+        var overriddenMembers = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
         var bindings = new StringBuilder();
         bool failed = false, copies = false;
-        foreach (var member in owner.GetMembers())
+        foreach (var member in GetCandidates(owner, includeInheritedMembers))
         {
             var attribute = member.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() is
                 "RmlUiSharp.RmlLuaPropertyAttribute" or "RmlUiSharp.RmlLuaMethodAttribute");
-            if (attribute is null) continue;
+            if (attribute is null || overriddenMembers.Contains(member)) continue;
+            for (var overridden = GetOverriddenMember(member); overridden is not null; overridden = GetOverriddenMember(overridden))
+                overriddenMembers.Add(overridden);
+
             var name = attribute.ConstructorArguments.FirstOrDefault().Value as string ?? SnakeCase(member.Name);
-            var location = member.Locations.FirstOrDefault();
+            var location = member.Locations.FirstOrDefault(static location => location.IsInSource) ?? syntax.Identifier.GetLocation();
             if (!names.Add(name))
             {
                 context.ReportDiagnostic(Diagnostic.Create(DuplicateName, location, name, owner.Name));
@@ -64,7 +71,9 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
                 continue;
             }
 
-            var access = "target.@" + member.Name;
+            var receiver = SymbolEqualityComparer.Default.Equals(member.ContainingType, owner) ? "target" :
+                $"(({member.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)})target)";
+            var access = receiver + ".@" + member.Name;
             if (member is IPropertySymbol property)
             {
                 bindings.Append("        schema.Property(").Append(Literal(name)).Append(", static target => ").Append(access);
@@ -148,6 +157,26 @@ public sealed class LuaBindingGenerator : IIncrementalGenerator
             return $"({target})({value} switch {{ {cases}_ => throw new global::System.ArgumentException({error}) }})";
         }
     }
+
+    private static IEnumerable<ISymbol> GetCandidates(INamedTypeSymbol owner, bool includeInheritedMembers)
+    {
+        foreach (var member in owner.GetMembers())
+            yield return member;
+        if (!includeInheritedMembers)
+            yield break;
+
+        for (var type = owner.BaseType; type is not null; type = type.BaseType)
+            foreach (var member in type.GetMembers())
+                if (!member.IsStatic && member.DeclaredAccessibility == Accessibility.Public)
+                    yield return member;
+    }
+
+    private static ISymbol? GetOverriddenMember(ISymbol member) => member switch
+    {
+        IPropertySymbol property => property.OverriddenProperty,
+        IMethodSymbol method => method.OverriddenMethod,
+        _ => null
+    };
 
     private static string? Validate(ISymbol member, string name, bool writable)
     {

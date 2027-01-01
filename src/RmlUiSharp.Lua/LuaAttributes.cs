@@ -2,7 +2,12 @@ namespace RmlUiSharp;
 
 /// <summary>Generates an RmlUi Lua schema from explicitly annotated members of a partial class.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class RmlLuaObjectAttribute : Attribute { }
+public sealed class RmlLuaObjectAttribute : Attribute
+{
+    /// <summary>Also exposes annotated public instance members declared on base classes of this class.</summary>
+    /// <remarks>The nearest annotated virtual override supplies the Lua name and settings. The default is false.</remarks>
+    public bool IncludeInheritedMembers { get; set; }
+}
 
 /// <summary>Exposes a public instance property to RmlUi document scripts.</summary>
 /// <param name="name">The Lua member name. Defaults to the property's lower snake case name.</param>

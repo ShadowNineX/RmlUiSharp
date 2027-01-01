@@ -171,7 +171,9 @@ using var document = context.LoadDocumentFromMemory("""
     """).Show();
 ```
 
-Only annotated public instance members declared on the partial class are exposed. Names default to lower snake case, so Lua reads `menu.page_title` and sees `nil` for `menu.internal_note`. Properties are read-only unless `Writable = true` selects a public setter. Methods use colon syntax and require exactly their declared arguments, up to 32. A `void` method returns Lua `nil`.
+By default, the schema includes only annotated public instance members declared on the partial class. Set `[RmlLuaObject(IncludeInheritedMembers = true)]` on a derived class to include annotated public instance members from its base classes. Virtual calls follow normal C# dispatch. The nearest annotated override supplies the Lua name and settings. Distinct members with the same Lua name produce a generator error.
+
+Names default to lower snake case, so Lua reads `menu.page_title` and sees `nil` for `menu.internal_note`. Properties are read-only unless `Writable = true` selects a public setter. Methods use colon syntax and require exactly their declared arguments, up to 32. A `void` method returns Lua `nil`.
 
 Use `bool`, `string`, `int`, `long`, `double`, `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor`, `RmlColorF` or nullable forms. Lua `nil` requires a nullable input. Vector and color inputs enable the same owned copies as the fluent schema. Integer inputs require whole values in range. For `long`, floating-point inputs must also be within ±2⁵³. Lua 5.3 and later can pass the full signed 64-bit range as integers. Conversion from a Lua integer to `double` must be exact. Invalid arguments fail before the setter or method runs.
 

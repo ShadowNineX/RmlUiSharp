@@ -51,6 +51,45 @@ public sealed partial class LuaAttributeTests
         public void Clear() { }
     }
 
+    private class BaseControl
+    {
+        [RmlLuaProperty(Writable = true)] public string Name { get; set; } = "Base";
+        [RmlLuaMethod] public virtual string Describe() => "base " + Name;
+        public string Hidden => "hidden";
+    }
+
+    [RmlLuaObject(IncludeInheritedMembers = true)]
+    private sealed partial class InheritedControl : BaseControl
+    {
+        public new int Name => 12;
+        public override string Describe() => "derived " + base.Name;
+        [RmlLuaProperty] public bool Available => true;
+    }
+
+    [RmlLuaObject]
+    private sealed partial class DeclaredControl : BaseControl
+    {
+        [RmlLuaProperty] public bool Available => true;
+    }
+
+    [Fact]
+    public void InheritedAnnotatedMembersRequireOptInAndKeepVirtualDispatch()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var inherited = new InheritedControl();
+        ui.BindLuaObject("inherited", inherited)
+            .BindLuaObject("declared", new DeclaredControl());
+        ui.ExecuteLua("""
+            assert(inherited.name == 'Base' and inherited.available)
+            inherited.name = 'Edited'
+            assert(inherited:describe() == 'derived Edited' and inherited.hidden == nil)
+            assert(declared.name == nil and declared.describe == nil and declared.available)
+            """);
+
+        Assert.Equal("Edited", ((BaseControl)inherited).Name);
+        Assert.Equal(12, inherited.Name);
+    }
+
     [Fact]
     public void AnnotatedMethodReturnsItsExplicitResultsAndVoidStillReturnsNil()
     {
