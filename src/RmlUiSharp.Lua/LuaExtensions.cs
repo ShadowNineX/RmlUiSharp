@@ -112,6 +112,26 @@ public sealed class RmlLuaChunk : IDisposable
     }
 }
 
+/// <summary>A captured Lua function owned by one RmlUi session.</summary>
+/// <remarks>Use and dispose the function on the session thread. The function retains its original closure when
+/// the Lua global is replaced. The session releases remaining function references at shutdown.</remarks>
+public sealed class RmlLuaFunction : IDisposable
+{
+    private readonly RmlLuaChunk _call;
+
+    internal RmlLuaFunction(RmlUi ui, string name, int reference) => _call = new(ui, name, reference);
+
+    /// <inheritdoc cref="RmlLuaChunk.Invoke"/>
+    public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0) => _call.Invoke(arguments, resultCount);
+
+    /// <inheritdoc cref="RmlLuaChunk.TryInvoke"/>
+    public bool TryInvoke(ReadOnlySpan<object?> arguments, [NotNullWhen(true)] out object?[]? results, int resultCount = 0) =>
+        _call.TryInvoke(arguments, out results, resultCount);
+
+    /// <summary>Releases the captured Lua function.</summary>
+    public void Dispose() => _call.Dispose();
+}
+
 /// <summary>Invokes a managed method from Lua with its receiver and the supplied arguments.</summary>
 /// <typeparam name="T">The type of the object bound to Lua.</typeparam>
 /// <param name="instance">The object associated with the Lua userdata.</param>
@@ -324,6 +344,39 @@ public static partial class LuaExtensions
             }
         }
 
+        /// <summary>Captures a function from an exact Lua global name for reusable typed calls.</summary>
+        /// <param name="name">The exact global name.</param>
+        /// <returns>A reusable reference tied to this session.</returns>
+        /// <exception cref="RmlException">Lua could not capture a function with the supplied name.</exception>
+        public RmlLuaFunction CaptureLuaFunction(string name) =>
+            ui.TryCaptureLuaFunction(name, out var function)
+                ? function
+                : throw new RmlException($"Lua could not capture a function from global '{name}'.");
+
+        /// <summary>Attempts to capture a Lua function from an exact global name without invoking it.</summary>
+        /// <param name="name">The exact global name.</param>
+        /// <param name="function">The captured function on success. Dispose it on the session thread.</param>
+        /// <returns>True when a function was captured. A missing or non-function global returns false.</returns>
+        /// <remarks>Global lookup bypasses Lua metamethods and leaves the caller's Lua stack intact.</remarks>
+        public bool TryCaptureLuaFunction(string name, [NotNullWhen(true)] out RmlLuaFunction? function)
+        {
+            function = null;
+            EnsureLua(ui);
+            int reference = LuaChunkInterop.CaptureGlobalFunction(RmlUi.Name(name));
+            try
+            {
+                if (ui.Check(reference) == 0)
+                    return false;
+                function = new(ui, name, reference);
+                return true;
+            }
+            catch
+            {
+                if (reference > 0) LuaChunkInterop.FreeChunk(reference);
+                throw;
+            }
+        }
+
         /// <summary>Writes a scalar, vector, or color to a named global in this session's Lua interpreter.</summary>
         /// <param name="name">The exact global name.</param>
         /// <param name="value">Nil, Boolean, UTF-8 string, <see cref="int"/>, <see cref="long"/>, <see cref="double"/>,
@@ -503,6 +556,8 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int CompileChunk(string code, string name);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_capture_global_function", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int CaptureGlobalFunction(string name);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_call_chunk")]
     private static partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
         delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);

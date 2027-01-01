@@ -29,7 +29,7 @@ struct Value {
     int kind = Nil;
 };
 
-enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal, BindHost };
+enum class Action { Compile, CaptureGlobal, Invoke, Release, Shutdown, SetGlobal, GetGlobal, BindHost };
 enum class GlobalRead : uint8_t { Variant, Index, Scalar };
 struct Request {
     Action action;
@@ -243,6 +243,14 @@ inline int access_global(lua_State* state, Request& request) {
     }
 
     lua_rawget(state, -2);
+    if (request.action == Action::CaptureGlobal) {
+        if (!lua_isfunction(state, -1)) return 0;
+        push_registry(state, true);
+        lua_pushvalue(state, -2);
+        request.reference = luaL_ref(state, -2);
+        request.complete = true;
+        return 0;
+    }
     if (request.global_length) {
 #if LUA_VERSION_NUM < 502
         const int index = Rml::Lua::lua_absindex(state, -1);
@@ -311,7 +319,7 @@ inline int dispatch(lua_State* state) {
         request.complete = true;
         return 0;
     }
-    if (request.action == Action::SetGlobal || request.action == Action::GetGlobal)
+    if (request.action == Action::SetGlobal || request.action == Action::GetGlobal || request.action == Action::CaptureGlobal)
         return access_global(state, request);
     if (request.action == Action::Shutdown) {
         if (push_registry(state, false)) {
@@ -425,6 +433,15 @@ extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char
         if (!code || !name || static_cast<unsigned char>(*code) == 0x1b) return 0; // Text chunks only.
         sharp_lua::Request request{sharp_lua::Action::Compile};
         request.code = code;
+        request.name = name;
+        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request) ? request.reference : 0;
+    } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_capture_global_function(const char* name) noexcept {
+    try {
+        if (!name) return 0;
+        sharp_lua::Request request{sharp_lua::Action::CaptureGlobal};
         request.name = name;
         return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request) ? request.reference : 0;
     } catch (...) { return 0; }

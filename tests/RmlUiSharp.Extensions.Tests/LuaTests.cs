@@ -2464,6 +2464,80 @@ public sealed class LuaTests
     }
 
     [Fact]
+    public void CapturedLuaFunctionRetainsItsClosureAndDoesNotResolveGlobalsAgain()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        ui.ExecuteLua("""
+            local total = 0
+            _G['counter:東京'] = function(value)
+                if value == 'fail' then error('protected capture test') end
+                total = total + value
+                return tostring(total)
+            end
+            callable_table = setmetatable({}, { __call = function() return true end })
+            setmetatable(_G, { __index = function() error('capture must use raw lookup') end })
+            """);
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        Assert.False(ui.TryCaptureLuaFunction("missing", out var missing));
+        Assert.Null(missing);
+        Assert.False(ui.TryCaptureLuaFunction("callable_table", out var table));
+        Assert.Null(table);
+        Assert.Throws<RmlException>(() => ui.CaptureLuaFunction("missing"));
+        Assert.Equal(depth, state.StackDepth);
+
+        using var original = ui.CaptureLuaFunction("counter:東京");
+        ui.ExecuteLua("_G['counter:東京'] = function() return 'replacement' end");
+        using var replacement = ui.CaptureLuaFunction("counter:東京");
+        Assert.Equal("2", Assert.Single(original.Invoke([2], 1)));
+        Assert.False(original.TryInvoke(["fail"], out var failed, 1));
+        Assert.Null(failed);
+        Assert.Equal(depth, state.StackDepth);
+        Assert.Equal("5", Assert.Single(original.Invoke([3], 1)));
+        Assert.Equal("replacement", Assert.Single(replacement.Invoke([], 1)));
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void CapturedLuaFunctionReleasesItsRegistryReferenceBeforeTheHostStateCloses()
+    {
+        using var state = RmlLuaState.Create();
+        RmlLuaFunction oldFunction;
+        using (var ui = RmlUi.CreateBuilder().WithLua(state).Build())
+        {
+            ui.ExecuteLua("""
+                captured = function() return 'first session' end
+                capture_weak = setmetatable({ captured }, { __mode = 'v' })
+                """);
+            using (var temporary = ui.CaptureLuaFunction("captured"))
+            {
+                ui.ExecuteLua("captured = nil; collectgarbage(); assert(capture_weak[1] ~= nil)");
+                Assert.Equal("first session", Assert.Single(temporary.Invoke([], 1)));
+                temporary.Dispose();
+                Assert.Throws<ObjectDisposedException>(() => temporary.Invoke([], 0));
+                ui.ExecuteLua("collectgarbage(); assert(capture_weak[1] == nil)");
+            }
+
+            ui.ExecuteLua("""
+                captured = function() return 'retained until shutdown' end
+                capture_weak[1] = captured
+                """);
+            oldFunction = ui.CaptureLuaFunction("captured");
+            ui.ExecuteLua("captured = nil; collectgarbage(); assert(capture_weak[1] ~= nil)");
+            state.Dispose();
+            Assert.Equal("retained until shutdown", Assert.Single(oldFunction.Invoke([], 1)));
+        }
+
+        Assert.True(state.IsClosed);
+        using var next = RmlUi.CreateBuilder().WithLua().Build();
+        next.ExecuteLua("captured = function() return 'second session' end");
+        using var active = next.CaptureLuaFunction("captured");
+        Assert.Throws<ObjectDisposedException>(() => oldFunction.Invoke([], 1));
+        oldFunction.Dispose();
+        Assert.Equal("second session", Assert.Single(active.Invoke([], 1)));
+    }
+
+    [Fact]
     public void FailedCompileAndProtectedCallsLeaveTheHostStateUsable()
     {
         var log = new Log();
