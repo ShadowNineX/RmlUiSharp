@@ -160,6 +160,23 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
         return status != 0;
     }
 
+    /// <summary>Draws a retained mesh with a compiled shader and the mesh's original optional texture.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="shader">A live shader compiled by the same native render manager.</param>
+    /// <param name="offset">The offset from the generated paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <remarks>Compile and dispose the shader outside the frame callback. The mesh borrows the shader
+    /// only for this draw. An untextured mesh supplies a zero texture handle to the renderer.</remarks>
+    public void DrawRetainedMeshWithShader(int index, RmlCompiledShader shader, Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ArgumentNullException.ThrowIfNull(shader);
+        ValidateOffset(offset);
+        long id = shader.GetDrawHandle(_owner);
+        uint initialFailure = _owner.CallbackFailureVersion;
+        Check(_operations->DrawShader(_writer, index, id, offset.X, offset.Y), initialFailure);
+    }
+
     private void ValidateMeshIndex(int index)
     {
         if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));

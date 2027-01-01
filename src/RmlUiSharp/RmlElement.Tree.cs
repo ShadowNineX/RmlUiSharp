@@ -4,6 +4,18 @@ namespace RmlUiSharp;
 
 public sealed partial class RmlElement
 {
+    /// <summary>Gets whether this reference still identifies a live native element, including in a detached subtree.</summary>
+    /// <remarks>Checking a live document requires the creating UI thread and cannot re-enter a native callback.</remarks>
+    public bool IsAlive
+    {
+        get
+        {
+            if (_document.IsDisposed) return false;
+            Ui.Guard();
+            return Ui.Check(Native.ElementIsAlive(_id)) != 0;
+        }
+    }
+
     /// <summary>Gets whether this element belongs to a detached subtree.</summary>
     public bool IsDetached => Ui.Check(Native.IsDetached(Id)) != 0;
 

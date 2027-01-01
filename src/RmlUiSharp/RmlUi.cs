@@ -438,6 +438,9 @@ public sealed partial class RmlUi : IDisposable
         return Text(value, param);
     }
 
+    internal static string Utf8Name(string value, [CallerArgumentExpression(nameof(value))] string? param = null) =>
+        Utf8Text(Name(value, param), param);
+
     internal static string EventTypeName(string value, [CallerArgumentExpression(nameof(value))] string? param = null) =>
         Utf8Text(Name(value, param), param);
 

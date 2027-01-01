@@ -1,8 +1,31 @@
+using System.Text;
+
 namespace RmlUiSharp.Tests;
 
 [Collection("RmlUi")]
 public sealed class ContextTests
 {
+    [Fact]
+    public void MalformedThemeNamesCannotQueryOrDeactivateAReplacementCharacterTheme()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("theme-key-encoding", 100, 50);
+        const string genuine = "theme-\ufffd";
+        const string malformed = "theme-\ud800";
+
+        Assert.False(context.IsThemeActive(genuine));
+        Assert.Throws<EncoderFallbackException>(() => context.SetTheme(malformed));
+        Assert.False(context.IsThemeActive(genuine));
+        Assert.Same(context, context.SetTheme(genuine));
+        Assert.Throws<EncoderFallbackException>(() => context.IsThemeActive(malformed));
+        Assert.Throws<EncoderFallbackException>(() => context.SetTheme(malformed, false));
+        Assert.True(context.IsThemeActive(genuine));
+
+        context.SetTheme(genuine, false);
+        context.Update();
+        Assert.False(context.IsThemeActive(genuine));
+    }
+
     [Fact]
     public void UpdateSchedulingKeepsTheEarliestRequestUntilThatContextUpdates()
     {

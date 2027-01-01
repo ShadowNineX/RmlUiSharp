@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -8,6 +9,44 @@ public sealed class ElementAttributeTests
     private enum WideAttribute : long { Minimum = long.MinValue, Exact = 9_007_199_254_740_993L }
     private enum UnsignedAttribute : ulong { Fallback = ulong.MaxValue }
     private enum SmallAttribute : byte { Fallback = 17 }
+
+    [Fact]
+    public void MalformedAttributeKeysCannotReadOrChangeAReplacementCharacterKey()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("attribute-key-encoding", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='target'/></body></rml>");
+        var element = document["target"];
+        const string genuine = "key-\ufffd";
+        const string malformed = "key-\ud800";
+        element.SetAttribute(genuine, "17");
+
+        Assert.Throws<EncoderFallbackException>(() => element.HasAttribute(malformed));
+        Assert.Throws<EncoderFallbackException>(() => element.GetAttribute(malformed));
+        Assert.Throws<EncoderFallbackException>(() => element.GetAttribute(malformed, -1));
+        Assert.Throws<EncoderFallbackException>(() => element.SetAttribute(malformed, "changed"));
+        Assert.Throws<EncoderFallbackException>(() => element.SetAttribute(malformed, 29));
+        Assert.Throws<EncoderFallbackException>(() => element.RemoveAttribute(malformed));
+        Assert.Throws<EncoderFallbackException>(() => element.SetAttributes(new Dictionary<string, object?>
+        {
+            ["unpublished"] = 1,
+            [malformed] = 31
+        }));
+
+        Assert.True(element.HasAttribute(genuine));
+        Assert.Equal("17", element.GetAttribute(genuine));
+        Assert.Equal(17, element.GetAttribute(genuine, -1));
+        Assert.False(element.HasAttribute("unpublished"));
+        Assert.Null(element.GetAttribute("missing"));
+        Assert.Equal(-1, element.GetAttribute("missing", -1));
+
+        element.SetAttributes(new Dictionary<string, object?> { [genuine] = 23 });
+        Assert.Equal(23, element.GetAttribute(genuine, -1));
+        element.SetAttribute(genuine, "\ud800");
+        Assert.Equal("\ufffd", element.GetAttribute(genuine));
+        element.RemoveAttribute(genuine);
+        Assert.False(element.HasAttribute(genuine));
+    }
 
     [Fact]
     public void TypedEnumsUseSignedNativeStorageAndKeepTheOriginalFallback()

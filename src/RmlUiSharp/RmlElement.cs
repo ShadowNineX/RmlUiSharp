@@ -195,7 +195,7 @@ public sealed partial class RmlElement
     /// <summary>Tests whether the element has an attribute.</summary>
     /// <param name="name">Attribute name.</param>
     /// <returns>Whether the attribute is present.</returns>
-    public bool HasAttribute(string name) => Ui.Check(Native.HasAttribute(Id, RmlUi.Name(name))) != 0;
+    public bool HasAttribute(string name) => Ui.Check(Native.HasAttribute(Id, RmlUi.Utf8Name(name))) != 0;
     /// <summary>Gets an attribute value.</summary>
     /// <param name="name">Attribute name.</param>
     /// <returns>The value, or <see langword="null"/> when absent.</returns>
@@ -235,12 +235,12 @@ public sealed partial class RmlElement
     /// <param name="value">Attribute value.</param>
     /// <returns>This element.</returns>
     public RmlElement SetAttribute(string name, string value) =>
-        Changed(Native.SetAttribute(Id, RmlUi.Name(name), RmlUi.Text(value)));
+        Changed(Native.SetAttribute(Id, RmlUi.Utf8Name(name), RmlUi.Text(value)));
 
     /// <summary>Removes an attribute.</summary>
     /// <param name="name">Attribute name.</param>
     /// <returns>This element.</returns>
-    public RmlElement RemoveAttribute(string name) => Changed(Native.RemoveAttribute(Id, RmlUi.Name(name)));
+    public RmlElement RemoveAttribute(string name) => Changed(Native.RemoveAttribute(Id, RmlUi.Utf8Name(name)));
     /// <summary>Sets a CSS property.</summary>
     /// <param name="name">Property name.</param>
     /// <param name="value">Property value.</param>

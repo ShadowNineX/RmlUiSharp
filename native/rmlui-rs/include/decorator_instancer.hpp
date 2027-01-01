@@ -202,6 +202,20 @@ struct DecoratorRenderWriter {
         } catch (...) { return -1; }
     }
 
+    static int draw_shader(const DecoratorRenderWriter* writer, int index, int64_t shader_id, float x, float y) noexcept {
+        if (!writer || writer->mesh_manager != &writer->manager || index < 0 || size_t(index) >= writer->meshes.size())
+            return 0;
+        const auto translation = writer->origin + Rml::Vector2f(x, y);
+        if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
+        try {
+            const auto* shader = writer->managers.find_shader(writer->manager, shader_id);
+            if (!shader) return 0;
+            const auto& entry = writer->meshes[size_t(index)];
+            entry.geometry.Render(translation, entry.texture, *shader);
+            return 1;
+        } catch (...) { return 0; }
+    }
+
     static int draw(const DecoratorRenderWriter* writer, int index, float x, float y) noexcept {
         const auto translation = writer->origin + Rml::Vector2f(x, y);
         if (!std::isfinite(translation.x) || !std::isfinite(translation.y)) return 0;
@@ -225,6 +239,7 @@ struct DecoratorRenderOperations {
     decltype(&DecoratorRenderWriter::draw) draw;
     decltype(&DecoratorRenderWriter::draw_file_texture) draw_file_texture;
     decltype(&DecoratorRenderWriter::draw_callback_texture) draw_callback_texture;
+    decltype(&DecoratorRenderWriter::draw_shader) draw_shader;
 };
 
 struct DecoratorCallbacks {
@@ -290,7 +305,7 @@ public:
             manager->GetScissorRegion(), manager->GetState().transform};
         static constexpr DecoratorRenderOperations operations{DecoratorRenderWriter::read_transform, DecoratorRenderWriter::set_transform,
             DecoratorRenderWriter::intersect_scissor, DecoratorRenderWriter::draw, DecoratorRenderWriter::draw_file_texture,
-            DecoratorRenderWriter::draw_callback_texture};
+            DecoratorRenderWriter::draw_callback_texture, DecoratorRenderWriter::draw_shader};
         const double elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
         cb.render(token, int32_t(data.area), data.size.x, data.size.y, elapsed_time, data.meshes.size(), &writer, &operations,
             data.element_data.handle);

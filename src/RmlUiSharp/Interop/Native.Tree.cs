@@ -46,6 +46,9 @@ internal static partial class Native
     [LibraryImport(Library, EntryPoint = "rml_remove_child")]
     internal static partial long RemoveChild(long parent, long child);
 
+    [LibraryImport(Library, EntryPoint = "rml_element_is_alive")]
+    internal static partial long ElementIsAlive(long id);
+
     [LibraryImport(Library, EntryPoint = "rml_is_detached")]
     internal static partial long IsDetached(long id);
 

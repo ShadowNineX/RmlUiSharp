@@ -47,7 +47,7 @@ public sealed partial class RmlElement
     {
         var transfer = new AttributeTransfer(value);
         using var handle = new GCHandle<AttributeTransfer>(transfer);
-        Ui.Check(Native.TypedAttribute(Id, RmlUi.Name(name), (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle), write));
+        Ui.Check(Native.TypedAttribute(Id, RmlUi.Utf8Name(name), (nuint)GCHandle<AttributeTransfer>.ToIntPtr(handle), write));
         return transfer.Value;
     }
 
@@ -66,7 +66,7 @@ public sealed partial class RmlElement
     public RmlElement SetAttributes(Attributes attributes)
     {
         ArgumentNullException.ThrowIfNull(attributes);
-        using var source = new GCHandle<Attributes>(attributes);
-        return Changed(Native.SetAttributes(Id, (nuint)GCHandle<Attributes>.ToIntPtr(source)));
+        using var source = new GCHandle<AttributeTransfer>(new() { Values = attributes });
+        return Changed(Native.SetAttributes(Id, (nuint)GCHandle<AttributeTransfer>.ToIntPtr(source)));
     }
 }

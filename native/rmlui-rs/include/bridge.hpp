@@ -2319,6 +2319,9 @@ public:
     bool get_xml_node_handler(rust::Str tag, size_t& managed_token) {
         return get_registered_xml_node_handler(tag, managed_token);
     }
+    bool unregister_xml_node_handler(rust::Str tag, size_t token) {
+        return unregister_managed_xml_node_handler(tag, token);
+    }
     void register_xml_node_handler(rust::Str tag, size_t token, size_t visitor) {
         register_managed_xml_node_handler(tag, token, visitor);
     }
@@ -2644,6 +2647,11 @@ public:
         tree.hold(id, std::move(removed), doc);
         return id;
     }
+    bool element_is_alive(int64_t id) const {
+        const auto observer = nodes.find(id);
+        return observer != nodes.end() && observer->second.get() != nullptr;
+    }
+
     bool is_detached(int64_t id) { return tree.detached(node(id)); }
     void release_detached(int64_t id) { tree.release(id, node(id)); collect(); }
     rust::String get_text(int64_t id) {
@@ -2937,7 +2945,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 68)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 69)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

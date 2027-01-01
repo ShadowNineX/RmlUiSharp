@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Text;
 
 using unsafe WriteXmlSelection = delegate* unmanaged[Cdecl]<nint, byte*, nuint, int>;
 
@@ -129,7 +128,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
                     throw new RmlException("Selecting the XML head handler requires UseParent.");
                 if (selection.UsesTextArea && creation != (int)RmlXmlNodeCreation.UseParent)
                     throw new RmlException("Selecting the XML textarea handler requires UseParent.");
-                var name = selection.Tag is { } tag ? Encoding.UTF8.GetBytes(tag) : [];
+                var name = selection.Tag is { } tag ? XmlUtf8.GetBytes(tag) : [];
                 fixed (byte* bytes = name)
                 {
                     switch (writeChild(destination, bytes, (nuint)name.Length))

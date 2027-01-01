@@ -14,6 +14,8 @@ using var subscription = document["button"].Subscribe("click", e =>
 
 Use `element.GetChildren()` to iterate the immediate DOM children in native order, including text nodes. The read-only list keeps its original membership and order as you edit the DOM. Each entry is a live element reference and follows the same lifetime rules as `GetChild(index)`.
 
+Use `element.IsAlive` to check a saved reference before reading or editing it. A detached element stays alive until its subtree is released. Holding a reference or checking it does not extend the native element's lifetime.
+
 ## Document headers
 
 `RmlDocument.ProcessHeader` applies RmlUi's header pipeline to an existing document. Use it when your application assembles the title and resources in code.
