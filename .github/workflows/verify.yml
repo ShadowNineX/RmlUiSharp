@@ -111,8 +111,8 @@ jobs:
           cargo fmt --manifest-path native/rmlui-rs/Cargo.toml --check
       - name: Test native bridge
         run: cargo test --release --locked --manifest-path native/rmlui-rs/Cargo.toml
-      - name: Test native SDL GPU pixels on Metal
-        if: runner.os == 'macOS'
+      - name: Test native spritesheet texture lifetime
+        id: texture_lifetime
         shell: bash
         run: |
           shopt -s nullglob
@@ -126,6 +126,14 @@ jobs:
             exit 1
           fi
           native_build="${caches[0]%/CMakeCache.txt}"
+          cmake --build "$native_build" --config Release --target sharp_texture_source_lifetime --parallel 2
+          echo "build_dir=$native_build" >> "$GITHUB_OUTPUT"
+      - name: Test native SDL GPU pixels on Metal
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          native_build: ${{ steps.texture_lifetime.outputs.build_dir }}
+        run: |
           cmake --build "$native_build" --config Release --target rmlui_sdlgpu_tests --parallel 2
           status=0
           "$native_build/lib/rmlui_sdlgpu_tests" --metal-if-available || status=$?
