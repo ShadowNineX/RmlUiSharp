@@ -148,7 +148,7 @@ var offset = (System.Numerics.Vector2)ui.GetLuaGlobalVariant("offset")!;
 
 ## Expose a managed object
 
-Use attributes to select which properties and methods RmlUi document scripts can access. The source generator in the core package creates an ordinary `RmlLuaObject<T>` schema at compile time. Bind the object before loading the document.
+Use attributes to select which properties and methods RmlUi document scripts can access. A single Lua package reference brings in the core library and its source generator. The generator creates an `RmlLuaObject<T>` schema at compile time. Bind the object before loading the document.
 
 ```csharp
 [RmlLuaObject]

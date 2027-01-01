@@ -10,7 +10,8 @@
     <DefineConstants Condition="'$(SmokeExtensions)' == 'true' Or '$(SmokeLua)' == 'true'">$(DefineConstants);SMOKE_LUA</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="RmlUiSharp" Version="$(RmlPackageVersion)" />
+    <!-- A Lua-only consumer must receive the core library and its source generator through the selected package. -->
+    <PackageReference Include="RmlUiSharp" Version="$(RmlPackageVersion)" Condition="'$(SmokeLua)' != 'true' Or '$(SmokeExtensions)' == 'true'" />
     <PackageReference Include="RmlUiSharp.Svg" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
     <PackageReference Include="RmlUiSharp.Lottie" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
     <PackageReference Include="RmlUiSharp.Lua" Version="$(RmlPackageVersion)" Condition="'$(SmokeExtensions)' == 'true'" />
