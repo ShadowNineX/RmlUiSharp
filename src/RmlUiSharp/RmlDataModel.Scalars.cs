@@ -17,7 +17,7 @@ public sealed record RmlDataScalarDefinition(Type ManagedType, Type Representati
 
 internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, Func<object?, Action<T>, bool>? Decode,
     Type Representation);
-internal sealed record RegisteredScalarSlot(Func<object?> Get, Func<object?, bool>? Set);
+internal sealed record RegisteredScalarSlot(Func<object?>? Get, Func<object?, bool>? Set);
 
 public sealed partial class RmlDataModel
 {
@@ -107,20 +107,42 @@ public sealed partial class RmlDataModel
     {
         Guard();
         ArgumentNullException.ThrowIfNull(get);
-        name = RmlUi.Utf8Text(RmlUi.Name(name));
-        const int anyVariant = -1; // RegisteredScalarDefinition::any_variant
         object? Read()
         {
             var value = get();
             return value is string text ? RmlUi.Utf8Text(text) : value;
         }
 
-        return BindScalarSlot(new(Read, set is null ? null : value =>
+        return BindVariantSlot(name, new(Read, set is null ? null : value =>
         {
             set(value);
             return true;
-        }), token => Native.ModelBindTypedFunc(_id, name, token, anyVariant,
-            Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, set is not null));
+        }));
+    }
+
+    /// <summary>Binds a write-only scalar that receives the assigned RmlUi variant.</summary>
+    /// <param name="name">Name exposed to RML expressions.</param>
+    /// <param name="set">Receives the exact assigned variant, including null for an empty variant.</param>
+    /// <returns>This data model.</returns>
+    /// <remarks>Accepts the same values as <see cref="BindVariantFunc"/>. Reading the variable returns no value.
+    /// The setter runs synchronously on the session thread and must avoid RmlUi re-entry.</remarks>
+    public RmlDataModel BindVariantSetter(string name, Action<object?> set)
+    {
+        Guard();
+        ArgumentNullException.ThrowIfNull(set);
+        return BindVariantSlot(name, new(null, value =>
+        {
+            set(value);
+            return true;
+        }));
+    }
+
+    private RmlDataModel BindVariantSlot(string name, RegisteredScalarSlot slot)
+    {
+        name = RmlUi.Utf8Text(RmlUi.Name(name));
+        const int anyVariant = -1; // RegisteredScalarDefinition::any_variant
+        return BindScalarSlot(slot, token => Native.ModelBindTypedFunc(_id, name, token, anyVariant,
+            Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback, slot.Set is not null));
     }
 
     private RmlDataModel BindTypedFunc<T>(string name, Func<T> get, Action<T>? set)

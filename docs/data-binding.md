@@ -492,6 +492,8 @@ Changing the captured variable directly does not send a notification. Use observ
 
 Use `BindVariantFunc` when a computed value can change type. For example, a selection can start as a label, become an exact 64-bit identifier, then clear to an empty variant.
 
+Use `BindVariantSetter` when RML can assign a scalar but the application provides no getter. The setter receives the exact assigned variant, including null for an empty variant. Reads through the variable address return false.
+
 ```csharp
 object? selection = "Autopilot";
 model.BindVariantFunc("selection", () => selection, value => selection = value);

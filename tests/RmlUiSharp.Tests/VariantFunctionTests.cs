@@ -6,6 +6,46 @@ namespace RmlUiSharp.Tests;
 public sealed class VariantFunctionTests
 {
     [Fact]
+    public void WriteOnlyVariantAcceptsNativeAssignmentsWithoutExposingAValue()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("write-only-variant", 160, 80);
+        const ulong exact = 9_007_199_254_740_993UL;
+        var writes = new List<object?>();
+        var rejected = new FormatException("Selection rejected.");
+        using var model = context.CreateDataModel("model").BindVariantSetter("selection", value =>
+        {
+            if (value is "rejected") throw rejected;
+            writes.Add(value);
+        });
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="model"><button id="write" data-event-click="selection = ev.value"/></body></rml>
+            """).Show();
+        context.Update();
+
+        var selection = model.Variable("selection");
+        Assert.Equal(RmlDataVariableKind.Scalar, selection.GetDefinition()!.Kind);
+        Assert.False(selection.TryGetValue(out var unavailable));
+        Assert.Null(unavailable);
+        Assert.False(context.GetDataModelVariable("model", "selection").TryGetValue(out _));
+        Assert.False(selection.TrySetValue("\ud800"));
+        Assert.False(selection.TrySetValue(double.NaN));
+        Assert.Same(rejected, Assert.Throws<FormatException>(() => selection.TrySetValue("rejected")));
+        Assert.Empty(writes);
+        Assert.False(model.IsDirty("selection"));
+
+        Assert.True(selection.TrySetValue(null));
+        Assert.Null(Assert.Single(writes));
+        Assert.True(model.IsDirty("selection"));
+        context.Update();
+        Assert.True(document["write"].DispatchEvent("click", new Dictionary<string, object?> { ["value"] = exact }));
+        Assert.Equal(2, writes.Count);
+        Assert.Equal(exact, Assert.IsType<ulong>(writes[1]));
+        Assert.True(model.IsDirty("selection"));
+        Assert.False(selection.TryGetValue(out _));
+    }
+
+    [Fact]
     public void ComputedVariantChangesTypeWithoutClaimingAContextRegistration()
     {
         using var ui = RmlUi.Create();
