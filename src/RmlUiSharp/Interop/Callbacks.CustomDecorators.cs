@@ -36,6 +36,7 @@ internal unsafe struct DecoratorRenderOperations // sonda-ignore: cs/unsafe-code
     public delegate* unmanaged[Cdecl]<nint, long*, nuint, int> BeginFilteredLayer;
     public delegate* unmanaged[Cdecl]<nint, int, int> RestoreLayerState;
     public delegate* unmanaged[Cdecl]<nint, int, int> EndLayer;
+    public delegate* unmanaged[Cdecl]<nint, void> RecoverFilteredScissor;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code

@@ -200,6 +200,17 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
         }
 
         uint initialFailure = _owner.CallbackFailureVersion;
+        try { return DrawFilteredMesh(index, offset, ids, initialFailure); }
+        finally
+        {
+            // Includes a refused push whose native cleanup already popped the zero sentinel.
+            if (initialFailure != _owner.CallbackFailureVersion)
+                _operations->RecoverFilteredScissor(_writer);
+        }
+    }
+
+    private bool DrawFilteredMesh(int index, Vector2 offset, scoped ReadOnlySpan<long> ids, uint initialFailure)
+    {
         int started;
         fixed (long* pointer = ids)
             started = _operations->BeginFilteredLayer(_writer, pointer, (nuint)ids.Length);
