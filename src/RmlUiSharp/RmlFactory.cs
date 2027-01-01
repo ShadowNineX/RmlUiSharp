@@ -37,8 +37,8 @@ public sealed partial class RmlElement
         var parent = Id;
         RmlUi.Name(instancer);
         RmlUi.Name(tag);
-        using var source = attributes is null ? default : new GCHandle<Attributes>(attributes);
-        var address = attributes is null ? 0 : (nuint)GCHandle<Attributes>.ToIntPtr(source);
+        using var source = attributes is null ? default : new GCHandle<AttributeTransfer>(new() { Values = attributes });
+        var address = attributes is null ? 0 : (nuint)GCHandle<AttributeTransfer>.ToIntPtr(source);
         return _document.FinishDetached(Native.InstanceElement(parent, instancer, tag, address));
     }
 

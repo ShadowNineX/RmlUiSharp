@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -431,6 +432,41 @@ public sealed class CustomElementTests
         document.Close();
         context.Update();
         Assert.Equal(1, handler.Releases);
+    }
+
+    [Fact]
+    public void FactoryRejectsMalformedInitialAttributeKeysBeforeInvokingTheInstancer()
+    {
+        using var ui = RmlUi.Create();
+        var instances = new List<RmlElementInstantiation>();
+        ui.RegisterElementInstancer("custom-attributes", instance =>
+        {
+            instances.Add(instance);
+            return new Behavior();
+        });
+        using var context = ui.CreateContext("factory-attribute-encoding", 100, 50);
+        using var document = context.LoadDocumentFromMemory("<rml><body><div id='root'/></body></rml>");
+        var root = document["root"];
+        const string genuine = "key-\ufffd";
+        const string malformed = "key-\ud800";
+
+        Assert.Throws<EncoderFallbackException>(() => root.InstanceElement("custom-attributes", "custom-pilot",
+            new Dictionary<string, object?> { [genuine] = 17, [malformed] = 23 }));
+        Assert.Empty(instances);
+        Assert.Equal(0, root.ChildCount);
+
+        var child = root.InstanceElement("custom-attributes", "custom-pilot", new Dictionary<string, object?>
+        {
+            [genuine] = 17,
+            ["text"] = "\ud800"
+        });
+        Assert.True(child.IsDetached);
+        Assert.Equal("custom-pilot", child.TagName);
+        var attributes = Assert.Single(instances).Attributes;
+        Assert.Equal(17, attributes[genuine]);
+        Assert.Equal("\ufffd", attributes["text"]);
+        Assert.Equal(17, child.GetAttribute(genuine, -1));
+        child.ReleaseDetached();
     }
 
     private sealed class DrawingBehavior : IRmlCustomElement
