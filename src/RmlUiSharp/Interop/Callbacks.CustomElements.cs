@@ -84,6 +84,9 @@ internal unsafe struct ElementRenderOperations // sonda-ignore: cs/unsafe-code
         float, float, RmlColor*, float, int, int*, int> DrawText;
     public delegate* unmanaged[Cdecl]<nint, long, int, RmlClip*, nint,
         delegate* unmanaged[Cdecl]<nint, ElementClipMaskData*, int>, int> QueryTargetClip;
+    public delegate* unmanaged[Cdecl]<nint, long, int> CaptureDrawingState;
+    public delegate* unmanaged[Cdecl]<nint, long, int> ApplyDrawingState;
+    public delegate* unmanaged[Cdecl]<nint, int, int> FinishDrawingStateApply;
 }
 
 internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
