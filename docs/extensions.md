@@ -34,6 +34,8 @@ context.Update().Render();
 
 Provide `assets/spinner.json` or resolve it through the file interface. Both elements need a renderer supporting generated textures. Update and render the context while the animation is playing. Repeated builder calls register a plugin only once.
 
+For on-demand rendering, a visible Lottie animation requests its next displayed frame through `context.NextUpdateDelay`. RmlUiSharp corrects the RmlUi 6.3 scheduler to use rlottie's frame boundaries, including the loop restart.
+
 After changing `src` on an attached element, call `EnsureSvgSourceLoaded()` or `EnsureLottieSourceLoaded()` to load the new source immediately. The corresponding plugin must be enabled for the session. External SVG files and Lottie JSON use the session file interface, and missing or invalid content is reported through the native log.
 
 If the animation JSON changes at the same path, assign `src` again and call `EnsureLottieSourceLoaded()` to read the updated bytes. Calling `EnsureLottieSourceLoaded()` on a current source reuses the loaded animation.
