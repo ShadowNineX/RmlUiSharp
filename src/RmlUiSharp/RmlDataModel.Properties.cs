@@ -280,6 +280,7 @@ internal sealed partial class RmlProperty(string name, string member, int kind, 
     internal int Kind => kind;
     internal Delegate? Getter => getter;
     internal Delegate? Setter => setter;
+    internal Func<int, bool>? CanReadIndexed { get; init; }
     internal long Token { get; set; }
     internal int Pending;
 

@@ -38,7 +38,7 @@ public sealed partial class RmlDataModel
         return BindListTree(name, lists, new RmlDataTree(), inner =>
         {
             var row = inner.CreateDefinition();
-            row.Children.Add(("", TreeDefinition.Scalar(kind, inner.Read, inner.Write)));
+            row.Children.Add(("", TreeDefinition.Scalar(kind, inner.Read, inner.Write, inner.CanRead)));
             return row;
         });
     }
@@ -75,7 +75,8 @@ public sealed partial class RmlDataModel
             var rows = new IReadOnlyList<T>?[entries.Count];
             for (int i = 0; i < rows.Length; i++)
                 rows[i] = entries[i].Value;
-            inner.Stage(rows, refresh);
+            inner.Stage(rows, refresh, index => outer.TryGetCurrentEntry(index, out var entry) &&
+                ReferenceEquals(entry.Value, rows[index]));
         });
         AttachProperty(RmlProperty.FromTree(name, tree, ""));
         return this;
@@ -133,7 +134,11 @@ internal sealed partial class RmlProperty
     {
         var kind = ScalarKind<T>();
         var items = new RmlCollection<T>(get);
-        var property = new RmlProperty(name, member, kind, items.Read, items.Write) { Collection = items };
+        var property = new RmlProperty(name, member, kind, items.Read, items.Write)
+        {
+            Collection = items,
+            CanReadIndexed = items.HasIndex
+        };
         items.Changed = () => Volatile.Write(ref property.Pending, 1);
         return property;
     }
@@ -180,9 +185,11 @@ internal class RmlCollection<T>(Func<IReadOnlyList<T>?> get) : IRmlCollection
 
     internal T Read(int index) => _items[index];
 
+    internal bool HasIndex(int index) => (uint)index < (uint)_items.Count;
+
     internal bool Write(int index, T value)
     {
-        if (_items is not IList<T> list || (list.IsReadOnly && list is not T[])) return false;
+        if (!HasIndex(index) || _items is not IList<T> list || (list.IsReadOnly && list is not T[])) return false;
         list[index] = value;
         return true;
     }

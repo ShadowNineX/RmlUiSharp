@@ -33,7 +33,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
     private static int ReadIndexedScalar(long token, int index, nint destination, delegate* unmanaged[Cdecl]<nint, VariantData*, int> assign)
     {
         using var scope = Host.EnterCallback();
-        try { return SendVariant(Host.IndexedScalarSlots[token].Get(index), destination, assign); }
+        try
+        {
+            var slot = Host.IndexedScalarSlots[token];
+            return slot.CanRead?.Invoke(index) == false ? 0 : SendVariant(slot.Get(index), destination, assign);
+        }
         catch (Exception ex) { Host.Capture(ex, discardDeferredEvents: true); return 0; }
     }
 

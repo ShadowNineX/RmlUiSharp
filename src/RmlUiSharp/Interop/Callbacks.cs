@@ -149,7 +149,9 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         using var scope = Host.EnterCallback();
         try
         {
-            switch (Host.Properties[token].Getter)
+            var property = Host.Properties[token];
+            if (property.CanReadIndexed?.Invoke(index) == false) return 0;
+            switch (property.Getter)
             {
                 case Func<string> get: return Send(get() ?? "", text, write);
                 case Func<bool> get: *flag = get() ? 1 : 0; break;

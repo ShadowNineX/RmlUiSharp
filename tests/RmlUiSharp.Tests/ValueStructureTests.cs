@@ -449,6 +449,62 @@ public sealed class ValueStructureTests
     }
 
     [Fact]
+    public void ReadModifyWriteOverClearedListAndValueRowAliasesDoesNotThrow()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("stale-alias-reads", 240, 100);
+        var row = new EditableRow(80);
+        var plain = new ObservableCollection<int> { 80 };
+        var inner = new ObservableCollection<int> { 80 };
+        var plans = new ObservableCollection<FlightPlan> { new(80, "Scout", default) };
+        using var model = context.CreateDataModel("flight")
+            .RegisterScalar<Quantity, ulong>(quantity => quantity.Value, (ulong value, out Quantity nextValue) =>
+            {
+                nextValue = new(value);
+                return true;
+            })
+            .Bind("plain", plain)
+            .BindLists<int>("lists", new[] { inner })
+            .BindStructure("row", row, schema => schema.Collection("altitudes", item => item.Altitudes)
+                .CollectionOfVariants("variants", item => item.Variants)
+                .CollectionOfScalars("registered", item => item.RegisteredList))
+            .BindValueStructures("plans", plans,
+                schema => schema.Member("altitude", plan => plan.Altitude, (plan, altitude) => plan with { Altitude = altitude }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <div data-alias-edit="plain[0]"><button class="write" data-event-click="edit = edit + 1"/></div>
+              <div data-alias-edit="lists[0][0]"><button class="write" data-event-click="edit = edit + 1"/></div>
+              <div data-alias-edit="row.altitudes[0]"><button class="write" data-event-click="edit = edit + 1"/></div>
+              <div data-alias-edit="row.variants[0]"><button class="write" data-event-click="edit = edit + 1"/></div>
+              <div data-alias-edit="row.registered[0]"><button class="write" data-event-click="edit = edit + 1"/></div>
+              <div data-alias-edit="plans[0].altitude"><button class="write" data-event-click="edit = edit + 1"/></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+        foreach (var button in document.QueryAll(".write")) button.Click();
+        Assert.Equal(81, Assert.Single(plain));
+        Assert.Equal(81, Assert.Single(inner));
+        Assert.Equal(81, Assert.Single(row.Altitudes));
+        Assert.Equal(81, Convert.ToInt32(Assert.Single(row.Variants)));
+        Assert.Equal(81UL, Assert.Single(row.RegisteredList).Value);
+        Assert.Equal(81, Assert.Single(plans).Altitude);
+
+        plain.Clear();
+        inner.Clear();
+        row.Altitudes.Clear();
+        row.Variants.Clear();
+        row.RegisteredList.Clear();
+        plans.Clear();
+        foreach (var button in document.QueryAll(".write")) button.Click();
+        Assert.Empty(plain);
+        Assert.Empty(inner);
+        Assert.Empty(row.Altitudes);
+        Assert.Empty(row.Variants);
+        Assert.Empty(row.RegisteredList);
+        Assert.Empty(plans);
+    }
+
+    [Fact]
     public void ValueStructureCollectionResolvesCurrentRowsAndReplacesTheWholeItem()
     {
         using var ui = RmlUi.Create();

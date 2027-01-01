@@ -16,6 +16,15 @@
     {
       "header": "Core/DataVariable.h",
       "signatures": [
+        "bool Get(Variant& variant) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ReadModifyWriteOverClearedListAndValueRowAliasesDoesNotThrow",
+      "scope": "Reads and increments native RML aliases backed by primitive, variant, registered, jagged and value-structure collections. After clearing a backing list, native reads reject stale indexes without throwing or changing another item."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
         "bool Set(const Variant& variant)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",

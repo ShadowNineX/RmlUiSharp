@@ -40,7 +40,7 @@ public sealed class RmlStructure<T> where T : class
         Name(name);
         TValue Read(int index) => get(_items[index]);
         Func<int, TValue, bool>? write = set is null ? null : (index, value) => IsCurrent(index) && set(_items[index], value);
-        Definition.Children.Add((name, TreeDefinition.Scalar(kind, Read, write)));
+        Definition.Children.Add((name, TreeDefinition.Scalar(kind, Read, write, IsCurrent)));
         return this;
     }
 
@@ -74,7 +74,7 @@ public sealed class RmlStructure<T> where T : class
             throw new ArgumentException("The registered scalar definition is read-only.", "set");
         Name(name);
         var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])),
-            write is null ? null : (index, value) => IsCurrent(index) && write(_items[index], definition, value, () => IsCurrent(index)));
+            write is null ? null : (index, value) => IsCurrent(index) && write(_items[index], definition, value, () => IsCurrent(index)), IsCurrent);
         Definition.Children.Add((name, TreeDefinition.Scalar(definition.Token, slot)));
         return this;
     }
@@ -101,7 +101,7 @@ public sealed class RmlStructure<T> where T : class
         }
 
         Func<int, object?, bool>? write = set is null ? null : (index, value) => IsCurrent(index) && set(_items[index], value);
-        Definition.Children.Add((name, TreeDefinition.Variant(new(Read, write))));
+        Definition.Children.Add((name, TreeDefinition.Variant(new(Read, write, IsCurrent))));
         return this;
     }
 
@@ -218,7 +218,7 @@ public sealed class RmlStructure<T> where T : class
         var layout = new TreeArrayLayout<T, TValue>(get, parentIsCurrent);
         _tree.OnDispose(layout.Clear);
         var node = layout.CreateDefinition();
-        node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write)));
+        node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write, layout.CanRead)));
         Definition.Children.Add((name, node));
         _refresh.Add((items, refresh, ancestorIsCurrent) => layout.Stage(items, refresh, ancestorIsCurrent));
         return this;
@@ -348,7 +348,7 @@ public sealed class RmlStructure<T> where T : class
                 next[i] = new(() => entry.Value, () => entry.BeginUpdate(_tree, OwnsList),
                     () => OwnsList() && entry.IsInBounds);
             }
-            child.Stage(next, refresh);
+            child.Stage(next, refresh, index => next[index].IsCurrent?.Invoke() != false);
         });
         return this;
     }
@@ -541,7 +541,7 @@ internal sealed partial class RmlProperty
                 next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree, OwnsList),
                     () => OwnsList() && entry.IsInBounds);
             }
-            schema.Stage(next, refresh);
+            schema.Stage(next, refresh, index => next[index].IsCurrent?.Invoke() != false);
         });
         return FromTree(name, tree, member);
     }
@@ -562,8 +562,8 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
     internal static TreeDefinition Structure() => new(0, new("", "", 0, null, null), null);
     internal static TreeDefinition Array(Func<int, int> count, Func<int, int> start) =>
         new(1, new("", "", 1, count, null), new("", "", 1, start, null));
-    internal static TreeDefinition Scalar<T>(int kind, Func<int, T> get, Func<int, T, bool>? set) =>
-        new(2, new("", "", kind, get, set), null);
+    internal static TreeDefinition Scalar<T>(int kind, Func<int, T> get, Func<int, T, bool>? set,
+        Func<int, bool>? canRead = null) => new(2, new("", "", kind, get, set) { CanReadIndexed = canRead }, null);
     internal static TreeDefinition Scalar(long definition, IndexedScalarSlot slot) =>
         new(2, null, null) { RegisteredScalar = (definition, slot) };
     internal static TreeDefinition Variant(IndexedScalarSlot slot) => new(2, null, null) { VariantScalar = slot };
@@ -587,12 +587,12 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
         }
 
         var node = layout.CreateDefinition();
-        node.Children.Add(("", Variant(new(Read, Write))));
+        node.Children.Add(("", Variant(new(Read, Write, layout.CanRead))));
         return node;
     }
 }
 
-internal sealed record IndexedScalarSlot(Func<int, object?> Get, Func<int, object?, bool>? Set);
+internal sealed record IndexedScalarSlot(Func<int, object?> Get, Func<int, object?, bool>? Set, Func<int, bool>? CanRead = null);
 
 public sealed partial class RmlUi
 {
@@ -782,7 +782,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             return decode!(value, () => entry.Value, Apply);
         }
 
-        var slot = new IndexedScalarSlot(index => definition.Encode(Read(index)), decode is null ? null : WriteValue);
+        var slot = new IndexedScalarSlot(index => definition.Encode(Read(index)), decode is null ? null : WriteValue, CanRead);
         node.Children.Add(("", TreeDefinition.Scalar(definition.Token, slot)));
         return node;
     }
@@ -853,6 +853,9 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
 
     internal TItem Read(int index) => _entries[index].Value;
     internal bool Write(int index, TItem value) => TryGetCurrentEntry(index, out var entry) && entry.Write(value);
+
+    // A failed refresh retains the published list. It remains readable unless the list itself lost the item.
+    internal bool CanRead(int index) => (uint)index < (uint)_entries.Count && _entries[index].IsInBounds;
 
     private bool OwnsEntry(Entry entry)
     {
