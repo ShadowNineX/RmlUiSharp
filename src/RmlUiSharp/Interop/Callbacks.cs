@@ -19,7 +19,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
 {
     // Keep in sync with sharp::start, including signature changes that leave the table size unchanged.
     // Includes nested function tables such as ElementRenderOperations.
-    private readonly ulong _abiVersion = 76;
+    private readonly ulong _abiVersion = 77;
     private readonly ulong _useTextInput;
     private delegate* unmanaged[Cdecl]<long, PluginNotification, byte*, byte*, byte*, long, void> _pluginEvent = &PluginEvent;
     private delegate* unmanaged[Cdecl]<byte*, long, int, void> _textInput = &TextInput;
@@ -338,7 +338,11 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
             var capabilities = renderer is IRmlCompiledGeometryRenderer ? RendererCapabilities.Compile : RendererCapabilities.None;
             if (renderer is IRmlCompiledClipMaskRenderer) capabilities |= RendererCapabilities.ClipMask;
             if (renderer is IRmlCompiledShaderRenderer) capabilities |= RendererCapabilities.Shader;
-            if (renderer is RmlLegacyRendererAdapter.NativeInterface) capabilities |= RendererCapabilities.LegacyImmediate;
+            if (renderer is RmlLegacyRendererAdapter.NativeInterface legacy)
+            {
+                capabilities |= RendererCapabilities.Legacy;
+                if (legacy.CompileGeometry) capabilities |= RendererCapabilities.Compile;
+            }
             if (renderer?.Capabilities.HasFlag(RmlRendererCapabilities.Layers) == true) capabilities |= RendererCapabilities.Layers;
             *rendererCapabilities = (int)capabilities;
             return 1;

@@ -15,7 +15,7 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         ClipMask = 2,
         Shader = 4,
         Layers = 8,
-        LegacyImmediate = 16
+        Legacy = 16
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -26,8 +26,44 @@ internal unsafe partial struct Callbacks // sonda-ignore: cs/unsafe-code
         private delegate* unmanaged[Cdecl]<int, nuint, void> _release = &ReleaseGeometry;
         private delegate* unmanaged[Cdecl]<int, int, nuint, float, float, void> _renderClip = &RenderCompiledClipMask;
         private delegate* unmanaged[Cdecl]<int, nuint, nuint, float, float, nuint, double, void> _renderShader = &RenderCompiledShader;
+        private delegate* unmanaged[Cdecl]<int, RmlLegacyVertex*, int, int*, int, nuint, nuint*, int> _compileLegacy = &CompileLegacyGeometry;
+        private delegate* unmanaged[Cdecl]<int, nuint, float, float, void> _renderLegacy = &RenderLegacyGeometry;
+        private delegate* unmanaged[Cdecl]<int, nuint, void> _releaseLegacy = &ReleaseLegacyGeometry;
 
         public GeometryCallbacks() { }
+    }
+
+    private static RmlLegacyRendererAdapter.NativeInterface LegacyBackend(int rendererId) =>
+        (RmlLegacyRendererAdapter.NativeInterface)Host.BackendFor(rendererId)!;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int CompileLegacyGeometry(int rendererId, RmlLegacyVertex* vertices, int count, int* indices,
+        int indexCount, nuint texture, nuint* handle)
+    {
+        using var scope = Host.EnterCallback();
+        try
+        {
+            var backend = LegacyBackend(rendererId);
+            *handle = backend.Host.CompileGeometry(new(vertices, count), new(indices, indexCount), backend.ResolveTexture(texture));
+            return 1;
+        }
+        catch (Exception ex) { Host.Capture(ex); return 0; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void RenderLegacyGeometry(int rendererId, nuint geometry, float x, float y)
+    {
+        using var scope = Host.EnterCallback();
+        try { LegacyBackend(rendererId).Host.DrawCompiledGeometry(geometry, new(x, y)); }
+        catch (Exception ex) { Host.Capture(ex); }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void ReleaseLegacyGeometry(int rendererId, nuint geometry)
+    {
+        using var scope = Host.EnterCallback();
+        try { LegacyBackend(rendererId).Host.ReleaseCompiledGeometry(geometry); }
+        catch (Exception ex) { Host.Capture(ex); }
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

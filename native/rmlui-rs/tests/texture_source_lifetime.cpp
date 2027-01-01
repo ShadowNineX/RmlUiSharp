@@ -1,4 +1,6 @@
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Decorator.h>
+#include <RmlUi/Core/Property.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/Spritesheet.h>
 #include <RmlUi/Core/StreamMemory.h>
@@ -41,6 +43,27 @@ public:
             return 2;
         }
         return {};
+    }
+};
+
+class FixtureDecorator final : public Rml::Decorator {
+public:
+    explicit FixtureDecorator(Rml::Texture texture) { if (texture) AddTexture(texture); }
+    Rml::Vector2i dimensions() const { return GetTexture().GetDimensions(); }
+    Rml::DecoratorDataHandle GenerateElementData(Rml::Element*, Rml::BoxArea) const override { return {}; }
+    void ReleaseElementData(Rml::DecoratorDataHandle) const override {}
+    void RenderElement(Rml::Element*, Rml::DecoratorDataHandle) const override {}
+};
+
+class FixtureDecoratorInstancer final : public Rml::DecoratorInstancer {
+public:
+    int calls = 0;
+
+    Rml::SharedPtr<Rml::Decorator> InstanceDecorator(const Rml::String& name, const Rml::PropertyDictionary&,
+            const Rml::DecoratorInstancerInterface& instancer_interface) override {
+        ++calls;
+        const auto texture = name == "fixture-image" ? instancer_interface.GetTexture("atlas.tga") : Rml::Texture{};
+        return Rml::MakeShared<FixtureDecorator>(texture);
     }
 };
 
@@ -88,6 +111,56 @@ bool verifies_sprite_texture_lifetimes(FixtureSystem& system, FixtureRenderer& r
             "The retained spritesheet did not resolve the atlas in the replacement manager.");
 }
 
+bool verifies_decorator_cache_lifetimes(FixtureRenderer& renderer) {
+    auto* context = Rml::CreateContext("decorator-cache-fixture", {160, 120});
+    if (!check(context != nullptr, "Could not create the decorator evaluation context.")) return false;
+
+    constexpr char rules[] = "body { display: block; }";
+    Rml::StreamMemory stream(reinterpret_cast<const Rml::byte*>(rules), sizeof(rules) - 1);
+    stream.SetSourceURL("ui/main.rcss");
+    Rml::StyleSheetContainer sheet;
+    if (!check(sheet.LoadStyleSheetContainer(&stream) && sheet.UpdateCompiledStyleSheet(context),
+            "Could not compile the decorator stylesheet.")) return false;
+
+    FixtureDecoratorInstancer instancer;
+    const Rml::DecoratorDeclarationList declarations{
+        {{"fixture-image", &instancer, {}, Rml::BoxArea::Padding},
+         {"fixture-neutral", &instancer, {}, Rml::BoxArea::Padding}}, "fixture-image(), fixture-neutral()"
+    };
+    const Rml::PropertySource source("ui/main.rcss", 1, "body");
+    const auto& compiled = *sheet.GetCompiledStyleSheet();
+    std::optional<Rml::RenderManager> reusable_manager;
+    const auto first_address = reinterpret_cast<std::uintptr_t>(&reusable_manager.emplace(&renderer));
+    const auto& initial = compiled.InstanceDecorators(*reusable_manager, declarations, &source);
+    if (!check(initial.size() == 2, "Could not instance the initial decorators.")) return false;
+    auto first_image = initial[0];
+    const auto neutral = initial[1];
+    if (!check(&compiled.InstanceDecorators(*reusable_manager, declarations, &source) == &initial && instancer.calls == 2,
+            "The same manager did not reuse the original decorator list.")) return false;
+
+    Rml::RenderManager live_manager(&renderer);
+    const auto& live = compiled.InstanceDecorators(live_manager, declarations, &source);
+    if (!check(live.size() == 2 && live[0] != first_image && live[1] == neutral && instancer.calls == 3,
+            "Two live managers did not reuse only the texture-free decorator.")) return false;
+    if (!check(&compiled.InstanceDecorators(*reusable_manager, declarations, &source) == &initial && instancer.calls == 3,
+            "Switching managers invalidated a live cached decorator list.")) return false;
+
+    const std::weak_ptr<const Rml::Decorator> expired_image = first_image;
+    first_image.reset();
+    reusable_manager.reset();
+    if (!check(first_address == reinterpret_cast<std::uintptr_t>(&reusable_manager.emplace(&renderer)),
+            "The replacement manager did not reuse the original decorator manager storage.")) return false;
+    if (!check(reusable_manager->LoadTexture("different.tga", "ui/main.rcss").GetDimensions() == Rml::Vector2i(13, 17),
+            "Could not occupy the replacement manager's first file texture slot.")) return false;
+    const auto& replacement = compiled.InstanceDecorators(*reusable_manager, declarations, &source);
+    if (!check(replacement.size() == 2 && expired_image.expired() && replacement[1] == neutral &&
+            instancer.calls == 4, "The manager address reused an expired textured decorator.")) return false;
+    const auto& image = static_cast<const FixtureDecorator&>(*replacement[0]);
+    return check(image.dimensions() == Rml::Vector2i(64, 32) &&
+            &compiled.InstanceDecorators(live_manager, declarations, &source) == &live && instancer.calls == 4,
+            "The replacement did not load the correct texture or broke the still-live cache.");
+}
+
 } // namespace
 
 int main() {
@@ -96,7 +169,8 @@ int main() {
     Rml::SetSystemInterface(&system);
     Rml::SetRenderInterface(&renderer);
     if (!check(Rml::Initialise(), "Could not initialize RmlUi.")) return EXIT_FAILURE;
-    const auto passed = verifies_sprite_texture_lifetimes(system, renderer);
+    const auto sprites_passed = verifies_sprite_texture_lifetimes(system, renderer);
+    const auto decorators_passed = verifies_decorator_cache_lifetimes(renderer);
     Rml::Shutdown();
-    return passed ? EXIT_SUCCESS : EXIT_FAILURE;
+    return sprites_passed && decorators_passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }

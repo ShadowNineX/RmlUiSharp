@@ -112,8 +112,8 @@ class Engine {
         Backend(const Callbacks& cb, int id) {
             if (!cb.create_renderer(id, &interface_ptr, &capabilities))
                 throw std::runtime_error("Could not initialize the host renderer.");
-            if (capabilities & int(RendererCapability::LegacyImmediate)) {
-                legacy = std::make_unique<LegacyRenderer>(cb, id);
+            if (capabilities & int(RendererCapability::Legacy)) {
+                legacy = std::make_unique<LegacyRenderer>(cb, id, (capabilities & int(RendererCapability::Compile)) != 0);
                 interface_ptr = legacy->GetAdaptedInterface();
             } else if (!interface_ptr) {
                 managed = std::make_unique<Renderer>(cb, id, capabilities);
@@ -3021,7 +3021,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 76)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 77)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

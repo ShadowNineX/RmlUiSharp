@@ -22,6 +22,7 @@
 #include <memory>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace sharp {
@@ -344,6 +345,9 @@ struct Callbacks {
         void (*release)(int, uintptr_t);
         void (*render_clip)(int, int, uintptr_t, float, float);
         void (*render_shader)(int, uintptr_t, uintptr_t, float, float, uintptr_t, double);
+        int (*compile_legacy)(int, const Rml::Vertex*, int, const int*, int, uintptr_t, uintptr_t*);
+        void (*render_legacy)(int, uintptr_t, float, float);
+        void (*release_legacy)(int, uintptr_t);
     } geometry;
 };
 
@@ -353,22 +357,40 @@ struct Callbacks {
 inline thread_local bool discard_empty_custom_layer = false;
 
 // Capability bits returned by the managed create_renderer callback.
-enum class RendererCapability : int { Compile = 1, ClipMask = 2, Shader = 4, Layers = 8, LegacyImmediate = 16 };
+enum class RendererCapability : int { Compile = 1, ClipMask = 2, Shader = 4, Layers = 8, Legacy = 16 };
 
-// GetAdaptedInterface owns the converted CPU meshes. Leave the legacy compilation
-// hooks at their immediate-mode defaults: Core caches compiled variants past
-// texture release, while a managed host may immediately reuse its texture handles.
+// The compatibility adapter owns converted CPU meshes and per-texture variants.
 class LegacyRenderer final : public Rml::RenderInterfaceCompatibility {
     const Callbacks& cb;
     const int id;
+    const bool compile_geometry;
+    bool compile_failed = false;
     bool enabled = false;
     int left = 0, top = 0, width = 0, height = 0;
 
 public:
-    LegacyRenderer(const Callbacks& cb, int id) : cb(cb), id(id) {}
+    LegacyRenderer(const Callbacks& cb, int id, bool compile_geometry)
+        : cb(cb), id(id), compile_geometry(compile_geometry) {}
 
+    uintptr_t CompileGeometry(Rml::Vertex* vertices, int count, int* indices, int index_count,
+                              Rml::TextureHandle texture) override {
+        if (!compile_geometry)
+            return Rml::RenderInterfaceCompatibility::CompileGeometry(vertices, count, indices, index_count, texture);
+        uintptr_t handle = 0;
+        compile_failed = !cb.geometry.compile_legacy(id, vertices, count, indices, index_count, texture, &handle);
+        return compile_failed ? 0 : handle;
+    }
+    void RenderCompiledGeometry(uintptr_t geometry, const Rml::Vector2f& offset) override {
+        cb.geometry.render_legacy(id, geometry, offset.x, offset.y);
+    }
+    void ReleaseCompiledGeometry(uintptr_t geometry) override {
+        cb.geometry.release_legacy(id, geometry);
+    }
     void RenderGeometry(Rml::Vertex* vertices, int count, int* indices, int index_count,
                         Rml::TextureHandle texture, const Rml::Vector2f& offset) override {
+        // Core immediately calls this fallback after a zero handle. Only a declined
+        // compilation should draw, never a captured exception.
+        if (std::exchange(compile_failed, false)) return;
         cb.draw(id, vertices, count, indices, index_count, offset.x, offset.y, texture);
     }
     bool LoadTexture(Rml::TextureHandle& texture, Rml::Vector2i& size, const Rml::String& source) override {
