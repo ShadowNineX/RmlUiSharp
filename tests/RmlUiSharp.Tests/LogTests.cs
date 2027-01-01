@@ -38,6 +38,33 @@ public sealed class LogTests
     }
 
     [Fact]
+    public void MissingFontDiagnosticUsesTheInheritedNamedProperty()
+    {
+        var logger = new RecordingLogger();
+        using var ui = RmlUi.CreateBuilder().WithSystemInterface(logger).Build();
+        using var context = ui.CreateContext("missing-font-family", 200, 150);
+        logger.Messages.Clear();
+
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            p { display: block; }
+            #named { display: block; font-family: rmlsharp-unregistered-test-family; }
+            </style></head><body>
+            <p id="unspecified">No family</p>
+            <div id="named"><p id="inherits">Inherited family</p></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        Assert.Contains(logger.Messages, entry => entry.Type == RmlLogType.Warning &&
+            entry.Message.StartsWith("No font face defined. Missing 'font-family' property.", StringComparison.Ordinal) &&
+            entry.Message.Contains("p#unspecified", StringComparison.Ordinal));
+        Assert.Contains(logger.Messages, entry => entry.Type == RmlLogType.Warning &&
+            entry.Message.StartsWith("No font face defined. Ensure ", StringComparison.Ordinal) &&
+            entry.Message.Contains("'rmlsharp-unregistered-test-family' [regular]", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AssertionCallbackFailurePropagatesWithoutPoisoningTheNextReport()
     {
         var logger = new RecordingLogger();

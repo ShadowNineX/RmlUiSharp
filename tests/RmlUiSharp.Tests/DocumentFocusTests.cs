@@ -55,6 +55,44 @@ public sealed class DocumentFocusTests
     }
 
     [Fact]
+    public void ShowingAnAutofocusedDocumentAlignsTheFieldWithTheScrollportBottom()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("autofocus-scroll", 240, 160);
+        const string markup = """
+            <rml><head><style>
+            body { margin: 0; }
+            #pane { display: block; width: 120px; height: 40px; overflow-x: hidden; overflow-y: auto; }
+            .spacer { display: block; height: 80px; }
+            #field { display: block; width: 64px; height: 20px; margin: 0; border-width: 0; padding: 0; tab-index: auto; }
+            </style></head>
+            <body><div id="pane"><div class="spacer"/><input id="field" autofocus=""/><div class="spacer"/></div></body></rml>
+            """;
+
+        using var withoutScroll = context.LoadDocumentFromMemory(markup)
+            .Show(RmlModalFlag.None, RmlFocusFlag.Auto, RmlScrollFlag.None);
+        var unscrolledPane = withoutScroll["pane"];
+        var unscrolledField = withoutScroll["field"];
+        Assert.Same(withoutScroll, context.FocusElement?.OwnerDocument);
+        Assert.Equal("field", context.FocusElement?.ElementId);
+        Assert.Equal(0f, unscrolledPane.ScrollTop);
+        Assert.True(unscrolledField.Bounds.Top > ScrollportBottom(unscrolledPane));
+        float distanceToTrailingAlignment = unscrolledField.Bounds.Bottom - ScrollportBottom(unscrolledPane);
+
+        using var withScroll = context.LoadDocumentFromMemory(markup)
+            .Show(RmlModalFlag.None, RmlFocusFlag.Auto, RmlScrollFlag.Auto);
+        var scrolledPane = withScroll["pane"];
+        var scrolledField = withScroll["field"];
+        Assert.Same(withScroll, context.FocusElement?.OwnerDocument);
+        Assert.Equal("field", context.FocusElement?.ElementId);
+        Assert.Equal(distanceToTrailingAlignment, scrolledPane.ScrollTop, tolerance: .001f);
+        Assert.Equal(ScrollportBottom(scrolledPane), scrolledField.Bounds.Bottom, tolerance: .001f);
+        Assert.True(scrolledField.Bounds.Top > scrolledPane.Bounds.Top);
+
+        static float ScrollportBottom(RmlElement pane) => pane.Bounds.Top + pane.Layout.Client.Bottom;
+    }
+
+    [Fact]
     public void UpdatingOneDocumentRefreshesItsLayoutWithoutUpdatingTheOtherDocument()
     {
         using var ui = RmlUi.Create();
