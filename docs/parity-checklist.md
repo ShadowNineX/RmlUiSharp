@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1192 spellings have exact linked evidence. 85 have no exact link, including 8 classified internal.
+1197 spellings have exact linked evidence. 80 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1192 |
-| Needs exact evidence | 77 |
+| Exact evidence linked | 1197 |
+| Needs exact evidence | 72 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -1035,7 +1035,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `static ThisType TranslateZ(Component z) noexcept` · line 433 · [`DiagonalTranslationAndScaleFollowTheHomogeneousAxes`](../tests/RmlUiSharp.Tests/MatrixTests.cs) · Inventory [Available](value-inventory.md?plain=1#L49)
 - [ ] **Needs exact evidence** · `inline const TransposeType& Transpose() const noexcept` · line 275 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L54)
 - [ ] **Needs exact evidence** · `inline Component* data() noexcept` · line 228 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L58)
-- [ ] **Needs exact evidence** · `inline const Component* data() const noexcept` · line 229 · No exact evidence · Inventory [Partial](value-inventory.md?plain=1#L58)
+- [x] **Exact evidence linked** · `inline const Component* data() const noexcept` · line 229 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs) · Inventory [Partial](value-inventory.md?plain=1#L58)
 
 ### `Core/MeshUtilities.h`
 
@@ -1051,8 +1051,8 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ObserverPtr.h) · [foundation-inventory.md](foundation-inventory.md)
 
-- [ ] **Needs exact evidence** · `ObserverPtr<T> GetObserverPtr()` · line 115 · No exact evidence
-- [ ] **Needs exact evidence** · `T* get() const noexcept` · line 84 · No exact evidence
+- [x] **Exact evidence linked** · `ObserverPtr<T> GetObserverPtr()` · line 115 · [`LivenessFollowsTheNativeElementThroughDetachReleaseAndDocumentClose`](../tests/RmlUiSharp.Tests/TreeTests.cs)
+- [x] **Exact evidence linked** · `T* get() const noexcept` · line 84 · [`LivenessFollowsTheNativeElementThroughDetachReleaseAndDocumentClose`](../tests/RmlUiSharp.Tests/TreeTests.cs)
 - [ ] **Needs exact evidence** · `void reset() noexcept` · line 90 · No exact evidence
 
 ### `Core/Plugin.h`
@@ -1525,7 +1525,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [ ] **Needs exact evidence** · `static FamilyId Id()` · line 60 · No exact evidence
 - [x] **Exact evidence linked** · `bool IsClass(Rml::ClassId type_identifier) const override` · line 85 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
 - [x] **Exact evidence linked** · `virtual bool IsClass(Rml::ClassId type_identifier) const` · line 76 · [`ComparesNativeClassesIndependentlyOfTagsAndCssClasses`](../tests/RmlUiSharp.Tests/ElementInspectionTests.cs)
-- [ ] **Needs exact evidence** · `Derived rmlui_dynamic_cast(Base base_instance)` · line 110 · No exact evidence
+- [x] **Exact evidence linked** · `Derived rmlui_dynamic_cast(Base base_instance)` · line 110 · [`EagerSourceLoadingUsesBothExtensionsBeforeLayoutAndDoesNotReloadCurrentSources`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs)
 - [ ] **Needs exact evidence** · `Derived rmlui_static_cast(Base base_instance)` · line 124 · No exact evidence
 - [ ] **Needs exact evidence** · `const char* rmlui_type_name()` · lines 141, 154 · No exact evidence
 - [ ] **Needs exact evidence** · `const char* rmlui_type_name(const T& )` · line 149 · No exact evidence
@@ -1662,7 +1662,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Variant.h) · [value-inventory.md](value-inventory.md)
 
 - [ ] **Needs exact evidence** · `void Clear()` · line 65 · No exact evidence
-- [ ] **Needs exact evidence** · `T Get(T default_value = T()) const` · line 74 · No exact evidence
+- [x] **Exact evidence linked** · `T Get(T default_value = T()) const` · line 74 · [`NativeConversionsAndFallbacksArePreserved`](../tests/RmlUiSharp.Tests/ElementAttributeTests.cs)
 - [x] **Exact evidence linked** · `bool GetInto(T& value) const` · line 82 · [`StandaloneEnumReadsRespectEveryUnderlyingIntegerWidth`](../tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs), [`ScalarFormattingPreservesIntegerWidthsAndNativeCharacterAndFloatRules`](../tests/RmlUiSharp.Tests/VariantFormattingTests.cs), [`EventConversionsMatchNativeTextRulesDuringDispatchAndAfterShutdown`](../tests/RmlUiSharp.Tests/OwnedVariantConversionTests.cs)
 - [x] **Exact evidence linked** · `const T& GetReference() const` · line 87 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
 - [x] **Exact evidence linked** · `inline Type GetType() const` · line 67 · [`AuthoredTransitionVariantsKeepExpandedSettingsAfterReplacementAndShutdown`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs), [`AuthoredAnimationVariantsOwnNamesAndPlaybackSettings`](../tests/RmlUiSharp.Tests/ComputedStyleTests.cs)
