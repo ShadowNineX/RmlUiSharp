@@ -12,6 +12,52 @@ public sealed class ColorConversionTests
     }
 
     [Fact]
+    public void ByteAdditionAndSubtractionWrapAllFourChannels()
+    {
+        var left = new RmlColor(250, 1, 150, 0);
+        var right = new RmlColor(10, 200, 150, 255);
+
+        Assert.Equal(new RmlColor(4, 201, 44, 255), left.AddWrapping(right));
+        Assert.Equal(new RmlColor(240, 57, 0, 1), left.SubtractWrapping(right));
+    }
+
+    [Fact]
+    public void CheckedByteScalingTruncatesEveryRepresentableChannel()
+    {
+        var color = new RmlColor(255, 170, 3, 5);
+        Assert.Equal(new RmlColor(127, 85, 1, 2), color.MultiplyChecked(0.5f));
+        Assert.Equal(new RmlColor(127, 85, 1, 2), color.DivideChecked(2));
+        Assert.Equal(color, color.MultiplyChecked(1.002f));
+        Assert.Equal(default(RmlColor), color.MultiplyChecked(-0.002f));
+        Assert.Equal(default(RmlColor), color.DivideChecked(float.PositiveInfinity));
+    }
+
+    [Fact]
+    public void CheckedByteDirectDivisionKeepsChannelQuotientsDistinctFromReciprocalScaling()
+    {
+        var color = new RmlColor(41, 82, 0, 41);
+        Assert.Equal(new RmlColor(1, 2, 0, 1), color.DivideChecked(41));
+        Assert.Equal(new RmlColor(0, 1, 0, 0), color.MultiplyChecked(1f / 41));
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    [InlineData(2f)]
+    [InlineData(-1f)]
+    public void CheckedByteMultiplicationRejectsNonfiniteOrOutOfRangeChannels(float scalar) =>
+        Assert.Throws<OverflowException>(() => new RmlColor(0, 0, 0, 255).MultiplyChecked(scalar));
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(0f)]
+    [InlineData(0.5f)]
+    [InlineData(-1f)]
+    public void CheckedByteDivisionRejectsNonfiniteOrOutOfRangeChannels(float scalar) =>
+        Assert.Throws<OverflowException>(() => new RmlColor(0, 0, 0, 255).DivideChecked(scalar));
+
+    [Fact]
     public void FloatArithmeticUsesAllChannelsInOrderWithoutClamping()
     {
         var left = new RmlColorF(.25f, -2, 3, .75f);

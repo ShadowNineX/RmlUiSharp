@@ -19,7 +19,9 @@ This inventory compares the pinned public headers and inline definitions with th
 
 The inline `Colour` constructors accept either individual channels or one grayscale value for all three RGB channels, with optional alpha. `RmlColor` and `RmlColorF` support both forms. The managed records have named components and record equality.
 
-`RmlColorF` supports component-wise addition and subtraction, scalar multiplication and direct scalar division. Every operation includes alpha and preserves out-of-range channel values. C# compound assignment uses the same value operators, so `/=` divides each channel directly. Native in-place division multiplies by the reciprocal. General byte channel arithmetic and native pointer conversions remain outside the managed API.
+`RmlColorF` supports component-wise addition and subtraction, scalar multiplication and direct scalar division. Every operation includes alpha and preserves out-of-range channel values. C# compound assignment uses the same value operators, so `/=` divides each channel directly.
+
+`RmlColor.AddWrapping` and `SubtractWrapping` perform modulo 256 arithmetic on all four byte channels. `MultiplyChecked` and `DivideChecked` truncate each channel toward zero and throw on nonfinite or unrepresentable results. Native in-place division multiplies by the reciprocal. Use `MultiplyChecked(1f / scalar)` to request that calculation. Native pointer conversions remain outside the managed API.
 
 ## Math.h
 

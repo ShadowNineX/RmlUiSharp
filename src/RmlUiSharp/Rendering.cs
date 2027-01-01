@@ -16,6 +16,25 @@ public readonly record struct RmlColor(byte Red, byte Green, byte Blue, byte Alp
     /// <param name="alpha">The alpha channel, defaulting to full opacity.</param>
     public RmlColor(byte value, byte alpha = 255) : this(value, value, value, alpha) { }
 
+    /// <summary>Adds corresponding RGBA8 channels, wrapping each result modulo 256.</summary>
+    public RmlColor AddWrapping(RmlColor other) => unchecked(new(
+        (byte)(Red + other.Red), (byte)(Green + other.Green), (byte)(Blue + other.Blue), (byte)(Alpha + other.Alpha)));
+
+    /// <summary>Subtracts corresponding RGBA8 channels, wrapping each result modulo 256.</summary>
+    public RmlColor SubtractWrapping(RmlColor other) => unchecked(new(
+        (byte)(Red - other.Red), (byte)(Green - other.Green), (byte)(Blue - other.Blue), (byte)(Alpha - other.Alpha)));
+
+    /// <summary>Multiplies each RGBA8 channel by a scalar and truncates toward zero.</summary>
+    /// <exception cref="OverflowException">A channel result is nonfinite or its truncated value is outside the byte range.</exception>
+    public RmlColor MultiplyChecked(float scalar) => checked(new(
+        (byte)(Red * scalar), (byte)(Green * scalar), (byte)(Blue * scalar), (byte)(Alpha * scalar)));
+
+    /// <summary>Divides each RGBA8 channel directly by a scalar and truncates toward zero.</summary>
+    /// <remarks>Use <c>MultiplyChecked(1f / scalar)</c> for the reciprocal scaling used by native in-place division.</remarks>
+    /// <exception cref="OverflowException">A channel result is nonfinite or its truncated value is outside the byte range.</exception>
+    public RmlColor DivideChecked(float scalar) => checked(new(
+        (byte)(Red / scalar), (byte)(Green / scalar), (byte)(Blue / scalar), (byte)(Alpha / scalar)));
+
     /// <summary>Multiplies straight RGB channels by alpha for use in rendering vertices.</summary>
     /// <returns>A premultiplied color with each product truncated to a byte.</returns>
     public RmlColor ToPremultiplied() => new(
