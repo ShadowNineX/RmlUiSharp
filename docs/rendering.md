@@ -164,6 +164,8 @@ and disposing the drawing scope restores its inherited scissor, transform and cl
 
 Call `drawing.ResetDrawingState()` to disable scissoring and clip masks and restore the identity transform on the current target. The layer and its drawing-state checkpoint stay in place. Use `RestoreDrawingState()` to reapply the inherited state, or reset inside `WithDrawingState` for a temporary change.
 
+Use `CaptureDrawingState()` to save a custom drawing state and `TryApplyDrawingState(state)` to reapply it during the same render callback. The snapshot keeps the exact clip masks, transform, and scissor of its target. It expires when its target layer ends or the callback returns. If the target or viewport differs, applying it returns false before touching the renderer.
+
 ### Composite a custom element through an alpha mask
 
 `drawing.TryDrawMaskedLayer(content => content.Draw(mesh), alpha => alpha.Draw(maskMesh), [filter])`

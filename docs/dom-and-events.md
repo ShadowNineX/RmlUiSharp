@@ -153,7 +153,7 @@ Use the exact type with `GetParameter` for strings, bytes, signed characters, ve
 
 Use `e.GetConvertedParameter("point", Vector2.Zero)` to also accept a native comma-separated vector string. The opt-in getter uses checked numeric conversions and native text formatting and parsing. You can use it during synchronous interception and after shutdown. `RmlVariant.TryConvert` applies the same rules to owned values outside event handlers. For RCSS byte-color parsing, use `ui.TryParseVariant` on a live session.
 
-`GetConvertedParameter` also accepts an enum fallback, such as `e.GetConvertedParameter("key_identifier", RmlKey.Unknown)`. Enum conversions read a signed 64-bit value and check that it fits the enum's underlying type. Color-stop and box-shadow snapshots can be read by their exact types.
+`GetConvertedParameter` also accepts an enum fallback, such as `e.GetConvertedParameter("key_identifier", RmlKey.Unknown)`. Enum conversions read a signed 64-bit value and check that it fits the enum's underlying type. Color-stop and box-shadow snapshots can be read by their exact types or formatted as strings with the native formatter, during a callback or after shutdown.
 
 Supported parameter values include null, strings, booleans, `byte`, `sbyte`, 32-bit and 64-bit signed and unsigned integers, `float`, `double`, `System.Numerics.Vector2`, `Vector3`, `Vector4`, `RmlColor`, `RmlColorF`, `RmlColorStopList` and `RmlBoxShadowList`. Other types passed from C# throw `NotSupportedException`. Unsupported native values, including engine pointers, appear as null. Snapshot lookups work during synchronous callbacks and after the session closes.
 

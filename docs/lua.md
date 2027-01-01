@@ -4,7 +4,7 @@ The [RmlUi Lua manual](https://mikke89.github.io/RmlUiDoc/pages/lua_manual.html)
 
 ## Choose one interpreter
 
-The [upstream requirements](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/getting_started.html) target Lua 5.1 and later, including LuaJIT. Each package pairs a specific interpreter with its matching native bindings. The managed API is the same. Reference exactly one of these packages in an application.
+Use `RmlUiSharp.Lua` and Lua 5.4 for new applications. The other packages support applications with an existing interpreter or script compatibility requirement. Reference exactly one package. Each pairs its interpreter with matching native bindings and exposes the same managed API. [Upstream interpreter requirements](https://mikke89.github.io/RmlUiDoc/pages/lua_manual/getting_started.html)
 
 | Package | Interpreter |
 | --- | --- |
@@ -20,6 +20,8 @@ Use `LuaExtensions.LuaVersion` to inspect the compiled interpreter. Version sele
 ## Run scripts
 
 Only enable scripting for **trusted content**. Both the plugin-created state and `RmlLuaState.Create()` open Lua's standard libraries, which can read files and invoke operating-system functions. A custom RML file interface does not restrict those libraries.
+
+Use document scripts and event handlers for UI behavior such as changing labels, classes, and selections. Keep the application state and resource lifecycle in C#, and expose the values and commands the document needs through data binding or a small managed object.
 
 ```csharp
 using RmlUiSharp;
@@ -76,7 +78,7 @@ The loader cannot call RmlUi APIs during the callback. A loader exception stops 
 
 ## Compile a reusable chunk
 
-`CompileLua` compiles trusted text without running it. Invoke the chunk on the session thread and ask Lua to return a specific number of values.
+`CompileLua` compiles trusted text without running it. Invoke the chunk on the session thread and ask Lua to return a specific number of values. Each UI session uses one interpreter. For recurring handlers and frame updates, compile the chunk or capture the function during setup and reuse `Invoke` with typed arguments.
 
 Use `TryCompileLua(code, out var chunk, name)` to branch on the compiler result. When compilation fails, the method returns false with a null chunk. Lua syntax diagnostics go to the system log. Argument, session and managed callback errors still throw.
 
