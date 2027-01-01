@@ -16,12 +16,13 @@ public sealed class RmlStructure<T> where T : class
     private readonly List<Action<IReadOnlyList<T>, TreeRefresh, Func<int, bool>?>> _refresh = [];
     private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private IReadOnlyList<T> _items = Array.Empty<T>();
+    private Func<int, bool>? _isCurrent;
     internal TreeDefinition Definition { get; } = TreeDefinition.Structure();
 
     internal RmlStructure(RmlDataTree tree)
     {
         _tree = tree;
-        tree.OnDispose(() => _items = Array.Empty<T>());
+        tree.OnDispose(() => (_items, _isCurrent) = (Array.Empty<T>(), null));
     }
 
     /// <summary>Adds a scalar member with an optional setter for two-way binding.</summary>
@@ -38,7 +39,7 @@ public sealed class RmlStructure<T> where T : class
         var kind = RmlProperty.ScalarKind<TValue>();
         Name(name);
         TValue Read(int index) => get(_items[index]);
-        Func<int, TValue, bool>? write = set is null ? null : (index, value) => set(_items[index], value);
+        Func<int, TValue, bool>? write = set is null ? null : (index, value) => IsCurrent(index) && set(_items[index], value);
         Definition.Children.Add((name, TreeDefinition.Scalar(kind, Read, write)));
         return this;
     }
@@ -51,10 +52,11 @@ public sealed class RmlStructure<T> where T : class
     /// <remarks>A writable member requires a decoder. Accessors run on the session thread and must avoid RmlUi re-entry.</remarks>
     public RmlStructure<T> MemberScalar<TValue>(string name, Func<T, TValue> get, Action<T, TValue>? set = null)
     {
-        bool Write(T item, RegisteredScalar<TValue> definition, object? value)
+        bool Write(T item, RegisteredScalar<TValue> definition, object? value, Func<bool> isCurrent)
         {
             return definition.Decode!(value, () => get(item), next =>
             {
+                if (!isCurrent()) return false;
                 set!(item, next);
                 return true;
             });
@@ -64,7 +66,7 @@ public sealed class RmlStructure<T> where T : class
     }
 
     internal RmlStructure<T> MemberScalarCore<TValue>(string name, Func<T, TValue> get,
-        Func<T, RegisteredScalar<TValue>, object?, bool>? write)
+        Func<T, RegisteredScalar<TValue>, object?, Func<bool>, bool>? write)
     {
         ArgumentNullException.ThrowIfNull(get);
         var definition = _tree.GetRegisteredScalar<TValue>();
@@ -72,7 +74,7 @@ public sealed class RmlStructure<T> where T : class
             throw new ArgumentException("The registered scalar definition is read-only.", "set");
         Name(name);
         var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])),
-            write is null ? null : (index, value) => write(_items[index], definition, value));
+            write is null ? null : (index, value) => IsCurrent(index) && write(_items[index], definition, value, () => IsCurrent(index)));
         Definition.Children.Add((name, TreeDefinition.Scalar(definition.Token, slot)));
         return this;
     }
@@ -98,7 +100,7 @@ public sealed class RmlStructure<T> where T : class
             return value is string text ? RmlUi.Utf8Text(text) : value;
         }
 
-        Func<int, object?, bool>? write = set is null ? null : (index, value) => set(_items[index], value);
+        Func<int, object?, bool>? write = set is null ? null : (index, value) => IsCurrent(index) && set(_items[index], value);
         Definition.Children.Add((name, TreeDefinition.Variant(new(Read, write))));
         return this;
     }
@@ -218,7 +220,7 @@ public sealed class RmlStructure<T> where T : class
         var node = layout.CreateDefinition();
         node.Children.Add(("", TreeDefinition.Scalar(kind, layout.Read, layout.Write)));
         Definition.Children.Add((name, node));
-        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, ancestorIsCurrent) => layout.Stage(items, refresh, ancestorIsCurrent));
         return this;
     }
 
@@ -236,7 +238,7 @@ public sealed class RmlStructure<T> where T : class
         var layout = new TreeArrayLayout<T, TValue>(get);
         _tree.OnDispose(layout.Clear);
         Definition.Children.Add((name, layout.CreateDefinition(definition, _tree)));
-        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, ancestorIsCurrent) => layout.Stage(items, refresh, ancestorIsCurrent));
         return this;
     }
 
@@ -255,7 +257,7 @@ public sealed class RmlStructure<T> where T : class
         var layout = new TreeArrayLayout<T, object?>(get);
         _tree.OnDispose(layout.Clear);
         Definition.Children.Add((name, TreeDefinition.VariantArray(layout)));
-        _refresh.Add((items, refresh, _) => layout.Stage(items, refresh));
+        _refresh.Add((items, refresh, ancestorIsCurrent) => layout.Stage(items, refresh, ancestorIsCurrent));
         return this;
     }
 
@@ -375,8 +377,10 @@ public sealed class RmlStructure<T> where T : class
             refresh.Observe(item);
         }
         foreach (var child in _refresh) child(items, refresh, isCurrent);
-        refresh.Publish.Add(() => _items = items);
+        refresh.Publish.Add(() => (_items, _isCurrent) = (items, isCurrent));
     }
+
+    private bool IsCurrent(int index) => (uint)index < (uint)_items.Count && _isCurrent?.Invoke(index) != false;
 }
 
 public sealed partial class RmlDataModel
@@ -487,11 +491,7 @@ internal sealed partial class RmlProperty
         var schema = new RmlStructure<T>(tree);
         configure(schema);
         schema.Validate();
-        tree.Configure(schema.Definition, refresh =>
-        {
-            var item = get();
-            schema.Stage([item], refresh, _ => ReferenceEquals(get(), item));
-        });
+        tree.Configure(schema.Definition, refresh => schema.Stage([get()], refresh));
         return FromTree(name, tree, member);
     }
 
@@ -578,8 +578,7 @@ internal sealed record TreeDefinition(int Type, RmlProperty? Primary, RmlPropert
 
         bool Write(int index, object? value)
         {
-            var entry = layout.GetEntry(index);
-            if (entry.WritableList is not { } list || (uint)entry.Index >= (uint)list.Count) return false;
+            if (!layout.TryGetCurrentEntry(index, out var entry) || entry.WritableList is not { } list) return false;
             // A covariant array can implement IList<object?> without being able to store every variant.
             if (list is Array array && value is not null && !array.GetType().GetElementType()!.IsInstanceOfType(value))
                 return false;
@@ -757,6 +756,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     private (int Start, int Count)[] _ranges = [];
     private List<Entry> _entries = [];
     private IReadOnlyList<T>? _parents;
+    private Func<int, bool>? _ancestorIsCurrent;
     internal TreeDefinition CreateDefinition() => TreeDefinition.Array(index => _ranges[index].Count, index => _ranges[index].Start);
 
     internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition, RmlDataTree tree)
@@ -765,16 +765,17 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
         var decode = definition.Decode;
         bool WriteValue(int index, object? value)
         {
-            var entry = _entries[index];
+            if (!TryGetCurrentEntry(index, out var entry)) return false;
             if (definition.ReadsCurrentOnWrite)
             {
-                var write = entry.BeginUpdate(tree);
+                var write = entry.BeginUpdate(tree, () => OwnsEntry(entry));
                 return write is not null && write((TItem current, out TItem replacement) =>
                     definition.TryDecode(value, () => current, out replacement));
             }
             if (entry.WritableList is not { } list) return false;
             bool Apply(TItem result)
             {
+                if (!OwnsEntry(entry)) return false;
                 list[entry.Index] = result;
                 return true;
             }
@@ -821,7 +822,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
         }
     }
 
-    internal List<Entry> Stage(IReadOnlyList<T> parents, TreeRefresh refresh)
+    internal List<Entry> Stage(IReadOnlyList<T> parents, TreeRefresh refresh, Func<int, bool>? ancestorIsCurrent = null)
     {
         var ranges = new (int Start, int Count)[parents.Count];
         var entries = new List<Entry>();
@@ -836,7 +837,8 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
         refresh.Publish.Add(() =>
         {
             (_ranges, _entries) = (ranges, entries);
-            _parents = parentIsCurrent is null ? null : parents;
+            _parents = parents;
+            _ancestorIsCurrent = ancestorIsCurrent;
         });
         return entries;
     }
@@ -846,20 +848,25 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
         _ranges = [];
         _entries.Clear();
         _parents = null;
+        _ancestorIsCurrent = null;
     }
 
     internal TItem Read(int index) => _entries[index].Value;
-    internal bool Write(int index, TItem value)
-    {
-        var entry = _entries[index];
-        if (parentIsCurrent is not null)
-        {
-            var parent = _parents![entry.ParentIndex];
-            if (!parentIsCurrent(parent) || !ReferenceEquals(get(parent), entry.Items) || !entry.IsInBounds)
-                return false;
-        }
+    internal bool Write(int index, TItem value) => TryGetCurrentEntry(index, out var entry) && entry.Write(value);
 
-        return entry.Write(value);
+    private bool OwnsEntry(Entry entry)
+    {
+        var index = entry.ParentIndex;
+        if (_ancestorIsCurrent?.Invoke(index) == false) return false;
+        var parent = _parents![index];
+        return parentIsCurrent?.Invoke(parent) != false && ReferenceEquals(get(parent), entry.Items) && entry.IsInBounds;
     }
-    internal Entry GetEntry(int index) => _entries[index];
+
+    internal bool TryGetCurrentEntry(int index, out Entry entry)
+    {
+        entry = default;
+        if ((uint)index >= (uint)_entries.Count) return false;
+        entry = _entries[index];
+        return OwnsEntry(entry);
+    }
 }

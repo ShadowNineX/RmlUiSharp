@@ -38,7 +38,7 @@ public sealed class RmlValueStructure<T> where T : struct
         ArgumentNullException.ThrowIfNull(get);
         var plainWrite = Setter(update);
 
-        bool Write(Source source, RegisteredScalar<TValue> definition, object? value)
+        bool Write(Source source, RegisteredScalar<TValue> definition, object? value, Func<bool> _)
         {
             if (!definition.ReadsCurrentOnWrite)
                 return plainWrite!(source) is { } apply && definition.Decode!(value, () => get(source.Get()), apply);

@@ -16,6 +16,16 @@ public sealed class ValueStructureTests
         public List<AltitudeRow> Rows { get; } = [row];
     }
 
+    private sealed class EditableRow(int initial)
+    {
+        public int Mileage { get; set; } = initial;
+        public object? Variant { get; set; } = initial;
+        public Quantity Registered { get; set; } = new((ulong)initial);
+        public ObservableCollection<int> Altitudes { get; } = [initial];
+        public List<Quantity> RegisteredList { get; } = [new((ulong)initial)];
+        public List<object?> Variants { get; } = [initial];
+    }
+
     private sealed class FlightBoard
     {
         public Flight Selected { get; set; } = new(new(80, "Scout", new(1)), "North");
@@ -378,6 +388,64 @@ public sealed class ValueStructureTests
 
         static void Configure(RmlStructure<AltitudeRow> row) =>
             row.ValueStructure("plan", value => value.Plan, plan => plan.Collection("altitudes", value => value.Altitudes));
+    }
+
+    [Fact]
+    public void ReferenceRowAliasesRejectWritesAfterReplacementAcrossScalarKinds()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("stale-reference-members", 240, 100);
+        var old = new EditableRow(80);
+        var next = new EditableRow(120);
+        var rows = new ObservableCollection<EditableRow> { old };
+        using var model = context.CreateDataModel("flight")
+            .RegisterScalar<Quantity, ulong>(quantity => quantity.Value, (ulong value, out Quantity nextValue) =>
+            {
+                nextValue = new(value);
+                return true;
+            })
+            .BindStructures("rows", rows, row => row
+                .Member("mileage", item => item.Mileage, (item, value) => item.Mileage = value)
+                .MemberVariant("variant", item => item.Variant, (item, value) => item.Variant = value)
+                .MemberScalar("registered", item => item.Registered, (item, value) => item.Registered = value)
+                .Collection("altitudes", item => item.Altitudes)
+                .CollectionOfScalars("registered_list", item => item.RegisteredList)
+                .CollectionOfVariants("variants", item => item.Variants));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><body data-model="flight">
+              <div data-alias-edit="rows[0].mileage"><button class="write" data-event-click="edit = 105"/></div>
+              <div data-alias-edit="rows[0].variant"><button class="write" data-event-click="edit = 105"/></div>
+              <div data-alias-edit="rows[0].registered"><button class="write" data-event-click="edit = 105"/></div>
+              <div data-alias-edit="rows[0].altitudes[0]"><button id="write-altitude" class="write" data-event-click="edit = 105"/></div>
+              <div data-alias-edit="rows[0].registered_list[0]"><button class="write" data-event-click="edit = 105"/></div>
+              <div data-alias-edit="rows[0].variants[0]"><button class="write" data-event-click="edit = 105"/></div>
+            </body></rml>
+            """).Show();
+        context.Update();
+
+        rows[0] = next;
+        foreach (var button in document.QueryAll(".write")) button.Click();
+        AssertValues(80, old);
+        AssertValues(120, next);
+
+        context.Update();
+        foreach (var button in document.QueryAll(".write")) button.Click();
+        AssertValues(80, old);
+        AssertValues(105, next);
+
+        next.Altitudes.Clear();
+        document["write-altitude"].Click();
+        Assert.Empty(next.Altitudes);
+
+        static void AssertValues(int expected, EditableRow row)
+        {
+            Assert.Equal(expected, row.Mileage);
+            Assert.Equal(expected, Convert.ToInt32(row.Variant));
+            Assert.Equal((ulong)expected, row.Registered.Value);
+            Assert.Equal(expected, Assert.Single(row.Altitudes));
+            Assert.Equal((ulong)expected, Assert.Single(row.RegisteredList).Value);
+            Assert.Equal(expected, Convert.ToInt32(Assert.Single(row.Variants)));
+        }
     }
 
     [Fact]

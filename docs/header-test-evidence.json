@@ -19,6 +19,15 @@
         "bool Set(const Variant& variant)"
       ],
       "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ReferenceRowAliasesRejectWritesAfterReplacementAcrossScalarKinds",
+      "scope": "Dispatches native RML assignments to primitive, variant, and registered scalar members and their array counterparts. A replaced row rejects all stale assignments, and clearing a list before dispatch prevents an out-of-bounds write."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Set(const Variant& variant)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
       "testMethod": "ValueStructureScalarCollectionCannotWriteThroughAnOldReferenceRowAlias",
       "scope": "Dispatches an RML click assignment to a scalar collection inside a reference row. A replaced or removed row rejects the stale write, while an assignment after a model update changes the current list."
     },
