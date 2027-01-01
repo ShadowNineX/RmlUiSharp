@@ -177,6 +177,60 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
         Check(_operations->DrawShader(_writer, index, id, offset.X, offset.Y), initialFailure);
     }
 
+    /// <summary>Draws a retained mesh with a compiled shader and an explicit callback texture.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="texture">A live callback texture from the same render manager as the mesh.</param>
+    /// <param name="shader">A live shader from the same render manager as the mesh.</param>
+    /// <param name="offset">The offset from the paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <returns>False if the callback texture is unavailable and nothing was drawn.</returns>
+    /// <remarks>The draw borrows both resources. The mesh retains its original texture for later draws.</remarks>
+    public bool DrawRetainedMeshWithTextureAndShader(int index, RmlCallbackTexture texture, RmlCompiledShader shader,
+        Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(shader);
+        ValidateOffset(offset);
+        var (manager, textureId) = texture.GetDrawingIdentity(_owner);
+        return DrawWithTextureAndShader(index, shader.GetDrawHandle(_owner), manager, textureId, [], [], offset);
+    }
+
+    /// <summary>Draws a retained mesh with a compiled shader and an explicit file texture.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="texture">A live file texture view from the same render manager as the mesh.</param>
+    /// <param name="shader">A live shader from the same render manager as the mesh.</param>
+    /// <param name="offset">The offset from the paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <returns>False if the file texture is unavailable and nothing was drawn.</returns>
+    /// <remarks>The file texture resolves against its declaring source. The draw borrows both resources.</remarks>
+    public bool DrawRetainedMeshWithTextureAndShader(int index, RmlTextureView texture, RmlCompiledShader shader,
+        Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ArgumentNullException.ThrowIfNull(texture);
+        ArgumentNullException.ThrowIfNull(shader);
+        ValidateOffset(offset);
+        long manager = texture.Manager.GetTextureDrawingIdentity(_owner);
+        return DrawWithTextureAndShader(index, shader.GetDrawHandle(_owner), manager, 0,
+            texture.SourceUtf8, texture.DefinitionUtf8, offset);
+    }
+
+    private bool DrawWithTextureAndShader(int index, long shader, long manager, long texture, ReadOnlySpan<byte> source,
+        ReadOnlySpan<byte> definition, Vector2 offset)
+    {
+        uint initialFailure = _owner.CallbackFailureVersion;
+        fixed (byte* path = source)
+        fixed (byte* declaringSource = definition)
+        {
+            int status = Native.DrawDecoratorTextureWithShader(_writer, index, shader, manager, texture,
+                path, (nuint)source.Length, declaringSource, (nuint)definition.Length, offset.X, offset.Y);
+            if (status < 0 || initialFailure != _owner.CallbackFailureVersion)
+                throw new RmlException("RmlUi could not draw the retained decorator mesh with this texture and shader.");
+            return status != 0;
+        }
+    }
+
     /// <summary>Draws one retained mesh with its original texture into a temporary layer, then blends the filtered result onto the current target.</summary>
     /// <param name="index">The zero-based generation index.</param>
     /// <param name="filters">One or more live filters compiled by the same render manager, in application order.</param>

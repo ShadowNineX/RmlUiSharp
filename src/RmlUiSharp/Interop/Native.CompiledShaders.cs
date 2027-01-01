@@ -9,4 +9,8 @@ internal static partial class Native
 
     [LibraryImport(Library, EntryPoint = "rml_release_manager_shader")]
     internal static partial long ReleaseManagerShader(long manager, long shader);
+
+    [LibraryImport(Library, EntryPoint = "rml_draw_decorator_texture_with_shader")]
+    internal static unsafe partial int DrawDecoratorTextureWithShader(nint writer, int index, long shader, long manager,
+        long texture, byte* source, nuint sourceLength, byte* definition, nuint definitionLength, float x, float y);
 }

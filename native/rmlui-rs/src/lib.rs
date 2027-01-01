@@ -21,6 +21,19 @@ mod ffi {
             destination: usize,
             visitor: usize,
         ) -> i32;
+        unsafe fn draw_decorator_texture_with_shader(
+            writer: usize,
+            index: i32,
+            shader: i64,
+            manager: i64,
+            texture: i64,
+            source: *const u8,
+            source_length: usize,
+            definition: *const u8,
+            definition_length: usize,
+            x: f32,
+            y: f32,
+        ) -> i32;
         fn run_convolution_filter(
             kernel: &[f32],
             radius_x: i32,
@@ -3163,6 +3176,38 @@ export!(release_callback_texture(id: i64, texture: i64));
 export!(compile_manager_filter(context_name: str, id: i64, name: str, source: usize));
 export!(release_manager_filter(id: i64, filter: i64));
 export!(compile_manager_shader(context_name: str, id: i64, name: str, source: usize));
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn rml_draw_decorator_texture_with_shader(
+    writer: usize,
+    index: i32,
+    shader: i64,
+    manager: i64,
+    texture: i64,
+    source: *const u8,
+    source_length: usize,
+    definition: *const u8,
+    definition_length: usize,
+    x: f32,
+    y: f32,
+) -> i32 {
+    // The active render already holds the engine. Use only its synchronous callback writer.
+    unsafe {
+        ffi::draw_decorator_texture_with_shader(
+            writer,
+            index,
+            shader,
+            manager,
+            texture,
+            source,
+            source_length,
+            definition,
+            definition_length,
+            x,
+            y,
+        )
+    }
+}
 export!(release_manager_shader(id: i64, shader: i64));
 unsafe fn with_manager_mesh_buffers(
     vertices: *const u8,

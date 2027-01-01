@@ -203,6 +203,12 @@ struct DecoratorRenderWriter {
     static int draw_file_texture(const DecoratorRenderWriter* writer, int index, int64_t manager_id,
                                  const char* source, size_t length, const char* definition, size_t definition_length,
                                  float x, float y) noexcept {
+        return render_file_texture(writer, index, manager_id, source, length, definition, definition_length, x, y, {});
+    }
+
+    static int render_file_texture(const DecoratorRenderWriter* writer, int index, int64_t manager_id,
+                                    const char* source, size_t length, const char* definition, size_t definition_length,
+                                    float x, float y, const Rml::CompiledShader& shader) noexcept {
         if (!writer || writer->mesh_manager != &writer->manager || index < 0 || size_t(index) >= writer->meshes.size() ||
             !source || !length || (definition_length && !definition))
             return -1;
@@ -215,13 +221,18 @@ struct DecoratorRenderWriter {
                 Rml::String(source, length), declaring_source);
             const auto dimensions = texture.GetDimensions();
             if (dimensions.x <= 0 || dimensions.y <= 0) return 0;
-            writer->meshes[size_t(index)].geometry.Render(translation, texture);
+            writer->meshes[size_t(index)].geometry.Render(translation, texture, shader);
             return 1;
         } catch (...) { return -1; }
     }
 
     static int draw_callback_texture(const DecoratorRenderWriter* writer, int index, int64_t manager_id, int64_t texture_id,
                                      float x, float y) noexcept {
+        return render_callback_texture(writer, index, manager_id, texture_id, x, y, {});
+    }
+
+    static int render_callback_texture(const DecoratorRenderWriter* writer, int index, int64_t manager_id, int64_t texture_id,
+                                        float x, float y, const Rml::CompiledShader& shader) noexcept {
         if (!writer || writer->mesh_manager != &writer->manager || index < 0 || size_t(index) >= writer->meshes.size())
             return -1;
         const auto translation = writer->origin + Rml::Vector2f(x, y);
@@ -232,7 +243,7 @@ struct DecoratorRenderWriter {
             if (!texture) return -1;
             const auto dimensions = texture.GetDimensions();
             if (dimensions.x <= 0 || dimensions.y <= 0) return 0;
-            writer->meshes[size_t(index)].geometry.Render(translation, texture);
+            writer->meshes[size_t(index)].geometry.Render(translation, texture, shader);
             return 1;
         } catch (...) { return -1; }
     }
@@ -266,6 +277,22 @@ struct DecoratorRenderWriter {
         } catch (...) { return 0; }
     }
 };
+
+// The writer and source spans are borrowed from the active managed decorator callback.
+inline int draw_decorator_texture_with_shader(size_t frame, int32_t index, int64_t shader_id, int64_t manager_id,
+    int64_t texture_id, const uint8_t* source, size_t length, const uint8_t* definition, size_t definition_length,
+    float x, float y) noexcept {
+    const auto* writer = reinterpret_cast<const DecoratorRenderWriter*>(frame);
+    if (!writer || !shader_id) return -1;
+    try {
+        const auto* shader = writer->managers.find_shader(writer->manager, shader_id);
+        if (!shader) return -1;
+        if (texture_id)
+            return DecoratorRenderWriter::render_callback_texture(writer, index, manager_id, texture_id, x, y, *shader);
+        return DecoratorRenderWriter::render_file_texture(writer, index, manager_id, reinterpret_cast<const char*>(source),
+            length, reinterpret_cast<const char*>(definition), definition_length, x, y, *shader);
+    } catch (...) { return -1; }
+}
 
 struct DecoratorRenderOperations {
     decltype(&DecoratorRenderWriter::read_transform) read_transform;

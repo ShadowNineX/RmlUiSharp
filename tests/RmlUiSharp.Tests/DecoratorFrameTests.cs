@@ -300,6 +300,81 @@ public sealed class DecoratorFrameTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void RetainedDecoratorShaderBorrowsAnExplicitTextureWithoutChangingOrdinaryDraws(bool useFileTexture)
+    {
+        var renderer = new ShaderRecorder();
+        var otherRenderer = new ShaderRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).WithSystemInterface(new Paths()).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var other = ui.CreateContext("other", 40, 30, otherRenderer);
+        var manager = context.GetRenderManager();
+        var otherManager = other.GetRenderManager();
+        using var localShader = Assert.IsType<RmlCompiledShader>(manager.CompileShader("custom"));
+        using var foreignShader = Assert.IsType<RmlCompiledShader>(otherManager.CompileShader("custom"));
+        var declaration = new RmlTextureSource("atlas.tga", "theme/definition.rcss");
+        var localFile = manager.GetTexture(declaration);
+        var foreignFile = otherManager.GetTexture(declaration);
+        var missingFile = manager.GetTexture(new("?missing"));
+        int uploads = 0, foreignUploads = 0;
+        using var localTexture = manager.MakeCallbackTexture(_ => ++uploads == 1 ? default : new(104, 4, 4));
+        using var foreignTexture = otherManager.MakeCallbackTexture(_ => { ++foreignUploads; return new(105, 4, 4); });
+        var shader = foreignShader;
+        bool foreign = false, missing = true;
+        var quad = new Quad(Red, "?original");
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            draw.IntersectScissor(Clip);
+            var offset = new Vector2(1.4f, 2.4f);
+            bool drawn = useFileTexture
+                ? draw.DrawRetainedMeshWithTextureAndShader(0, foreign ? foreignFile : missing ? missingFile : localFile, shader, offset)
+                : draw.DrawRetainedMeshWithTextureAndShader(0, foreign ? foreignTexture : localTexture, shader, offset);
+            Assert.Equal(!missing, drawn);
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #frame { position: absolute; left: 4px; top: 5px; width: 10px; height: 8px;
+                     decorator: frame-quad(red) content-box; }
+            </style></head><body><div id="frame"/></body></rml>
+            """).Show();
+
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        shader = localShader;
+        foreign = true;
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Empty(renderer.Draws);
+        Assert.Empty(renderer.ShaderDraws);
+        Assert.Empty(otherRenderer.Loads);
+        Assert.Equal(0, uploads);
+        Assert.Equal(0, foreignUploads);
+        Assert.Null(renderer.Scissor);
+
+        foreign = false;
+        context.Render();
+        Assert.Empty(renderer.ShaderDraws);
+        var original = Assert.Single(renderer.Draws);
+        Assert.Equal((nuint)81, original.Texture);
+        missing = false;
+        context.Render();
+
+        var shaded = Assert.Single(renderer.ShaderDraws);
+        Assert.Equal((nuint)71, shaded.Shader);
+        Assert.Equal(original.Handle, shaded.Geometry);
+        Assert.Equal(new Vector2(5, 7), shaded.Translation);
+        Assert.Equal(useFileTexture ? (nuint)83 : 104, shaded.Texture);
+        Assert.Equal(Clip, shaded.Scissor);
+        Assert.Equal(original, renderer.Draws[1]);
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(useFileTexture ? 0 : 2, uploads);
+        Assert.Equal(useFileTexture ? ["?original", "?missing", "theme/definition.rcss/atlas.tga"] : ["?original"], renderer.Loads);
+        Assert.Null(renderer.Scissor);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void FilteredMeshBlendsOntoTheEnclosingTargetAndRestoresTheDecoratorState(bool nested)
     {
         var renderer = new LayerRecorder { DeclaresLayers = !nested };
@@ -638,7 +713,7 @@ public sealed class DecoratorFrameTests
     private sealed class ShaderRecorder : Recorder, IRmlCompiledShaderRenderer
     {
         public InvalidOperationException? Failure { get; set; }
-        public List<(nuint Shader, nuint Geometry, Vector2 Translation, nuint Texture)> ShaderDraws { get; } = [];
+        public List<(nuint Shader, nuint Geometry, Vector2 Translation, nuint Texture, RmlClip? Scissor)> ShaderDraws { get; } = [];
         public List<nuint> ReleasedShaders { get; } = [];
 
         public nuint CompileShader(string name, RmlShaderParameters parameters) => name == "custom" ? 71u : 0;
@@ -646,7 +721,7 @@ public sealed class DecoratorFrameTests
 
         public void RenderCompiledShader(nuint shader, nuint geometry, Vector2 translation, nuint texture, double elapsedTime)
         {
-            ShaderDraws.Add((shader, geometry, translation, texture));
+            ShaderDraws.Add((shader, geometry, translation, texture, Scissor));
             if (Failure is { } error) throw error;
         }
     }
