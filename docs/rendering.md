@@ -162,6 +162,8 @@ the current drawing transform to the mask. Call `DisableClipMask` to clear the m
 The renderer must support stencil or geometry masking. Each custom layer inherits the surrounding state,
 and disposing the drawing scope restores its inherited scissor, transform and clip mask.
 
+Call `drawing.ResetDrawingState()` to disable scissoring and clip masks and restore the identity transform on the current target. The layer and its drawing-state checkpoint stay in place. Use `RestoreDrawingState()` to reapply the inherited state, or reset inside `WithDrawingState` for a temporary change.
+
 ### Composite a custom element through an alpha mask
 
 `drawing.TryDrawMaskedLayer(content => content.Draw(mesh), alpha => alpha.Draw(maskMesh), [filter])`

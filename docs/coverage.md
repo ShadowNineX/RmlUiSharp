@@ -78,6 +78,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] Reusable context-scoped typed structure registry, nested schema reuse, cycle protection, and independent model ownership.
 - [x] Context-scoped native scalar registrations with managed typed accessors and a packaged consumer.
 - [x] Writable arrays and lists of value-type rows, including registered scalar members and full-row replacement.
+- [x] Nested value-type row collections through fluent reference and value schemas, including checked write-back through current list paths.
 - [x] Detached, programmatically constructed structural binding hosts for native `data-for` and managed structural views.
 - [x] Read-only named model addresses for typed native structures and arrays, including scalar reads from Lua-created models.
 - [x] Owned recursive data snapshots with writable scalar leaves, reusable value-type schema recipes, and scalar updates that preserve fields from the caller's current value.
@@ -100,6 +101,7 @@ These are implementation gates, not percentage estimates. Keep the detailed inve
 - [x] [Font measurement without a document](fonts.md#measure-a-run), with copied metrics, explicit shaping hints, previous-scalar kerning, and tests for FreeType and custom engines.
 - [x] Custom font face versions refresh fallback glyph textures without replacing the face handle. Non-finite custom metrics are rejected before reaching native layout.
 - [x] Failed custom font effect preparation defers the affected text and retries on render. A successful zero handle draws without effects.
+- [x] Owned native font-effect summaries expose color, layer, fingerprint, and unique-texture requirements on parsed and inherited properties.
 - [ ] Remaining decorator resource overloads and additional effect failure and renderer coverage.
 - [x] Native computed style snapshots for layout, typography, flex, interaction, animation, transitions, transform primitives and rendering flags. Preserve unresolved percent and `auto` lengths.
 - [x] Typed authoring for RmlUi's transform primitives and native property application.

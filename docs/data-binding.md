@@ -238,6 +238,8 @@ readonly record struct Flight(FlightPlan Plan);
 
 Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 
+Use `CollectionOfValueStructures` inside a reference or value schema for a nested address such as `flight.plans[0].altitude`. Pass an item recipe or reuse a registered schema. Each getter should return the same list until the model refreshes. An absent list exposes an empty collection. A writable array or list can replace an item even when a value-type parent is getter-only. Keep callbacks free of topology changes, and use collection notifications or `DirtyVariable` after changing the backing graph.
+
 Use `RegisterDataValueStructure<T>` to share a value-type schema across models in one context. A registered recipe runs each time a model binds it. `HasDataValueStructure<T>()` checks the registration and `UnregisterDataValueStructure<T>()` removes it from future bindings. Existing bindings keep their members. Duplicate registrations and recursive registered schemas are rejected.
 
 ```csharp
@@ -296,7 +298,7 @@ The RML expression `{{name | label('Pilot')}}` displays `Pilot Miles`. The piped
 
 Commands disappear when their model is removed. RmlUi shares transforms among models that use the same registry. The default registry lasts until its context closes, and an explicit shared registry lasts until the session closes. Reusing a name in the same registry or using a built-in name throws an exception.
 
-For a fluent command that changes plain backing values, pass `dirtyAllVariables: true` to `BindEventCallback`. After the command returns successfully, RmlUi marks the model's native variables dirty so the next context update reads their current values. Keep changes inside the command in your managed state because native dispatch is still active.
+For a fluent command that changes plain backing values, pass `dirtyAllVariables: true` to `BindEventCallback`. After the command returns successfully, the bridge refreshes managed collection sizes and nested paths, then marks the native variables dirty so the next context update reads their current values. Keep changes inside the command in your managed state because native dispatch is still active. If a refresh callback throws, the outer managed operation reports the error. A failing tree retains its prior shape, and earlier bindings may already have refreshed.
 
 ## Computed properties and custom setters
 
