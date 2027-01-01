@@ -170,7 +170,6 @@ string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOn
 void LuaSmoke(string packages)
 {
     var (temporary, configPath) = PrepareSmokeWorkspace(packages);
-    const string tfm = "net10.0";
     (string Package, string Interpreter)[] variants =
     [
         ("RmlUiSharp.Lua51", "Lua 5.1"),
@@ -180,6 +179,7 @@ void LuaSmoke(string packages)
         ("RmlUiSharp.Lua55", "Lua 5.5"),
         ("RmlUiSharp.LuaJit", "LuaJIT 2.1"),
     ];
+    foreach (var tfm in new[] { "net10.0", "net11.0" })
     foreach (var (package, interpreter) in variants)
     {
         var consumer = PrepareConsumer(temporary, tfm, false, luaOnly: true, luaPackage: package);
@@ -188,7 +188,7 @@ void LuaSmoke(string packages)
         Run("dotnet", consumer, ["run", "--project", "PackageSmoke.csproj", "--no-restore", "-c", "Release", .. properties, "--", interpreter]);
         Console.WriteLine($"Clean {package} package consumer passed for {tfm} and {RuntimeInformation.RuntimeIdentifier}.");
     }
-    Console.WriteLine($"All {variants.Length} Lua package consumers passed. Temporary workspace: {temporary}");
+    Console.WriteLine($"All {variants.Length} Lua package consumers passed on .NET 10 and 11. Temporary workspace: {temporary}");
 }
 
 void AotSmoke(string packages)

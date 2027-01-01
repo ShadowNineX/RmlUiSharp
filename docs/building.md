@@ -40,7 +40,7 @@ The repository workflow tests Windows x64, Linux x64 and arm64, and macOS x64 an
 
 The optional `aot-smoke` command runs two self-contained Native AOT consumers for the current host RID on .NET 10 and .NET 11. The core consumer exercises generated and handwritten data schemas, callbacks, and native assets. The Lua consumer also exercises a typed managed object exported to the interpreter. Both consume restored packages without project references. The command requires the platform's Native AOT compiler and linker. On Windows, use an x64 Visual Studio developer shell with the Windows SDK libraries visible if automatic toolchain discovery fails.
 
-`smoke-lua` restores one clean .NET 10 consumer for each of the six Lua packages. Each checks that the packaged native interpreter loads and reports the expected version, then exercises Lua calls and native data bindings. The combined-package CI job runs this check on Windows x64 alongside the JIT and Native AOT consumers.
+`smoke-lua` restores a clean consumer on .NET 10 and .NET 11 for each of the six Lua packages. Each checks that the packaged native interpreter loads and reports the expected version, then exercises Lua calls and native data bindings. The combined-package CI job runs this check on Windows x64 alongside the JIT and Native AOT consumers.
 
 To build the packages in a fresh checkout with only the staged native assets, run `dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages`. This builds the libraries and their generator. A full solution build also builds the MonoGame demo, which needs the sample font from the pinned upstream source tree.
 
