@@ -2,6 +2,7 @@
 
 #include "effect_instancer.hpp"
 #include "decorator_resources.hpp"
+#include "render_layer_stack.hpp"
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/SystemInterface.h>
@@ -130,10 +131,30 @@ struct DecoratorRenderWriter {
     Rml::Matrix4f inherited_transform;
     bool changed_scissor = false;
     bool changed_transform = false;
+    RenderLayerStack layer_stack{&manager, managers};
 
-    void restore() const {
+    void restore() {
+        // The managed finally normally closes this scope before returning to RmlUi.
+        if (!layer_stack.layers.empty()) {
+            restore_layer_state(this, 0);
+            end_layer(this, 0);
+        }
         if (changed_scissor) manager.SetScissorRegion(inherited_scissor);
         if (changed_transform) manager.SetTransform(&inherited_transform);
+    }
+
+    static int begin_filtered_layer(DecoratorRenderWriter* writer, const int64_t* filter_ids, size_t count) noexcept {
+        if (!writer || writer->mesh_manager != &writer->manager || !count || !writer->layer_stack.layers.empty()) return -1;
+        return RenderLayerStack::begin(&writer->layer_stack, filter_ids, count, int(Rml::BlendMode::Blend),
+            RenderLayerStack::LayerMode::FilteredColor);
+    }
+
+    static int restore_layer_state(DecoratorRenderWriter* writer, int composite) noexcept {
+        return RenderLayerStack::restore_layer_state(&writer->layer_stack, composite);
+    }
+
+    static int end_layer(DecoratorRenderWriter* writer, int composite) noexcept {
+        return RenderLayerStack::end_layer(&writer->layer_stack, composite);
     }
 
     static void read_transform(const DecoratorRenderWriter* writer, float* value) noexcept {
@@ -240,6 +261,9 @@ struct DecoratorRenderOperations {
     decltype(&DecoratorRenderWriter::draw_file_texture) draw_file_texture;
     decltype(&DecoratorRenderWriter::draw_callback_texture) draw_callback_texture;
     decltype(&DecoratorRenderWriter::draw_shader) draw_shader;
+    decltype(&DecoratorRenderWriter::begin_filtered_layer) begin_filtered_layer;
+    decltype(&DecoratorRenderWriter::restore_layer_state) restore_layer_state;
+    decltype(&DecoratorRenderWriter::end_layer) end_layer;
 };
 
 struct DecoratorCallbacks {
@@ -305,7 +329,8 @@ public:
             manager->GetScissorRegion(), manager->GetState().transform};
         static constexpr DecoratorRenderOperations operations{DecoratorRenderWriter::read_transform, DecoratorRenderWriter::set_transform,
             DecoratorRenderWriter::intersect_scissor, DecoratorRenderWriter::draw, DecoratorRenderWriter::draw_file_texture,
-            DecoratorRenderWriter::draw_callback_texture, DecoratorRenderWriter::draw_shader};
+            DecoratorRenderWriter::draw_callback_texture, DecoratorRenderWriter::draw_shader,
+            DecoratorRenderWriter::begin_filtered_layer, DecoratorRenderWriter::restore_layer_state, DecoratorRenderWriter::end_layer};
         const double elapsed_time = Rml::GetSystemInterface()->GetElapsedTime();
         cb.render(token, int32_t(data.area), data.size.x, data.size.y, elapsed_time, data.meshes.size(), &writer, &operations,
             data.element_data.handle);

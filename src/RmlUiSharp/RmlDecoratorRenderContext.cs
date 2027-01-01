@@ -177,6 +177,60 @@ public readonly unsafe ref struct RmlDecoratorRenderContext // sonda-ignore: cs/
         Check(_operations->DrawShader(_writer, index, id, offset.X, offset.Y), initialFailure);
     }
 
+    /// <summary>Draws one retained mesh with its original texture into a temporary layer, then blends the filtered result onto the current target.</summary>
+    /// <param name="index">The zero-based generation index.</param>
+    /// <param name="filters">One or more live filters compiled by the same render manager, in application order.</param>
+    /// <param name="offset">The offset from the generated paint-box position. The combined translation rounds to whole pixels.</param>
+    /// <returns>False without drawing if the clip is empty or the renderer cannot supply a usable layer.</returns>
+    /// <remarks>Compile and dispose filters outside the frame callback. The renderer must declare
+    /// <see cref="RmlRendererCapabilities.Layers"/> or already be drawing into a layer. The current clip
+    /// applies to the mesh and the composite. Call <see cref="DrawRetainedMesh"/> for an unfiltered fallback.</remarks>
+    public bool TryDrawRetainedMeshWithFilters(int index, scoped ReadOnlySpan<RmlCompiledFilter> filters, Vector2 offset = default)
+    {
+        Guard();
+        ValidateMeshIndex(index);
+        ValidateOffset(offset);
+        if (filters.IsEmpty) throw new ArgumentException("Supply at least one filter.", nameof(filters));
+        Span<long> ids = filters.Length <= 16 ? stackalloc long[filters.Length] : new long[filters.Length];
+        for (int i = 0; i < filters.Length; i++)
+        {
+            var filter = filters[i];
+            ArgumentNullException.ThrowIfNull(filter);
+            ids[i] = filter.GetDrawHandle(_owner);
+        }
+
+        uint initialFailure = _owner.CallbackFailureVersion;
+        int started;
+        fixed (long* pointer = ids)
+            started = _operations->BeginFilteredLayer(_writer, pointer, (nuint)ids.Length);
+        if (started < 0 || (started == 0 && initialFailure != _owner.CallbackFailureVersion))
+            throw new RmlException("RmlUi could not start a decorator layer with these filters.");
+        if (started == 0) return false;
+
+        bool drawn = false;
+        int restored;
+        int finished;
+        try
+        {
+            if (initialFailure == _owner.CallbackFailureVersion)
+            {
+                Draw(index, offset);
+                drawn = true;
+            }
+        }
+        finally
+        {
+            // A renderer callback can fail during restoration. Always pop, but discard that layer.
+            bool apply = drawn && initialFailure == _owner.CallbackFailureVersion;
+            restored = _operations->RestoreLayerState(_writer, apply ? 1 : 0);
+            apply = apply && restored != 0 && initialFailure == _owner.CallbackFailureVersion;
+            finished = _operations->EndLayer(_writer, apply ? 1 : 0);
+        }
+        if (restored == 0 || finished == 0 || initialFailure != _owner.CallbackFailureVersion)
+            throw new RmlException("RmlUi could not restore or composite the decorator layer.");
+        return drawn;
+    }
+
     private void ValidateMeshIndex(int index)
     {
         if ((uint)index >= (uint)MeshCount) throw new ArgumentOutOfRangeException(nameof(index));

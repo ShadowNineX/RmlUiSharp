@@ -10,8 +10,9 @@ public sealed partial class RmlRenderManager
     /// <param name="name">Name understood by the active render backend.</param>
     /// <param name="parameters">Named, typed filter parameters accepted by the variant bridge.</param>
     /// <returns>A unique filter with a session-owned native handle, or null if the backend rejects the filter.</returns>
-    /// <remarks>Compile before entering a render callback. Use <see cref="RmlElementRenderContext.TryDrawLayer"/>
-    /// to apply the filter on the same manager. Dispose the returned filter when it is no longer needed.</remarks>
+    /// <remarks>Compile before entering a render callback. Apply on the same manager with
+    /// <see cref="RmlElementRenderContext.TryDrawLayer"/> or <see cref="RmlDecoratorRenderContext.TryDrawRetainedMeshWithFilters"/>.
+    /// Dispose the returned filter when it is no longer needed.</remarks>
     public RmlCompiledFilter? CompileFilter(string name, Parameters? parameters = null)
     {
         _context.Guard();
