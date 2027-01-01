@@ -145,7 +145,8 @@ inline int64_t access_data_variable(const Rml::DataModelConstructor& constructor
             // Exact variant bindings reject malformed UTF-16 before calling the setter.
             if (input.invalid_text) {
                 const auto* definition = Rml::Detail::DataVariableAccessor::GetDefinition(variable);
-                if (dynamic_cast<const TreeVariantScalar*>(definition) || dynamic_cast<const DataSnapshotNode*>(definition)) return 0;
+                if (dynamic_cast<const TreeVariantScalar*>(definition) || dynamic_cast<const DataSnapshotNode*>(definition) ||
+                    dynamic_cast<const DynamicDataTreeNode*>(definition)) return 0;
                 const auto* registered = dynamic_cast<const RegisteredScalarDefinition*>(definition);
                 if (input.invalid_text && registered && registered->is_variant_function()) return 0;
             }

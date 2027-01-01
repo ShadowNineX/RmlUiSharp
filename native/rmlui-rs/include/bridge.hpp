@@ -1044,6 +1044,14 @@ public:
         if (!read_scalar || !write_scalar) throw std::invalid_argument("Missing live data tree scalar callbacks.");
         model(id).publish_data_tree(str(name), source, read, replace, false, read_scalar, write_scalar);
     }
+    void model_bind_dynamic_data_tree(int64_t id, rust::Str name, int32_t kind, int64_t token, size_t access) {
+        using Kind = Rml::DataVariableType;
+        if (token <= 0 || !access || (kind != int32_t(Kind::Array) && kind != int32_t(Kind::Struct)))
+            throw std::invalid_argument("Invalid dynamic data tree binding.");
+        model(id).bind_dynamic_data_tree(str(name), static_cast<Kind>(kind), token,
+            reinterpret_cast<DynamicDataTreeNode::Access>(access));
+    }
+
     static DataListMapDefinition::Members read_data_list_map(size_t source, size_t read) {
         using Insert = int (*)(void*, const char*, const double*, size_t) noexcept;
         using Read = int (*)(size_t, void*, Insert);

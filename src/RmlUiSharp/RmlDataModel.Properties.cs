@@ -243,6 +243,7 @@ public sealed partial class RmlDataModel
         DetachCommands();
         DetachScalarSlots();
         DetachLiveDataTreeSlots();
+        DetachDynamicDataTreeSlots();
         if (_properties is not { } properties) return;
         var notifications = _notifications;
         _properties = null;

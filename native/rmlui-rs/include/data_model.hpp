@@ -5,6 +5,7 @@
 #include <RmlUi/Core/DataModelHandle.h>
 #include <RmlUi/Core/Variant.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -126,6 +127,7 @@ public:
 #include "data_map.hpp"
 #include "data_list_map.hpp"
 #include "data_snapshot.hpp"
+#include "dynamic_data_tree.hpp"
 
 struct DataModelRegistry {
     // Null selects the native context's own default register.
@@ -152,6 +154,7 @@ struct DataModel {
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::StructDefinition>> pending_rows;
     std::unordered_map<std::string, std::unique_ptr<DataTree>> trees;
     std::unordered_map<std::string, std::unique_ptr<DataSnapshotNode>> snapshots;
+    std::unordered_map<std::string, std::unique_ptr<DynamicDataTreeNode>> dynamic_trees;
     std::unordered_map<int64_t, Rml::UniquePtr<Rml::VariableDefinition>> pending_tree;
 
     DataModel(Rml::Context& owner, std::string context, std::string name, Rml::DataModelConstructor model,
@@ -161,7 +164,7 @@ struct DataModel {
 
     bool contains(const std::string& name) const {
         return values.count(name) || maps.count(name) || map_rows.count(name) || arrays.count(name) || trees.count(name) ||
-            registered_scalars.count(name) || list_maps.count(name) || int_constants.count(name) || snapshots.count(name);
+            registered_scalars.count(name) || list_maps.count(name) || int_constants.count(name) || snapshots.count(name) || dynamic_trees.count(name);
     }
 
     void bind_map(const std::string& name, DataMapDefinition::Members members, bool writable) {
@@ -229,6 +232,19 @@ struct DataModel {
                 throw std::runtime_error("Could not bind data tree snapshot: " + name);
         } catch (...) {
             snapshots.erase(entry);
+            throw;
+        }
+    }
+
+    void bind_dynamic_data_tree(const std::string& name, Rml::DataVariableType kind, int64_t token,
+                                DynamicDataTreeNode::Access access) {
+        if (contains(name)) throw std::runtime_error("Data variable is already bound: " + name);
+        auto entry = dynamic_trees.emplace(name, std::make_unique<DynamicDataTreeNode>(kind, token, access)).first;
+        try {
+            if (!constructor.BindCustomDataVariable(name, entry->second->variable()))
+                throw std::runtime_error("Could not bind dynamic data tree: " + name);
+        } catch (...) {
+            dynamic_trees.erase(entry);
             throw;
         }
     }

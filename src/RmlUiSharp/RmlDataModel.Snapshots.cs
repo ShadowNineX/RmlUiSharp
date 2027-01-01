@@ -4,7 +4,7 @@ using RmlUiSharp.Interop;
 namespace RmlUiSharp;
 
 /// <summary>Exposes a caller-owned scalar inside a live data tree.</summary>
-public sealed class RmlDataTreeLeaf
+public sealed class RmlDataTreeLeaf : RmlDataTreeNode
 {
     private readonly Func<object?> _get;
 
@@ -205,7 +205,7 @@ internal static class DataSnapshot
         }
     }
 
-    private static bool IsMemberName(string? name)
+    internal static bool IsMemberName(string? name)
     {
         if (string.IsNullOrEmpty(name) || !char.IsAsciiLetter(name[0])) return false;
         foreach (char character in name.AsSpan(1))

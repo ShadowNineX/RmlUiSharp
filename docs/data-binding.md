@@ -418,6 +418,19 @@ Use `BindWritableDataTree("snapshot", data)` to allow C# and RML to replace the 
 
 Use `BindLiveDataTree("snapshot", data)` when a recursive tree contains values owned by the application. Put a `RmlDataTreeLeaf` wherever a scalar should read through a getter. Supply a setter that returns `true` to accept a write, or return `false` without changing the source. Callback-backed leaves can hold any supported variant, including null. Ordinary leaves remain read-only copies. Call `DirtyVariable` after an external value changes to refresh its RML views. Use `ReplaceDataTree` to change the shape or replace the callbacks. The model retains the active callbacks until the tree is replaced or the model is disposed.
 
+Use `BindDynamicDataTree` when the caller owns the shape as well as the values. An `RmlDataTreeObject` resolves member names and looks up children by key. An `RmlDataTreeArray` resolves its length and looks up children by zero-based index. Return null for a missing child. An `RmlDataTreeLeaf` supplies a scalar and an optional setter. Unlike a published tree, the next address read follows changes to the caller's keys, lengths and child kinds without a replacement call. Mark the root dirty to refresh existing RML views.
+
+```csharp
+var entries = new Dictionary<string, RmlDataTreeNode>();
+var settings = new RmlDataTreeObject(() => [.. entries.Keys], key => entries.GetValueOrDefault(key));
+model.BindDynamicDataTree("settings", settings);
+
+entries["volume"] = new RmlDataTreeLeaf(() => audio.Volume);
+model.DirtyVariable("settings");
+```
+
+Shape callbacks run on the session thread and can be called several times per operation. Keep lookups free of side effects, and avoid re-entering RmlUi from lookup or leaf callbacks. Reflection reports the names supplied by the object callback, so keep its results consistent with keyed lookup. For a `data-for` source, expose an empty array when all entries are removed so RmlUi clears the generated rows. If a provider throws while updating views, correct the source and dirty the root again before the next update.
+
 `ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind and preserves the bound tree's write policy. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
 
 Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition remains available for the lifetime of the model's registry. Register each exact name once per registry.

@@ -526,6 +526,14 @@ mod ffi {
             write_scalar: usize,
             replace: bool,
         ) -> Result<()>;
+        fn model_bind_dynamic_data_tree(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            kind: i32,
+            token: i64,
+            access: usize,
+        ) -> Result<()>;
         fn model_register_list_map_definition(
             self: Pin<&mut Engine>,
             id: i64,
@@ -3284,6 +3292,7 @@ export!(
         replace: bool,
     )
 );
+export!(model_bind_dynamic_data_tree(id: i64, name: str, kind: i32, token: i64, access: usize));
 export!(model_register_list_map_definition(id: i64, name: str, source: usize, read: usize));
 export!(model_bind_list_map(id: i64, name: str, definition: str, source: usize, read: usize));
 export!(model_replace_list_map(id: i64, name: str, source: usize, read: usize));
