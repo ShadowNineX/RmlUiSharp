@@ -36,6 +36,18 @@ Containers compile against a context so media queries can use its current dimens
 
 `GetMediaQueries()` on a container or document copies the parsed features and match results. Use the document method to inspect the currently installed rules, including the match results after a resize or theme change. An uncompiled container returns null for each query's active state. Snapshots can outlive the session and contain only blocks with parsed media features.
 
+`GetMediaBlocks()` includes all parsed blocks in cascade order, including base rules. To inspect an individual block's contents, use its `Index` with `OpenMediaBlockStyleSheet`. This works before compilation and for inactive blocks. Dispose the returned read-only sheet on the session thread. The opened sheet remains available if you reload or dispose its source. Call `GetMediaBlocks()` again to resolve indices after a reload or replacement.
+
+```csharp
+var block = combined.GetMediaBlocks().Blocks.FirstOrDefault(b => b.Features.ContainsKey("min-width"));
+if (block is not null)
+{
+    using var rules = combined.OpenMediaBlockStyleSheet(block.Index);
+    foreach (var property in rules.GetElementProperties(document["box"]))
+        Console.WriteLine($"{property.Name}: {property.Text}");
+}
+```
+
 ```csharp
 combined.UpdateCompiledStyleSheet(context);
 RmlStyleSheet? sheet = combined.GetCompiledStyleSheet();

@@ -16,6 +16,37 @@
     {
       "header": "Core/DataModelHandle.h",
       "signatures": [
+        "bool BindCustomDataVariable(const String& name, DataVariable data_variable)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DynamicDataTreeTests.cs",
+      "testMethod": "LiveArrayAndMemberLookupFollowTheCurrentGraphWithoutRepublishing",
+      "scope": "Binds a caller-owned live tree using a native custom definition. RML iteration and assignment follow the updated structure, and a managed address reflects member names and writes the current scalar."
+    },
+    {
+      "header": "Core/DataVariable.h",
+      "signatures": [
+        "bool Get(Variant& variant) const",
+        "bool Set(const Variant& variant)",
+        "int Size() const",
+        "DataVariable Child(const DataAddressEntry& address) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/DynamicDataTreeTests.cs",
+      "testMethod": "LiveArrayAndMemberLookupFollowTheCurrentGraphWithoutRepublishing",
+      "scope": "Traverses modeled fields and array indices, reads and writes exact variants, and tests reflection, removal, and a change to an array at the same address."
+    },
+    {
+      "header": "Core/StyleSheet.h",
+      "signatures": [
+        "SharedPtr<const ElementDefinition> GetElementDefinition(const Element* element) const",
+        "const Keyframes* GetKeyframes(const String& name) const"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/StyleSheetContainerTests.cs",
+      "testMethod": "MediaBlockStylesheetsExposeIndividualRulesBeforeCompilationAndSurviveReload",
+      "scope": "Queries the rules and keyframes of individual base and conditional blocks before compilation, after context changes, and after replacing and disposing the owner."
+    },
+    {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
         "bool RegisterArray()",
         "StructHandle<T> RegisterStruct()"
       ],

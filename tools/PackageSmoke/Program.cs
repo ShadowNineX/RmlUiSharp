@@ -274,6 +274,16 @@ using (var lateDocument = context.LoadDocumentFromMemory(
         !late.GetVariableKinds().TryGetValue("caption", out var captionKind) || captionKind != RmlDataVariableKind.Scalar)
         throw new InvalidOperationException("The packaged data model lost a late-bound variable or its registry entry.");
 }
+var dynamicItems = new List<RmlDataTreeNode> { new RmlDataTreeLeaf(() => 7) };
+using (var dynamicModel = context.CreateDataModel("smoke-dynamic")
+    .BindDynamicDataTree("rows", new RmlDataTreeArray(() => dynamicItems.Count, index => dynamicItems[index])))
+{
+    var rows = dynamicModel.Variable("rows");
+    var first = rows.At(0);
+    dynamicItems[0] = new RmlDataTreeLeaf(() => 11);
+    if (rows.GetArraySize() != 1 || !first.TryGetValue(out var current) || current is not 11)
+        throw new InvalidOperationException("The packaged dynamic data tree did not read an updated leaf through its original address.");
+}
 using (var map = context.CreateDataModel("smoke-map").BindMap("settings",
     new Dictionary<string, object?> { ["value"] = "first" }))
 {
@@ -640,6 +650,10 @@ using (var view = context.LoadViewFromMemory("""
     using var media = ui.LoadStyleSheetFromMemory("@media (min-width: 1px) { #ready { height: 20px; } }"u8, "media.rcss");
     if (media.GetMediaQueries() is not { IsCompiled: false, Queries: [{ IsActive: null }] })
         throw new InvalidOperationException("The packaged media snapshot did not preserve its uncompiled state.");
+    var mediaBlock = media.GetMediaBlocks().Blocks.Single(block => block.Features.ContainsKey("min-width"));
+    using var mediaRules = media.OpenMediaBlockStyleSheet(mediaBlock.Index);
+    if (mediaRules.GetElementProperties(button).Single(property => property.Name == "height").NumericValue != new RmlNumericValue(20, RmlUnit.Px))
+        throw new InvalidOperationException("The packaged bridge did not match declarations in an individual uncompiled media block.");
     media.UpdateCompiledStyleSheet(context);
     if (media.GetMediaQueries() is not { IsCompiled: true, Queries: [{ IsActive: true } query] } ||
         query.Features["min-width"].NumericValue != new RmlNumericValue(1, RmlUnit.Px))

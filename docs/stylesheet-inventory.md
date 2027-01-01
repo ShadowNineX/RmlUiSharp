@@ -8,6 +8,8 @@ Each section covers public declarations in its own header. Constructors, destruc
 
 [Pinned header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/StyleSheetContainer.h). `RmlStyleSheetContainer` is a disposable managed container. `RmlUi` loads containers, and documents can get and set container copies.
 
+`GetMediaBlocks` on a container or document snapshots the parsed cascade, including base rules and inactive blocks. `OpenMediaBlockStyleSheet` returns an owned read-only stylesheet for one block, with selector matching and parsed keyframes, named decorators and sprites. See [stylesheet inspection](stylesheets.md#compile-and-inspect).
+
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `LoadStyleSheetContainer` | Partial through `RmlUi.LoadStyleSheet` path, file and stream overloads and `LoadStyleSheetFromMemory` string and UTF-8 overloads. Stream and memory overloads accept `beginLineNumber` with a default of 1. The session methods create owned containers. `RmlStyleSheetContainer.Reload` and `ReloadFromMemory` replace an existing container's contents after a successful load and return the previous contents to the caller for disposal. Raw stream pointers remain outside the API. |
