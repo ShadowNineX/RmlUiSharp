@@ -374,7 +374,8 @@ public:
 
     uintptr_t CompileGeometry(Rml::Vertex* vertices, int count, int* indices, int index_count,
                               Rml::TextureHandle texture) override {
-        if (!compile_geometry) return 0;
+        if (!compile_geometry)
+            return Rml::RenderInterfaceCompatibility::CompileGeometry(vertices, count, indices, index_count, texture);
         uintptr_t handle = 0;
         compile_failed = !cb.geometry.compile_legacy(id, vertices, count, indices, index_count, texture, &handle);
         return compile_failed ? 0 : handle;
