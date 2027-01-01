@@ -14,6 +14,43 @@
   },
   "entries": [
     {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API float Absolute(float value)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "FloatingAbsolutePreservesMagnitudeAndClearsNegativeZero",
+      "scope": "The native floating-point overload preserves magnitude and handles signed zero, infinity and NaN."
+    },
+    {
+      "header": "Core/Math.h",
+      "signatures": [
+        "RMLUICORE_API bool RandomBool()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/MathTests.cs",
+      "testMethod": "NativeRandomBoolProducesBothValuesWithoutASession",
+      "scope": "The session-independent native Boolean generator produces both possible values across repeated calls."
+    },
+    {
+      "header": "Core/ElementInstancer.h",
+      "signatures": [
+        "ElementPtr InstanceElement(Element* , const String& tag, const XMLAttributes& ) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/FactoryTests.cs",
+      "testMethod": "FactoryCreatesDetachedElementsWithSeparateTagInstancerAndTypedInitialAttributes",
+      "scope": "The built-in generic input instancer creates a detached native form control with a separate tag, applies typed attributes and preserves the control value after adoption."
+    },
+    {
+      "header": "Core/ElementInstancer.h",
+      "signatures": [
+        "ElementPtr InstanceElement(Element* parent, const String& tag, const XMLAttributes& attributes) override",
+        "void ReleaseElement(Element* element) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/TreeTests.cs",
+      "testMethod": "DetachedSubtreeCanBeBuiltAttachedRemovedAndReleased",
+      "scope": "The pooled element and text instancers create a detached subtree. Releasing it dispatches the owning instancer and invalidates the element and text handles."
+    },
+    {
       "header": "Core/RenderInterfaceCompatibility.h",
       "signatures": [
         "RenderInterface* GetAdaptedInterface()",

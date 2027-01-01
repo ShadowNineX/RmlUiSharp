@@ -14,7 +14,7 @@ The [behavioral test catalog](header-test-evidence.json) adds selected evidence 
 
 The inventory covers **133 of 133 files**. The automated check tracks **1060 distinct names by file** across **98 files**, with **1277 distinct signature spellings by file** available in the manifest.
 
-**1178 spellings** have at least one linked behavioral test. **99 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
+**1183 spellings** have at least one linked behavioral test. **94 spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.
 
 In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.
 
@@ -61,7 +61,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/Element.h` | 117 checked · [api-inventory.md](api-inventory.md) | 126 / 133 |
 | `Core/Element.inl` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/ElementDocument.h` | 21 checked · [api-inventory.md](api-inventory.md) | 21 / 21 |
-| `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 2 / 7 |
+| `Core/ElementInstancer.h` | 4 checked · [factory-inventory.md](factory-inventory.md) | 5 / 7 |
 | `Core/ElementScroll.h` | 8 checked · [factory-inventory.md](factory-inventory.md) | 8 / 8 |
 | `Core/ElementText.h` | 7 checked · [factory-inventory.md](factory-inventory.md) | 7 / 7 |
 | `Core/ElementUtilities.h` | 13 checked · [factory-inventory.md](factory-inventory.md) | 13 / 13 |
@@ -82,7 +82,7 @@ In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-bas
 | `Core/ID.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Input.h` | Manual · [style-types-inventory.md](style-types-inventory.md) | — |
 | `Core/Log.h` | 2 checked · [foundation-inventory.md](foundation-inventory.md) | 2 / 2 |
-| `Core/Math.h` | 33 checked · [value-inventory.md](value-inventory.md) | 37 / 39 |
+| `Core/Math.h` | 33 checked · [value-inventory.md](value-inventory.md) | 39 / 39 |
 | `Core/Matrix4.h` | 42 checked · [value-inventory.md](value-inventory.md) | 36 / 46 |
 | `Core/Matrix4.inl` | Manual · [value-inventory.md](value-inventory.md) | — |
 | `Core/Mesh.h` | Manual · [graphics-inventory.md](graphics-inventory.md) | — |

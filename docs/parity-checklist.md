@@ -5,12 +5,12 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1178 spellings have exact linked evidence. 99 have no exact link, including 8 classified internal.
+1183 spellings have exact linked evidence. 94 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1178 |
-| Needs exact evidence | 91 |
+| Exact evidence linked | 1183 |
+| Needs exact evidence | 86 |
 | Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
@@ -643,11 +643,11 @@ Inventory labels apply to function families. A documented gap takes precedence o
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/ElementInstancer.h) · [factory-inventory.md](factory-inventory.md)
 
 - [ ] **Internal** · `void InitializeElementInstancerPools()` · line 90 · No exact evidence · Inventory [Internal](factory-inventory.md?plain=1#L22) · Internal helpers in the native `Detail` namespace. RmlUi manages these pools during session startup and shutdown.
-- [ ] **Needs exact evidence** · `ElementPtr InstanceElement(Element* , const String& tag, const XMLAttributes& ) override` · line 76 · No exact evidence · Inventory [Partial](factory-inventory.md?plain=1#L21)
-- [ ] **Needs exact evidence** · `ElementPtr InstanceElement(Element* parent, const String& tag, const XMLAttributes& attributes) override` · lines 49, 62 · No exact evidence · Inventory [Partial](factory-inventory.md?plain=1#L21)
+- [x] **Exact evidence linked** · `ElementPtr InstanceElement(Element* , const String& tag, const XMLAttributes& ) override` · line 76 · [`FactoryCreatesDetachedElementsWithSeparateTagInstancerAndTypedInitialAttributes`](../tests/RmlUiSharp.Tests/FactoryTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L21)
+- [x] **Exact evidence linked** · `ElementPtr InstanceElement(Element* parent, const String& tag, const XMLAttributes& attributes) override` · lines 49, 62 · [`DetachedSubtreeCanBeBuiltAttachedRemovedAndReleased`](../tests/RmlUiSharp.Tests/TreeTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L21)
 - [x] **Exact evidence linked** · `virtual ElementPtr InstanceElement(Element* parent, const String& tag, const XMLAttributes& attributes) = 0` · line 35 · [`DetachedFactoryRetainsTypedAttributesAndReleasesExactlyOnce`](../tests/RmlUiSharp.Tests/CustomElementTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L21)
 - [x] **Exact evidence linked** · `virtual void ReleaseElement(Element* element) = 0` · line 38 · [`DetachedFactoryRetainsTypedAttributesAndReleasesExactlyOnce`](../tests/RmlUiSharp.Tests/CustomElementTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L21)
-- [ ] **Needs exact evidence** · `void ReleaseElement(Element* element) override` · lines 50, 63, 82 · No exact evidence · Inventory [Partial](factory-inventory.md?plain=1#L21)
+- [x] **Exact evidence linked** · `void ReleaseElement(Element* element) override` · lines 50, 63, 82 · [`DetachedSubtreeCanBeBuiltAttachedRemovedAndReleased`](../tests/RmlUiSharp.Tests/TreeTests.cs) · Inventory [Partial](factory-inventory.md?plain=1#L21)
 - [ ] **Internal** · `void ShutdownElementInstancerPools()` · line 91 · No exact evidence · Inventory [Internal](factory-inventory.md?plain=1#L22) · Internal helpers in the native `Detail` namespace. RmlUi manages these pools during session startup and shutdown.
 
 ### `Core/ElementScroll.h`
@@ -950,7 +950,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `RMLUICORE_API float ASin(float value)` · line 102 · [`TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L32)
 - [x] **Exact evidence linked** · `RMLUICORE_API float ATan2(float y, float x)` · line 111 · [`TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L32)
 - [x] **Exact evidence linked** · `RMLUICORE_API Vector2f Absolute(Vector2f value)` · line 85 · [`ScalarHelpersPreserveThresholdsAndSignedFractionalParts`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L31)
-- [ ] **Needs exact evidence** · `RMLUICORE_API float Absolute(float value)` · line 77 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L31)
+- [x] **Exact evidence linked** · `RMLUICORE_API float Absolute(float value)` · line 77 · [`FloatingAbsolutePreservesMagnitudeAndClearsNegativeZero`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L31)
 - [x] **Exact evidence linked** · `RMLUICORE_API int Absolute(int value)` · line 81 · [`CheckedConversionsRejectUnrepresentableValues`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L31)
 - [x] **Exact evidence linked** · `Type Clamp(Type value, Type min, Type max)` · line 38 · [`OrderedComparisonsApplyToScalarAndVectorComponents`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L29)
 - [x] **Exact evidence linked** · `RMLUICORE_API float Cos(float angle)` · line 90 · [`TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L32)
@@ -967,7 +967,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `Type Min(Type a, Type b)` · line 32 · [`OrderedComparisonsApplyToScalarAndVectorComponents`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L29)
 - [x] **Exact evidence linked** · `RMLUICORE_API float NormaliseAngle(float angle)` · line 132 · [`TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L33)
 - [x] **Exact evidence linked** · `RMLUICORE_API float RadiansToDegrees(float angle)` · line 124 · [`TrigonometricHelpersUseRadiansAndNormalizeNegativeAngles`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L33)
-- [ ] **Needs exact evidence** · `RMLUICORE_API bool RandomBool()` · line 213 · No exact evidence · Inventory [Available](value-inventory.md?plain=1#L37)
+- [x] **Exact evidence linked** · `RMLUICORE_API bool RandomBool()` · line 213 · [`NativeRandomBoolProducesBothValuesWithoutASession`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L37)
 - [x] **Exact evidence linked** · `RMLUICORE_API int RandomInteger(int max_value)` · line 210 · [`NativeRandomHelpersHonorBoundsWithoutASession`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L37)
 - [x] **Exact evidence linked** · `RMLUICORE_API float RandomReal(float max_value)` · line 206 · [`NativeRandomHelpersHonorBoundsWithoutASession`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L37)
 - [x] **Exact evidence linked** · `RMLUICORE_API double Round(double value)` · line 146 · [`FloatingAndIntegerRoundingUseDifferentNegativeTieRules`](../tests/RmlUiSharp.Tests/MathTests.cs) · Inventory [Available](value-inventory.md?plain=1#L34)
