@@ -107,6 +107,7 @@ public:
         : callbacks(cb), token(token), root(std::move(definition)) { refresh(); }
     Rml::DataVariable variable() { return {root.get(), TreeScalar::address(0)}; }
     void refresh() {
-        if (callbacks.list_size(token) < 0) throw std::runtime_error("Could not refresh the data tree.");
+        if (!try_refresh()) throw std::runtime_error("Could not refresh the data tree.");
     }
+    bool try_refresh() { return callbacks.list_size(token) >= 0; }
 };

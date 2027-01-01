@@ -98,12 +98,16 @@ public:
         : callbacks(callbacks), token(token), item(std::move(item)) { refresh(); }
     Rml::DataVariable variable() { return {&array, &indices}; }
     void refresh() {
+        if (!try_refresh()) throw std::runtime_error("Could not read the bound collection.");
+    }
+    bool try_refresh() {
         const int count = callbacks.list_size(token);
-        if (count < 0) throw std::runtime_error("Could not read the bound collection.");
+        if (count < 0) return false;
         const size_t previous = indices.size();
         indices.resize(size_t(count));
         if (indices.size() > previous)
             std::iota(indices.begin() + previous, indices.end(), int(previous));
+        return true;
     }
 };
 
@@ -403,6 +407,15 @@ struct DataModel {
         auto& v = value(name, kind);
         v.read();
         return v;
+    }
+
+    bool try_dirty_all() {
+        for (auto& pair : arrays)
+            if (!pair.second->try_refresh()) return false;
+        for (auto& pair : trees)
+            if (!pair.second->try_refresh()) return false;
+        handle.DirtyAllVariables();
+        return true;
     }
 
     void set(const std::string& name, int kind, const std::string& text, double number, bool boolean) {
