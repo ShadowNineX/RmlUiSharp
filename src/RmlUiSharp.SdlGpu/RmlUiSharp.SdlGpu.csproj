@@ -6,6 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <RmlNative Include="rmlui_sdlgpu;SDL3" />
-    <None Include="../../licenses/optional/SDL3.txt;../../licenses/optional/SDL3_image.txt;../../licenses/optional/stb_image.txt;../../licenses/optional/nanosvg.txt" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/optional/SDL3.txt;../../licenses/optional/SDL3-hidapi-BSD.txt;../../licenses/optional/SDL3-yuv2rgb.txt;../../licenses/optional/SDL3_image.txt;../../licenses/optional/stb_image.txt;../../licenses/optional/nanosvg.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 </Project>

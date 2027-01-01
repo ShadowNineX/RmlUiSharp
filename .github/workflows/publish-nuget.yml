@@ -1,4 +1,4 @@
-name: Publish NuGet preview
+name: Publish core NuGet preview
 
 on:
   workflow_dispatch:
@@ -61,7 +61,8 @@ jobs:
           run-id: ${{ inputs.verification_run }}
           github-token: ${{ github.token }}
 
-      - name: Check package versions, license, and source revision
+      - name: Verify the core package for publication
+        id: package
         shell: bash
         env:
           RUN_ID: ${{ inputs.verification_run }}
@@ -76,32 +77,53 @@ jobs:
 
           run_id, attempt = os.environ['RUN_ID'], os.environ['RUN_ATTEMPT']
           source = os.environ['GITHUB_SHA']
-          ids = set()
-          versions = set()
-          ns = {'n': 'http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd'}
-          for file in sorted(Path('artifacts/packages').glob('*.nupkg')):
-              with ZipFile(file) as package:
-                  specs = [name for name in package.namelist() if name.endswith('.nuspec')]
-                  if len(specs) != 1 or 'LICENSE' not in package.namelist():
-                      raise SystemExit(f'Missing package manifest or license file in {file.name}.')
-                  root = ET.fromstring(package.read(specs[0]))
-              ns['n'] = root.tag.split('}')[0][1:]
-              metadata = root.find('n:metadata', ns)
-              package_id = metadata.findtext('n:id', namespaces=ns)
-              version = metadata.findtext('n:version', namespaces=ns)
-              license = metadata.find('n:license', ns)
-              repo = metadata.find('n:repository', ns)
-              if (not re.fullmatch(r'RmlUiSharp(?:\.[A-Za-z0-9]+)*', package_id or '')
-                  or not re.fullmatch(rf'\d+\.\d+\.\d+-preview\.{run_id}\.{attempt}', version or '')
-                  or file.name != f'{package_id}.{version}.nupkg'
-                  or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
-                  or not (repo is not None and repo.get('commit') == source)):
-                  raise SystemExit(f'Package metadata did not match the verified preview: {file.name}.')
-              ids.add(package_id)
-              versions.add(version)
-          if len(ids) != 16 or len(versions) != 1 or 'RmlUiSharp' not in ids:
-              raise SystemExit('Expected all 16 RmlUiSharp packages at one preview version.')
-          print(f'Verified {len(ids)} NuGet packages at {versions.pop()}.')
+          files = [
+              file for file in Path('artifacts/packages').glob('RmlUiSharp.*.nupkg')
+              if re.fullmatch(rf'RmlUiSharp\.\d+\.\d+\.\d+-preview\.{run_id}\.{attempt}\.nupkg', file.name)
+          ]
+          if len(files) != 1:
+              raise SystemExit('Expected exactly one RmlUiSharp core package for the verified run attempt.')
+          file = files[0]
+          modules = ('rmlui_rs', 'rmlui_engine', 'rmlui_debugger')
+          runtime_layouts = {
+              'win-x64': ('', '.dll'), 'linux-x64': ('lib', '.so'), 'linux-arm64': ('lib', '.so'),
+              'osx-x64': ('lib', '.dylib'), 'osx-arm64': ('lib', '.dylib'),
+          }
+          expected_native = {
+              f'runtimes/{rid}/native/{prefix}{module}{suffix}'
+              for rid, (prefix, suffix) in runtime_layouts.items()
+              for module in modules
+          }
+          required = expected_native | {
+              'LICENSE', 'RmlUiSharp.nuspec', 'licenses/RmlUi.txt', 'licenses/RmlUi-Debugger-Fonts.txt',
+              'licenses/FreeType.txt', 'licenses/FreeType-BDF.txt', 'licenses/FreeType-PCF.txt',
+              'licenses/FreeType-zlib.txt', 'licenses/cxx.txt', 'licenses/foldhash.txt', 'licenses/link-cplusplus.txt',
+          }
+          with ZipFile(file) as package:
+              entries = package.infolist()
+              names = [entry.filename for entry in entries]
+              if (any(names.count(name) != 1 or package.getinfo(name).file_size == 0 for name in required)
+                  or {name for name in names if name.startswith('runtimes/')} != expected_native
+                  or [name for name in names if name.endswith('.nuspec')] != ['RmlUiSharp.nuspec']):
+                  raise SystemExit('The core package has unexpected runtime files or is missing required notices.')
+              root = ET.fromstring(package.read('RmlUiSharp.nuspec'))
+
+          namespace = {'n': root.tag.split('}')[0][1:]}
+          metadata = root.find('n:metadata', namespace)
+          package_id = metadata.findtext('n:id', namespaces=namespace)
+          version = metadata.findtext('n:version', namespaces=namespace)
+          license = metadata.find('n:license', namespace)
+          repo = metadata.find('n:repository', namespace)
+          dependencies = metadata.findall('n:dependencies//n:dependency', namespace)
+          if (package_id != 'RmlUiSharp' or file.name != f'{package_id}.{version}.nupkg'
+              or not (license is not None and license.text == 'MIT' and license.get('type') == 'expression')
+              or not (repo is not None and repo.get('commit') == source)
+              or any(dep.get('id', '').lower().startswith('rmluisharp.') for dep in dependencies)):
+              raise SystemExit(f'Package metadata did not match the verified core preview: {file.name}.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              print(f'file={file}', file=output)
+              print(f'version={version}', file=output)
+          print(f'Verified {package_id} {version}.')
           PY
 
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
@@ -109,13 +131,14 @@ jobs:
         with:
           user: ShadowNineX
 
-      - name: Publish the checked preview packages
+      - name: Publish the verified core package
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+          CORE_PACKAGE: ${{ steps.package.outputs.file }}
+          CORE_VERSION: ${{ steps.package.outputs.version }}
         run: |
-          for package in artifacts/packages/*.nupkg; do
-            dotnet nuget push "$package" \
-              --source https://api.nuget.org/v3/index.json \
-              --skip-duplicate
-          done
+          dotnet nuget push "$CORE_PACKAGE" \
+            --source https://api.nuget.org/v3/index.json
+          printf 'Published [RmlUiSharp %s](https://www.nuget.org/packages/RmlUiSharp/%s).\n' \
+            "$CORE_VERSION" "$CORE_VERSION" >> "$GITHUB_STEP_SUMMARY"

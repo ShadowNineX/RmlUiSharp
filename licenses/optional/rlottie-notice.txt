@@ -15,3 +15,7 @@ src/vector/pixman              licenses/COPYING.PIX
 src/vector/stb                 licenses/COPYING.STB
 src/lottie/rapidjson           licenses/COPYING.RPD
 
+The bundled src/vector/vinterpolator.cpp is covered by the Mozilla Public
+License 2.0 (COPYING.MPL). The source used for this build is available at:
+https://github.com/Samsung/rlottie/blob/ea06d2f29ba01b8d06c00a838d107f5e484ae59b/src/vector/vinterpolator.cpp
+

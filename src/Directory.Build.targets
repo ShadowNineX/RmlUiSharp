@@ -18,6 +18,8 @@
           Condition="'$(IsPackable)' != 'false'" />
     <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="/"
           Condition="'$(IsPackable)' != 'false'" />
+    <None Include="$(MSBuildThisFileDirectory)../licenses/RmlUi.txt" Pack="true" PackagePath="licenses/"
+          Condition="'$(IsPackable)' != 'false'" />
   </ItemGroup>
   <PropertyGroup Condition="'$(IsPackable)' != 'false'">
     <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -91,7 +91,7 @@ See [data binding](docs/data-binding.md) for two-way input, [observable collecti
 
 ## Choose packages
 
-Install only the renderers and extensions you use. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers). Restore all RmlUiSharp packages from the same artifact and use the exact same version. [Configure both package sources](docs/building.md#install-preview-packages) when a renderer has third-party dependencies.
+The NuGet.org preview covers the core bindings. Install renderer and extension previews from the [combined CI artifact](docs/building.md#install-preview-packages) and use the exact same version for all RmlUiSharp packages. You can also implement `IRmlRenderBackend` in your application and register it with `WithRenderer`. A single session can [use different renderers for different contexts](docs/rendering.md#using-multiple-renderers).
 
 | Package | What it provides |
 | --- | --- |

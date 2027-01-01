@@ -7,6 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <RmlNative Include="rmlui_svg" />
-    <None Include="../../licenses/optional/lunasvg.txt;../../licenses/optional/plutovg.txt" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/optional/lunasvg.txt;../../licenses/optional/plutovg.txt;../../licenses/optional/plutovg-FreeType.txt;../../licenses/optional/stb_image.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,5 @@
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <PackageReference Include="Vortice.Vulkan" Version="3.4.0" />
     <EmbeddedResource Include="Shaders/*.spv" />
-    <None Include="Shaders/RmlUi-LICENSE.txt" Pack="true" PackagePath="licenses/RmlUi.txt" />
   </ItemGroup>
 </Project>

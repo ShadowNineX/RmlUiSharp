@@ -96,6 +96,13 @@ void Smoke(string packages, string? stageRoot = null)
         }
         Require("README.md");
         Require("LICENSE");
+        Require("licenses/RmlUi.txt");
+        if (package == "RmlUiSharp")
+        {
+            foreach (var notice in new[] { "cxx", "foldhash", "link-cplusplus", "RmlUi-Debugger-Fonts",
+                "FreeType", "FreeType-BDF", "FreeType-PCF", "FreeType-zlib" })
+                Require($"licenses/{notice}.txt");
+        }
         Require($"{package}.nuspec");
         using (var specification = zip.GetEntry($"{package}.nuspec")!.Open())
         {

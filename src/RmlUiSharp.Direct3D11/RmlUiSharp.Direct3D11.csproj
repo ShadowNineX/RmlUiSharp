@@ -7,7 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../RmlUiSharp/RmlUiSharp.csproj" />
     <RmlNative Include="rmlui_d3d11" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
-    <None Include="../../licenses/RmlUi.txt" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
   <Target Name="IncludeStagedDirect3D11OnNonWindows" BeforeTargets="_GetPackageFiles" Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
     <ItemGroup>
