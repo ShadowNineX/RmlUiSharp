@@ -14,6 +14,24 @@
   },
   "entries": [
     {
+      "header": "Core/DataModelHandle.h",
+      "signatures": [
+        "bool RegisterArray()"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureScalarCollectionUsesTheCurrentMutableList",
+      "scope": "Exercises the managed equivalent of a typed scalar array inside a native structure. Native size, iteration, and indexed assignment use the same live list, with read-only, empty, and replaced lists covered."
+    },
+    {
+      "header": "Core/DataStructHandle.h",
+      "signatures": [
+        "bool RegisterMember(const String& name, MemberType Object::*member_object_ptr)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ValueStructureTests.cs",
+      "testMethod": "ValueStructureScalarCollectionRejectsWritesAfterItsParentIsRemoved",
+      "scope": "Exercises a scalar array member of a value row through the managed schema. An address into a removed parent refuses writes without changing the original list or dirtying the model."
+    },
+    {
       "header": "Core/XMLNodeHandler.h",
       "signatures": [
         "virtual Element* ElementStart(XMLParser* parser, const String& name, const XMLAttributes& attributes) = 0"
