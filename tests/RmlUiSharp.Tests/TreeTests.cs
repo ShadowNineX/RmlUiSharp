@@ -31,16 +31,27 @@ public sealed class TreeTests
         var oldMarkup = host.Append("span").SetElementId("item");
         Assert.True(oldMarkup.IsAlive);
         host.SetInnerRml("");
-        Assert.False(oldMarkup.IsAlive);
 
         var replacement = host.Append("span").SetElementId("item");
-        Assert.True(replacement.IsAlive);
-        Assert.False(alias.IsAlive);
+        var replacementAlias = document["item"];
+        var sibling = host.Append("span");
         Assert.False(oldMarkup.IsAlive);
+        Assert.False(alias.IsAlive);
+        Assert.True(replacement.IsAlive);
+        Assert.True(replacementAlias.IsAlive);
+        Assert.True(sibling.IsAlive);
+
+        var removedChild = sibling.Append("span");
+        sibling.SetInnerRml("");
+        Assert.False(removedChild.IsAlive);
+        Assert.True(sibling.IsAlive);
+
         document.Close();
         Assert.False(replacement.IsAlive);
         Assert.False(document.Root.IsAlive);
         Assert.True(otherDocument.Root.IsAlive);
+        otherContext.Dispose();
+        Assert.False(otherDocument.Root.IsAlive);
     }
 
     [Fact]
