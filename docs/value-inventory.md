@@ -17,7 +17,9 @@ This inventory compares the pinned public headers and inline definitions with th
 
 ## Colour.inl
 
-The inline `Colour` constructors accept either individual channels or one grayscale value for all three RGB channels, with optional alpha. `RmlColor` and `RmlColorF` support both forms. The managed records have named components and record equality. Native templated arithmetic and pointer conversions remain outside the managed API.
+The inline `Colour` constructors accept either individual channels or one grayscale value for all three RGB channels, with optional alpha. `RmlColor` and `RmlColorF` support both forms. The managed records have named components and record equality.
+
+`RmlColorF` supports component-wise addition and subtraction, scalar multiplication and direct scalar division. Every operation includes alpha and preserves out-of-range channel values. C# compound assignment uses the same value operators, so `/=` divides each channel directly. Native in-place division multiplies by the reciprocal. General byte channel arithmetic and native pointer conversions remain outside the managed API.
 
 ## Math.h
 

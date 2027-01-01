@@ -52,6 +52,22 @@ public readonly record struct RmlColorF(float Red, float Green, float Blue, floa
     /// <param name="value">The value of each RGB channel.</param>
     /// <param name="alpha">The alpha channel, defaulting to full opacity.</param>
     public RmlColorF(float value, float alpha = 1) : this(value, value, value, alpha) { }
+
+    /// <summary>Adds corresponding RGBA channels without clamping.</summary>
+    public static RmlColorF operator +(RmlColorF left, RmlColorF right) =>
+        new(left.Red + right.Red, left.Green + right.Green, left.Blue + right.Blue, left.Alpha + right.Alpha);
+
+    /// <summary>Subtracts corresponding RGBA channels without clamping.</summary>
+    public static RmlColorF operator -(RmlColorF left, RmlColorF right) =>
+        new(left.Red - right.Red, left.Green - right.Green, left.Blue - right.Blue, left.Alpha - right.Alpha);
+
+    /// <summary>Multiplies each RGBA channel by a scalar without clamping.</summary>
+    public static RmlColorF operator *(RmlColorF color, float scalar) =>
+        new(color.Red * scalar, color.Green * scalar, color.Blue * scalar, color.Alpha * scalar);
+
+    /// <summary>Divides each RGBA channel directly by a scalar without clamping.</summary>
+    public static RmlColorF operator /(RmlColorF color, float scalar) =>
+        new(color.Red / scalar, color.Green / scalar, color.Blue / scalar, color.Alpha / scalar);
 }
 
 /// <summary>Vertex position, premultiplied color, and texture coordinates.</summary>
