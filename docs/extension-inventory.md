@@ -131,7 +131,7 @@ The `RmlXmlParseFrameSnapshot` copies the frame tag, element tag and ID, and han
 | --- | --- |
 | `DoString`, `LoadFile` | Available through `TryExecuteLua` and `TryExecuteLuaFile` for the native Boolean result or `ExecuteLua` and `ExecuteLuaFile` for exception-based handling. The session must have Lua enabled. Managed callback exceptions propagate through both paths. |
 | `GetLuaState` | Partial through `RmlUi.GetLuaState()`. The session-scoped view exposes main-stack depth and SafeHandle-protected identity comparison with a host-owned state. The raw interpreter pointer remains private. |
-| `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Partial through `CompileLua` and `RmlLuaChunk.Invoke`. The managed chunk owns a session-scoped compiled function. Calls copy scalars, `Vector2`, `RmlColor` and `RmlColorF` as arguments and fixed-count results and restore the stack on success or error. Raw registry references and direct stack manipulation remain unavailable. |
+| `LoadString`, `BeginCall`, `ExecuteCall`, `EndCall` | Partial through `CompileLua`, `CaptureLuaFunction` and their typed `Invoke` methods. Both owners retain one session-scoped function. Calls copy supported scalars, vectors and colors as arguments and fixed-count results and restore the stack on success or error. Raw registry references and direct stack manipulation remain unavailable. |
 
 ## ../Lua/Lua.h
 

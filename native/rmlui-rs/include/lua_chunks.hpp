@@ -29,7 +29,7 @@ struct Value {
     int kind = Nil;
 };
 
-enum class Action { Compile, Invoke, Release, Shutdown, SetGlobal, GetGlobal, BindHost };
+enum class Action { Compile, CaptureGlobal, Invoke, Release, SetGlobal, GetGlobal, BindHost };
 enum class GlobalRead : uint8_t { Variant, Index, Scalar };
 struct Request {
     Action action;
@@ -62,6 +62,33 @@ inline bool push_registry(lua_State* state, bool create) {
     lua_pushvalue(state, -2);
     lua_rawset(state, LUA_REGISTRYINDEX);
     return true;
+}
+
+inline void clear_chunk_registry(lua_State* state) noexcept {
+    if (!state || !lua_checkstack(state, 2) || !push_registry(state, false)) return;
+    lua_pop(state, 1);
+    // Removing an existing raw entry does not allocate or dispatch Lua call hooks.
+    lua_pushlightuserdata(state, &chunk_registry_key);
+    lua_pushnil(state);
+    lua_rawset(state, LUA_REGISTRYINDEX);
+}
+
+inline bool erase_chunk_reference(lua_State* state, int table, int reference) {
+    lua_rawgeti(state, table, reference);
+    const bool live = lua_isfunction(state, -1);
+    lua_pop(state, 1);
+    if (!live) return false;
+    // Removing an existing slot commits in one raw write. A Lua reference
+    // free-list update would write both the slot and the list head.
+    lua_pushnil(state);
+    lua_rawseti(state, table, reference);
+    return true;
+}
+
+inline void discard_chunk_reference(lua_State* state, int reference) noexcept {
+    if (reference <= 0 || !state || !lua_checkstack(state, 2) || !push_registry(state, false)) return;
+    erase_chunk_reference(state, lua_gettop(state), reference);
+    lua_pop(state, 1);
 }
 
 inline bool push_value(lua_State* state, const Value& value) {
@@ -243,6 +270,14 @@ inline int access_global(lua_State* state, Request& request) {
     }
 
     lua_rawget(state, -2);
+    if (request.action == Action::CaptureGlobal) {
+        if (!lua_isfunction(state, -1)) return 0;
+        push_registry(state, true);
+        lua_pushvalue(state, -2);
+        request.reference = luaL_ref(state, -2);
+        request.complete = true;
+        return 0;
+    }
     if (request.global_length) {
 #if LUA_VERSION_NUM < 502
         const int index = Rml::Lua::lua_absindex(state, -1);
@@ -311,17 +346,8 @@ inline int dispatch(lua_State* state) {
         request.complete = true;
         return 0;
     }
-    if (request.action == Action::SetGlobal || request.action == Action::GetGlobal)
+    if (request.action == Action::SetGlobal || request.action == Action::GetGlobal || request.action == Action::CaptureGlobal)
         return access_global(state, request);
-    if (request.action == Action::Shutdown) {
-        if (push_registry(state, false)) {
-            lua_pushlightuserdata(state, &chunk_registry_key);
-            lua_pushnil(state);
-            lua_rawset(state, LUA_REGISTRYINDEX);
-        }
-        request.complete = true;
-        return 0;
-    }
     if (request.action == Action::Compile) {
         push_registry(state, true);
         if (luaL_loadbuffer(state, request.code, std::strlen(request.code), request.name) != 0) return lua_error(state);
@@ -331,8 +357,7 @@ inline int dispatch(lua_State* state) {
     }
     if (!push_registry(state, false)) return luaL_error(state, "The compiled Lua chunk no longer exists.");
     if (request.action == Action::Release) {
-        luaL_unref(state, 2, request.reference);
-        request.complete = true;
+        request.complete = erase_chunk_reference(state, 2, request.reference);
         return 0;
     }
     // Reserve room for the function or for a userdata metatable during result decoding.
@@ -377,6 +402,16 @@ inline bool run(lua_State* state, Request& request) {
     return status == 0 && request.complete;
 }
 
+inline int create_chunk_reference(lua_State* state, Request& request) noexcept {
+    try {
+        if (run(state, request)) return request.reference;
+    } catch (...) {}
+    // A return hook can fail after luaL_ref succeeds. run restored the stack
+    // with room for this raw rollback, which performs no further Lua calls.
+    discard_chunk_reference(state, request.reference);
+    return 0;
+}
+
 class ChunkRegistryPlugin final : public Rml::Plugin {
     int GetEventClasses() override { return EVT_BASIC; }
     void OnInitialise() override {
@@ -399,10 +434,7 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
         shutdown_lua_tags(state);
         set_lua_tag_registry_active(state, false);
         shutdown_host_objects();
-        try {
-            Request request{Action::Shutdown};
-            run(state, request);
-        } catch (...) {}
+        clear_chunk_registry(state);
     }
 };
 
@@ -426,7 +458,16 @@ extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char
         sharp_lua::Request request{sharp_lua::Action::Compile};
         request.code = code;
         request.name = name;
-        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request) ? request.reference : 0;
+        return sharp_lua::create_chunk_reference(Rml::Lua::Interpreter::GetLuaState(), request);
+    } catch (...) { return 0; }
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_capture_global_function(const char* name) noexcept {
+    try {
+        if (!name) return 0;
+        sharp_lua::Request request{sharp_lua::Action::CaptureGlobal};
+        request.name = name;
+        return sharp_lua::create_chunk_reference(Rml::Lua::Interpreter::GetLuaState(), request);
     } catch (...) { return 0; }
 }
 
@@ -451,12 +492,18 @@ extern "C" SHARP_EXPORT int rmlui_lua_call_chunk(int reference, const sharp_lua:
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_release_chunk(int reference) noexcept {
+    if (reference <= 0) return 0;
+    sharp_lua::Request request{sharp_lua::Action::Release};
+    request.reference = reference;
     try {
-        if (reference <= 0) return 0;
-        sharp_lua::Request request{sharp_lua::Action::Release};
-        request.reference = reference;
-        return sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request);
-    } catch (...) { return 0; }
+        if (sharp_lua::run(Rml::Lua::Interpreter::GetLuaState(), request)) return 1;
+    } catch (...) {}
+    // A hook can fail after deletion. Report the error and the committed release.
+    return request.complete ? 2 : 0;
+}
+
+extern "C" SHARP_EXPORT void rmlui_lua_discard_chunk(int reference) noexcept {
+    sharp_lua::discard_chunk_reference(Rml::Lua::Interpreter::GetLuaState(), reference);
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_set_global(const char* name, const sharp_lua::Value* value) noexcept {

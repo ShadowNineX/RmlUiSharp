@@ -104,12 +104,34 @@ public sealed class RmlLuaChunk : IDisposable
     }
 
     /// <summary>Releases the compiled Lua chunk.</summary>
+    /// <remarks>A Lua debug hook may report an error after the reference has been released.</remarks>
     public void Dispose()
     {
         if (_reference == 0) return;
-        if (!_ui.IsDisposed) LuaExtensions.ReleaseChunk(_ui, _reference);
-        _reference = 0;
+        if (_ui.IsDisposed) _reference = 0;
+        else LuaExtensions.ReleaseChunk(_ui, ref _reference);
     }
+}
+
+/// <summary>A captured Lua function owned by one RmlUi session.</summary>
+/// <remarks>Use and dispose the function on the session thread. The function retains its original closure when
+/// the Lua global is replaced. The session releases remaining function references at shutdown.</remarks>
+public sealed class RmlLuaFunction : IDisposable
+{
+    private readonly RmlLuaChunk _call;
+
+    internal RmlLuaFunction(RmlUi ui, string name, int reference) => _call = new(ui, name, reference);
+
+    /// <inheritdoc cref="RmlLuaChunk.Invoke"/>
+    public object?[] Invoke(ReadOnlySpan<object?> arguments, int resultCount = 0) => _call.Invoke(arguments, resultCount);
+
+    /// <inheritdoc cref="RmlLuaChunk.TryInvoke"/>
+    public bool TryInvoke(ReadOnlySpan<object?> arguments, [NotNullWhen(true)] out object?[]? results, int resultCount = 0) =>
+        _call.TryInvoke(arguments, out results, resultCount);
+
+    /// <summary>Releases the captured Lua function.</summary>
+    /// <remarks>A Lua debug hook may report an error after the reference has been released.</remarks>
+    public void Dispose() => _call.Dispose();
 }
 
 /// <summary>Invokes a managed method from Lua with its receiver and the supplied arguments.</summary>
@@ -319,7 +341,40 @@ public static partial class LuaExtensions
             }
             catch
             {
-                if (reference > 0) LuaChunkInterop.FreeChunk(reference);
+                if (reference > 0) LuaChunkInterop.DiscardChunk(reference);
+                throw;
+            }
+        }
+
+        /// <summary>Captures a function from an exact Lua global name for reusable typed calls.</summary>
+        /// <param name="name">The exact global name.</param>
+        /// <returns>A reusable reference tied to this session.</returns>
+        /// <exception cref="RmlException">Lua could not capture a function with the supplied name.</exception>
+        public RmlLuaFunction CaptureLuaFunction(string name) =>
+            ui.TryCaptureLuaFunction(name, out var function)
+                ? function
+                : throw new RmlException($"Lua could not capture a function from global '{name}'.");
+
+        /// <summary>Attempts to capture a Lua function from an exact global name without invoking it.</summary>
+        /// <param name="name">The exact global name.</param>
+        /// <param name="function">The captured function on success. Dispose it on the session thread.</param>
+        /// <returns>True when a function was captured. A missing or non-function global returns false.</returns>
+        /// <remarks>Global lookup bypasses Lua metamethods and leaves the caller's Lua stack intact.</remarks>
+        public bool TryCaptureLuaFunction(string name, [NotNullWhen(true)] out RmlLuaFunction? function)
+        {
+            function = null;
+            EnsureLua(ui);
+            int reference = LuaChunkInterop.CaptureGlobalFunction(RmlUi.Utf8Text(RmlUi.Name(name), nameof(name)));
+            try
+            {
+                if (ui.Check(reference) == 0)
+                    return false;
+                function = new(ui, name, reference);
+                return true;
+            }
+            catch
+            {
+                if (reference > 0) LuaChunkInterop.DiscardChunk(reference);
                 throw;
             }
         }
@@ -478,10 +533,13 @@ public static partial class LuaExtensions
         return true;
     }
 
-    internal static void ReleaseChunk(RmlUi ui, int reference)
+    internal static void ReleaseChunk(RmlUi ui, ref int reference)
     {
         EnsureLua(ui);
-        if (ui.Check(LuaChunkInterop.FreeChunk(reference)) == 0) throw new RmlException("Lua could not release the compiled chunk.");
+        int status = LuaChunkInterop.FreeChunk(reference);
+        // The native slot may already have been deleted when a return hook fails.
+        if (status > 0) reference = 0;
+        if (ui.Check(status) != 1) throw new RmlException("Lua could not release the function reference.");
     }
 
     internal static RmlException ExecutionFailure(string name) =>
@@ -503,11 +561,15 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
 
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_compile_chunk", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int CompileChunk(string code, string name);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_capture_global_function", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int CaptureGlobalFunction(string name);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_call_chunk")]
     private static partial int CallChunk(int reference, LuaWireValue* values, int count, int results, nint destination,
         delegate* unmanaged[Cdecl]<nint, int, LuaWireValue*, int> write);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_release_chunk")]
     internal static partial int FreeChunk(int reference);
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_discard_chunk")]
+    internal static partial void DiscardChunk(int reference);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_set_global", StringMarshalling = StringMarshalling.Utf8)]
     private static partial int SetGlobal(string name, in LuaWireValue value);
     [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_get_global", StringMarshalling = StringMarshalling.Utf8)]

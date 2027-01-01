@@ -92,6 +92,18 @@ Results are owned C# values. RmlUiSharp copies live `Vector2f`, `Vector2i`, `Col
 
 `chunk.TryInvoke(arguments, out var results, resultCount)` returns false with null results if Lua execution or value transfer fails. Argument, session and managed callback errors still throw. Events raised before a Lua error are delivered after execution or by the active event drain.
 
+## Retain a function defined in Lua
+
+`CaptureLuaFunction(name)` holds the function currently stored under an exact Lua global name. Use `TryCaptureLuaFunction` when a script may omit the function. Global lookup bypasses Lua's `__index` hook. Reassigning the global leaves the captured closure callable, including its original upvalues.
+
+```csharp
+ui.ExecuteLua("local prefix = 'Ready, '; function greet(name) return prefix .. name end");
+using var greet = ui.CaptureLuaFunction("greet");
+Console.WriteLine(greet.Invoke(["Miles"], resultCount: 1)[0]);
+```
+
+Captured functions use the same typed invocation, stack restoration, and session ownership as compiled chunks. Dispose them on the session thread.
+
 ## Exchange globals
 
 The session can copy scalar, vector and color entries into and out of the selected interpreter's global table. Global names are exact strings and reads and writes bypass table metamethods.

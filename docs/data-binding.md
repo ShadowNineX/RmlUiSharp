@@ -238,6 +238,20 @@ readonly record struct Flight(FlightPlan Plan);
 
 Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 
+Use `RegisterDataValueStructure<T>` to share a value-type schema across models in one context. A registered recipe runs each time a model binds it. `HasDataValueStructure<T>()` checks the registration and `UnregisterDataValueStructure<T>()` removes it from future bindings. Existing bindings keep their members. Duplicate registrations and recursive registered schemas are rejected.
+
+```csharp
+context.RegisterDataValueStructure<FlightPlan>(schema => schema
+    .Member("altitude", plan => plan.Altitude, (plan, altitude) => plan with { Altitude = altitude }));
+
+FlightPlan plan = new(80, "Scout");
+FlightPlan[] plans = [new(90, "Delta")];
+model.BindValueStructure("plan", () => plan, schema => schema.UseRegisteredSchema(), replace: value => plan = value)
+    .BindValueStructures("plans", plans);
+```
+
+For a recipe with only read-only members, use `BindValueStructure("plan", () => plan)` or `ValueStructure("plan", value => value.Plan)` inside a reference or value schema. For a writable nested recipe, pass `schema => schema.UseRegisteredSchema()` as the child configuration and provide the parent replacement callback as usual.
+
 ## Commands and transforms
 
 Use `[RmlCommand]` for actions invoked from RML expressions. RmlUi resolves the arguments in each row, including rows added after the document loads. This works independently of [selector-based events](event-attributes.md).
@@ -382,7 +396,9 @@ Use `BindMapRows("records", rows)` for a native array of maps whose member names
 
 Use `BindDataTree("snapshot", data)` for a read-only snapshot with nested dictionaries and lists supplied at runtime. Use `IReadOnlyDictionary<string, object?>` for a map or `IReadOnlyList<object?>` for a list. A nested leaf can contain any value supported by `BindVariantFunc`, including null. Map keys follow the `BindMap` rules. The model copies shared containers once per occurrence and rejects cycles. Each snapshot can contain up to 64 levels and 65,536 nodes, including the root.
 
-`ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
+Use `BindWritableDataTree("snapshot", data)` to allow C# and RML to replace the values of existing scalar leaves. Writes can change a leaf's variant type, including to or from null, and mark the root dirty. The model updates its own copy. Invalid values, missing addresses and writes to containers or their `.size` property leave the snapshot and dirty state intact.
+
+`ReplaceDataTree("snapshot", data)` publishes a complete replacement with the same root kind and preserves the bound tree's write policy. Existing addresses resolve the new members and indices on their next operation. Supply an empty list to clear an existing `data-for` binding. If its container address disappears, upstream RmlUi retains the previously generated rows until the address resolves again.
 
 Use `RegisterListMapDefinition("channels", ["east", "west"])` on a model to register a structure of read-only numeric lists. The definition remains available for the lifetime of the model's registry. Register each exact name once per registry.
 
@@ -449,6 +465,8 @@ RmlUi owns the registered scalar definition. Supported representations are strin
 A native assignment converts the variant to the registered representation before invoking the decoder. Integer assignments reject fractions and overflow. Integer text must be a complete base-ten integer with a minus sign permitted for signed types. Floating text allows an invariant decimal point, sign and exponent. Floating assignments reject nonfinite values, overflow and trailing characters. Vector and color assignments require the same native type and finite floating components. Invalid values never reach the decoder.
 
 Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
+
+Use `RegisterScalarUpdate<T, TValue>` when a write should preserve information from the current managed scalar, such as a unit stored alongside a quantity. Its updater receives the current value and the checked native assignment, and returns a replacement. A rejected update leaves the value and dirty state intact. This works with standalone scalars, writable scalar list items, and scalar members of reference structures. Writable scalar members of value structures use `RegisterScalar`. Keep the updater free of changes to the bound object or its collection.
 
 Register the same type separately in each distinct registry that uses it. Use `BindScalar` for a root or `MemberScalar` to apply the registered definition to a member of an explicit structure schema. That member also works when the structure is nested or used as a list item. Supply a setter only when the registration provides a decoder.
 
@@ -597,4 +615,4 @@ For individual values the native model owns the variable storage. For marked pro
 
 The model is owned by its context and must be used on the RmlUi session's creating thread. Disposing it removes the native model and detaches it from documents. Disposing the context or session also invalidates it. Create a new model after removal if the same name is needed again. Bindings do not expose managed references or native pointers.
 
-The fluent and generated nested schemas cover managed reference objects and scalar or object lists. Reusable context structure registries are supported through managed typed schemas; general native C++ template type registration remains open. Consult the coverage inventory for the remaining upstream data model surface.
+The fluent nested schemas cover managed reference objects, value types, and scalar or object lists. The generated schemas cover reference objects and supported collections. Reusable context structure registries accept managed typed recipes. Consult the coverage inventory for the remaining upstream data model surface.

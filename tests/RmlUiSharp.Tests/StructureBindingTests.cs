@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Text;
 
 namespace RmlUiSharp.Tests;
 
@@ -39,6 +40,32 @@ public sealed class StructureBindingTests
         .Structure("captain", value => value.Captain, ConfigurePlayer)
         .Collection("groups", value => value.Groups, group => group
             .Collection("players", value => value.Players, ConfigurePlayer));
+
+    [Fact]
+    public void StructureMemberNamesRejectMalformedUtf16WithoutClaimingTheReplacementCharacter()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("structure-member-names", 100, 100);
+        using var model = context.CreateDataModel("team");
+        var player = new Player { Score = 7 };
+        var row = model.Variable("player");
+        const string replacementCharacter = "\ufffd";
+
+        Assert.Throws<EncoderFallbackException>(() => model.BindStructure("player", player,
+            schema => schema.Member("\ud800", value => value.Score)));
+        Assert.Null(row.GetDefinition());
+
+        model.BindStructure("player", player, schema =>
+        {
+            Assert.Throws<EncoderFallbackException>(() => schema.Member("\udfff", value => value.Score));
+            schema.Member(replacementCharacter, value => value.Name);
+        });
+
+        var definition = Assert.IsType<RmlDataVariableDefinition>(row.GetDefinition());
+        Assert.Equal(replacementCharacter, Assert.Single(definition.MemberNames));
+        Assert.True(row.Member(replacementCharacter).TryGetValue(out var value));
+        Assert.Equal("Miles", value);
+    }
 
     [Fact]
     public void NestedStructuresAndCollectionsUseNativeAddressesAndTrackChanges()

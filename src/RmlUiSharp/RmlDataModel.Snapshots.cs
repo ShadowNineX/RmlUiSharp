@@ -15,23 +15,34 @@ public sealed partial class RmlDataModel
     /// counting the root.</remarks>
     public RmlDataModel BindDataTree(string name, object root) => PublishDataTree(name, root, replace: false);
 
+    /// <summary>Binds a snapshot whose existing scalar leaves can be written by C# and RML.</summary>
+    /// <param name="name">Name of the RML variable.</param>
+    /// <param name="root">A dictionary of string keys and object values, or a read-only list of object values.</param>
+    /// <returns>This model.</returns>
+    /// <remarks>The input follows the constraints of <see cref="BindDataTree"/>. A successful write can change the
+    /// leaf's variant type and marks the root dirty. Use <see cref="ReplaceDataTree"/> to change keys or list lengths.
+    /// Writes affect the model's copy of the input.</remarks>
+    public RmlDataModel BindWritableDataTree(string name, object root) => PublishDataTree(name, root, replace: false, writable: true);
+
     /// <summary>Replaces a bound data tree and marks the root dirty.</summary>
     /// <param name="name">Name of the bound RML variable.</param>
     /// <param name="root">The complete replacement snapshot. Its root must have the same kind as the bound tree.</param>
     /// <returns>This model.</returns>
-    /// <remarks>Existing addresses resolve the replacement on their next operation. A rejected snapshot preserves
-    /// the previous tree and its dirty state.</remarks>
+    /// <remarks>Existing addresses resolve the replacement on their next operation, and the bound tree keeps its write
+    /// policy. A rejected snapshot preserves the previous tree and its dirty state.</remarks>
     public RmlDataModel ReplaceDataTree(string name, object root) => PublishDataTree(name, root, replace: true);
 
-    private RmlDataModel PublishDataTree(string name, object root, bool replace)
+    private RmlDataModel PublishDataTree(string name, object root, bool replace, bool writable = false)
     {
         Guard();
         name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         var snapshot = DataSnapshot.Create(root);
         Guard();
         using var transfer = new GCHandle<List<DataSnapshot.Node>>(snapshot);
-        _context.Ui.Check(Native.ModelPublishDataTree(_id, name,
-            (nuint)GCHandle<List<DataSnapshot.Node>>.ToIntPtr(transfer), Callbacks.ReadDataSnapshotCallback, replace));
+        var source = (nuint)GCHandle<List<DataSnapshot.Node>>.ToIntPtr(transfer);
+        _context.Ui.Check(writable
+            ? Native.ModelBindWritableDataTree(_id, name, source, Callbacks.ReadDataSnapshotCallback)
+            : Native.ModelPublishDataTree(_id, name, source, Callbacks.ReadDataSnapshotCallback, replace));
         return this;
     }
 }

@@ -57,7 +57,7 @@ public sealed partial class RmlDataModel
         ArgumentNullException.ThrowIfNull(lists);
         var tree = new RmlDataTree(registry: _registry);
         var definition = tree.GetRegisteredScalar<T>();
-        return BindListTree(name, lists, tree, inner => inner.CreateDefinition(definition));
+        return BindListTree(name, lists, tree, inner => inner.CreateDefinition(definition, tree));
     }
 
     private RmlDataModel BindListTree<T>(string name, IReadOnlyList<IReadOnlyList<T>?> lists, RmlDataTree tree,
@@ -97,7 +97,7 @@ public sealed partial class RmlDataModel
         var definition = tree.GetRegisteredScalar<T>();
         var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(static source => source);
         tree.OnDispose(layout.Clear);
-        tree.Configure(layout.CreateDefinition(definition), refresh => layout.Stage([items], refresh));
+        tree.Configure(layout.CreateDefinition(definition, tree), refresh => layout.Stage([items], refresh));
         AttachProperty(RmlProperty.FromTree(name, tree, ""));
         return this;
     }

@@ -69,11 +69,13 @@ class Listener final : public Rml::EventListener {
                           const char** id) noexcept;
 public:
     Rml::Element* element;
+    // Destroying the context also destroys its root, which detaches this listener.
+    Rml::Context* context_owner;
     std::string type;
     bool capture;
     Listener(const Callbacks& cb, uint64_t id, Engine& engine, Rml::Element* element, std::string type,
-             bool capture, Rml::Element* endpoint_root_element)
-        : cb(cb), id(id), engine(engine), element(element), type(std::move(type)), capture(capture) {
+             bool capture, Rml::Element* endpoint_root_element, Rml::Context* context_owner)
+        : cb(cb), id(id), engine(engine), element(element), context_owner(context_owner), type(std::move(type)), capture(capture) {
         if (endpoint_root_element) endpoint_root.emplace(endpoint_root_element->GetObserverPtr());
     }
     void ProcessEvent(Rml::Event& e) override;
@@ -81,6 +83,7 @@ public:
     void rebind_endpoint_root(Rml::ObserverPtr<Rml::Element>&& root) noexcept { *endpoint_root = std::move(root); }
     void OnDetach(Rml::Element*) override {
         element = nullptr;
+        context_owner = nullptr;
         cb.event(id, nullptr);
     }
 };
@@ -979,7 +982,11 @@ public:
         model(id).replace_map_rows(str(name), read_data_map_rows(source, read));
     }
     void model_publish_data_tree(int64_t id, rust::Str name, size_t source, size_t read, bool replace) {
-        model(id).publish_data_tree(str(name), DataSnapshotNode::read(source, read), replace);
+        model(id).publish_data_tree(str(name), source, read, replace);
+    }
+
+    void model_bind_writable_data_tree(int64_t id, rust::Str name, size_t source, size_t read) {
+        model(id).publish_data_tree(str(name), source, read, false, true);
     }
     static DataListMapDefinition::Members read_data_list_map(size_t source, size_t read) {
         using Insert = int (*)(void*, const char*, const double*, size_t) noexcept;
@@ -1597,6 +1604,8 @@ public:
         return sheets.load(data.data(), data.size(), str(source), line);
     }
     int64_t load_style_sheet_text(rust::Str text, rust::Str source, int line) {
+        if (source.empty() && line == 1)
+            return sheets.store(Rml::Factory::InstanceStyleSheetString(str(text)));
         return sheets.load(reinterpret_cast<const uint8_t*>(text.data()), text.size(), str(source), line);
     }
     void clear_style_sheet_cache() { Rml::Factory::ClearStyleSheetCache(); }
@@ -2844,12 +2853,17 @@ private:
         return remember(element);
     }
     void add_listener(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture, bool with_elements) {
-        auto* root = (!id || with_elements) ? context(owner).GetRootElement() : nullptr;
+        auto* ctx = (!id || with_elements) ? &context(owner) : nullptr;
+        auto* root = ctx ? ctx->GetRootElement() : nullptr;
         auto& el = id ? node(id) : *root;
+        auto* context_owner = id ? nullptr : ctx;
         auto& listener = listeners[token];
         listener = std::make_unique<Listener>(cb, token, *this, &el, str(type), capture,
-            with_elements ? root : nullptr);
-        el.AddEventListener(listener->type, listener.get(), capture);
+            with_elements ? root : nullptr, context_owner);
+        if (context_owner)
+            context_owner->AddEventListener(listener->type, listener.get(), capture);
+        else
+            el.AddEventListener(listener->type, listener.get(), capture);
     }
 public:
     void listen(int64_t id, rust::Str owner, rust::Str type, uint64_t token, bool capture) {
@@ -2863,7 +2877,9 @@ public:
         if (it == listeners.end())
             return;
         auto& listener = *it->second;
-        if (listener.element)
+        if (listener.context_owner)
+            listener.context_owner->RemoveEventListener(listener.type, &listener, listener.capture);
+        else if (listener.element)
             listener.element->RemoveEventListener(listener.type, &listener, listener.capture);
         listeners.erase(it);
     }
@@ -2921,7 +2937,7 @@ inline void Listener::ProcessEvent(Rml::Event& e) {
 }
 
 inline std::unique_ptr<Engine> start(const Callbacks* cb, size_t size, bool custom_fonts) {
-    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 67)
+    if (!cb || size != sizeof(Callbacks) || cb->abi_version != 68)
         throw std::runtime_error("Incompatible RmlUiSharp callback ABI.");
     return std::make_unique<Engine>(*cb, custom_fonts);
 }

@@ -9,14 +9,23 @@ namespace RmlUiSharp;
 /// <returns>True to apply the assignment, false to reject it.</returns>
 public delegate bool RmlTryDecodeScalar<T, TValue>(TValue value, out T result);
 
+/// <summary>Computes a replacement from the current managed scalar and a normalized RmlUi assignment.</summary>
+/// <param name="current">The current managed value at the bound address.</param>
+/// <param name="value">The normalized scalar value from RmlUi.</param>
+/// <param name="result">The replacement to apply when the update succeeds.</param>
+/// <returns>True to apply the replacement, false to reject the assignment.</returns>
+public delegate bool RmlTryUpdateScalar<T, TValue>(T current, TValue value, out T result);
+
 /// <summary>Describes a managed scalar registered in the native context.</summary>
 /// <param name="ManagedType">The registered CLR type.</param>
 /// <param name="Representation">The CLR type of the corresponding RmlUi variant.</param>
 /// <param name="CanDecode">Whether the definition accepts assignments for writable bindings.</param>
 public sealed record RmlDataScalarDefinition(Type ManagedType, Type Representation, bool CanDecode);
 
-internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, Func<object?, Action<T>, bool>? Decode,
-    Type Representation);
+internal delegate bool RegisteredScalarDecoder<T>(object? value, Func<T> current, Func<T, bool> apply);
+
+internal sealed record RegisteredScalar<T>(long Token, Func<T, object> Encode, RegisteredScalarDecoder<T>? Decode,
+    Type Representation, bool ReadsCurrentOnWrite);
 internal sealed record RegisteredScalarSlot(Func<object?>? Get, Func<object?, bool>? Set);
 
 public sealed partial class RmlDataModel
@@ -32,7 +41,28 @@ public sealed partial class RmlDataModel
     /// <returns>This data model.</returns>
     /// <remarks>Models using the same registry share the registration. Callbacks must avoid re-entering RmlUi.
     /// Numeric assignments reject overflow and nonfinite values. Vector and color assignments require the same native type.</remarks>
-    public RmlDataModel RegisterScalar<T, TValue>(Func<T, TValue> encode, RmlTryDecodeScalar<T, TValue>? decode = null)
+    public RmlDataModel RegisterScalar<T, TValue>(Func<T, TValue> encode, RmlTryDecodeScalar<T, TValue>? decode = null) =>
+        RegisterScalarCore<T, TValue>(encode, decode is null ? null : (value, _, apply) =>
+            value is TValue typed && decode(typed, out var result) && apply(result), readsCurrentOnWrite: false);
+
+    /// <summary>Registers a custom scalar whose decoder computes a replacement from the value currently bound.</summary>
+    /// <typeparam name="T">The managed scalar type.</typeparam>
+    /// <typeparam name="TValue">The native representation supported by <see cref="RegisterScalar{T,TValue}"/>.</typeparam>
+    /// <param name="encode">Encodes the managed scalar in its registered native representation.</param>
+    /// <param name="update">Receives the current managed value and the checked native assignment.</param>
+    /// <returns>This data model.</returns>
+    /// <remarks>Supports writable standalone scalars, scalar list items, and scalar members of reference structures.
+    /// Read the supplied value and return a replacement. Callbacks run on the session thread and must avoid RmlUi re-entry
+    /// or mutating the bound value or collection. Writable members of value structures require <see cref="RegisterScalar{T,TValue}"/>.</remarks>
+    public RmlDataModel RegisterScalarUpdate<T, TValue>(Func<T, TValue> encode, RmlTryUpdateScalar<T, TValue> update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return RegisterScalarCore<T, TValue>(encode, (value, current, apply) =>
+            value is TValue typed && update(current(), typed, out var result) && apply(result), readsCurrentOnWrite: true);
+    }
+
+    private RmlDataModel RegisterScalarCore<T, TValue>(Func<T, TValue> encode, RegisteredScalarDecoder<T>? decode,
+        bool readsCurrentOnWrite)
     {
         Guard();
         ArgumentNullException.ThrowIfNull(encode);
@@ -40,12 +70,7 @@ public sealed partial class RmlDataModel
         var ui = _context.Ui;
         var token = ui.NextFunctionToken();
         var definition = new RegisteredScalar<T>(token, value => (object?)encode(value) ?? throw new InvalidOperationException("The scalar encoder returned null."),
-            decode is null ? null : (value, apply) =>
-            {
-                if (value is not TValue typed || !decode(typed, out var result)) return false;
-                apply(result);
-                return true;
-            }, typeof(TValue));
+            decode, typeof(TValue), readsCurrentOnWrite);
         if (!_registry.ScalarDefinitions.TryAdd(typeof(T), definition))
             throw new InvalidOperationException($"{typeof(T)} already has a registered scalar definition in this registry.");
         try { ui.Check(Native.ModelRegisterScalar(_id, token, kind, Callbacks.ReadScalarCallback, Callbacks.WriteScalarCallback)); }
@@ -88,7 +113,13 @@ public sealed partial class RmlDataModel
         if (set is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", nameof(set));
 
-        return BindScalarSlot(new(() => definition.Encode(get()), set is null ? null : value => definition.Decode!(value, set)),
+        bool Apply(T value)
+        {
+            set!(value);
+            return true;
+        }
+
+        return BindScalarSlot(new(() => definition.Encode(get()), set is null ? null : value => definition.Decode!(value, get, Apply)),
             token => Native.ModelBindScalar(_id, name, definition.Token, token, set is not null));
     }
 

@@ -75,7 +75,7 @@ public sealed class StyleSheetContainerTests
         using var document = context.LoadDocumentFromMemory(Document).Show();
         Assert.Null(document.GetStyleSheetContainer());
         using var baseSheet = ui.LoadStyleSheetFromMemory(BaseSheet);
-        using var overrideSheet = ui.LoadStyleSheetFromMemory("#box { width:45px; }");
+        using var overrideSheet = ui.LoadStyleSheetFromMemory("/* 航空 */\n#box { width:45px; }");
         Assert.Null(baseSheet.GetCompiledStyleSheet());
         using var combined = baseSheet.Combine(overrideSheet);
         Assert.NotSame(baseSheet, combined);
@@ -83,6 +83,10 @@ public sealed class StyleSheetContainerTests
         context.Update();
         Assert.Equal(45, document["box"].Bounds.Width);
         Assert.Equal(10, document["box"].Bounds.Height);
+        var source = document["box"].GetLocalStyleProperty("width")!.Source;
+        Assert.NotNull(source);
+        Assert.Empty(source.Path);
+        Assert.Equal(2, source.LineNumber);
         Assert.NotNull(document.GetStyleSheet());
         Assert.NotNull(document["box"].GetStyleSheet());
         Assert.Null(document.GetStyleSheet()!.GetKeyframes("missing"));

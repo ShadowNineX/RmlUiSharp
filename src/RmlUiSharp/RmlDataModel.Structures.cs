@@ -54,21 +54,22 @@ public sealed class RmlStructure<T> where T : class
         {
             set(item, value);
             return true;
-        });
+        }, allowCurrentRead: true);
 
     internal RmlStructure<T> MemberScalarWithWriteResult<TValue>(string name, Func<T, TValue> get,
-        Func<T, Func<TValue, bool>?>? beginWrite)
+        Func<T, Func<TValue, bool>?>? beginWrite, bool allowCurrentRead = false)
     {
         ArgumentNullException.ThrowIfNull(get);
         var definition = _tree.GetRegisteredScalar<TValue>();
         if (beginWrite is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", "set");
+        if (beginWrite is not null && definition.ReadsCurrentOnWrite && !allowCurrentRead)
+            throw new NotSupportedException("A writable value structure member requires a scalar decoder that reads only the assigned value.");
         Name(name);
         bool Write(int index, object? value)
         {
-            if (beginWrite!(_items[index]) is not { } write) return false;
-            bool written = false;
-            return definition.Decode!(value, result => written = write(result)) && written;
+            var item = _items[index];
+            return beginWrite!(item) is { } write && definition.Decode!(value, () => get(item), write);
         }
 
         var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])), beginWrite is null ? null : Write);
@@ -187,6 +188,10 @@ public sealed class RmlStructure<T> where T : class
             child => RmlValueStructure<TChild>.Configure(child, configure, replace is not null));
     }
 
+    /// <summary>Adds a read-only value-type property using its registered context-wide structure schema.</summary>
+    public RmlStructure<T> ValueStructure<TChild>(string name, Func<T, TChild> get) where TChild : struct =>
+        ValueStructure(name, get, static schema => schema.UseRegisteredSchema());
+
     /// <summary>Adds a nested scalar array. Null lists appear empty. Mutable lists accept item assignments.</summary>
     /// <typeparam name="TValue">String, Boolean, integer, single or double.</typeparam>
     public RmlStructure<T> Collection<TValue>(string name, Func<T, IReadOnlyList<TValue>?> get)
@@ -216,7 +221,7 @@ public sealed class RmlStructure<T> where T : class
         Name(name);
         var layout = new TreeArrayLayout<T, TValue>(get);
         _tree.OnDispose(layout.Clear);
-        Definition.Children.Add((name, layout.CreateDefinition(definition)));
+        Definition.Children.Add((name, layout.CreateDefinition(definition, _tree)));
         _refresh.Add((items, refresh) => layout.Stage(items, refresh));
         return this;
     }
@@ -268,10 +273,11 @@ public sealed class RmlStructure<T> where T : class
     /// <summary>Applies this type's reusable context-wide schema to this structure.</summary>
     public RmlStructure<T> UseRegisteredSchema()
     {
-        _tree.RequireConfiguring();
-        _tree.ApplyRegistered(this);
+        ApplyRegisteredSchema(typeof(T), this);
         return this;
     }
+
+    internal void ApplyRegisteredSchema<TSchema>(Type type, TSchema schema) => _tree.ApplyRegistered(type, schema);
 
     /// <summary>Adds a nested reference object using the context-wide schema registered for its type.</summary>
     public RmlStructure<T> Structure<TChild>(string name, Func<T, TChild> get) where TChild : class =>
@@ -283,7 +289,7 @@ public sealed class RmlStructure<T> where T : class
     private void Name(string name)
     {
         _tree.RequireConfiguring();
-        RmlUi.Name(name);
+        RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
         if (!_names.Add(name)) throw new ArgumentException($"Duplicate structure member '{name}'.", nameof(name));
     }
 
@@ -541,13 +547,14 @@ internal sealed class RmlDataTree(RmlContext? context = null, RmlDataModelRegist
     private RmlDataModelRegistry? _scalarRegistry = registry;
     private readonly HashSet<Type> _activeSchemas = [];
 
-    internal void ApplyRegistered<T>(RmlStructure<T> schema) where T : class
+    internal void ApplyRegistered<TSchema>(Type type, TSchema schema)
     {
+        RequireConfiguring();
         var owner = _schemaContext ?? throw new InvalidOperationException("A context is required to resolve registered schemas.");
-        if (!_activeSchemas.Add(typeof(T)))
-            throw new InvalidOperationException($"The registered schema for {typeof(T).Name} is recursive.");
-        try { owner.GetDataStructure<T>()(schema); }
-        finally { _activeSchemas.Remove(typeof(T)); }
+        if (!_activeSchemas.Add(type))
+            throw new InvalidOperationException($"The registered schema for {type.Name} is recursive.");
+        try { owner.GetDataStructure<TSchema>(type)(schema); }
+        finally { _activeSchemas.Remove(type); }
     }
     private Action<TreeRefresh>? _stage;
     private bool _configured;
@@ -671,14 +678,25 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     private List<Entry> _entries = [];
     internal TreeDefinition CreateDefinition() => TreeDefinition.Array(index => _ranges[index].Count, index => _ranges[index].Start);
 
-    internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition)
+    internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition, RmlDataTree tree)
     {
         var node = CreateDefinition();
         var decode = definition.Decode;
         bool WriteValue(int index, object? value)
         {
             var entry = _entries[index];
-            return entry.WritableList is { } list && decode!(value, result => list[entry.Index] = result);
+            if (definition.ReadsCurrentOnWrite)
+            {
+                var write = entry.BeginUpdate(tree, out var current);
+                return write is not null && decode!(value, () => current, result => write(_ => result));
+            }
+            if (entry.WritableList is not { } list) return false;
+            bool Apply(TItem result)
+            {
+                list[entry.Index] = result;
+                return true;
+            }
+            return decode!(value, () => entry.Value, Apply);
         }
 
         var slot = new IndexedScalarSlot(index => definition.Encode(Read(index)), decode is null ? null : WriteValue);
@@ -698,14 +716,18 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             return true;
         }
 
-        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree)
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree) => BeginUpdate(tree, out _);
+
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree, out TItem current)
         {
+            current = default!;
             if (WritableList is not { } list) return null;
             int index = Index;
             int count = list.Count;
             if ((uint)index >= (uint)count) return null;
             long version = tree.CollectionVersion;
             TItem original = list[index];
+            current = original;
 
             bool IsCurrent() => tree.CollectionVersion == version && list.Count == count &&
                 EqualityComparer<TItem>.Default.Equals(original, list[index]) &&
