@@ -37,6 +37,11 @@ public sealed class RendererTests
     public void DrawsIntoCurrentOpenGLContext(bool modern)
     {
         using var graphics = TestGlContext.Create(modern);
+        AssertDrawsIntoCurrentOpenGLContext(graphics, modern);
+    }
+
+    internal static void AssertDrawsIntoCurrentOpenGLContext(TestGlContext graphics, bool modern)
+    {
         var renderer = modern ? (RmlNativeRenderer)new OpenGL3Renderer() : new OpenGL2Renderer();
         using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
         using var context = ui.CreateContext("gl", 64, 64);
