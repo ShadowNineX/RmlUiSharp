@@ -120,7 +120,7 @@ public sealed partial class DataFunctionTests
         using var context = ui.CreateContext("attributed-command-refresh", 320, 200);
         using var view = context.LoadViewFromMemory("""
             <rml><body data-model="flight">
-              <p class="item" data-for="item : items">{{item}}</p>
+              <p data-for="item : items"><span class="item">{{item}}</span></p>
               <button id="append" data-event-click="append_unsignalled()"/>
               <button id="refresh" data-event-click="append_and_refresh()"/>
             </body></rml>
