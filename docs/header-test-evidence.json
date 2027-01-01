@@ -14,6 +14,75 @@
   },
   "entries": [
     {
+      "header": "Core/RenderInterfaceCompatibility.h",
+      "signatures": [
+        "RenderInterface* GetAdaptedInterface()",
+        "CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) override",
+        "void RenderGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture) override",
+        "virtual void RenderGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture, const Vector2f& translation) = 0",
+        "TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) override",
+        "virtual bool LoadTexture(TextureHandle& texture_handle, Vector2i& texture_dimensions, const String& source)",
+        "void ReleaseTexture(TextureHandle texture_handle) override",
+        "virtual void ReleaseTexture(TextureHandle texture)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs",
+      "testMethod": "NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce",
+      "scope": "The owner-borrowed native adapter registers through both builder and context routes. Native retained geometry converts colors once, dispatches immediate legacy draws and reloads the file texture after eviction."
+    },
+    {
+      "header": "Core/RenderInterfaceCompatibility.h",
+      "signatures": [
+        "TextureHandle GenerateTexture(Span<const byte> source_data, Vector2i source_dimensions) override",
+        "virtual bool GenerateTexture(TextureHandle& texture_handle, const byte* source, const Vector2i& source_dimensions)",
+        "void SetScissorRegion(Rectanglei region) override",
+        "virtual void SetScissorRegion(int x, int y, int width, int height) = 0",
+        "void EnableScissorRegion(bool enable) override",
+        "virtual void EnableScissorRegion(bool enable) = 0",
+        "void SetTransform(const Matrix4f* transform) override",
+        "virtual void SetTransform(const Matrix4f* transform)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs",
+      "testMethod": "LiveCallbackUploadAndDrawReachStraightAlphaPixels",
+      "scope": "The native adapter case converts an upload to straight alpha, applies scissor and transform to the live draw, and restores both afterward. Pixels confirm clipping and composition."
+    },
+    {
+      "header": "Core/RenderInterfaceCompatibility.h",
+      "signatures": [
+        "void EnableClipMask(bool enable) override",
+        "void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs",
+      "testMethod": "LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse",
+      "scope": "The native adapter case translates and applies the bounds of all vertices to the shared scissor. Set and Intersect change the rectangle and SetInverse preserves it."
+    },
+    {
+      "header": "Core/ElementScroll.h",
+      "signatures": [
+        "void UpdateScrollbar(Orientation orientation)"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ScrollingTests.cs",
+      "testMethod": "UpdatingOneScrollbarRepositionsOnlyItsThumbAfterTheScrollExtentChanges",
+      "scope": "After changing both overflow extents without clamping, each explicit native scrollbar update moves only its own thumb before the next context update."
+    },
+    {
+      "header": "Core/Elements/ElementProgress.h",
+      "signatures": [
+        "bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio) override"
+      ],
+      "testFile": "tests/RmlUiSharp.Tests/ControlTests.cs",
+      "testMethod": "ProgressIntrinsicDimensionsFollowContextScaleAndComputedLineHeight",
+      "scope": "The native progress virtual computes intrinsic width from the context density ratio and height from computed line height."
+    },
+    {
+      "header": "Core/FileInterface.h",
+      "signatures": [
+        "virtual bool Seek(FileHandle file, long offset, int origin) = 0"
+      ],
+      "testFile": "tests/RmlUiSharp.OpenGL.Tests/NativeTgaStreamTests.cs",
+      "testMethod": "LoadsOrRejectsTgaFromShortReadingStreamAndClosesIt",
+      "scope": "The native TGA loader calls the file-interface seek virtual to skip an image ID. The stream records the seek through its position setter, yields the expected pixels for a valid origin, and closes after success or failure."
+    },
+    {
       "header": "Core/MeshUtilities.h",
       "signatures": [
         "static void GenerateQuad(Mesh& mesh, Vector2f origin, Vector2f dimensions, ColourbPremultiplied color)",

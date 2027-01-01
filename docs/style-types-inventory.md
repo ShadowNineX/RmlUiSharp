@@ -87,7 +87,7 @@ The native operations `RenderGeometry`, `CompileGeometry`, `RenderCompiledGeomet
 
 | Upstream function | Status and managed mapping |
 | --- | --- |
-| `GetAdaptedInterface` | Gap. The managed adapter registers through `WithRenderer`. No public method returns the upstream compatibility adapter's borrowed C++ interface. |
+| `GetAdaptedInterface` | `RmlLegacyRendererAdapter.GetAdaptedInterface()` provides a stable registration token for the actual native compatibility interface. It keeps the borrowed interface under its owner's lifetime and selects immediate host draws. |
 
 ## ScrollTypes.h
 

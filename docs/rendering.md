@@ -91,6 +91,8 @@ An evicted texture releases its compiled variants before the host texture is rel
 Each successful load or upload transfers one host resource acquisition. Keep the host and its device alive until the UI
 session has released those resources.
 
+For native immediate-mode compatibility, create the same adapter and pass `adapter.GetAdaptedInterface()` to `WithRenderer` or `CreateContext`. This stable backend token selects RmlUi's compatibility adapter. Contexts using the same token share their render manager. Texture factories can return handles from the same adapter's load or upload methods. The native adapter retains its converted meshes and calls the host's immediate draw callback. Pass the adapter itself to use host-compiled geometry.
+
 ### Filter a custom element drawing layer
 
 Compile the filter outside the render callback with `context.GetRenderManager().CompileFilter("opacity", parameters)`.

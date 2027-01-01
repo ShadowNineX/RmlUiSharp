@@ -5,13 +5,13 @@ Updated 2027-01-01 (UTC).
 Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/Include/RmlUi).
 
 **133 headers · 1,312 checklist items · 1,277 detected signature spellings.**
-1157 spellings have exact linked evidence. 120 have no exact link, including 8 classified internal.
+1178 spellings have exact linked evidence. 99 have no exact link, including 8 classified internal.
 
 | State | Items |
 | --- | ---: |
-| Exact evidence linked | 1157 |
-| Needs exact evidence | 111 |
-| Gap | 1 |
+| Exact evidence linked | 1178 |
+| Needs exact evidence | 91 |
+| Gap | 0 |
 | Manual review | 32 |
 | Internal | 8 |
 | Excluded dependency | 3 |
@@ -661,7 +661,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `float GetScrollbarSize(Orientation orientation)` · line 44 · [`ScrollbarWidgetsCanBeSizedHiddenAndReusedWithoutExposingNativeChildren`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
 - [x] **Exact evidence linked** · `void Update()` · line 23 · [`HeldScrollbarArrowRepeatsOnTheHostClockUntilRelease`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
 - [x] **Exact evidence linked** · `void UpdateProperties()` · line 50 · [`UpdatingScrollbarPropertiesRefreshesVisibilityBeforeContextUpdate`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
-- [ ] **Needs exact evidence** · `void UpdateScrollbar(Orientation orientation)` · line 35 · No exact evidence · Inventory [Available](factory-inventory.md?plain=1#L62)
+- [x] **Exact evidence linked** · `void UpdateScrollbar(Orientation orientation)` · line 35 · [`UpdatingOneScrollbarRepositionsOnlyItsThumbAfterTheScrollExtentChanges`](../tests/RmlUiSharp.Tests/ScrollingTests.cs) · Inventory [Available](factory-inventory.md?plain=1#L62)
 
 ### `Core/ElementText.h`
 
@@ -766,7 +766,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/Elements/ElementProgress.h) · [control-inventory.md](control-inventory.md)
 
-- [ ] **Needs exact evidence** · `bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio) override` · line 51 · No exact evidence · Inventory [Partial](control-inventory.md?plain=1#L69)
+- [x] **Exact evidence linked** · `bool GetIntrinsicDimensions(Vector2f& dimensions, float& ratio) override` · line 51 · [`ProgressIntrinsicDimensionsFollowContextScaleAndComputedLineHeight`](../tests/RmlUiSharp.Tests/ControlTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L69)
 - [x] **Exact evidence linked** · `float GetMax() const` · line 46 · [`ImportRecreatesProgressFillAndPreservesRawWidgetState`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L68)
 - [x] **Exact evidence linked** · `float GetValue() const` · line 41 · [`ImportRecreatesProgressFillAndPreservesRawWidgetState`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L68)
 - [x] **Exact evidence linked** · `void SetMax(float max_value)` · line 48 · [`ImportRecreatesProgressFillAndPreservesRawWidgetState`](../tests/RmlUiSharp.Tests/DomImportTests.cs) · Inventory [Partial](control-inventory.md?plain=1#L68)
@@ -872,7 +872,7 @@ Inventory labels apply to function families. A documented gap takes precedence o
 - [x] **Exact evidence linked** · `virtual bool LoadFile(const String& path, String& out_data)` · line 58 · [`LottieExternalImagesCanUseTheManagedFileProvider`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`MissingAndEmptyFilesHaveDistinctOutcomesAndNeverFallBackToOpen`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs), [`FailingWholeFileCallbackPreservesOriginalErrorAndAllowsAnotherLoad`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Available](interface-inventory.md?plain=1#L47)
 - [x] **Exact evidence linked** · `virtual FileHandle Open(const String& path) = 0` · line 25 · [`ForwardOnlyStreamIsDisposedOnceAndItsFirstErrorPreserved`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs), [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual size_t Read(void* buffer, size_t size, FileHandle file) = 0` · line 35 · [`DocumentUsesAnOwnedStreamAndBothExtensionsUseWholeFileBytes`](../tests/RmlUiSharp.Extensions.Tests/FileSystemTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
-- [ ] **Needs exact evidence** · `virtual bool Seek(FileHandle file, long offset, int origin) = 0` · line 42 · No exact evidence · Inventory [Partial](interface-inventory.md?plain=1#L46)
+- [x] **Exact evidence linked** · `virtual bool Seek(FileHandle file, long offset, int origin) = 0` · line 42 · [`LoadsOrRejectsTgaFromShortReadingStreamAndClosesIt`](../tests/RmlUiSharp.OpenGL.Tests/NativeTgaStreamTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 - [x] **Exact evidence linked** · `virtual size_t Tell(FileHandle file) = 0` · line 46 · [`VirtualFileLengthAndTellAreRelativeToTheProvidersInitialPosition`](../tests/RmlUiSharp.Tests/FileStreamOwnershipTests.cs) · Inventory [Partial](interface-inventory.md?plain=1#L46)
 
 ### `Core/Filter.h`
@@ -1240,28 +1240,28 @@ Inventory labels apply to function families. A documented gap takes precedence o
 
 [Upstream header](https://github.com/mikke89/RmlUi/blob/6.3/Include/RmlUi/Core/RenderInterfaceCompatibility.h) · [style-types-inventory.md](style-types-inventory.md)
 
-- [ ] **Needs exact evidence** · `CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) override` · line 59 · No exact evidence
+- [x] **Exact evidence linked** · `CompiledGeometryHandle CompileGeometry(Span<const Vertex> vertices, Span<const int> indices) override` · line 59 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [ ] **Needs exact evidence** · `virtual CompiledGeometryHandle CompileGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture)` · line 34 · No exact evidence
-- [ ] **Needs exact evidence** · `void EnableClipMask(bool enable) override` · line 70 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual void EnableScissorRegion(bool enable) = 0` · line 38 · No exact evidence
-- [ ] **Needs exact evidence** · `void EnableScissorRegion(bool enable) override` · line 63 · No exact evidence
-- [ ] **Needs exact evidence** · `TextureHandle GenerateTexture(Span<const byte> source_data, Vector2i source_dimensions) override` · line 67 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual bool GenerateTexture(TextureHandle& texture_handle, const byte* source, const Vector2i& source_dimensions)` · line 42 · No exact evidence
-- [ ] **Gap** · `RenderInterface* GetAdaptedInterface()` · line 47 · No exact evidence · Inventory [Gap](style-types-inventory.md?plain=1#L90)
-- [ ] **Needs exact evidence** · `TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) override` · line 66 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual bool LoadTexture(TextureHandle& texture_handle, Vector2i& texture_dimensions, const String& source)` · line 41 · No exact evidence
+- [x] **Exact evidence linked** · `void EnableClipMask(bool enable) override` · line 70 · [`LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `virtual void EnableScissorRegion(bool enable) = 0` · line 38 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void EnableScissorRegion(bool enable) override` · line 63 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `TextureHandle GenerateTexture(Span<const byte> source_data, Vector2i source_dimensions) override` · line 67 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `virtual bool GenerateTexture(TextureHandle& texture_handle, const byte* source, const Vector2i& source_dimensions)` · line 42 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `RenderInterface* GetAdaptedInterface()` · line 47 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `TextureHandle LoadTexture(Vector2i& texture_dimensions, const String& source) override` · line 66 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `virtual bool LoadTexture(TextureHandle& texture_handle, Vector2i& texture_dimensions, const String& source)` · line 41 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [ ] **Needs exact evidence** · `virtual void ReleaseCompiledGeometry(CompiledGeometryHandle geometry)` · line 36 · No exact evidence
 - [ ] **Needs exact evidence** · `void ReleaseGeometry(CompiledGeometryHandle handle) override` · line 61 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual void ReleaseTexture(TextureHandle texture)` · line 43 · No exact evidence
-- [ ] **Needs exact evidence** · `void ReleaseTexture(TextureHandle texture_handle) override` · line 68 · No exact evidence
+- [x] **Exact evidence linked** · `virtual void ReleaseTexture(TextureHandle texture)` · line 43 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void ReleaseTexture(TextureHandle texture_handle) override` · line 68 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 - [ ] **Needs exact evidence** · `virtual void RenderCompiledGeometry(CompiledGeometryHandle geometry, const Vector2f& translation)` · line 35 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual void RenderGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture, const Vector2f& translation) = 0` · line 31 · No exact evidence
-- [ ] **Needs exact evidence** · `void RenderGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture) override` · line 60 · No exact evidence
-- [ ] **Needs exact evidence** · `void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation) override` · line 71 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual void SetScissorRegion(int x, int y, int width, int height) = 0` · line 39 · No exact evidence
-- [ ] **Needs exact evidence** · `void SetScissorRegion(Rectanglei region) override` · line 64 · No exact evidence
-- [ ] **Needs exact evidence** · `virtual void SetTransform(const Matrix4f* transform)` · line 45 · No exact evidence
-- [ ] **Needs exact evidence** · `void SetTransform(const Matrix4f* transform) override` · line 73 · No exact evidence
+- [x] **Exact evidence linked** · `virtual void RenderGeometry(Vertex* vertices, int num_vertices, int* indices, int num_indices, TextureHandle texture, const Vector2f& translation) = 0` · line 31 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void RenderGeometry(CompiledGeometryHandle handle, Vector2f translation, TextureHandle texture) override` · line 60 · [`NativeAdaptedInterfaceSharesItsManagerAndConvertsRetainedDrawsExactlyOnce`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void RenderToClipMask(ClipMaskOperation operation, CompiledGeometryHandle geometry, Vector2f translation) override` · line 71 · [`LiveMaskDrawUsesTranslatedAllVertexBoundsAndKeepsThemForInverse`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `virtual void SetScissorRegion(int x, int y, int width, int height) = 0` · line 39 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void SetScissorRegion(Rectanglei region) override` · line 64 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `virtual void SetTransform(const Matrix4f* transform)` · line 45 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
+- [x] **Exact evidence linked** · `void SetTransform(const Matrix4f* transform) override` · line 73 · [`LiveCallbackUploadAndDrawReachStraightAlphaPixels`](../tests/RmlUiSharp.Tests/LegacyRendererAdapterTests.cs)
 
 ### `Core/RenderManager.h`
 
