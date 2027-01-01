@@ -1255,7 +1255,13 @@ public:
         if (!bound) throw std::runtime_error("Could not bind data event callback: " + str(name));
     }
     void model_register_transform(int64_t id, rust::Str name, int64_t token) {
-        model(id).constructor.RegisterTransformFunc(str(name), [this, token](const Rml::VariantList& arguments) {
+        register_transform(*model(id).constructor.GetDataTypeRegister()->GetTransformFuncRegister(), name, token);
+    }
+    void registry_register_transform(int64_t id, rust::Str name, int64_t token) {
+        register_transform(*shared_model_registries.at(id).native->GetTransformFuncRegister(), name, token);
+    }
+    void register_transform(Rml::TransformFuncRegister& registry, rust::Str name, int64_t token) {
+        registry.Register(str(name), [this, token](const Rml::VariantList& arguments) {
             auto args = data_arguments(arguments);
             Rml::Variant result;
             cb.data_transform(token, args.data(), args.size(), &result, VariantData::assign);
@@ -1263,10 +1269,15 @@ public:
         });
     }
     bool model_invoke_transform(int64_t id, rust::Str name, size_t transfer, size_t read, size_t write) {
+        return invoke_transform(*model(id).constructor.GetDataTypeRegister()->GetTransformFuncRegister(), name, transfer, read, write);
+    }
+    bool registry_invoke_transform(int64_t id, rust::Str name, size_t transfer, size_t read, size_t write) {
+        return invoke_transform(*shared_model_registries.at(id).native->GetTransformFuncRegister(), name, transfer, read, write);
+    }
+    static bool invoke_transform(Rml::TransformFuncRegister& registry, rust::Str name, size_t transfer, size_t read, size_t write) {
         using Append = int (*)(void*, const VariantData*) noexcept;
         using Read = int (*)(size_t, void*, Append);
         using Write = int (*)(size_t, const VariantData*);
-        auto& current = model(id);
         if (!read || !write) throw std::invalid_argument("Missing transform invocation callbacks.");
         Rml::VariantList arguments;
         if (!reinterpret_cast<Read>(read)(transfer, &arguments, [](void* destination, const VariantData* wire) noexcept {
@@ -1279,7 +1290,7 @@ public:
         })) throw std::runtime_error("Could not read transform arguments.");
 
         Rml::Variant result;
-        if (!current.constructor.GetDataTypeRegister()->GetTransformFuncRegister()->Call(str(name), arguments, result)) return false;
+        if (!registry.Call(str(name), arguments, result)) return false;
         const auto snapshot = VariantData::from(result, nullptr);
         if (!reinterpret_cast<Write>(write)(transfer, &snapshot)) throw std::runtime_error("Could not return the transform result.");
         return true;

@@ -688,7 +688,21 @@ mod ffi {
             read: usize,
             write: usize,
         ) -> Result<bool>;
+        fn registry_invoke_transform(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            transfer: usize,
+            read: usize,
+            write: usize,
+        ) -> Result<bool>;
         fn model_register_transform(
+            self: Pin<&mut Engine>,
+            id: i64,
+            name: &str,
+            token: i64,
+        ) -> Result<()>;
+        fn registry_register_transform(
             self: Pin<&mut Engine>,
             id: i64,
             name: &str,
@@ -3380,6 +3394,8 @@ export!(
 export!(model_bind_event(id: i64, name: str, token: i64));
 export!(model_invoke_transform(id: i64, name: str, transfer: usize, read: usize, write: usize));
 export!(model_register_transform(id: i64, name: str, token: i64));
+export!(registry_invoke_transform(id: i64, name: str, transfer: usize, read: usize, write: usize));
+export!(registry_register_transform(id: i64, name: str, token: i64));
 export!(input_set_selection(id: i64, start: i32, end: i32));
 export!(input_set_cursor(id: i64, position: i32));
 export!(input_set_text(id: i64, text: str, start: i32, end: i32));

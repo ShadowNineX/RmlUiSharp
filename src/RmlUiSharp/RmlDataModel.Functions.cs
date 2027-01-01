@@ -1,6 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using RmlUiSharp.Interop;
 
@@ -127,14 +126,7 @@ public sealed partial class RmlDataModel
     public bool TryInvokeTransform(string name, ReadOnlySpan<object?> arguments, out object? result)
     {
         Guard();
-        name = RmlUi.Utf8Text(RmlUi.Name(name), nameof(name));
-        var transfer = new TransformTransfer(arguments.ToArray());
-        using var handle = new GCHandle<TransformTransfer>(transfer);
-        var found = _context.Ui.Check(Native.ModelInvokeTransform(_id, name,
-            (nuint)GCHandle<TransformTransfer>.ToIntPtr(handle), Callbacks.ReadTransformArgumentsCallback,
-            Callbacks.WriteTransformResultCallback)) != 0;
-        result = transfer.Result;
-        return found;
+        return _registry.TryInvokeTransform(_id, name, arguments, out result);
     }
 
     private void DetachCommands()
