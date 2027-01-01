@@ -1,6 +1,6 @@
 using System.Collections.Specialized;
-using System.Globalization;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.ExceptionServices;
 using RmlUiSharp.Interop;
 
@@ -118,28 +118,28 @@ public sealed class RmlStructure<T> where T : class
 
         object Read(T item) => unsigned ? (object)Convert.ToUInt64(get(item)) : Convert.ToInt64(get(item));
 
+        object? ParseInteger(string text)
+        {
+            const NumberStyles style = NumberStyles.AllowLeadingSign;
+            if (unsigned)
+                return ulong.TryParse(text, style, CultureInfo.InvariantCulture, out ulong value) ? value : null;
+            return long.TryParse(text, style, CultureInfo.InvariantCulture, out long signed) ? signed : null;
+        }
+
         bool Write(T item, object? value)
         {
-            if (value is string text)
+            var integer = value switch
             {
-                const NumberStyles style = NumberStyles.AllowLeadingSign;
-                if (unsigned)
-                    value = ulong.TryParse(text, style, CultureInfo.InvariantCulture, out ulong u) ? u : null;
-                else
-                    value = long.TryParse(text, style, CultureInfo.InvariantCulture, out long i) ? i : null;
-            }
-            if ((value is float single && MathF.Truncate(single) != single) ||
-                (value is double number && Math.Truncate(number) != number)) return false;
-
-            value = value switch
-            {
+                string text => ParseInteger(text),
+                float number when !float.IsInteger(number) => null,
+                double number when !double.IsInteger(number) => null,
                 byte b => (int)b,
                 sbyte b => (int)b,
                 _ => value
             };
             if (unsigned)
-                return RmlVariant.TryConvert(value, out ulong wide) && set!(item, (TEnum)Enum.ToObject(type, wide));
-            return RmlVariant.TryConvert(value, out TEnum converted) && set!(item, converted);
+                return RmlVariant.TryConvert(integer, out ulong wide) && set!(item, (TEnum)Enum.ToObject(type, wide));
+            return RmlVariant.TryConvert(integer, out TEnum converted) && set!(item, converted);
         }
 
         return MemberVariantWithWriteResult(name, Read, set is null ? null : Write);
