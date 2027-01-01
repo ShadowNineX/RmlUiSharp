@@ -46,7 +46,7 @@ To build the packages in a fresh checkout with only the staged native assets, ru
 
 ## Install preview packages
 
-Preview artifacts can contain different managed and native binaries under the same package version, `0.1.0`. NuGet looks up the package ID and version in its global cache before consulting package sources. Use a separate `NUGET_PACKAGES` folder for each artifact and keep it set when restoring, building, or running your application. [NuGet package installation directories](https://learn.microsoft.com/en-us/nuget/concepts/package-installation-directories)
+Current CI artifacts have a unique prerelease version based on the workflow run ID and attempt. Some earlier artifacts reused `0.1.0` across different native ABIs. When using one of those artifacts, set a separate `NUGET_PACKAGES` folder for that snapshot and keep it set when restoring, building, or running your application. NuGet checks its package cache before consulting package sources. [NuGet package installation directories](https://learn.microsoft.com/en-us/nuget/concepts/package-installation-directories)
 
 Replace `run-123456-attempt-1` with your workflow run ID and attempt number or another identifier unique to the extracted artifact.
 
@@ -81,7 +81,7 @@ Put a `NuGet.Config` like this beside your application project. Replace the feed
 </configuration>
 ```
 
-With this configuration, use `dotnet package add RmlUiSharp --version 0.1.0` from the application directory. Use the same version for an optional renderer or extension. NuGet.org remains available for third-party dependencies such as SkiaSharp. To make restore reject any other version, use an exact range such as `Version="[0.1.0]"` in your `PackageReference` or central package version entry.
+With this configuration, use `dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1` from the application directory, replacing the example with the version in the artifact. Use the same version for an optional renderer or extension. NuGet.org remains available for third-party dependencies such as SkiaSharp. To make restore reject any other version, put that version in brackets in your `PackageReference` or central package version entry, for example `Version="[0.1.0-preview.123456.1]"`.
 
 ## Pack a versioned local preview
 
@@ -92,6 +92,8 @@ dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -p:Version=0.1.0-pr
 ```
 
 Set your application's local feed to the resulting folder and reference `0.1.0-preview.123456.1` explicitly. Keep the packages from each build together. For a multi-platform feed, stage every intended target from the same source revision before packing.
+
+Run `dotnet run tools/verify.cs -- smoke artifacts/packages/preview-123456-1` to verify the local feed. The verification commands read the version from the core package filename and require one core version per folder.
 
 ## Quality gate
 

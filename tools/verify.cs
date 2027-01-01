@@ -10,7 +10,6 @@ using System.Xml.Linq;
 var root = Directory.GetCurrentDirectory();
 if (!File.Exists(Path.Combine(root, "RmlUiSharp.slnx"))) throw new InvalidOperationException("Run this script from the repository root.");
 var command = args.Length == 0 ? "verify" : args[0];
-var version = XDocument.Load(Path.Combine(root, "Directory.Build.props")).Descendants("Version").First().Value;
 var packageModules = new Dictionary<string, string[]>
 {
     ["RmlUiSharp.Lua51"] = ["rmlui_lua51"],
@@ -63,9 +62,24 @@ void Stage(string? stageRoot = null)
     }
 }
 
+static string PackageVersion(string packages)
+{
+    const string prefix = "RmlUiSharp.";
+    var versions = Directory.EnumerateFiles(packages, "RmlUiSharp.*.nupkg")
+        .Select(Path.GetFileNameWithoutExtension)
+        .OfType<string>()
+        .Where(name => name.StartsWith(prefix, StringComparison.Ordinal) &&
+            name.Length > prefix.Length && char.IsAsciiDigit(name[prefix.Length]))
+        .Select(name => name[prefix.Length..])
+        .ToArray();
+    return versions.Length == 1 ? versions[0] : throw new InvalidOperationException(
+        $"Expected one RmlUiSharp core package version in {packages}, found {versions.Length}. Verify each snapshot in its own folder.");
+}
+
 void Smoke(string packages, string? stageRoot = null)
 {
     packages = Path.GetFullPath(packages);
+    var version = PackageVersion(packages);
     // Verification packages have their own staging root; an explicit stage/smoke workflow
     // still uses artifacts/runtimes for multi-platform aggregation.
     var siblingStage = Path.Combine(Path.GetDirectoryName(packages) ?? root, "runtimes");
@@ -81,6 +95,15 @@ void Smoke(string packages, string? stageRoot = null)
                 throw new InvalidOperationException($"{package} needs exactly one nonempty {path}.");
         }
         Require("README.md");
+        Require($"{package}.nuspec");
+        using (var specification = zip.GetEntry($"{package}.nuspec")!.Open())
+        {
+            var metadata = XDocument.Load(specification).Root?.Elements().SingleOrDefault(element => element.Name.LocalName == "metadata");
+            var id = metadata?.Elements().SingleOrDefault(element => element.Name.LocalName == "id")?.Value;
+            var declaredVersion = metadata?.Elements().SingleOrDefault(element => element.Name.LocalName == "version")?.Value;
+            if (id != package || declaredVersion != version)
+                throw new InvalidOperationException($"Expected package identity {package} {version}, found {id} {declaredVersion}.");
+        }
         foreach (var tfm in new[] { "net10.0", "net11.0" })
         {
             Require($"lib/{tfm}/{package}.dll");
@@ -169,6 +192,7 @@ string PrepareConsumer(string temporary, string tfm, bool extensions, bool luaOn
 
 void LuaSmoke(string packages)
 {
+    var version = PackageVersion(packages);
     var (temporary, configPath) = PrepareSmokeWorkspace(packages);
     (string Package, string Interpreter)[] variants =
     [
@@ -193,6 +217,7 @@ void LuaSmoke(string packages)
 
 void AotSmoke(string packages)
 {
+    var version = PackageVersion(packages);
     var (temporary, configPath) = PrepareSmokeWorkspace(packages);
     foreach (var tfm in new[] { "net10.0", "net11.0" })
     foreach (var luaOnly in new[] { false, true })

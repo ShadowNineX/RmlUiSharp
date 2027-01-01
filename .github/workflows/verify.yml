@@ -186,8 +186,14 @@ jobs:
           name: rmlui-header-declarations
           path: artifacts/upstream-parity/header-declarations.json
           if-no-files-found: error
+      - name: Set the NuGet preview version
+        shell: pwsh
+        run: |
+          $base = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
+          "RMLUI_PREVIEW_VERSION=$base-preview.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_ENV
       - name: Build managed projects
-        run: dotnet build RmlUiSharp.slnx -c Release
+        shell: pwsh
+        run: dotnet build RmlUiSharp.slnx -c Release "-p:Version=$env:RMLUI_PREVIEW_VERSION"
       - name: Test managed OpenGL pixels on Cocoa
         if: runner.os == 'macOS'
         timeout-minutes: 5
@@ -270,8 +276,9 @@ jobs:
           }
           dotnet run tools/verify.cs -- exports
       - name: Pack and test clean consumers on this runner
+        shell: pwsh
         run: |
-          dotnet pack RmlUiSharp.slnx -c Release --no-build -p:RmlUiPrebuilt=true -o artifacts/packages
+          dotnet pack RmlUiSharp.slnx -c Release --no-build -p:RmlUiPrebuilt=true "-p:Version=$env:RMLUI_PREVIEW_VERSION" -o artifacts/packages
           dotnet run tools/verify.cs -- smoke artifacts/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -314,7 +321,11 @@ jobs:
           name: native-osx-arm64
           path: artifacts/runtimes/osx-arm64/native
       - name: Build and pack libraries with prebuilt native assets
-        run: dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true -o artifacts/packages
+        shell: pwsh
+        run: |
+          $base = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
+          $preview = "$base-preview.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT"
+          dotnet pack RmlUiSharp.slnx -c Release -p:RmlUiPrebuilt=true "-p:Version=$preview" -o artifacts/packages
       - name: Verify clean Windows consumers and package layouts
         run: dotnet run tools/verify.cs -- smoke artifacts/packages
       - name: Verify each Lua package in a clean Windows consumer

@@ -23,10 +23,10 @@ dotnet new console -f net10.0 -o RmlUiDemo
 cd RmlUiDemo
 ```
 
-[Configure your local feed and set a separate package cache for the artifact](docs/building.md#install-preview-packages), then add the core package. This command uses the `0.1.0` artifact version. Use the exact version from your feed.
+[Configure your local feed](docs/building.md#install-preview-packages), then add the core package. Replace the example preview version with the one in your artifact's `.nupkg` filenames.
 
 ```sh
-dotnet package add RmlUiSharp --version 0.1.0
+dotnet package add RmlUiSharp --version 0.1.0-preview.123456.1
 ```
 
 Replace `Program.cs` with this example. It loads a document and dispatches a click in a headless session.
