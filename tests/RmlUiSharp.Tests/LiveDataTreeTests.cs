@@ -15,10 +15,12 @@ public sealed class LiveDataTreeTests
         object? current = "initial";
         int reads = 0;
         int writes = 0;
+        var failure = new InvalidOperationException("Leaf setter failed.");
         var live = new RmlDataTreeLeaf(() => { reads++; return current; }, input =>
         {
             writes++;
             if (input is "denied") return false;
+            if (input is "throw") throw failure;
             current = input;
             return true;
         });
@@ -73,7 +75,8 @@ public sealed class LiveDataTreeTests
         Assert.False(value.TrySetValue(double.NaN));
         Assert.False(row.Member("label").TrySetValue("change"));
         Assert.False(root.At(1).Member("other").TrySetValue("change"));
-        Assert.Equal(2, writes);
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => value.TrySetValue("throw")));
+        Assert.Equal(3, writes);
         Assert.Equal(identifier, current);
         Assert.False(model.IsDirty("snapshot"));
 
@@ -118,6 +121,66 @@ public sealed class LiveDataTreeTests
         GC.Collect();
         Assert.False(active.TryGetTarget(out _));
         Assert.Throws<ObjectDisposedException>(() => live.TryGetValue(out _));
+    }
+
+    [Fact]
+    public void DuplicateBindingsAndRootKindChangesReleasePendingLiveLeaves()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("live-data-tree-publication", 240, 100);
+        using var model = context.CreateDataModel("model").BindDataTree("occupied", new object?[] { "copied" });
+        var active = PublishLeaf(model, "active", replace: false);
+        context.Update();
+
+        var duplicate = RejectLeafPublication(model, replace: false);
+        var mismatched = RejectLeafPublication(model, replace: true);
+        GC.Collect();
+        Assert.False(duplicate.TryGetTarget(out _));
+        Assert.False(mismatched.TryGetTarget(out _));
+        Assert.False(model.IsDirty("occupied"));
+        Assert.False(model.IsDirty("snapshot"));
+
+        var snapshot = model.Variable("snapshot");
+        Assert.Equal(1, snapshot.GetArraySize());
+        Assert.True(snapshot.At(0).TryGetValue(out var current));
+        Assert.Equal("active", current);
+        Assert.True(snapshot.At(0).TrySetValue("still writable"));
+        Assert.True(model.Variable("occupied").At(0).TryGetValue(out var original));
+        Assert.Equal("copied", original);
+        Assert.False(model.Variable("occupied").At(0).TrySetValue("unchanged"));
+        Assert.True(active.TryGetTarget(out _));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClosingTheOwningContextOrSessionReleasesStillBoundLeaves(bool closeSession)
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("live-data-tree-owner", 240, 100);
+        using var model = context.CreateDataModel("model");
+        var active = PublishLeaf(model, "bound", replace: false);
+        var address = model.Variable("snapshot").At(0);
+        Assert.True(address.TryGetValue(out _));
+
+        if (closeSession) ui.Dispose();
+        else context.Dispose();
+
+        GC.Collect();
+        Assert.False(active.TryGetTarget(out _));
+        Assert.Throws<ObjectDisposedException>(() => address.TryGetValue(out _));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<RmlDataTreeLeaf> RejectLeafPublication(RmlDataModel model, bool replace)
+    {
+        var leaf = new RmlDataTreeLeaf(static () => "unpublished");
+        var reference = new WeakReference<RmlDataTreeLeaf>(leaf);
+        if (replace)
+            Assert.Throws<RmlException>(() => model.ReplaceDataTree("snapshot", new Dictionary<string, object?> { ["value"] = leaf }));
+        else
+            Assert.Throws<RmlException>(() => model.BindLiveDataTree("occupied", new object?[] { leaf }));
+        return reference;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
