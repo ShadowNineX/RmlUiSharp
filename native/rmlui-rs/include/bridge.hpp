@@ -1630,10 +1630,11 @@ public:
         if (!container || index < 0) throw std::invalid_argument("Invalid media query block.");
         using Inspector = Rml::SharpMediaQueryInspector;
         const auto& block = Inspector::block(*container, size_t(index));
-        if (block.properties.Empty()) return false;
+        const auto& features = block.properties.GetProperties();
+        if (features.empty()) return false;
         active = Inspector::active(*container, index);
         negated = block.modifier == Rml::MediaQueryModifier::Not;
-        for (const auto& [key, property] : block.properties.GetProperties())
+        for (const auto& [key, property] : features)
             send_property(cb.write_style_property, destination, media_feature_name(Rml::MediaQueryId(key)), property);
         return true;
     }

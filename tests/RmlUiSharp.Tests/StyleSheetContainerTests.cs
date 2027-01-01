@@ -237,6 +237,29 @@ public sealed class StyleSheetContainerTests
         Assert.Throws<ObjectDisposedException>(() => first.GetMediaQueries());
     }
 
+    [Fact]
+    public void MediaQueriesReportOnlyFeaturesEvaluatedByTheNativeCompiler()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("media-custom-feature", 200, 100);
+        using var sheet = ui.LoadStyleSheetFromMemory("""
+            @media (--custom: night) { #box { height: 15px; } }
+            @media (min-width: 150px) and (--custom: night) { #box { width: 52px; } }
+            """);
+
+        var unevaluated = Assert.Single(sheet.GetMediaQueries().Queries);
+        Assert.Null(unevaluated.IsActive);
+        var feature = Assert.Single(unevaluated.Features);
+        Assert.Equal("min-width", feature.Key);
+        Assert.Equal(new RmlNumericValue(150, RmlUnit.Px), feature.Value.NumericValue);
+
+        Assert.True(sheet.UpdateCompiledStyleSheet(context));
+        Assert.True(Assert.Single(sheet.GetMediaQueries().Queries).IsActive);
+        context.Resize(100, 100);
+        Assert.True(sheet.UpdateCompiledStyleSheet(context));
+        Assert.False(Assert.Single(sheet.GetMediaQueries().Queries).IsActive);
+    }
+
     [Theory]
     [InlineData(int.MaxValue - 1)]
     [InlineData(int.MaxValue)]
