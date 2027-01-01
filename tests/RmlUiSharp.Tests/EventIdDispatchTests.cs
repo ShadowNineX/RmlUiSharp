@@ -4,6 +4,35 @@ namespace RmlUiSharp.Tests;
 public sealed class EventIdDispatchTests
 {
     [Fact]
+    public void BuiltInIdsMatchNativeEventSpecifications()
+    {
+        using var ui = RmlUi.Create();
+        (int Id, string Name)[] builtInEvents =
+        [
+            (RmlEventId.MouseDown, "mousedown"), (RmlEventId.MouseScroll, "mousescroll"),
+            (RmlEventId.MouseOver, "mouseover"), (RmlEventId.MouseOut, "mouseout"),
+            (RmlEventId.Focus, "focus"), (RmlEventId.Blur, "blur"),
+            (RmlEventId.KeyDown, "keydown"), (RmlEventId.KeyUp, "keyup"),
+            (RmlEventId.TextInput, "textinput"), (RmlEventId.MouseUp, "mouseup"),
+            (RmlEventId.Click, "click"), (RmlEventId.DoubleClick, "dblclick"),
+            (RmlEventId.Load, "load"), (RmlEventId.Unload, "unload"),
+            (RmlEventId.Show, "show"), (RmlEventId.Hide, "hide"),
+            (RmlEventId.MouseMove, "mousemove"), (RmlEventId.DragMove, "dragmove"),
+            (RmlEventId.Drag, "drag"), (RmlEventId.DragStart, "dragstart"),
+            (RmlEventId.DragOver, "dragover"), (RmlEventId.DragDrop, "dragdrop"),
+            (RmlEventId.DragOut, "dragout"), (RmlEventId.DragEnd, "dragend"),
+            (RmlEventId.HandleDrag, "handledrag"), (RmlEventId.Resize, "resize"),
+            (RmlEventId.Scroll, "scroll"), (RmlEventId.AnimationEnd, "animationend"),
+            (RmlEventId.TransitionEnd, "transitionend"), (RmlEventId.Change, "change"),
+            (RmlEventId.Submit, "submit"), (RmlEventId.TabChange, "tabchange"),
+        ];
+        int firstCustomId = ui.RegisterEventType("first-custom-event", interruptible: true, bubbles: true);
+        Assert.Equal(Enumerable.Range(1, firstCustomId - 1), builtInEvents.Select(e => e.Id));
+        foreach (var (id, name) in builtInEvents)
+            Assert.Equal(name, ui.GetRegisteredEventName(id));
+    }
+
+    [Fact]
     public void DispatchesTypedParametersByRegisteredIdAndRejectsUnregisteredIds()
     {
         using var ui = RmlUi.Create();
@@ -46,21 +75,16 @@ public sealed class EventIdDispatchTests
         var target = document["target"];
         var names = new List<string>();
         var dispatchOrder = new List<string>();
-        int clickId;
-        {
-            var clicks = new List<RmlEvent>();
-            using var click = target.Subscribe("click", clicks.Add);
-            target.Click();
-            clickId = Assert.Single(clicks).Id;
-        }
-
-        Assert.Equal("click", ui.GetRegisteredEventName(clickId));
         Assert.Equal("selection-by-id", ui.GetRegisteredEventName(customId));
         Assert.Throws<RmlException>(() => context.Subscribe(customId + 65536, _ => { }));
         Assert.Throws<RmlException>(() => target.Intercept(0, _ => RmlEventPropagation.Continue));
         Assert.Equal("type", Assert.Throws<ArgumentNullException>(() => target.Subscribe(default!, e => names.Add(e.Type))).ParamName);
 
-        using var builtIn = target.Subscribe(clickId, e => names.Add(e.Type));
+        using var builtIn = target.Subscribe(RmlEventId.Click, e =>
+        {
+            Assert.Equal(RmlEventId.Click, e.Id);
+            names.Add(e.Type);
+        });
         using var capture = context.InterceptWithEndpoints(customId, (e, endpoints) =>
         {
             Assert.Equal(customId, e.Id);
