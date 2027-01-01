@@ -18,7 +18,7 @@ Pinned upstream [RmlUi 6.3 headers](https://github.com/mikke89/RmlUi/tree/6.3/In
 
 ## How to use
 
-Take a batch of unchecked items from one header. Exercise the real behavior and link each exact signature to its test in [header-test-evidence.json](header-test-evidence.json). Update the relevant inventory and regenerate [header coverage](header-coverage.md) and this checklist. Regeneration checks items with valid exact evidence. One linked test may cover only part of a signature's behavior.
+Take a batch of unchecked items from one header. Exercise the real behavior and link each exact signature to its test in [header-test-evidence.json](header-test-evidence.json). Update the relevant inventory and regenerate [header coverage](header-coverage.md) and this checklist. Regeneration checks items with valid exact evidence. Native links verify their stated C++ behavior. Managed links verify the binding route stated in their scope. One linked test may cover only part of a signature's behavior.
 
 ```powershell
 dotnet run --file tools/inventory.cs -- --write-header-coverage --write-declaration-manifest --write-parity-checklist

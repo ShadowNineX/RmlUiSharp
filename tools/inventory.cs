@@ -206,7 +206,7 @@ report.AppendLine("Declaration extraction starts from the same name detector use
 report.AppendLine("The [behavioral test catalog](header-test-evidence.json) adds selected evidence for custom fonts, renderer effects, computed and authored transforms, native instancers, XML and document headers, scalar data models, text utilities, URL editing, byte colors, property dictionaries, sprite sheets and manual layout. Each row describes the asserted cases in its test and records the exact header signatures. The inventory check verifies that these signatures and xUnit method declarations still exist. The catalog records the tested source revision and platform qualification. Unlisted declarations carry no catalog assessment.").AppendLine();
 report.AppendLine($"The inventory covers **{files.Count(scoped.ContainsKey)} of {files.Length} files**. The automated check tracks **{declarations.Count} distinct names by file** across **{checkedNames.Count} files**, with **{signatureCount} distinct signature spellings by file** available in the manifest.").AppendLine();
 report.AppendLine($"**{evidenceIndex.Count} spellings** have at least one linked behavioral test. **{signatureCount - evidenceIndex.Count} spellings** have no exact test link yet. A linked test can exercise only part of a declaration. These figures measure catalog coverage and cannot establish API parity.").AppendLine();
-report.AppendLine("In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.").AppendLine();
+report.AppendLine("In manifest schema 4, each declaration's `testEvidenceIndices` contains zero-based positions in `behavioralTestEvidence.entries` for the same header and signature. Native evidence identifies its test kind separately. The last column below counts distinct linked spellings over detected spellings. A dash means no spellings were detected.").AppendLine();
 foreach (var group in files.GroupBy(path => path.Contains('/') ? path[..path.LastIndexOf('/')] : ".", StringComparer.Ordinal)
     .OrderBy(group => group.Key, StringComparer.Ordinal))
 {
@@ -354,14 +354,18 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
             if (!keys.Add((header.Path, entry.Signature)))
                 throw new InvalidDataException($"Duplicate checklist signature in {header.Path}: {entry.Signature}");
             var cases = entry.TestEvidenceIndices.Select(index => manifest.BehavioralTestEvidence.Entries[index])
-                .DistinctBy(test => (test.TestFile, test.TestMethod)).ToArray();
+                .DistinctBy(test => (test.TestKind, test.TestFile, test.TestMethod)).ToArray();
             if (cases.Length != 0) exact++;
             var statuses = entry.InventoryReferences.Select(reference => reference.FamilyStatus)
                 .OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
             var state = statuses.Contains(gap, StringComparer.Ordinal) ? gap :
                 statuses is [internalState] ? internalState : cases.Length != 0 ? linked : needs;
-            var links = cases.Length == 0 ? "No exact evidence" : string.Join(", ",
-                cases.Select(test => $"[`{test.TestMethod}`](../{test.TestFile})"));
+            var links = cases.Length == 0 ? "No exact evidence" : string.Join(", ", cases.Select(test => test.TestKind switch
+            {
+                "nativeFixture" => $"[`{test.TestMethod}`](../{test.TestFile}) (native fixture)",
+                "upstreamUnit" => $"[`{test.TestMethod}`](https://github.com/mikke89/RmlUi/blob/{manifest.PinnedVersion}/{test.TestFile}) (upstream native test)",
+                _ => $"[`{test.TestMethod}`](../{test.TestFile})"
+            }));
             var references = string.Join(", ", entry.InventoryReferences.Where(reference => reference.FamilyStatus is not null)
                 .Distinct().Select(reference =>
                     $"[{reference.FamilyStatus}]({Path.GetFileName(reference.Path)}?plain=1#L{reference.Line})"));
@@ -396,7 +400,7 @@ static string RenderParityChecklist(string root, DeclarationManifest manifest, i
         .AppendLine("| State | Items |").AppendLine("| --- | ---: |");
     foreach (var (state, count) in counts) result.AppendLine($"| {state} | {count} |");
     result.AppendLine().AppendLine("## How to use").AppendLine()
-        .AppendLine("Take a batch of unchecked items from one header. Exercise the real behavior and link each exact signature to its test in [header-test-evidence.json](header-test-evidence.json). Update the relevant inventory and regenerate [header coverage](header-coverage.md) and this checklist. Regeneration checks items with valid exact evidence. One linked test may cover only part of a signature's behavior.")
+        .AppendLine("Take a batch of unchecked items from one header. Exercise the real behavior and link each exact signature to its test in [header-test-evidence.json](header-test-evidence.json). Update the relevant inventory and regenerate [header coverage](header-coverage.md) and this checklist. Regeneration checks items with valid exact evidence. Native links verify their stated C++ behavior. Managed links verify the binding route stated in their scope. One linked test may cover only part of a signature's behavior.")
         .AppendLine()
         .AppendLine("```powershell")
         .AppendLine("dotnet run --file tools/inventory.cs -- --write-header-coverage --write-declaration-manifest --write-parity-checklist")
@@ -489,9 +493,9 @@ static bool ValidateEvidence(string root, string headerDirectory, string pinnedR
             valid = false;
         }
 
-        if (!HasEvidenceTest(root, entry))
+        if (!HasEvidenceTest(root, pinnedRoot, entry))
         {
-            Console.Error.WriteLine($"Test evidence references a missing xUnit method: {entry.TestFile}::{entry.TestMethod}.");
+            Console.Error.WriteLine($"Test evidence references an invalid or missing test: {entry.TestFile}::{entry.TestMethod}.");
             valid = false;
         }
     }
@@ -511,17 +515,46 @@ static bool HasEvidenceSignatures(BehavioralTestEvidence entry, string headerDir
         entry.Signatures.All(signature => known.Keys.Any(key => key.Signature == signature));
 }
 
-static bool HasEvidenceTest(string root, BehavioralTestEvidence entry)
+static bool HasEvidenceTest(string root, string pinnedRoot, BehavioralTestEvidence entry)
 {
-    if (!Regex.IsMatch(entry.TestFile, @"\Atests/(?:[A-Za-z0-9_][\w.-]*/)+[A-Za-z0-9_][\w.-]*\.cs\z",
-        RegexOptions.CultureInvariant | RegexOptions.NonBacktracking))
-        return false;
-    var testPath = Path.Combine(root, entry.TestFile);
-    return File.Exists(testPath) && IsTestMethod(File.ReadAllText(testPath), entry.TestMethod);
+    const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+    var pattern = entry.TestKind switch
+    {
+        null => @"\Atests/(?:[A-Za-z0-9_][\w.-]*/)+[A-Za-z0-9_][\w.-]*\.cs\z",
+        "nativeFixture" => @"\Anative/rmlui-rs/tests/[A-Za-z0-9_][\w.-]*\.cpp\z",
+        "upstreamUnit" => @"\ATests/Source/UnitTests/[A-Za-z0-9_][\w.-]*\.cpp\z",
+        _ => null
+    };
+    if (pattern is null || !Regex.IsMatch(entry.TestFile, pattern, options)) return false;
+
+    var testRoot = entry.TestKind == "upstreamUnit" ? Path.GetFullPath(Path.Combine(pinnedRoot, "..", "..")) : root;
+    var testPath = Path.Combine(testRoot, entry.TestFile);
+    if (!File.Exists(testPath)) return false;
+    var source = File.ReadAllText(testPath);
+    return entry.TestKind switch
+    {
+        "nativeFixture" => IsNativeFixtureCase(source, entry.TestMethod),
+        "upstreamUnit" => IsUpstreamUnitCase(source, entry.TestMethod),
+        _ => IsTestMethod(source, entry.TestMethod)
+    };
 }
 
 static bool IsTestMethod(string source, string method) => Regex.IsMatch(source,
     $@"(?m)^\s*\[(?:Fact|Theory)\]\s*(?:\[[^\r\n]+\]\s*)*public\s+(?:async\s+)?(?:void|Task)\s+{Regex.Escape(method)}\s*\(",
+    RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+static bool IsNativeFixtureCase(string source, string method)
+{
+    const RegexOptions options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+    var name = Regex.Escape(method);
+    var entryPoint = Regex.Match(source, @"(?m)^\s*int\s+main\s*\([^)]*\)\s*\{", options);
+    return Regex.IsMatch(method, @"\A[A-Za-z_]\w*\z", options) && entryPoint.Success &&
+        Regex.IsMatch(source[..entryPoint.Index], $@"\bvoid\s+{name}\s*\(\s*\)\s*\{{", options) &&
+        Regex.IsMatch(source[(entryPoint.Index + entryPoint.Length)..], $@"\b{name}\s*\(\s*\)\s*;", options);
+}
+
+static bool IsUpstreamUnitCase(string source, string name) => Regex.IsMatch(source,
+    $"(?m)^\\s*TEST_CASE\\s*\\(\\s*\"{Regex.Escape(name)}\"\\s*\\)",
     RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
 static bool TestEvidenceMatching(BehavioralTestEvidence entry, string headerDirectory, string pinnedRoot,
@@ -535,7 +568,11 @@ static bool TestEvidenceMatching(BehavioralTestEvidence entry, string headerDire
         !index[("missing.h", entry.Signatures[0])].Any() &&
         HasEvidenceSignatures(entry, headerDirectory, pinnedRoot, headerSignatures) &&
         !HasEvidenceSignatures(changedOverload, headerDirectory, pinnedRoot, headerSignatures) &&
-        IsTestMethod(fixture, "UsesNativeLayer") && !IsTestMethod(fixture, "Helper") && !IsTestMethod(fixture, "RenamedLayerTest");
+        IsTestMethod(fixture, "UsesNativeLayer") && !IsTestMethod(fixture, "Helper") && !IsTestMethod(fixture, "RenamedLayerTest") &&
+        IsNativeFixtureCase("void ChecksProxy() {}\nint main() { ChecksProxy(); }", "ChecksProxy") &&
+        !IsNativeFixtureCase("void ChecksProxy() {}\nint main() {}", "ChecksProxy") &&
+        IsUpstreamUnitCase("TEST_CASE(\"native.case\") {}", "native.case") &&
+        !IsUpstreamUnitCase("TEST_CASE(\"native.case.extra\") {}", "native.case");
 }
 
 static void RecordSignature(Dictionary<(string Name, string Signature), SortedSet<int>> signatures,
@@ -581,7 +618,8 @@ sealed record DeclarationManifest(int SchemaVersion, string PinnedVersion, strin
 sealed record TestEvidenceCatalog(string PinnedVersion, EvidenceVerification Verification, BehavioralTestEvidence[] Entries);
 sealed record EvidenceVerification(string SourceRevision, string RuntimeIdentifier, string[] TargetFrameworks, string Command,
     string Log, string Result, string PlatformQualification);
-sealed record BehavioralTestEvidence(string Header, string[] Signatures, string TestFile, string TestMethod, string Scope);
+sealed record BehavioralTestEvidence(string Header, string[] Signatures, string TestFile, string TestMethod, string Scope,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TestKind = null);
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true)]
