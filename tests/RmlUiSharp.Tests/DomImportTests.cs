@@ -332,7 +332,7 @@ public sealed class DomImportTests
         source["changed"].SetAttribute("type", "checkbox");
         Assert.NotEqual(0, source["changed"].ChildCount);
         source["overridden"].SetPseudoClass("checked", false);
-        foreach (var id in new[] { "radio", "button", "text", "changed", "overridden" })
+        foreach (var id in new[] { "radio", "button", "password", "changed", "overridden" })
             Assert.Contains("checkbox", Assert.Throws<RmlException>(() => destination.ImportElement(source[id])).Message);
 
         Assert.True(source["radio"].IsSubmitted);
