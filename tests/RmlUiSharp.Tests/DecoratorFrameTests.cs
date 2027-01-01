@@ -234,6 +234,69 @@ public sealed class DecoratorFrameTests
         Assert.Equal(7, renderer.Draws.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RetainedDecoratorShaderBorrowsTheMeshAndItsOriginalTexture(bool textured)
+    {
+        var renderer = new ShaderRecorder();
+        using var ui = RmlUi.CreateBuilder().WithRenderer(renderer).Build();
+        using var context = ui.CreateContext("canvas", 40, 30);
+        using var owner = ui.CreateContext("owner", 40, 30, renderer);
+        using var other = ui.CreateContext("other", 40, 30, new ShaderRecorder());
+        using var selected = Assert.IsType<RmlCompiledShader>(owner.GetRenderManager().CompileShader("custom"));
+        using var foreign = Assert.IsType<RmlCompiledShader>(other.GetRenderManager().CompileShader("custom"));
+        owner.Dispose();
+        var shader = foreign;
+        var quad = new Quad(Red, textured ? "?original" : null);
+        ui.RegisterDecoratorInstancer("frame-quad", Schema, _ => quad.WithRenderCallback(draw =>
+        {
+            draw.IntersectScissor(Clip).DrawRetainedMeshWithShader(0, shader, new(1.4f, 2.4f));
+            draw.DrawRetainedMesh(0);
+        }));
+        using var document = context.LoadDocumentFromMemory("""
+            <rml><head><style>
+            body { margin: 0; }
+            #frame { position: absolute; left: 4px; top: 5px; width: 10px; height: 8px;
+                     decorator: frame-quad(red) content-box; }
+            </style></head><body><div id="frame"/></body></rml>
+            """).Show();
+
+        context.Update();
+        Assert.Throws<RmlException>(() => context.Render());
+        Assert.Empty(renderer.ShaderDraws);
+        Assert.Empty(renderer.Draws);
+        shader = selected;
+        var error = new InvalidOperationException("The decorator shader draw failed.");
+        renderer.Failure = error;
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => context.Render()));
+        Assert.Single(renderer.ShaderDraws);
+        Assert.Empty(renderer.Draws);
+        Assert.Null(renderer.Scissor);
+
+        renderer.Failure = null;
+        context.Render().Render();
+        Assert.Equal(1, renderer.Compiles);
+        Assert.Equal(3, renderer.ShaderDraws.Count);
+        Assert.Equal(2, renderer.Draws.Count);
+        var original = renderer.Draws[0];
+        Assert.Equal(new Vector2(4, 5), original.Translation);
+        Assert.Equal(textured ? (nuint)81 : 0, original.Texture);
+        Assert.Equal(original, renderer.Draws[1]);
+        Assert.All(renderer.ShaderDraws, call =>
+        {
+            Assert.Equal((nuint)71, call.Shader);
+            Assert.Equal(original.Handle, call.Geometry);
+            Assert.Equal(original.Texture, call.Texture);
+            Assert.Equal(new Vector2(5, 7), call.Translation);
+        });
+        Assert.Empty(renderer.ReleasedShaders);
+        selected.Dispose();
+        Assert.Equal((nuint)71, Assert.Single(renderer.ReleasedShaders));
+        Assert.Throws<ObjectDisposedException>(() => context.Render());
+        Assert.Equal(3, renderer.ShaderDraws.Count);
+    }
+
     private sealed class Paths : IRmlSystemInterface
     {
         public string? JoinPath(string document, string path) => $"{document}/{path}";
@@ -380,7 +443,23 @@ public sealed class DecoratorFrameTests
     private readonly record struct DrawCall(nuint Handle, RmlColor Color, Vector2 Translation, Matrix4x4 Transform,
         RmlClip? Scissor, nuint Texture);
 
-    private sealed class Recorder : IRmlCompiledGeometryRenderer
+    private sealed class ShaderRecorder : Recorder, IRmlCompiledShaderRenderer
+    {
+        public InvalidOperationException? Failure { get; set; }
+        public List<(nuint Shader, nuint Geometry, Vector2 Translation, nuint Texture)> ShaderDraws { get; } = [];
+        public List<nuint> ReleasedShaders { get; } = [];
+
+        public nuint CompileShader(string name, RmlShaderParameters parameters) => name == "custom" ? 71u : 0;
+        public void ReleaseShader(nuint shader) => ReleasedShaders.Add(shader);
+
+        public void RenderCompiledShader(nuint shader, nuint geometry, Vector2 translation, nuint texture, double elapsedTime)
+        {
+            ShaderDraws.Add((shader, geometry, translation, texture));
+            if (Failure is { } error) throw error;
+        }
+    }
+
+    private class Recorder : IRmlCompiledGeometryRenderer
     {
         private readonly Dictionary<nuint, RmlColor> _colors = [];
         public int Compiles { get; private set; }
