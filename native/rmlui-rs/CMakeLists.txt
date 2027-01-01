@@ -92,6 +92,7 @@ FetchContent_Declare(rmlui
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
     SOURCE_SUBDIR sharp-populate-only)
 FetchContent_MakeAvailable(rmlui)
+file(WRITE "${CMAKE_BINARY_DIR}/upstream-include-path.txt" "${rmlui_SOURCE_DIR}/Include")
 include(patches/GuardRmlUiNumbers.cmake)
 include(patches/GuardRmlUiMediaQueries.cmake)
 include(patches/GuardRmlUiTextureSource.cmake)

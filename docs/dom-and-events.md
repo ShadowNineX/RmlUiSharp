@@ -16,6 +16,12 @@ Use `element.GetChildren()` to iterate the immediate DOM children in native orde
 
 Use `element.IsAlive` to check a saved reference before reading or editing it. A detached element stays alive until its subtree is released. Holding a reference or checking it does not extend the native element's lifetime.
 
+## Named document roots
+
+Register a tag with `ui.RegisterDocumentRootTag("flight-panel")`. Set `context.DocumentsBaseTag` to that tag before loading RML, or pass it to `context.CreateDocument("flight-panel")` for an empty document. A loaded RML file still uses `<body>` for root attributes and children. The native document root has the registered tag, which selectors can match. The active body instancer supplies document behavior, including scripts when Lua is enabled.
+
+Document, stylesheet, script and source paths preserve valid Unicode. Malformed UTF-16 paths fail before native file or script callbacks run.
+
 ## Document headers
 
 `RmlDocument.ProcessHeader` applies RmlUi's header pipeline to an existing document. Use it when your application assembles the title and resources in code.
@@ -74,6 +80,8 @@ context.Update();
 ```
 
 Adoption accepts plain elements, text, and managed custom elements when the source context has no data models. Across contexts, a plain leaf or text node created directly with `CreateElement` or `CreateTextNode` is also eligible with source models if it has never been inserted. A supported subtree is free of native widgets, non-DOM children, model attachments, model declarations and structural bindings. Ordinary data views and controllers bind to the destination parent's model on insertion. The destination context's next update refreshes decorators, masks, filters and backdrop filters, including assets resolved relative to its document. If validation fails, the detached subtree stays with its current document.
+
+Use `ImportElement` to copy a supported subtree into the destination document. An eligible native textarea gets a fresh editor with its authored attributes and literal current value. The source must have finished initializing and be unfocused and unscrolled, with default selection, no active composition, and only its supported native widget children.
 
 ### Raw text nodes
 

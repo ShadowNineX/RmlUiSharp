@@ -31,7 +31,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | Upstream function names | Status and managed mapping |
 | --- | --- |
 | `GetValue`, `SetValue`, `IsSubmitted` | Available through `Value`, `SetValue`, and `IsSubmitted`. `RmlDocument.ImportElement` copies leaf native checkboxes and range inputs. Checkboxes use their checked, value and disabled attributes. Range inputs regenerate their widget children and use the live native slider value as the copied value attribute. Range limits must be finite, the step must be positive, and the recreated widget must report the original value. |
-| `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection applies to native text and password input types and requires the appropriate focused widget. `RmlTextSelection` collects the range and selected text. Import returns a detached tree. Native selection restoration requires focus, so text inputs and textareas remain unsupported for import. |
+| `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection applies to native text and password input types and requires the appropriate focused widget. `RmlTextSelection` collects the range and selected text. Import returns a detached tree. Text and password inputs remain unsupported for import because restoring selection requires a focused widget. |
 
 ## Elements/ElementFormControlSelect.h
 
@@ -57,7 +57,7 @@ Run `dotnet run --file tools/inventory.cs` from the repository root to check thi
 | `SetNumColumns`, `GetNumColumns`, `SetNumRows`, `GetNumRows` | Available as `SetTextAreaColumns`, `TextAreaColumns`, `SetTextAreaRows`, and `TextAreaRows`. |
 | `SetMaxLength`, `GetMaxLength`, `SetWordWrap`, `GetWordWrap` | Available as `SetTextAreaMaxLength`, `TextAreaMaxLength`, `SetTextAreaWordWrap`, and `TextAreaWordWrap`. |
 | `Select`, `SetSelectionRange`, `GetSelection`, `SetCompositionRange` | Partial as `SelectAllText`, `SetTextSelection`, `TextSelection`, and `SetCompositionRange`. Selection uses the native widget's focus and character-range behavior. |
-| `GetIntrinsicDimensions` | Partial as `TryGetIntrinsicDimensions`, which returns managed vector and ratio outputs rather than native references. |
+| `GetIntrinsicDimensions` | Partial as `TryGetIntrinsicDimensions`, with managed vector and ratio outputs. [Importing a textarea](dom-and-events.md#moving-a-subtree-between-documents) recreates its native editor and preserves the literal value when its editor state can be recreated while detached. |
 
 ## Elements/ElementProgress.h
 

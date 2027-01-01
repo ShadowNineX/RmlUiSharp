@@ -12,16 +12,22 @@ var target = string.IsNullOrEmpty(cargoTarget)
     : Path.GetFullPath(cargoTarget, root);
 var build = Path.Combine(target, "release", "build");
 // Cargo supports both <crate>/<hash>/out and <crate>-<hash>/out layouts.
-var includes = Directory.Exists(build)
+var upstreamIncludes = Directory.Exists(build)
     ? Directory.EnumerateDirectories(build, "rmlui-rs*")
         .SelectMany(path => Path.GetFileName(path) == "rmlui-rs" ? Directory.EnumerateDirectories(path) : [path])
-        .Select(path => Path.Combine(path, "out", "core", "include-path.txt"))
-        .Where(File.Exists)
+        .Select(path => Path.Combine(path, "out", "core"))
+        .Where(Directory.Exists)
         .OrderByDescending(File.GetLastWriteTimeUtc)
-        .Select(path => File.ReadAllText(path).Trim())
+        .Select(path =>
+        {
+            var manifest = Path.Combine(path, "upstream-include-path.txt");
+            return File.Exists(manifest)
+                ? File.ReadAllText(manifest).Trim()
+                : Path.Combine(path, "_deps", "rmlui-src", "Include");
+        })
         .FirstOrDefault(path => File.Exists(Path.Combine(path, "RmlUi", "Core", "Core.h")))
     : null;
-var headerDirectory = Path.Combine(includes ?? Path.Combine(root, "artifacts", "upstream", $"RmlUi-{DeclarationManifest.CurrentPin}", "Include"), "RmlUi", "Core");
+var headerDirectory = Path.Combine(upstreamIncludes ?? Path.Combine(root, "artifacts", "upstream", $"RmlUi-{DeclarationManifest.CurrentPin}", "Include"), "RmlUi", "Core");
 var inventories = new[]
 {
     (Path: Path.Combine(root, "docs", "api-inventory.md"), Headers: new[] { "Core.h", "Context.h", "ElementDocument.h", "Element.h", "DataModelHandle.h" }),

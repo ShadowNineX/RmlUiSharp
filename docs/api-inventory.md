@@ -43,7 +43,7 @@ If the NuGet audit service is unavailable during an offline check, add `-p:NuGet
 | `GetRenderManager` | Available through `RmlContext.GetRenderManager`, which returns a context-checked manager identity and supports file texture lookup. |
 | `SetInstancer` | Partial. `RmlUi.RegisterContextInstancer` lets the pinned native factory associate its managed-backed instancer with newly created contexts. Existing contexts retain their original instancer. |
 | `CreateDataModel`, `GetDataModel`, `GetDataModels`, `RemoveDataModel` | Partial. `CreateDataModel`, `GetDataModel`, `GetDataModels` and `RemoveDataModel` cover C# models. `CreateDataModelWithRegistry` accepts a session-owned native registry shared by selected models across contexts. Either creation method can enable late variable binding. `GetDataModelNames` and `RemoveNativeDataModel` also work with extension-created models. Arbitrary borrowed C++ registries remain outside the managed contract. |
-| `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. |
+| `SetDocumentsBaseTag`, `GetDocumentsBaseTag`, `RequestNextUpdate`, `GetNextUpdateDelay` | Available as `DocumentsBaseTag`, `RequestNextUpdate`, `NextUpdateDelay`. `RegisterDocumentRootTag` supplies named native roots using the active body instancer. |
 
 ## ElementDocument.h
 
