@@ -9,8 +9,6 @@
 
 namespace {
 
-lua_State* interpreter_state = nullptr;
-
 bool check(bool condition, const char* message)
 {
     if (!condition)
@@ -24,22 +22,18 @@ bool check(bool condition, const char* message)
 // The shipped Lua module keeps both the provider and the raw Lua stack private.
 lua_State* Rml::Lua::LuaPlugin::GetLuaState()
 {
-    return interpreter_state;
+    static const std::unique_ptr<lua_State, decltype(&lua_close)> state(luaL_newstate(), lua_close);
+    return state.get();
 }
 
 namespace {
 
 bool BeginAndEndInterpreterCall()
 {
-    const auto close_state = [](lua_State* state) {
-        interpreter_state = nullptr;
-        lua_close(state);
-    };
-    const std::unique_ptr<lua_State, decltype(close_state)> state(luaL_newstate(), close_state);
-    lua_State* lua = state.get();
+    namespace Interpreter = Rml::Lua::Interpreter;
+    lua_State* lua = Interpreter::GetLuaState();
     if (!check(lua != nullptr, "Could not create the fixture Lua state"))
         return false;
-    interpreter_state = lua;
 
     // luaL_ref creates the registry reference consumed by Interpreter::BeginCall.
     constexpr char script[] = "local number, text = ...; return number * 2, text .. '#call', true";
@@ -49,7 +43,6 @@ bool BeginAndEndInterpreterCall()
     lua_pushliteral(lua, "sentinel");
     lua_pushinteger(lua, -1);
 
-    namespace Interpreter = Rml::Lua::Interpreter;
     Interpreter::BeginCall(reference);
     if (!check(lua_gettop(lua) == 1 && lua_isfunction(lua, 1),
             "BeginCall did not clear the stack and push a function"))
