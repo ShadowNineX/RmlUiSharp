@@ -7,24 +7,28 @@
 #include <RmlUi/Core/StyleSheet.h>
 #include <RmlUi/Core/StyleSheetContainer.h>
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <string_view>
 
 namespace {
 
-void Require(bool condition, const char* message)
+[[noreturn]] void Fail(const char* message)
 {
-    if (!condition)
-    {
-        std::fprintf(stderr, "foundation parity: %s\n", message);
-        std::exit(1);
-    }
+    std::fprintf(stderr, "foundation parity: %s\n", message);
+    std::exit(1);
 }
 
-constexpr char StylePath[] = "virtual/foundation.rcss";
-constexpr char StyleContents[] = "@keyframes pulse { from { opacity: 0.25; } to { opacity: 0.75; } }";
+void Require(bool condition, const char* message)
+{
+    if (!condition) Fail(message);
+}
+
+constexpr std::string_view StylePath = "virtual/foundation.rcss";
+constexpr std::string_view StyleContents = "@keyframes pulse { from { opacity: 0.25; } to { opacity: 0.75; } }";
 
 class FixtureFileInterface final : public Rml::FileInterface {
 public:
@@ -44,7 +48,8 @@ public:
         ++close_count;
     }
 
-    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override
+    // Rml::FileInterface supplies an untyped buffer paired with its length.
+    size_t Read(void* buffer, size_t size, Rml::FileHandle file) override // sonda-ignore: cpp/void-pointer
     {
         CheckHandle(file);
         const size_t count = stream.Read(buffer, size);
@@ -75,7 +80,7 @@ private:
     }
 
     static constexpr Rml::FileHandle handle = 1;
-    Rml::StreamMemory stream{reinterpret_cast<const Rml::byte*>(StyleContents), sizeof(StyleContents) - 1};
+    Rml::StreamMemory stream{reinterpret_cast<const Rml::byte*>(StyleContents.data()), StyleContents.size()};
     bool is_open = false;
 };
 
@@ -87,23 +92,31 @@ FixtureFileInterface& StyleFile()
 
 class FixtureRenderInterface final : public Rml::RenderInterface {
 public:
-    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return {}; }
-    void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
-    void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
-    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String&) override { return {}; }
-    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return {}; }
-    void ReleaseTexture(Rml::TextureHandle) override {}
-    void EnableScissorRegion(bool) override {}
-    void SetScissorRegion(Rml::Rectanglei) override {}
+    Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override
+    {
+        Fail("stylesheet compilation unexpectedly compiled geometry");
+    }
+
+    void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override
+    {
+        Fail("stylesheet compilation unexpectedly rendered geometry");
+    }
+
+    void ReleaseGeometry(Rml::CompiledGeometryHandle) override { Fail("unexpected geometry release"); }
+    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String&) override { Fail("unexpected texture load"); }
+    Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { Fail("unexpected texture generation"); }
+    void ReleaseTexture(Rml::TextureHandle) override { Fail("unexpected texture release"); }
+    void EnableScissorRegion(bool) override { Fail("unexpected scissor change"); }
+    void SetScissorRegion(Rml::Rectanglei) override { Fail("unexpected scissor bounds"); }
 };
 
 void FactoryLoadsStyleSheetViaFileInterface()
 {
-    const auto stylesheet = Rml::Factory::InstanceStyleSheetFile(StylePath);
+    const auto stylesheet = Rml::Factory::InstanceStyleSheetFile(Rml::String(StylePath));
     Require(stylesheet != nullptr, "Factory loads a stylesheet through the file interface");
     const auto& file = StyleFile();
     Require(file.open_count == 1 && file.close_count == 1, "Factory balances exactly one Open and Close");
-    Require(file.bytes_read == sizeof(StyleContents) - 1, "Factory reads the virtual stylesheet bytes");
+    Require(file.bytes_read == StyleContents.size(), "Factory reads the virtual stylesheet bytes");
 
     auto* context = Rml::CreateContext("foundation-stylesheet", {160, 120});
     Require(context != nullptr, "create a context to compile the loaded stylesheet");
@@ -133,12 +146,12 @@ void StreamWriteCString()
 {
     Rml::StreamMemory memory(16);
     Rml::Stream& stream = memory;
-    const char input[] = {'a', 'b', '\0', 'x', '\0'};
-    Require(stream.Write(input) == 2, "Write(const char*) stops at the first NUL");
+    const std::array input{'a', 'b', '\0', 'x', '\0'};
+    Require(stream.Write(input.data()) == 2, "Write(const char*) stops at the first NUL");
     Require(stream.Length() == 2 && stream.Tell() == 2, "Write(const char*) updates length and position");
     Require(stream.Seek(0, SEEK_SET), "seek to the written text");
-    char output[3] = {};
-    Require(stream.Read(output, sizeof(output)) == 2 && Rml::String(output) == "ab", "Write(const char*) stores only the requested text");
+    std::array<char, 3> output{};
+    Require(stream.Read(output.data(), output.size()) == 2 && Rml::String(output.data()) == "ab", "Write(const char*) stores only the requested text");
 }
 
 void StreamTruncate()
@@ -284,8 +297,8 @@ void AnimationListConversion()
 
 void MutableCStringConversion()
 {
-    char buffer[] = "bridge";
-    char* source = buffer;
+    std::array buffer{'b', 'r', 'i', 'd', 'g', 'e', '\0'};
+    char* source = buffer.data();
     Rml::String destination;
     Require(Rml::TypeConverter<char*, Rml::String>::Convert(source, destination) && destination == "bridge", "mutable C string conversion copies text");
     buffer[0] = 'f';
@@ -296,10 +309,10 @@ void VoidPointerConversion()
 {
     int payload = 42;
     void* source = &payload;
-    char expected[64] = {};
-    std::snprintf(expected, sizeof(expected), "%p", source);
+    std::array<char, 64> expected{};
+    std::snprintf(expected.data(), expected.size(), "%p", source);
     Rml::String destination;
-    Require(Rml::TypeConverter<void*, Rml::String>::Convert(source, destination) && destination == expected,
+    Require(Rml::TypeConverter<void*, Rml::String>::Convert(source, destination) && destination == expected.data(),
         "void pointer conversion formats the address");
 }
 
@@ -307,10 +320,10 @@ void ScriptPointerConversion()
 {
     Rml::Element element("div");
     Rml::ScriptInterface* source = &element;
-    char expected[64] = {};
-    std::snprintf(expected, sizeof(expected), "%p", static_cast<void*>(source));
+    std::array<char, 64> expected{};
+    std::snprintf(expected.data(), expected.size(), "%p", static_cast<void*>(source));
     Rml::String destination;
-    Require(Rml::TypeConverter<Rml::ScriptInterface*, Rml::String>::Convert(source, destination) && destination == expected,
+    Require(Rml::TypeConverter<Rml::ScriptInterface*, Rml::String>::Convert(source, destination) && destination == expected.data(),
         "script pointer conversion formats the script object address");
 }
 
