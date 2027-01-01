@@ -72,6 +72,49 @@ public sealed class GeneratedNestedBindingTests
         Assert.Equal("0", view.Document["count"].TextContent);
         Assert.Equal("", view.Document["rows"].TextContent);
     }
+
+    [Fact]
+    public void AttributedValueRowsWriteBackCopiesAndTrackTheCurrentList()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("generated-value-rows", 240, 100);
+        GeneratedValueRow[] original = [new(80, "Scout"), new(90, "Delta")];
+        var source = new GeneratedValueRowModel { Rows = original };
+        using var view = context.LoadViewFromMemory("""
+            <rml><body data-model="generated_value_rows">
+              <p id="count">{{plans.size}}</p>
+              <div id="rows"><span data-for="row : plans">{{row.altitude}}/{{row.call_sign}}!</span></div>
+              <div data-alias-plan="plans[0]"><button id="edit" data-event-click="plan.altitude = 120"/></div>
+            </body></rml>
+            """, source).Show();
+        context.Update();
+        Assert.Equal("2", view.Document["count"].TextContent);
+        Assert.Equal("80/Scout!90/Delta!", view.Document["rows"].TextContent);
+
+        view.Document["edit"].Click();
+        context.Update();
+        Assert.Equal(new GeneratedValueRow(120, "Scout"), original[0]);
+        Assert.Equal(new GeneratedValueRow(90, "Delta"), original[1]);
+        Assert.Equal("120/Scout!90/Delta!", view.Document["rows"].TextContent);
+
+        var plans = context.GetDataModel("generated_value_rows")!.Variable("plans");
+        var altitude = plans.At(0).Member("altitude");
+        Assert.False(plans.At(0).Member("call_sign").TrySetValue("Changed"));
+        var readOnly = Array.AsReadOnly(new[] { new GeneratedValueRow(140, "Lead") });
+        source.Rows = readOnly;
+        context.Update();
+        Assert.Equal("1", view.Document["count"].TextContent);
+        Assert.Equal("140/Lead!", view.Document["rows"].TextContent);
+        Assert.False(altitude.TrySetValue(150));
+        Assert.Equal(new GeneratedValueRow(120, "Scout"), original[0]);
+        Assert.Equal(new GeneratedValueRow(140, "Lead"), readOnly[0]);
+
+        source.Rows = null;
+        context.Update();
+        Assert.Equal("0", view.Document["count"].TextContent);
+        Assert.Equal("", view.Document["rows"].TextContent);
+    }
+
     [Fact]
     public void GeneratedRootSchemaHandlesNotificationsAcrossContextsAndDisposal()
     {
@@ -92,6 +135,17 @@ public sealed class GeneratedNestedBindingTests
         second.Update();
         Assert.Equal("10", b.Document["score"].TextContent);
     }
+}
+
+[RmlModel("generated_value_rows")]
+internal sealed partial class GeneratedValueRowModel
+{
+    [RmlBind("plans")] public partial IReadOnlyList<GeneratedValueRow>? Rows { get; set; }
+}
+
+internal readonly record struct GeneratedValueRow([property: RmlBind] int Altitude, string Name)
+{
+    [RmlBind] public string CallSign => Name;
 }
 
 [RmlModel("generated_nested")]

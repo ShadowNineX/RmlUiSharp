@@ -32,6 +32,15 @@ public static class RmlGeneratedBindings
         Register<TOwner>(member, (owner, name) => RmlProperty.FromStructures(name, member, () => get(owner), configure));
     }
 
+    /// <summary>Registers a generated collection property schema for value-type items.</summary>
+    public static void RegisterValueCollection<TOwner, TChild>(string member, Func<TOwner, IReadOnlyList<TChild>?> get,
+        Action<RmlValueStructure<TChild>> configure) where TOwner : class where TChild : struct
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(configure);
+        Register<TOwner>(member, (owner, name) => RmlProperty.FromValueStructures(name, member, () => get(owner), configure));
+    }
+
     private static void Register<TOwner>(string member, Func<TOwner, string, RmlProperty> create) where TOwner : class
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(member);

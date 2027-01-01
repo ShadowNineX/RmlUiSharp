@@ -238,6 +238,20 @@ readonly record struct Flight(FlightPlan Plan);
 
 Use `BindValueStructures` with an `IReadOnlyList<T>` of records or structs to expose an indexed root such as `plans[0].altitude`. The same schema applies to each item. A member write reads the current item, computes its replacement, and writes it through the current index of an array or writable `IList<T>`. Read-only lists reject writes. Member callbacks must leave the list unchanged. A detected collection change or change to the target count or value rejects the binding write. Equal records in lists without notifications have no distinct identity to check, so a callback must never reorder them. Collection notifications refresh the array topology on the next context update or variable access. For other lists, call `DirtyVariable` after external changes.
 
+For a root collection on an attributed reference model, mark the list and the row's scalar properties with `[RmlBind]`. A public setter or init accessor lets RML write through a whole-row copy when the list is writable. Getter-only members stay read-only. For positional record properties, use `[property: RmlBind]`.
+
+```csharp
+[RmlModel("flight")]
+public sealed partial class FlightViewModel
+{
+    [RmlBind] public partial IReadOnlyList<FlightRow> Plans { get; set; } = [new(80, "Scout")];
+}
+
+public readonly record struct FlightRow([property: RmlBind] int Altitude, [property: RmlBind] string CallSign);
+```
+
+Generated value rows support the ordinary attributed scalar types. Use the fluent value schema for nested value graphs, enum members, or registered codecs.
+
 Use `CollectionOfValueStructures` inside a reference or value schema for a nested address such as `flight.plans[0].altitude`. Pass an item recipe or reuse a registered schema. Each getter should return the same list until the model refreshes. An absent list exposes an empty collection. A writable array or list can replace an item even when a value-type parent is getter-only. Keep callbacks free of topology changes, and use collection notifications or `DirtyVariable` after changing the backing graph.
 
 Use `RegisterDataValueStructure<T>` to share a value-type schema across models in one context. A registered recipe runs each time a model binds it. `HasDataValueStructure<T>()` checks the registration and `UnregisterDataValueStructure<T>()` removes it from future bindings. Existing bindings keep their members. Duplicate registrations and recursive registered schemas are rejected.

@@ -186,6 +186,29 @@ public sealed class BindingGeneratorTests
     }
 
     [Theory]
+    [InlineData("public IReadOnlyList<Row> Rows { get; } = [];")]
+    [InlineData("public partial IReadOnlyList<Row> Rows { get; set; } = [];")]
+    public void ValueCollectionsGenerateTypedCopyBackForInitProperties(string property)
+    {
+        var result = Generate($$"""
+            using System.Collections.Generic;
+            namespace Game;
+            readonly record struct Row([property: RmlBind("points")] int Score, string Label)
+            {
+                [RmlBind] public string Caption => Label;
+            }
+            partial class Menu { [RmlBind] {{property}} }
+            """, verifyCompilation: true);
+
+        Assert.Empty(result.Diagnostics);
+        var binding = Assert.Single(result.GeneratedSources.Select(source => source.SourceText.ToString()),
+            text => text.Contains("RegisterValueCollection<global::Game.Menu, global::Game.Row>"));
+        Assert.Contains("Member<int>(\"points\", static item => item.@Score, static (item, value) => item with { @Score = value })", binding);
+        Assert.Contains("static item => item.@Caption);", binding);
+        Assert.DoesNotContain("DynamicDependency", binding);
+    }
+
+    [Theory]
     [InlineData("class Node { [RmlBind] public Node Next { get; set; } }")]
     [InlineData("class Node { [RmlBind] public decimal Amount { get; set; } }")]
     public void InvalidHandwrittenGraphsProduceActionableDiagnostic(string nested)

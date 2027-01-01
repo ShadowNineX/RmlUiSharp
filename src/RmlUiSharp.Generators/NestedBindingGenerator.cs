@@ -9,7 +9,7 @@ namespace RmlUiSharp.Generators;
 public sealed partial class BindablePropertyGenerator
 {
     private static readonly DiagnosticDescriptor InvalidGraph = new("RML005", "Unsupported nested binding graph",
-        "'{0}' must reference an accessible, acyclic class with supported public [RmlBind] members. Use an explicit RmlStructure schema for other shapes.",
+        "'{0}' must reference an accessible, acyclic class or a list of structs with supported public [RmlBind] members. Use an explicit binding schema for other shapes.",
         "RmlUiSharp", DiagnosticSeverity.Error, true);
 
     private static void RegisterNestedBindings(IncrementalGeneratorInitializationContext context)
@@ -59,6 +59,11 @@ public sealed partial class BindablePropertyGenerator
     private static INamedTypeSymbol? GraphType(ITypeSymbol type) =>
         (ListElement(type) ?? type) is INamedTypeSymbol { TypeKind: TypeKind.Class } named && !IsScalar(named) ? named : null;
 
+    private static INamedTypeSymbol? RootGraphType(ITypeSymbol type) =>
+        ListElement(type) is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsRefLikeType: false } value && !IsScalar(value)
+            ? value
+            : GraphType(type);
+
     private static IEnumerable<IPropertySymbol> BoundMembers(INamedTypeSymbol type)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -77,7 +82,9 @@ public sealed partial class BindablePropertyGenerator
             {
                 if (!IsReadable(member)) return false;
                 found = true;
-                if (IsScalar(member.Type) || (ListElement(member.Type) is { } scalar && IsScalar(scalar))) continue;
+                if (IsScalar(member.Type)) continue;
+                if (type.IsValueType) return false;
+                if (ListElement(member.Type) is { } scalar && IsScalar(scalar)) continue;
                 if (GraphType(member.Type) is not { } child || !ValidSchema(child, active, compilation, scope)) return false;
                 if ((ListElement(member.Type) ?? member.Type).NullableAnnotation == NullableAnnotation.Annotated) return false;
             }
@@ -89,7 +96,7 @@ public sealed partial class BindablePropertyGenerator
     private static bool CanGenerateNested(IPropertySymbol property, PropertyDeclarationSyntax syntax, Compilation compilation)
     {
         if (HasTypeParameter(property.ContainingType)) return CanGenerateClosedNested(property, compilation);
-        if (HasRowMetadata(property) || GraphType(property.Type) is not { } child ||
+        if (HasRowMetadata(property) || RootGraphType(property.Type) is not { } child ||
             RegistrationPlacement(property.ContainingType, syntax, compilation) is not { } placement)
             return false;
         return CanGenerateNested(property, child, compilation, placement.Scope);
@@ -112,11 +119,12 @@ public sealed partial class BindablePropertyGenerator
     private static void GenerateNested(SourceProductionContext context, IPropertySymbol property, PropertyDeclarationSyntax syntax,
         Compilation compilation)
     {
-        if (!IsReadable(property) || property.PartialDefinitionPart is not null || HasRowMetadata(property) || GraphType(property.Type) is not { } child)
+        if (!IsReadable(property) || property.PartialDefinitionPart is not null || HasRowMetadata(property) || RootGraphType(property.Type) is not { } child)
             return;
         // The existing scalar-row attribute continues to serve generated flat list properties.
         bool needsImplementation = property.IsPartialDefinition && property.PartialImplementationPart is null;
-        if (needsImplementation && (!CanImplementPartial(property, syntax) || (ListElement(property.Type) is not null && IsRow(child)))) return;
+        if (needsImplementation && (!CanImplementPartial(property, syntax) ||
+            (child.IsReferenceType && ListElement(property.Type) is not null && IsRow(child)))) return;
         if (RegistrationPlacement(property.ContainingType, syntax, compilation) is not { } placement) return;
         if (!CanGenerateNested(property, child, compilation, placement.Scope))
         {
@@ -153,7 +161,8 @@ public sealed partial class BindablePropertyGenerator
         Line(1).AppendLine("[global::System.Runtime.CompilerServices.ModuleInitializer]");
         Line(1).AppendLine("internal static void Register()");
         Line(1).AppendLine("{");
-        Line(2).Append("global::RmlUiSharp.RmlGeneratedBindings.Register").Append(ListElement(property.Type) is null ? "Structure" : "Collection")
+        var binding = child.IsValueType ? "ValueCollection" : ListElement(property.Type) is null ? "Structure" : "Collection";
+        Line(2).Append("global::RmlUiSharp.RmlGeneratedBindings.Register").Append(binding)
             .Append('<').Append(owner).Append(", ").Append(TypeName(child)).Append(">(")
             .Append(Literal(property.Name)).Append(", static owner => owner.@").Append(property.Name).AppendLine(",");
         AppendSchema(source, child, 0, indent + 3);
@@ -189,8 +198,13 @@ public sealed partial class BindablePropertyGenerator
             if (IsScalar(member.Type))
             {
                 code.Append("Member<").Append(ScalarTypeName(member.Type)).Append(">(").Append(BindingName(member)).Append(", static item => item.@").Append(member.Name);
-                if (member.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false })
-                    code.Append(", static (item, value) => item.@").Append(member.Name).Append(" = value");
+                if (member.SetMethod is { DeclaredAccessibility: Accessibility.Public } setter)
+                {
+                    if (type.IsValueType)
+                        code.Append(", static (item, value) => item with { @").Append(member.Name).Append(" = value }");
+                    else if (!setter.IsInitOnly)
+                        code.Append(", static (item, value) => item.@").Append(member.Name).Append(" = value");
+                }
             }
             else if (element is not null && IsScalar(element))
                 code.Append("Collection<").Append(ScalarTypeName(element)).Append(">(").Append(BindingName(member)).Append(", static item => item.@").Append(member.Name);

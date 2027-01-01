@@ -490,29 +490,31 @@ internal sealed partial class RmlProperty
         });
         return FromTree(name, tree, member);
     }
-    internal static RmlProperty FromValueStructures<T>(string name, IReadOnlyList<T> items,
-        Action<RmlStructure<RmlValueStructure<T>.Source>> configure, RmlContext context, RmlDataModelRegistry registry) where T : struct
+    internal static RmlProperty FromValueStructures<T>(string name, string member, Func<IReadOnlyList<T>?> get,
+        Action<RmlValueStructure<T>> configure, RmlContext? context = null, RmlDataModelRegistry? registry = null) where T : struct
     {
         var tree = new RmlDataTree(context, registry);
         var schema = new RmlStructure<RmlValueStructure<T>.Source>(tree);
-        configure(schema);
+        RmlValueStructure<T>.Configure(schema, configure, canReplace: true);
         schema.Validate();
-        var layout = new TreeArrayLayout<IReadOnlyList<T>, T>(static values => values);
+        var layout = new TreeArrayLayout<Func<IReadOnlyList<T>?>, T>(static values => values());
         tree.OnDispose(layout.Clear);
         var root = layout.CreateDefinition();
         root.Children.Add(("", schema.Definition));
         tree.Configure(root, refresh =>
         {
-            var entries = layout.Stage([items], refresh);
+            var entries = layout.Stage([get], refresh);
             var next = new RmlValueStructure<T>.Source[entries.Count];
             for (int i = 0; i < next.Length; i++)
             {
                 var entry = entries[i];
-                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree), () => entry.IsInBounds);
+                bool OwnsList() => ReferenceEquals(get(), entry.Items);
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree, OwnsList),
+                    () => OwnsList() && entry.IsInBounds);
             }
             schema.Stage(next, refresh);
         });
-        return FromTree(name, tree, "");
+        return FromTree(name, tree, member);
     }
 
     internal static RmlProperty FromTree(string name, RmlDataTree tree, string member)

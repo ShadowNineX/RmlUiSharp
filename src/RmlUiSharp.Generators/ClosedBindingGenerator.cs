@@ -33,7 +33,7 @@ public sealed partial class BindablePropertyGenerator
             {
                 if (!SymbolEqualityComparer.Default.Equals(closed.OriginalDefinition, property.OriginalDefinition)) continue;
                 if (IsScalar(closed.Type) || (ListElement(closed.Type) is { } element && IsScalar(element)) ||
-                    (GraphType(closed.Type) is { } child && CanGenerateNested(closed, child, compilation, compilation.Assembly))) return true;
+                    (RootGraphType(closed.Type) is { } child && CanGenerateNested(closed, child, compilation, compilation.Assembly))) return true;
             }
         }
         return false;
@@ -57,7 +57,7 @@ public sealed partial class BindablePropertyGenerator
             {
                 if (property.PartialDefinitionPart is not null || !HasBind(property) || HasRowMetadata(property)) continue;
                 if (IsReadable(property) && (IsScalar(property.Type) || (ListElement(property.Type) is { } element && IsScalar(element)))) continue;
-                if (IsReadable(property) && GraphType(property.Type) is { } child && CanGenerateNested(property, child, compilation, compilation.Assembly))
+                if (IsReadable(property) && RootGraphType(property.Type) is { } child && CanGenerateNested(property, child, compilation, compilation.Assembly))
                     EmitNestedRegistration(context, property, child, null);
                 else
                     context.ReportDiagnostic(Diagnostic.Create(InvalidClosedSchema, location, model.ToDisplayString(),
