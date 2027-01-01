@@ -851,6 +851,28 @@ using (var peer = context.CreateDataModelWithRegistry("smoke-registry-peer", sha
         throw new InvalidOperationException("The packaged shared registry lost its native transform when the registrar closed.");
 }
 
+var attributedRegistry = ui.CreateDataModelRegistry()
+    .RegisterTransform("flight_label", static values => $"[{values[0]}]");
+SmokeFlightPlan[] plans = [new(80, "Scout"), new(90, "Delta")];
+using (var flightContext = ui.CreateContext("smoke-flight-rows", 64, 64))
+using (var flightModel = flightContext.CreateDataModelWithRegistry(new SmokeFlightModel { Plans = plans }, attributedRegistry))
+using (var flight = flightContext.LoadDocumentFromMemory("""
+    <rml><body data-model="smoke_flight">
+      <p id="plan">{{plans[0].altitude}}/{{plans[0].call_sign | flight_label}}</p>
+      <div data-alias-selected="plans[0]"><button id="edit" data-event-click="selected.altitude = 120"/></div>
+    </body></rml>
+    """).Show())
+{
+    flightContext.Update();
+    if (flight["plan"].TextContent != "80/[Scout]")
+        throw new InvalidOperationException("The packaged attributed value rows did not bind with the shared registry.");
+    flight["edit"].Click();
+    flightContext.Update();
+    if (plans[0] != new SmokeFlightPlan(120, "Scout") || plans[1] != new SmokeFlightPlan(90, "Delta") ||
+        flight["plan"].TextContent != "120/[Scout]")
+        throw new InvalidOperationException("The packaged value row binding did not copy the edited item back intact.");
+}
+
 PrivateNestedModelSmoke.Verify(context);
 using (var genericView = context.LoadViewFromMemory("""
     <rml><body data-model="closed_generic"><p id="generic-value">{{current.value}}</p>
@@ -1091,6 +1113,14 @@ sealed class GenericSmokeRow<T>
 {
     [RmlBind] public T Value { get; set; } = default!;
 }
+
+[RmlModel("smoke_flight")]
+sealed partial class SmokeFlightModel
+{
+    [RmlBind] public partial IReadOnlyList<SmokeFlightPlan> Plans { get; set; } = [];
+}
+
+readonly record struct SmokeFlightPlan([property: RmlBind] int Altitude, [property: RmlBind] string CallSign);
 
 readonly record struct SmokeQuantity(int Value)
 {
