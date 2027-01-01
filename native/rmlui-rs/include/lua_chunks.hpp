@@ -455,14 +455,20 @@ class ChunkRegistryPlugin final : public Rml::Plugin {
     }
 };
 
-inline int register_host_object(const char* name, int64_t id, HostInvoke invoke, HostFree free_result, bool reference_equality) noexcept {
-    try {
-        if (!name || !*name || id <= 0 || !invoke || !free_result) return 0;
-        HostBinding binding{name, id, invoke, free_result, reference_equality};
-        Request request{Action::BindHost};
-        request.host_binding = &binding;
-        return run(Rml::Lua::Interpreter::GetLuaState(), request);
-    } catch (...) { return 0; }
+inline int register_host_object(const char* name, int64_t id, HostInvoke invoke, HostFree free_result, bool reference_equality,
+    bool factory = false) noexcept {
+    if (!name || !*name || id <= 0 || !invoke || !free_result) return 0;
+    auto* state = Rml::Lua::Interpreter::GetLuaState();
+    // Reserve room for raw rollback after the protected call restores the original stack.
+    // As with run's preflight, Lua 5.1 can raise if allocating this stack space fails.
+    if (!state || !lua_checkstack(state, 8)) return 0;
+    HostBinding binding{name, id, invoke, free_result, reference_equality, factory};
+    Request request{Action::BindHost};
+    request.host_binding = &binding;
+    bool registered = false;
+    try { registered = run(state, request); } catch (...) {}
+    finish_host_publication(state, binding, registered);
+    return registered;
 }
 
 inline ChunkRegistryPlugin registry_plugin;
@@ -481,6 +487,11 @@ extern "C" SHARP_EXPORT int rmlui_lua_bind_object_with_reference_equality(const 
 extern "C" SHARP_EXPORT int rmlui_lua_bind_object_with_results(const char* name, int64_t id, int reference_equality,
     sharp_lua::HostInvoke invoke, sharp_lua::HostFree free_result) noexcept {
     return sharp_lua::register_host_object(name, id, invoke, free_result, reference_equality != 0);
+}
+
+extern "C" SHARP_EXPORT int rmlui_lua_bind_factory(const char* name, int64_t id, int reference_equality,
+    sharp_lua::HostInvoke invoke, sharp_lua::HostFree free_result) noexcept {
+    return sharp_lua::register_host_object(name, id, invoke, free_result, reference_equality != 0, true);
 }
 
 extern "C" SHARP_EXPORT int rmlui_lua_compile_chunk(const char* code, const char* name) noexcept {

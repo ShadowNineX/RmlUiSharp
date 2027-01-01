@@ -57,5 +57,21 @@ public static partial class LuaExtensions
             ArgumentNullException.ThrowIfNull(instance);
             return ui.BindLuaObject(name, instance, T.CreateLuaSchema());
         }
+
+        /// <summary>Publishes a zero-argument Lua function that creates a managed object for trusted scripts.</summary>
+        /// <typeparam name="T">The type whose annotated members the resulting userdata exposes.</typeparam>
+        /// <param name="name">The exact Lua global name.</param>
+        /// <param name="create">The factory called on the session thread. Each call must return a non-null instance.</param>
+        /// <returns>This session.</returns>
+        /// <remarks>The callback cannot re-enter RmlUi. Lua retains each object while its userdata or a bound
+        /// method is reachable. The session snapshots the schema at registration and releases all bindings on shutdown.</remarks>
+        /// <exception cref="NotSupportedException">The loaded native Lua module predates typed factory support.</exception>
+        public RmlUi BindLuaFactory<T>(string name, Func<T> create) where T : class, IRmlLuaObject<T>
+        {
+            EnsureLua(ui);
+            ArgumentNullException.ThrowIfNull(create);
+            LuaChunkInterop.BindHostFactory(ui, RmlUi.Utf8Name(name), create, T.CreateLuaSchema());
+            return ui;
+        }
     }
 }

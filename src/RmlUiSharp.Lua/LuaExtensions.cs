@@ -679,14 +679,24 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
     // Matches sharp_lua::Kind. Only Invoke accepts FunctionReference in the integer field.
     private enum LuaValueKind { Nil, Boolean, Integer, Number, String, Index, Vector2, Color, ColorF, IntegerVector2, FunctionReference = 10 }
 
-    private enum HostOperation { Read, Write, Call, Collect, Shutdown, Compare, CallMany }
+    // Matches sharp_lua::HostOperation. Construct is entered only through the factory export.
+    private enum HostOperation { Read, Write, Call, Collect, Shutdown, Compare, CallMany, Construct }
 
-    private interface IHostBinding
+    private interface IHostRegistration
     {
         RmlUi Owner { get; }
+    }
+
+    private interface IHostBinding : IHostRegistration
+    {
         object? ReferenceTarget { get; }
         bool AcceptsVectorAndColorArguments { get; }
         int Invoke(HostOperation operation, string name, ReadOnlySpan<object?> arguments, out object? result);
+    }
+
+    private interface IHostFactory : IHostRegistration
+    {
+        IHostBinding CreateBinding();
     }
 
     private sealed class HostBinding<T>(RmlUi owner, T instance, Dictionary<string, RmlLuaObject<T>.Member> members,
@@ -733,7 +743,20 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         }
     }
 
-    [ThreadStatic] private static Dictionary<long, IHostBinding>? s_hostObjects;
+    private sealed class HostFactory<T>(RmlUi owner, Func<T> create, Dictionary<string, RmlLuaObject<T>.Member> members,
+        bool acceptsVectorAndColorArguments, bool referenceEquality) : IHostFactory
+        where T : class
+    {
+        public RmlUi Owner => owner;
+
+        public IHostBinding CreateBinding()
+        {
+            var instance = create() ?? throw new InvalidOperationException("The Lua factory returned null.");
+            return new HostBinding<T>(owner, instance, members, acceptsVectorAndColorArguments, referenceEquality);
+        }
+    }
+
+    [ThreadStatic] private static Dictionary<long, IHostRegistration>? s_hostObjects;
     private static long s_nextHostObject;
     private static readonly UTF8Encoding StrictMemberEncoding = new(false, true);
 
@@ -752,10 +775,20 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
         delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
         delegate* unmanaged[Cdecl]<nint, void> freeResult);
 
-    internal static void BindHostObject<T>(RmlUi ui, string name, T instance, RmlLuaObject<T> schema) where T : class
+    [LibraryImport(LuaExtensions.Library, EntryPoint = "rmlui_lua_bind_factory", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int BindFactory(string name, long id, int referenceEquality,
+        delegate* unmanaged[Cdecl]<long, HostOperation, byte*, nuint, LuaWireValue*, int, LuaWireValue*, int> invoke,
+        delegate* unmanaged[Cdecl]<nint, void> freeResult);
+
+    private static long NewHostIdentity()
     {
         var id = Interlocked.Increment(ref s_nextHostObject);
-        if (id <= 0) throw new OverflowException("No Lua object identities remain.");
+        return id > 0 ? id : throw new OverflowException("No Lua object identities remain.");
+    }
+
+    internal static void BindHostObject<T>(RmlUi ui, string name, T instance, RmlLuaObject<T> schema) where T : class
+    {
+        var id = NewHostIdentity();
         var objects = s_hostObjects ??= [];
         bool referenceEquality = schema.UsesReferenceEquality;
         var members = schema.Snapshot();
@@ -770,6 +803,31 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                     ? BindObjectWithReferenceEquality(name, id, &InvokeHostObject, &FreeHostResult)
                     : BindObject(name, id, &InvokeHostObject, &FreeHostResult);
             if (ui.Check(status) == 0) throw new RmlException($"Lua could not bind managed object '{name}'.");
+        }
+        finally
+        {
+            if (status != 1) objects.Remove(id);
+        }
+    }
+
+    internal static void BindHostFactory<T>(RmlUi ui, string name, Func<T> create, RmlLuaObject<T> schema) where T : class
+    {
+        var id = NewHostIdentity();
+        var objects = s_hostObjects ??= [];
+        bool referenceEquality = schema.UsesReferenceEquality;
+        objects.Add(id, new HostFactory<T>(ui, create, schema.Snapshot(), schema.AcceptsVectorAndColorArguments, referenceEquality));
+        int status = 0;
+        try
+        {
+            try
+            {
+                status = BindFactory(name, id, referenceEquality ? 1 : 0, &InvokeHostObject, &FreeHostResult);
+            }
+            catch (EntryPointNotFoundException ex)
+            {
+                throw new NotSupportedException("Typed Lua factories require the native Lua module from this RmlUiSharp package.", ex);
+            }
+            if (ui.Check(status) == 0) throw new RmlException($"Lua could not bind managed factory '{name}'.");
         }
         finally
         {
@@ -794,15 +852,29 @@ internal static unsafe partial class LuaChunkInterop // sonda-ignore: cs/unsafe-
                 s_hostObjects?.Remove(id);
                 return 1;
             }
-            if (ui is null || s_hostObjects?.GetValueOrDefault(id) is not { } binding || !ReferenceEquals(ui, binding.Owner))
+            var objects = s_hostObjects;
+            if (ui is null || objects is null || !objects.TryGetValue(id, out var registration) || !ReferenceEquals(ui, registration.Owner))
                 return -1;
             using var scope = ui.EnterCallback();
+            if (operation == HostOperation.Construct)
+            {
+                if (ui.IsDisposed || registration is not IHostFactory factory || count != 0 || result == null)
+                    return -1;
+                var instance = factory.CreateBinding();
+                var instanceId = NewHostIdentity();
+                objects.Add(instanceId, instance);
+                // Native has already allocated the userdata. Only transfer its identity.
+                *result = new() { Kind = LuaValueKind.Integer, Integer = instanceId };
+                return 1;
+            }
+            if (registration is not IHostBinding binding)
+                return -1;
             if (operation == HostOperation.Compare)
             {
                 // The peer is a private binding ID, never a Lua number or a managed member argument.
                 if (ui.IsDisposed || binding.ReferenceTarget is not { } target || count != 1 || arguments == null ||
                     arguments->Kind != LuaValueKind.Integer || arguments->Integer <= 0 ||
-                    s_hostObjects?.GetValueOrDefault(arguments->Integer) is not { } peer || !ReferenceEquals(ui, peer.Owner))
+                    objects.GetValueOrDefault(arguments->Integer) is not IHostBinding peer || !ReferenceEquals(ui, peer.Owner))
                     return 0;
                 return ReferenceEquals(target, peer.ReferenceTarget) ? 1 : 0;
             }

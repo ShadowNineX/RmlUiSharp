@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace RmlUiSharp.Extensions.Tests;
@@ -88,6 +89,180 @@ public sealed partial class LuaAttributeTests
 
         Assert.Equal("Edited", ((BaseControl)inherited).Name);
         Assert.Equal(12, inherited.Name);
+    }
+
+    [RmlLuaObject]
+    private sealed partial class FactoryItem(string name)
+    {
+        [RmlLuaProperty(Writable = true)] public string Name { get; set; } = name;
+        public string Hidden => "hidden";
+
+        [RmlLuaMethod]
+        public RmlLuaResults Describe() => RmlLuaResults.From([Name, true]);
+    }
+
+    [Fact]
+    public void TypedLuaFactoryCreatesIndependentAnnotatedObjects()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        int calls = 0;
+        ui.ExecuteLua("setmetatable(_G, { __newindex = function() error('raw install expected') end })");
+        Assert.Same(ui, ui.BindLuaFactory("make.item", () => new FactoryItem($"Item {++calls}")));
+        ui.ExecuteLua("""
+            local make = _G['make.item']
+            assert(type(make) == 'function' and not pcall(make, nil))
+            local first = make()
+            local ok, second = coroutine.resume(coroutine.create(function() return make() end))
+            assert(ok and type(first) == 'userdata' and type(second) == 'userdata' and first ~= second)
+            assert(first.name == 'Item 1' and second.name == 'Item 2' and first.hidden == nil)
+            first.name = 'Edited'
+            local name, ready = first:describe()
+            assert(name == 'Edited' and ready and second.name == 'Item 2')
+            """);
+        Assert.Equal(2, calls);
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Fact]
+    public void TypedLuaFactoryPreservesCallbackErrorsAndRejectsRmlUiReentry()
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        var error = new ArgumentException("Factory failed.");
+        int attempts = 0;
+        ui.BindLuaFactory<FactoryItem>("make", () => ++attempts == 1 ? throw error : new FactoryItem("Ready"));
+        ui.BindLuaFactory<FactoryItem>("missing", () => null!);
+        ui.BindLuaFactory("reenter", () =>
+        {
+            _ = ui.GetLuaState();
+            return new FactoryItem("Unexpected");
+        });
+
+        Assert.Same(error, Assert.Throws<ArgumentException>(() =>
+            ui.ExecuteLua("assert(not pcall(make))")));
+        Assert.Throws<InvalidOperationException>(() => ui.ExecuteLua("missing()"));
+        Assert.Throws<InvalidOperationException>(() => ui.ExecuteLua("reenter()"));
+        ui.ExecuteLua("assert(make().name == 'Ready')");
+        Assert.Equal(depth, state.StackDepth);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FailedHostBindingRestoresAnExistingGlobalAfterALuaReturnHook(bool factory)
+    {
+        using var ui = RmlUi.CreateBuilder().WithLua().Build();
+        var state = ui.GetLuaState();
+        int depth = state.StackDepth;
+        Bind("First");
+        ui.ExecuteLua("""
+            local original = binding
+            hook_fired = false
+            binding_hook = function()
+                if binding ~= original and not hook_fired then
+                    hook_fired = true
+                    error('host binding return hook failed')
+                end
+            end
+            debug.sethook(binding_hook, 'r')
+            """);
+
+        Exception? error;
+        try { error = Record.Exception(() => Bind("Second")); }
+        finally
+        {
+            ui.ExecuteLua("""
+                local hook, mask, count = debug.gethook()
+                debug.sethook()
+                assert(hook == binding_hook and mask == 'r' and count == 0)
+                """);
+        }
+
+        // Some VMs omit return hooks for a C function executed through the protected C API.
+        bool hookFired = Assert.IsType<bool>(ui.GetLuaGlobalScalar("hook_fired"));
+        if (LuaExtensions.LuaVersion.StartsWith("Lua 5.4", StringComparison.Ordinal))
+            Assert.True(hookFired);
+        if (hookFired)
+            Assert.IsType<RmlException>(error);
+        else
+            Assert.Null(error);
+        string target = factory ? "binding()" : "binding";
+        ui.ExecuteLua($"assert({target}.name == '{(hookFired ? "First" : "Second")}')");
+        Assert.Equal(depth, state.StackDepth);
+
+        void Bind(string name)
+        {
+            if (factory)
+                ui.BindLuaFactory("binding", () => new FactoryItem(name));
+            else
+                ui.BindLuaObject("binding", new FactoryItem(name));
+        }
+    }
+
+    [Fact]
+    public void TypedLuaFactoryReleasesFactoriesAndProductsAtCollectionOrShutdown()
+    {
+        using var state = RmlLuaState.Create();
+        using var ui = RmlUi.CreateBuilder().WithLua(state).Build();
+        WeakReference<FactoryItem>? product = null;
+        var formerFactory = BindWeakFactory(ui, "make", "First", reference => product = reference);
+        ui.ExecuteLua("saved_factory = make");
+        var currentFactory = BindWeakFactory(ui, "make", "Second", _ => { });
+        ui.ExecuteLua("""
+            assert(make().name == 'Second')
+            local first = saved_factory()
+            assert(first.name == 'First')
+            saved_method = first.describe
+            collectgarbage('collect')
+            """);
+
+        Assert.False(WasCollected(formerFactory));
+        Assert.NotNull(product);
+        Assert.False(WasCollected(product));
+        ui.ExecuteLua("saved_factory = nil; collectgarbage('collect'); collectgarbage('collect')");
+        Assert.True(WasCollected(formerFactory));
+        Assert.False(WasCollected(product));
+        ui.ExecuteLua("saved_method = nil; collectgarbage('collect'); collectgarbage('collect')");
+        Assert.True(WasCollected(product));
+
+        WeakReference<FactoryItem>? retained = null;
+        var retainedFactory = BindWeakFactory(ui, "retained_make", "Retained", reference => retained = reference);
+        ui.ExecuteLua("retained_product = retained_make()");
+        ui.Dispose();
+        Assert.False(state.IsClosed);
+        Assert.True(WasCollected(currentFactory));
+        Assert.True(WasCollected(retainedFactory));
+        Assert.NotNull(retained);
+        Assert.True(WasCollected(retained));
+    }
+
+    private sealed class FactoryProvider(string name, Action<WeakReference<FactoryItem>> track)
+    {
+        public FactoryItem Create()
+        {
+            var item = new FactoryItem(name);
+            track(new(item));
+            return item;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<FactoryProvider> BindWeakFactory(RmlUi ui, string name, string productName,
+        Action<WeakReference<FactoryItem>> track)
+    {
+        var factory = new FactoryProvider(productName, track);
+        ui.BindLuaFactory(name, factory.Create);
+        return new(factory);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool WasCollected<T>(WeakReference<T> reference) where T : class
+    {
+        GC.Collect();
+        return !reference.TryGetTarget(out _);
     }
 
     [Fact]

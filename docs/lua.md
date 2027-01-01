@@ -177,6 +177,17 @@ Names default to lower snake case, so Lua reads `menu.page_title` and sees `nil`
 
 Use `bool`, `string`, `int`, `long`, `double`, `System.Numerics.Vector2`, `(int X, int Y)`, `RmlColor`, `RmlColorF` or nullable forms. Lua `nil` requires a nullable input. Vector and color inputs enable the same owned copies as the fluent schema. Integer inputs require whole values in range. For `long`, floating-point inputs must also be within ±2⁵³. Lua 5.3 and later can pass the full signed 64-bit range as integers. Conversion from a Lua integer to `double` must be exact. Invalid arguments fail before the setter or method runs.
 
+### Let scripts create an annotated object
+
+Register a factory to let trusted Lua scripts create a managed object through its annotated schema. The factory takes no Lua arguments. Scripts can configure the returned object through its writable properties.
+
+```csharp
+ui.BindLuaFactory("make_menu", static () => new Menu());
+ui.ExecuteLua("local menu = make_menu(); menu.selection = 2");
+```
+
+Each call runs the supplied C# delegate on the session thread and returns a userdata whose members come from the schema captured at registration. Replacing the global leaves any saved factory references usable for the current session. Lua retains each created instance until its userdata and saved methods become unreachable. Session shutdown releases the factories and instances, including bindings held by a host-owned Lua state.
+
 ### Define the schema fluently
 
 To select members separately for each binding, pass a schema explicitly.
