@@ -466,6 +466,8 @@ A native assignment converts the variant to the registered representation before
 
 Return false from the decoder to leave the bound value untouched. Omit the binding setter for a read-only variable, or omit the decoder for a read-only type. Call `DirtyVariable` after a change made outside the binding. Keep callbacks synchronous and free of calls into RmlUi.
 
+Use `RegisterScalarUpdate<T, TValue>` when a write should preserve information from the current managed scalar, such as a unit stored alongside a quantity. Its updater receives the current value and the checked native assignment, and returns a replacement. A rejected update leaves the value and dirty state intact. This works with standalone scalars, writable scalar list items, and scalar members of reference structures. Writable scalar members of value structures use `RegisterScalar`. Keep the updater free of changes to the bound object or its collection.
+
 Register the same type separately in each distinct registry that uses it. Use `BindScalar` for a root or `MemberScalar` to apply the registered definition to a member of an explicit structure schema. That member also works when the structure is nested or used as a list item. Supply a setter only when the registration provides a decoder.
 
 Use `BindScalars` for a root list and `CollectionOfScalars` for a list inside an explicit structure schema. Indexed reads preserve the registered representation. Writes require both a decoder and a writable list. Observable collection changes reach RML on the next context update. A null nested list appears empty. Attributed properties and ordinary `Member` and `Collection` declarations keep their existing type rules.

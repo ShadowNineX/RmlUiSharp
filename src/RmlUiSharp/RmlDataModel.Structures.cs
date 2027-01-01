@@ -54,21 +54,22 @@ public sealed class RmlStructure<T> where T : class
         {
             set(item, value);
             return true;
-        });
+        }, allowCurrentRead: true);
 
     internal RmlStructure<T> MemberScalarWithWriteResult<TValue>(string name, Func<T, TValue> get,
-        Func<T, Func<TValue, bool>?>? beginWrite)
+        Func<T, Func<TValue, bool>?>? beginWrite, bool allowCurrentRead = false)
     {
         ArgumentNullException.ThrowIfNull(get);
         var definition = _tree.GetRegisteredScalar<TValue>();
         if (beginWrite is not null && definition.Decode is null)
             throw new ArgumentException("The registered scalar definition is read-only.", "set");
+        if (beginWrite is not null && definition.ReadsCurrentOnWrite && !allowCurrentRead)
+            throw new NotSupportedException("A writable value structure member requires a scalar decoder that reads only the assigned value.");
         Name(name);
         bool Write(int index, object? value)
         {
-            if (beginWrite!(_items[index]) is not { } write) return false;
-            bool written = false;
-            return definition.Decode!(value, result => written = write(result)) && written;
+            var item = _items[index];
+            return beginWrite!(item) is { } write && definition.Decode!(value, () => get(item), write);
         }
 
         var slot = new IndexedScalarSlot(index => definition.Encode(get(_items[index])), beginWrite is null ? null : Write);
@@ -220,7 +221,7 @@ public sealed class RmlStructure<T> where T : class
         Name(name);
         var layout = new TreeArrayLayout<T, TValue>(get);
         _tree.OnDispose(layout.Clear);
-        Definition.Children.Add((name, layout.CreateDefinition(definition)));
+        Definition.Children.Add((name, layout.CreateDefinition(definition, _tree)));
         _refresh.Add((items, refresh) => layout.Stage(items, refresh));
         return this;
     }
@@ -677,14 +678,25 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     private List<Entry> _entries = [];
     internal TreeDefinition CreateDefinition() => TreeDefinition.Array(index => _ranges[index].Count, index => _ranges[index].Start);
 
-    internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition)
+    internal TreeDefinition CreateDefinition(RegisteredScalar<TItem> definition, RmlDataTree tree)
     {
         var node = CreateDefinition();
         var decode = definition.Decode;
         bool WriteValue(int index, object? value)
         {
             var entry = _entries[index];
-            return entry.WritableList is { } list && decode!(value, result => list[entry.Index] = result);
+            if (definition.ReadsCurrentOnWrite)
+            {
+                var write = entry.BeginUpdate(tree, out var current);
+                return write is not null && decode!(value, () => current, result => write(_ => result));
+            }
+            if (entry.WritableList is not { } list) return false;
+            bool Apply(TItem result)
+            {
+                list[entry.Index] = result;
+                return true;
+            }
+            return decode!(value, () => entry.Value, Apply);
         }
 
         var slot = new IndexedScalarSlot(index => definition.Encode(Read(index)), decode is null ? null : WriteValue);
@@ -704,14 +716,18 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
             return true;
         }
 
-        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree)
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree) => BeginUpdate(tree, out _);
+
+        internal ReplaceTreeValue<TItem>? BeginUpdate(RmlDataTree tree, out TItem current)
         {
+            current = default!;
             if (WritableList is not { } list) return null;
             int index = Index;
             int count = list.Count;
             if ((uint)index >= (uint)count) return null;
             long version = tree.CollectionVersion;
             TItem original = list[index];
+            current = original;
 
             bool IsCurrent() => tree.CollectionVersion == version && list.Count == count &&
                 EqualityComparer<TItem>.Default.Equals(original, list[index]) &&
