@@ -296,7 +296,11 @@ public sealed class RmlStructure<T> where T : class
     /// Accessors must leave the list and the containing object unchanged during a write. Report list replacements
     /// and other external changes through observable notifications or <see cref="RmlDataModel.DirtyVariable"/>.</remarks>
     public RmlStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
-        Action<RmlValueStructure<TChild>> configure) where TChild : struct
+        Action<RmlValueStructure<TChild>> configure) where TChild : struct =>
+        CollectionOfValueStructures(name, get, configure, parentIsCurrent: null);
+
+    internal RmlStructure<T> CollectionOfValueStructures<TChild>(string name, Func<T, IReadOnlyList<TChild>?> get,
+        Action<RmlValueStructure<TChild>> configure, Func<T, bool>? parentIsCurrent) where TChild : struct
     {
         ArgumentNullException.ThrowIfNull(get);
         ArgumentNullException.ThrowIfNull(configure);
@@ -317,8 +321,9 @@ public sealed class RmlStructure<T> where T : class
             {
                 var entry = entries[i];
                 var parent = items[entry.ParentIndex];
-                bool OwnsList() => ReferenceEquals(get(parent), entry.Items);
-                next[i] = new(() => entry.Value, () => entry.BeginUpdate(_tree, OwnsList));
+                bool OwnsList() => parentIsCurrent?.Invoke(parent) != false && ReferenceEquals(get(parent), entry.Items);
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(_tree, OwnsList),
+                    () => OwnsList() && entry.IsInBounds);
             }
             child.Stage(next, refresh);
         });
@@ -503,7 +508,7 @@ internal sealed partial class RmlProperty
             for (int i = 0; i < next.Length; i++)
             {
                 var entry = entries[i];
-                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree));
+                next[i] = new(() => entry.Value, () => entry.BeginUpdate(tree), () => entry.IsInBounds);
             }
             schema.Stage(next, refresh);
         });
@@ -752,6 +757,7 @@ internal sealed class TreeArrayLayout<T, TItem>(Func<T, IReadOnlyList<TItem>?> g
     internal readonly record struct Entry(IReadOnlyList<TItem> Items, int Index, int ParentIndex)
     {
         internal TItem Value => Items[Index];
+        internal bool IsInBounds => (uint)Index < (uint)Items.Count;
         internal IList<TItem>? WritableList =>
             Items is IList<TItem> list && (!list.IsReadOnly || list is TItem[]) ? list : null;
         internal bool Write(TItem value)

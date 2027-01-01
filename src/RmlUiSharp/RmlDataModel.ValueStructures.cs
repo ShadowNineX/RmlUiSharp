@@ -116,7 +116,7 @@ public sealed class RmlValueStructure<T> where T : struct
                 });
             }
 
-            return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate);
+            return new RmlValueStructure<TChild>.Source(() => get(source.Get()), BeginUpdate, source.IsCurrent);
         }, child => RmlValueStructure<TChild>.Configure(child, configure, update is not null));
         return this;
     }
@@ -138,7 +138,8 @@ public sealed class RmlValueStructure<T> where T : struct
     {
         ArgumentNullException.ThrowIfNull(get);
         ArgumentNullException.ThrowIfNull(configure);
-        Schema.CollectionOfValueStructures(name, source => get(source.Get()), configure);
+        Schema.CollectionOfValueStructures(name, source => get(source.Get()), configure,
+            static source => source.IsCurrent?.Invoke() != false);
         return this;
     }
 
@@ -178,7 +179,8 @@ public sealed class RmlValueStructure<T> where T : struct
         finally { valueSchema._schema = null; }
     }
 
-    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate)
+    // A descendant can use a mutable list even when the current value itself cannot be replaced.
+    internal sealed record Source(Func<T> Get, Func<ReplaceTreeValue<T>?> BeginUpdate, Func<bool>? IsCurrent = null)
     {
         internal static Source FromAccessors(Func<T> get, Action<T>? replace)
         {

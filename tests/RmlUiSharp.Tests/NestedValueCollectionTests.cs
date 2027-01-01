@@ -94,6 +94,69 @@ public sealed class NestedValueCollectionTests
     }
 
     [Fact]
+    public void RejectsNestedWriteWhenAReadOnlyValueAncestorsListIsReplaced()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-array-ancestor", 240, 100);
+        var oldPlans = new[] { new FlightPlan(80, "Scout") };
+        var newPlans = new[] { new FlightPlan(90, "Delta") };
+        var original = Array.AsReadOnly(new[] { new Batch(new ValueGroup(oldPlans)) });
+        var replacement = Array.AsReadOnly(new[] { new Batch(new ValueGroup(newPlans)) });
+        var board = new Board { Batches = original };
+        bool switchList = true;
+        using var model = context.CreateDataModel("flight").BindStructure("board", board,
+            schema => schema.CollectionOfValueStructures("batches", value => value.Batches,
+                batch => batch.ValueStructure("group", value => value.Group,
+                    group => group.CollectionOfValueStructures("rows", value => value.Rows,
+                        row => row.Member("altitude", value => value.Altitude, (value, altitude) =>
+                        {
+                            if (switchList)
+                            {
+                                switchList = false;
+                                board.Batches = replacement;
+                            }
+                            return value with { Altitude = altitude };
+                        })))));
+
+        var altitude = model.Variable("board").Member("batches").At(0)
+            .Member("group").Member("rows").At(0).Member("altitude");
+        Assert.False(altitude.TrySetValue(120));
+        Assert.False(model.IsDirty("board"));
+        Assert.Equal(new FlightPlan(80, "Scout"), oldPlans[0]);
+        Assert.Equal(new FlightPlan(90, "Delta"), newPlans[0]);
+
+        model.DirtyVariable("board");
+        Assert.True(altitude.TrySetValue(125));
+        Assert.Equal(new FlightPlan(80, "Scout"), oldPlans[0]);
+        Assert.Equal(new FlightPlan(125, "Delta"), newPlans[0]);
+    }
+
+    [Fact]
+    public void RejectsNestedWriteWhenTheRootArrayLosesItsParentRow()
+    {
+        using var ui = RmlUi.Create();
+        using var context = ui.CreateContext("nested-array-removed-row", 240, 100);
+        var plans = new[] { new FlightPlan(80, "Scout") };
+        var groups = new List<ValueGroup> { new(plans) };
+        using var model = context.CreateDataModel("flight").BindValueStructures("groups", groups,
+            group => group.CollectionOfValueStructures("rows", value => value.Rows,
+                row => row.Member("altitude", value => value.Altitude, (value, altitude) =>
+                {
+                    groups.Clear();
+                    return value with { Altitude = altitude };
+                })));
+
+        var root = model.Variable("groups");
+        var altitude = root.At(0).Member("rows").At(0).Member("altitude");
+        Assert.False(altitude.TrySetValue(120));
+        Assert.Empty(groups);
+        Assert.Equal(new FlightPlan(80, "Scout"), plans[0]);
+        Assert.False(model.IsDirty("groups"));
+        model.DirtyVariable("groups");
+        Assert.Equal(0, root.GetArraySize());
+    }
+
+    [Fact]
     public void RegisteredItemSchemaWritesIntoAListHeldByAReadOnlyValueParent()
     {
         using var ui = RmlUi.Create();
@@ -118,6 +181,12 @@ public sealed class NestedValueCollectionTests
         public IReadOnlyList<FlightPlan>? Rows { get; set; }
     }
 
+    private sealed class Board
+    {
+        public IReadOnlyList<Batch>? Batches { get; set; }
+    }
+
+    private readonly record struct Batch(ValueGroup Group);
     private readonly record struct ValueGroup(IReadOnlyList<FlightPlan> Rows);
     private readonly record struct FlightPlan(int Altitude, string CallSign);
 }
