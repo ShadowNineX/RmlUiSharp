@@ -290,4 +290,17 @@ public sealed partial class RmlElement
     /// <returns>A subscription to dispose.</returns>
     public IDisposable Subscribe(string eventType, Action<RmlEvent> handler, bool capture = false) =>
         Ui.Listen(Id, "", eventType, handler, capture);
+
+    /// <summary>Listens on the element and reports when the native listener detaches.</summary>
+    /// <param name="eventType">The event name.</param>
+    /// <param name="handler">The event handler to call after native event dispatch.</param>
+    /// <param name="capture">Whether to listen during capture.</param>
+    /// <param name="onDetach">A synchronous callback invoked once when the subscription is removed or its
+    /// element is destroyed. Do not call RmlUi APIs from this callback.</param>
+    /// <returns>A subscription that can be disposed to detach early.</returns>
+    public IDisposable Subscribe(string eventType, Action<RmlEvent> handler, bool capture, Action onDetach)
+    {
+        ArgumentNullException.ThrowIfNull(onDetach);
+        return Ui.Listen(Id, "", eventType, handler, capture, onDetach);
+    }
 }

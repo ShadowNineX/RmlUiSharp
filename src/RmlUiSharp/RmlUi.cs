@@ -538,7 +538,7 @@ public sealed partial class RmlUi : IDisposable
     private readonly record struct EventListener(Action<RmlEvent>? Deferred, Func<RmlEvent, RmlEventPropagation>? Intercept,
         Action<RmlEvent, RmlEventElements>? DeferredWithElements = null,
         RmlContext? ContextRoot = null, RmlEventEndpointHandler? InterceptWithEndpoints = null,
-        RmlElementOwner? ElementOwner = null)
+        RmlElementOwner? ElementOwner = null, Action? OnDetach = null)
     {
         internal RmlContext? EndpointContext => ElementOwner?.Document.Context ?? ContextRoot;
     }
@@ -561,10 +561,11 @@ public sealed partial class RmlUi : IDisposable
                 InterceptWithEndpoints: handler, ElementOwner: elementOwner), capture);
     }
 
-    internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture)
+    internal IDisposable Listen(long id, string owner, string type, Action<RmlEvent> handler, bool capture,
+        Action? onDetach = null)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        return ListenCore(id, owner, type, new(handler, null), capture);
+        return ListenCore(id, owner, type, new(handler, null, OnDetach: onDetach), capture);
     }
 
     internal IDisposable Listen(long id, string owner, string type, Func<RmlEvent, RmlEventPropagation> handler, bool capture)
@@ -596,7 +597,11 @@ public sealed partial class RmlUi : IDisposable
         }
     }
 
-    internal void Detach(ulong token) => _handlers.Remove(token);
+    internal void Detach(ulong token)
+    {
+        if (_handlers.Remove(token, out var handler))
+            handler.OnDetach?.Invoke();
+    }
 
     internal RmlEventPropagation Receive(ulong token, RmlEvent e,
         Callbacks.EventEndpointView target, Callbacks.EventEndpointView current)
