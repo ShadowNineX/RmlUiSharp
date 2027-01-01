@@ -57,7 +57,8 @@ public sealed partial class RmlContext
         try
         {
             model.AttachProperties(properties, source as INotifyPropertyChanged);
-            foreach (var (command, handler) in commands) model.BindEventCallback(command, handler);
+            foreach (var (command, binding) in commands)
+                model.BindEventCallback(command, binding.Handler, binding.DirtyAllVariables);
             return model;
         }
         catch

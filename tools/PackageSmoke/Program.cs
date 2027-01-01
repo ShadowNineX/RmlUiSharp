@@ -589,7 +589,10 @@ using (fontEffectProperty)
 }
 if (fontEffect.Releases != 1) throw new InvalidOperationException("The packaged font effect did not release.");
 using (var view = context.LoadViewFromMemory("""
-    <rml><body data-model="menu"><button id="ready"/><div style="display:none"><p id="status">{{status}}</p><p id="score">{{players[0].score}}</p></div></body></rml>
+    <rml><body data-model="menu"><button id="ready"/><div style="display:none">
+      <p id="status">{{status}}</p><p id="score">{{players[0].score}}</p>
+      <p id="command_count">{{command_count}}</p><button id="increment" data-event-click="increment()"/>
+    </div></body></rml>
     """, new Menu()).Show(RmlModalFlag.None, RmlFocusFlag.None))
 {
     context.Update();
@@ -599,6 +602,10 @@ using (var view = context.LoadViewFromMemory("""
     context.Update();
     if (view.Document["score"].TextContent != "42") throw new InvalidOperationException("The generated row binding did not refresh.");
     if (view.Document["status"].TextContent != "Ready") throw new InvalidOperationException("The generated setter did not refresh the view.");
+    if (view.Document["command_count"].TextContent != "0") throw new InvalidOperationException("The attributed command counter lost its initial value.");
+    view.Document["increment"].Click();
+    context.Update();
+    if (view.Document["command_count"].TextContent != "1") throw new InvalidOperationException("The packaged attributed command did not refresh the view.");
     var button = view.Document["ready"].SetAttribute("count", 42).SetStyle("display", "block").SetStyle("width", "24px");
     context.Update();
     if (button.GetAttribute("count", 0) != 42 || button.GetStyleProperty("width")?.NumericValue != new RmlNumericValue(24, RmlUnit.Px))
@@ -985,7 +992,9 @@ sealed partial class Menu
 {
     [RmlBind] public partial string Status { get; private set; } = "Waiting";
     [RmlBind] public partial ObservableCollection<Player> Players { get; set; } = [new()];
+    [RmlBind] public int CommandCount { get; private set; }
     [RmlOn("click", "#ready")] public void Ready() => Status = "Ready";
+    [RmlCommand(DirtyAllVariables = true)] public void Increment() => CommandCount++;
 }
 
 sealed partial class Player

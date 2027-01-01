@@ -14,6 +14,9 @@ public sealed class RmlCommandAttribute(string? name = null) : Attribute
 {
     /// <summary>Gets the explicit command name, or null to derive it from the method name.</summary>
     public string? Name { get; } = name;
+
+    /// <summary>Gets or sets whether to refresh the model and mark its variables dirty after a successful command.</summary>
+    public bool DirtyAllVariables { get; set; }
 }
 
 /// <summary>A native data model event with a snapshot of its evaluated expression arguments.</summary>
@@ -140,10 +143,10 @@ public sealed partial class RmlDataModel
         _commandTokens.Clear();
     }
 
-    internal static IReadOnlyDictionary<string, Action<RmlDataEvent>> FindCommands<
+    internal static IReadOnlyDictionary<string, (Action<RmlDataEvent> Handler, bool DirtyAllVariables)> FindCommands<
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] T>(T source) where T : class
     {
-        var commands = new Dictionary<string, Action<RmlDataEvent>>(StringComparer.Ordinal);
+        var commands = new Dictionary<string, (Action<RmlDataEvent>, bool)>(StringComparer.Ordinal);
         foreach (var method in typeof(T).GetMethods(BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.FlattenHierarchy))
         {
             if (method.GetCustomAttribute<RmlCommandAttribute>() is not { } attribute) continue;
@@ -159,7 +162,7 @@ public sealed partial class RmlDataModel
                 callback = _ => action();
             }
             else callback = method.CreateDelegate<Action<RmlDataEvent>>(source);
-            if (!commands.TryAdd(name, callback))
+            if (!commands.TryAdd(name, (callback, attribute.DirtyAllVariables)))
                 throw new ArgumentException($"Several methods bind to command '{name}'.", nameof(source));
         }
         return commands;
